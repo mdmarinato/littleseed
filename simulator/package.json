@@ -5,9 +5,11 @@
   "scripts": {
     "build": "node build.mjs",
     "check": "node build.mjs --check",
-    "test": "node --test fm-engine.test.mjs"
+    "test": "node --test terminal.test.mjs",
+    "test:browser": "node --test browser.test.mjs"
   },
   "devDependencies": {
-    "esbuild": "0.28.0"
+    "esbuild": "0.28.0",
+    "playwright-core": "1.65.2"
   }
 }

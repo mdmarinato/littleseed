@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { compileWasm } from './compile-wasm.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const output = join(root, '..', 'docs', 'simulator.html');
@@ -32,7 +33,7 @@ try {
   git('init', '--quiet');
   git('fetch', '--quiet', '--depth=1', `${upstream}.git`, revision);
   git('checkout', '--quiet', '--detach', revision);
-  const [template, style, panel, boardStyle, artwork, mit, gpl, agpl] = await Promise.all([
+  const [template, style, panel, boardStyle, artwork, mit, gpl, agpl, worklet, wasm] = await Promise.all([
     readFile(join(root, 'page.html'), 'utf8'),
     readFile(join(root, 'style.css'), 'utf8'),
     readFile(join(checkout, 'index.html'), 'utf8'),
@@ -41,6 +42,8 @@ try {
     readFile(join(root, '..', 'LICENSE'), 'utf8'),
     readFile(join(checkout, 'LICENSE'), 'utf8'),
     readFile(join(checkout, 'assets', 'velxio', 'LICENSE'), 'utf8'),
+    readFile(join(root, 'worklet.js'), 'utf8'),
+    compileWasm(join(checkout, 'terminal.wasm')),
   ]);
 
   const board = between(panel, '<div class="device-stage">', '<div class="device-footer">')
@@ -54,6 +57,10 @@ try {
     bundle: true,
     format: 'esm',
     target: 'es2022',
+    define: {
+      SEED_WORKLET: JSON.stringify(worklet),
+      SEED_WASM: JSON.stringify(wasm.toString('base64')),
+    },
     legalComments: 'inline',
     // Suppress absolute checkout paths in esbuild's file labels.
     minifyWhitespace: true,

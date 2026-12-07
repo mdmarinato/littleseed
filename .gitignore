@@ -1,6 +1,4 @@
+/build/
 /firmware/.pio/
-/firmware/dist/
-/firmware/build/
-__pycache__/
-
 /simulator/node_modules/
+__pycache__/

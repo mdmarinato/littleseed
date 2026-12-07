@@ -7,12 +7,12 @@ from urllib.parse import unquote, urlsplit
 
 
 root = Path(__file__).resolve().parents[1]
-tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root)
-files = [root / name for name in tracked.decode().split("\0") if name]
+entries = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root)
+files = {root / name for name in entries.decode().split("\0") if name}
 links = re.compile(r"\]\(<?([^\s)>]+)")
 errors = []
 
-for source in sorted(path for path in files if path.suffix == ".md"):
+for source in sorted(path for path in files if path.suffix == ".md" and path.is_file()):
     prose = re.sub(r"(?ms)^ *```[^\n]*\n.*?^ *```[^\n]*", "", source.read_text())
     for link in links.findall(prose):
         target = urlsplit(link)

@@ -7,12 +7,12 @@ labels: bug
 
 ## Setup
 
-Include the revision, board or browser, and the firmware installation method if relevant.
+Include the project revision and the browser version or Cardputer ADV and Launcher version.
 
 ## Steps to reproduce
 
-List the starting view and the keys, settings or connections needed to reproduce the issue.
+Paste the exact commands in the order you entered them. Include the keys you pressed and whether the transport was already playing.
 
 ## Expected and actual behavior
 
-What did you expect to see or hear? What happened instead?
+Describe what you expected to hear or see, and include any message shown by the terminal.

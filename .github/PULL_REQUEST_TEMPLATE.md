@@ -1,7 +1,7 @@
 ## Change
 
-What does this change for Little Seed users or developers?
+Describe the behavior or workflow this updates. Include an example command if it affects the terminal.
 
 ## Verification
 
-List each build or test command and its result. For checks on a Cardputer ADV, include the starting screen and the actions or controls used.
+List the checks you ran and their results. For browser checks, include the browser and version. For hardware checks, include the Cardputer ADV and Launcher version, the commands tested, and the result.

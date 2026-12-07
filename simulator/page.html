@@ -1,273 +1,42 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Little Seed | Cardputer ADV Simulator</title>
-    <style>
-/* SIMULATOR_STYLE */
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Little Seed — Cardputer ADV</title>
+<style>/* SIMULATOR_STYLE */</style>
 </head>
 <body>
-    <div class="audio-warning" id="audioWarning">
-        🔊 Tap anywhere to enable audio
-    </div>
-
-    <header class="app-header">
-        <div class="brand">
-            <h1 class="name">Little Seed</h1>
-            <span class="accent-dot"></span>
-        </div>
-        <div class="subtitle">by mdmarinato</div>
-        <div class="version">Cardputer ADV simulator</div>
+<main class="workbench">
+  <section class="device" aria-label="Virtual Cardputer ADV">
+    <!-- ADV_EMU_BOARD -->
+  </section>
+  <section class="terminal" aria-labelledby="title">
+    <header>
+      <h1 id="title">Little Seed</h1>
+      <span id="transport" class="transport">Stopped</span>
     </header>
-
-    <div class="simulator-wrap">
-        <!-- ADV_EMU_BOARD -->
-        <div class="board-tools">
-            <button id="btn-side" type="button">SIDE (F2)</button>
-            <a class="board-credit" href="https://github.com/mdmarinato/Little-Seed/blob/main/docs/credits.md">ADV-emu board and licenses</a>
-        </div>
-
-        <section class="keyboard-section">
-            <div class="vk-header">
-                <span class="vk-title">Virtual Keyboard</span>
-                <div class="vk-octave">
-                    <button class="vk-octave-btn" data-octave="2" title="Octave -2">-2</button>
-                    <button class="vk-octave-btn" data-octave="3" title="Octave -1">-1</button>
-                    <button class="vk-octave-btn active" data-octave="4" title="Octave 0 (Middle C)">0</button>
-                    <button class="vk-octave-btn" data-octave="5" title="Octave +1">+1</button>
-                    <button class="vk-octave-btn" data-octave="6" title="Octave +2">+2</button>
-                </div>
-            </div>
-        </section>
-
-        <!-- PAGE TABS -->
-        <nav class="page-tabs" id="pageTabs" role="tablist">
-            <button class="page-tab active" data-page="perform" role="tab">Perform</button>
-            <button class="page-tab" data-page="synth" role="tab">Synth</button>
-            <button class="page-tab" data-page="sequencer" role="tab">Seq</button>
-            <button class="page-tab" data-page="mixer" role="tab">Mixer</button>
-            <button class="page-tab" data-page="midi" role="tab">MIDI</button>
-            <button class="page-tab" data-page="system" role="tab">System</button>
-        </nav>
-
-        <!-- PAGES -->
-        <div class="pages-container">
-            <!-- PERFORM -->
-            <div class="page active" id="page-perform" role="tabpanel">
-                <div class="page-content">
-                    <div class="perform-header">
-                        <div class="perform-track">
-                            <div class="track-num">1</div>
-                            <span class="track-name" contenteditable="true" spellcheck="false">INIT PATCH</span>
-                        </div>
-                        <div class="perform-status">
-                            <span id="performVoices">0/16</span>
-                            <span class="status-dot active" id="performAudioDot"></span>
-                            <span>Audio</span>
-                        </div>
-                    </div>
-                    <div class="knobs-grid">
-                        <div class="knob-wrap">
-                            <canvas class="knob-canvas" data-param="masterVolume" width="60" height="60"></canvas>
-                            <div class="knob-label">Master Vol</div>
-                            <div class="knob-value" id="val-masterVolume">78%</div>
-                        </div>
-                        <div class="knob-wrap">
-                            <canvas class="knob-canvas" data-param="cutoff" width="60" height="60"></canvas>
-                            <div class="knob-label">Cutoff</div>
-                            <div class="knob-value" id="val-cutoff">64%</div>
-                        </div>
-                        <div class="knob-wrap">
-                            <canvas class="knob-canvas" data-param="resonance" width="60" height="60"></canvas>
-                            <div class="knob-label">Resonance</div>
-                            <div class="knob-value" id="val-resonance">12%</div>
-                        </div>
-                        <div class="knob-wrap">
-                            <canvas class="knob-canvas" data-param="lfoDepth" width="60" height="60"></canvas>
-                            <div class="knob-label">LFO Depth</div>
-                            <div class="knob-value" id="val-lfoDepth">0%</div>
-                        </div>
-                    </div>
-                    <div class="control-group">
-                        <div class="control-header">
-                            <span class="control-label">Attack</span>
-                            <span class="control-value" id="val-attack">12ms</span>
-                        </div>
-                        <input type="range" class="slider" id="attackSlider" min="0" max="5000" value="12" step="1">
-                    </div>
-                    <div class="control-group">
-                        <div class="control-header">
-                            <span class="control-label">Release</span>
-                            <span class="control-value" id="val-release">280ms</span>
-                        </div>
-                        <input type="range" class="slider" id="releaseSlider" min="10" max="10000" value="280" step="10">
-                    </div>
-                </div>
-            </div>
-
-            <!-- SYNTH -->
-            <div class="page" id="page-synth" role="tabpanel">
-                <div class="page-content">
-                    <div class="algo-selector">
-                        <span class="label">Algorithm</span>
-                        <span class="name" id="algoName">4-OP STACK</span>
-                        <input type="range" class="slider" id="algoSelect" min="0" max="15" value="0" step="1">
-                    </div>
-                    <div class="operators-grid" id="operatorGrid"></div>
-                </div>
-            </div>
-
-            <!-- SEQUENCER -->
-            <div class="page" id="page-sequencer" role="tabpanel">
-                <div class="page-content">
-                    <div class="seq-header">
-                        <div class="seq-bpm">
-                            <span class="label">BPM</span>
-                            <span class="value" id="bpmValue">120</span>
-                            <input type="range" class="slider" id="bpmSlider" min="60" max="240" value="120" style="max-width:120px;">
-                        </div>
-                        <div class="seq-controls">
-                            <button class="btn primary" id="seqPlay">▶ Play</button>
-                            <button class="btn" id="seqRecord">● Rec</button>
-                            <button class="btn" id="seqStop">■ Stop</button>
-                            <button class="btn" id="seqClear">Clear</button>
-                        </div>
-                    </div>
-                    <div class="seq-grid-wrap">
-                        <div class="seq-grid" id="sequencerGrid"></div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- MIXER -->
-            <div class="page" id="page-mixer" role="tabpanel">
-                <div class="page-content">
-                    <div class="mixer-strips" id="mixerStrips"></div>
-                </div>
-            </div>
-
-            <!-- MIDI -->
-            <div class="page" id="page-midi" role="tabpanel">
-                <div class="page-content">
-                    <div class="midi-section">
-                        <div class="midi-section-title">USB Device</div>
-                        <div class="toggle-row">
-                            <div class="toggle-info">
-                                <span class="toggle-name">MIDI Device</span>
-                                <span class="toggle-desc">Receive/Transmit via USB-C</span>
-                            </div>
-                            <div class="toggle-switch active" id="midiUsbDev"></div>
-                        </div>
-                    </div>
-                    <div class="midi-section">
-                        <div class="midi-section-title">USB Host</div>
-                        <div class="toggle-row">
-                            <div class="toggle-info">
-                                <span class="toggle-name">MIDI Host</span>
-                                <span class="toggle-desc">Power & communicate with controllers</span>
-                            </div>
-                            <div class="toggle-switch active" id="midiUsbHost"></div>
-                        </div>
-                    </div>
-                    <div class="midi-section">
-                        <div class="midi-section-title">Bluetooth LE</div>
-                        <div class="toggle-row">
-                            <div class="toggle-info">
-                                <span class="toggle-name">BLE MIDI</span>
-                                <span class="toggle-desc">Wireless MIDI in/out</span>
-                            </div>
-                            <div class="toggle-switch active" id="midiBle"></div>
-                        </div>
-                    </div>
-                    <div class="midi-section">
-                        <div class="midi-section-title">Channel & Clock</div>
-                        <div class="control-group">
-                            <div class="control-header">
-                                <span class="control-label">MIDI Channel</span>
-                                <span class="control-value" id="midiChValue">1</span>
-                            </div>
-                            <input type="range" class="slider" id="midiChannel" min="1" max="16" value="1" step="1">
-                        </div>
-                        <div class="control-group">
-                            <div class="control-header">
-                                <span class="control-label">Clock Source</span>
-                                <span class="control-value" id="clockSrc">Auto</span>
-                            </div>
-                            <select class="select-styled" id="clockSource">
-                                <option value="auto">Auto</option>
-                                <option value="internal">Internal</option>
-                                <option value="usb">USB Device</option>
-                                <option value="host">USB Host</option>
-                                <option value="ble">BLE</option>
-                            </select>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- SYSTEM -->
-            <div class="page" id="page-system" role="tabpanel">
-                <div class="page-content">
-                    <div class="sys-item">
-                        <div class="sys-info">
-                            <span class="sys-name">Display Brightness</span>
-                            <span class="sys-desc">Screen backlight level</span>
-                        </div>
-                        <input type="range" class="slider" id="brightness" min="0" max="100" value="78" style="width:120px;">
-                    </div>
-                    <div class="sys-item">
-                        <div class="sys-info">
-                            <span class="sys-name">Sleep Timeout</span>
-                            <span class="sys-desc">Auto-sleep after inactivity (0=never)</span>
-                        </div>
-                        <input type="range" class="slider" id="sleepTimeout" min="0" max="60" value="5" style="width:120px;">
-                    </div>
-                    <div class="sys-item">
-                        <div class="sys-info">
-                            <span class="sys-name">Stereo Output</span>
-                            <span class="sys-desc">Headphone jack stereo mode</span>
-                        </div>
-                        <div class="toggle-switch active" id="stereoOut"></div>
-                    </div>
-                    <div class="sys-item">
-                        <div class="sys-info">
-                            <span class="sys-name">Auto OTA Check</span>
-                            <span class="sys-desc">Check for updates on boot</span>
-                        </div>
-                        <div class="toggle-switch active" id="autoOta"></div>
-                    </div>
-                    <div class="sys-item">
-                        <div class="sys-info">
-                            <span class="sys-name">Factory Reset</span>
-                            <span class="sys-desc">Hold BTN A+B 3s on device</span>
-                        </div>
-                        <button class="btn danger" id="factoryReset">Reset</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- STATUS BAR -->
-        <div class="status-bar">
-            <div class="status-item"><span class="label">Voices:</span><span class="value" id="activeVoices">0/16</span></div>
-            <div class="status-item"><span class="label">MIDI:</span><span class="value" id="midiStatus">Ready</span><span class="status-dot active" id="midiDot"></span></div>
-            <div class="status-item"><span class="label">Audio:</span><span class="value" id="audioStatus">Paused</span><span class="status-dot" id="audioDot"></span></div>
-            <div class="status-item"><span class="label">Battery:</span><span class="value" id="batteryLevel">85%</span><span class="status-dot active" id="batDot"></span></div>
-        </div>
+    <div class="status">
+      <span id="position">-- BPM · --.-</span>
+      <span id="cutoff">Cutoff 40</span>
     </div>
-
-    <footer class="footer">
-        Little Seed by mdmarinato — Cardputer ADV Browser Simulator
-        <div class="github-link">
-            <a href="https://github.com/mdmarinato/Little-Seed" target="_blank">GitHub</a>
-        </div>
-    </footer>
-
-    <template id="license-notices"><!-- LICENSES --></template>
-    <script type="module">
-// SIMULATOR_BUNDLE
-    </script>
+    <form id="prompt">
+      <label for="command" aria-label="Command">&gt;</label>
+      <input id="command" maxlength="95" placeholder="kick(techno,130,sub)" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" autofocus>
+      <button type="submit">Run</button>
+    </form>
+    <div id="feedback" role="status">Type a command and press Enter.</div>
+    <div id="help" hidden>
+      <code>kick(techno,130,sub)</code>
+      <code>kick.cutoff(10-40,20s)</code>
+      <code>stop()</code>
+      <p>Join musical commands with <kbd>&amp;&amp;</kbd> to start them together.</p>
+    </div>
+    <footer><kbd>↑</kbd> Recall <kbd>Enter</kbd> Run <kbd>Esc</kbd> Stop</footer>
+  </section>
+</main>
+<details class="licenses"><summary>Third-party notices</summary><pre><!-- LICENSES --></pre></details>
+<script type="module">// SIMULATOR_BUNDLE</script>
 </body>
 </html>

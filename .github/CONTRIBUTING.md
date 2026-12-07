@@ -1,14 +1,16 @@
 # Contributing to Little Seed
 
-## Report a problem or suggest a feature
+## Report an issue
 
-For unexpected behavior, include the revision, the initial screen and the shortest steps to reproduce the issue. Identify the browser or the Cardputer ADV hardware and firmware version. [Bug report](https://github.com/mdmarinato/Little-Seed/issues/new?template=bug_report.md)
+Include the revision, the exact command line you entered, and what you expected to hear or see. If the problem depends on playback, include the preceding commands and whether the transport was already running. Specify the browser and version, or the Cardputer ADV and its firmware installation method. [Report a bug](https://github.com/mdmarinato/littleseed/issues/new?template=bug_report.md)
 
-For a feature request, describe what you want to hear, see or control on the Cardputer ADV. [Feature request](https://github.com/mdmarinato/Little-Seed/issues/new?template=feature_request.md)
+Describe the command you would type or the physical controls you would use when proposing a feature. [Suggest a feature](https://github.com/mdmarinato/littleseed/issues/new?template=feature_request.md)
 
 ## Submit a change
 
-1. Branch from `main` and keep the pull request focused on one change.
-2. Follow the [build guide](../docs/build.md) and report browser, host and hardware checks separately.
-3. Regenerate `docs/simulator.html` when changing its sources, and update the [controls guide](../docs/controls.md) when behavior changes.
-4. Identify third-party sources and preserve their notices. [Project license](../LICENSE) · [Third-party credits](../docs/credits.md)
+1. Work in the existing checkout and keep the pull request focused on one change.
+2. Run `make test demo` for changes to the command parser, clock, or audio engine.
+3. Regenerate `docs/simulator.html` when its inputs change. Check the bundle and run the WebAssembly and Chromium tests. [Build and test](../docs/build.md#standalone-simulator)
+4. Update the command reference if the terminal behavior changes. [Commands and controls](../docs/terminal.md)
+5. Report the ESP32-S3 build and physical device checks in the pull request. Include the Launcher version when testing an installation. [Cardputer ADV firmware](../docs/build.md#cardputer-adv-firmware)
+6. Preserve third-party notices for any reused material. [Third-party credits](../docs/credits.md)
