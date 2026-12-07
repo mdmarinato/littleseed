@@ -290,7 +290,7 @@ A chord can use one alphanumeric key with modifiers or two distinct alphanumeric
 
 ## ADV-emu
 
-The application mode assembles a private 4 MiB or 8 MiB virtual flash with the matching bootloader and partition table. The uploaded application bytes go into the factory or first OTA slot. Full flash mode accepts a merged image and can start without a profile. QEMU receives a synthetic ADC calibration value in its virtual eFuse storage for ESP-IDF builds that expect factory calibration. All firmware processing is local.
+The application mode assembles a private 4 MiB or 8 MiB virtual flash with the matching bootloader and partition table. The uploaded application bytes go into the factory or first OTA slot. Full flash mode accepts a merged image and can start without a profile. The release workflow assembles `little-seed-full-flash.bin` from the same verified application, bootloader and partition table, and lists its SHA-256 in `SHA256SUMS.txt`. Select **Full flash** in ADV-emu to load that release asset. QEMU receives a synthetic ADC calibration value in its virtual eFuse storage for ESP-IDF builds that expect factory calibration. All firmware processing is local.
 
 The JavaScript runner accepts .js, .mjs, or a ZIP containing main.js. A module exports setup(M5), loop(M5), or both. The API includes LCD, keyboard, G0 and SIDE buttons, speaker, browser-backed SD, serial output and IR logging. JavaScript module examples can run on a static host. ZIP import uses a bundled copy of JSZip 3.10.1. [ADV-emu source and examples](https://github.com/mdmarinato/adv-emu)
 

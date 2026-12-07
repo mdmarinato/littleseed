@@ -33,7 +33,7 @@ Start a drone with `drone(seed=42, mood=cosmic, root=55, voices=4)`, or enter `d
 ## Install and test
 
 - **Cardputer ADV.** Install the application binary through Launcher using its SD menu or Web UI. Use **Fn + ;** to recall a command and **G0** to stop. [Launcher](https://github.com/bmorcelli/Launcher)
-- **ADV-emu.** Load the same application binary with its matching flash profile and send commands through the serial input. [ADV-emu setup](https://github.com/mdmarinato/adv-emu#run-an-esp32-s3-binary)
+- **ADV-emu.** Load the application binary with its matching flash profile, or choose **Full flash** if your release includes `little-seed-full-flash.bin`. Send commands through the serial input. [ADV-emu setup](https://github.com/mdmarinato/adv-emu#run-an-esp32-s3-binary)
 
 ## Attribution and use
 
