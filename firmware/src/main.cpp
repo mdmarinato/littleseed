@@ -192,13 +192,18 @@ void loop() {
     static bool previousUp = false, previousDown = false, previousLeft = false, previousRight = false;
     static bool queueBusy = false;
     static bool padHeld = false;
+    static bool redraw = true, displayedLive = false;
     static const char* padFeedback = nullptr;
     static ScreenState screen{{130, 1, 1, 40, 40, false, false, false, 0}, seed::Reply::Empty, 0, {}, {}, {}};
 
     M5Cardputer.update();
-    if (M5Cardputer.BtnA.wasPressed() && startup.ready()) queueBusy = !queue("stop()");
+    if (M5Cardputer.BtnA.wasPressed() && startup.ready()) {
+        queueBusy = !queue("stop()");
+        redraw = true;
+    }
     const auto& keys = M5Cardputer.Keyboard.keysState();
     if (M5Cardputer.Keyboard.isChange()) {
+        redraw = true;
         unsigned modifiers = (keys.fn ? seed::Hotkeys::Function : 0) | (keys.ctrl ? seed::Hotkeys::Control : 0)
             | (keys.shift ? seed::Hotkeys::Shift : 0) | (keys.alt ? seed::Hotkeys::Alternate : 0)
             | (keys.opt ? seed::Hotkeys::Option : 0);
@@ -259,11 +264,16 @@ void loop() {
         previousRight = keys.right;
     }
 
+    const unsigned previousRevision = screen.revision;
     xQueuePeek(screenStates, &screen, 0);
+    redraw |= screen.revision != previousRevision;
+    const bool live = screen.status.running || screen.key.listening;
     static unsigned lastDraw = 0;
-    if (millis() - lastDraw >= 33) {
+    if ((redraw || live || displayedLive) && millis() - lastDraw >= 33) {
         lastDraw = millis();
         draw(screen, queueBusy, padFeedback);
+        redraw = false;
+        displayedLive = live;
     }
     delay(2);
 }

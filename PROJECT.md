@@ -4,14 +4,14 @@ This is the shared development plan and technical reference for littleseed firmw
 
 ## Current status
 
-| Project | Current beta | Scope |
-| --- | --- | --- |
-| littleseed | [0.0.2 beta](https://github.com/mdmarinato/littleseed/releases/tag/v0.0.2-beta) | Ten instrument types, seeded grooves, eight mixer channels, shared delay and sidechain, performance cues, live key analysis, an exclusive drone session and terminal hotkeys. |
-| ADV-emu | [0.0.3 beta](https://github.com/mdmarinato/adv-emu/releases/tag/v0.0.3-beta) | Local QEMU, offline JavaScript and ZIP playback, 255-character serial input, and opt-in access from GitHub Pages. The official Pages deployment is pending. |
+| Delivery | Available now |
+| --- | --- |
+| [littleseed 0.0.2 beta](https://github.com/mdmarinato/littleseed/releases/tag/v0.0.2-beta) | Cardputer ADV application, matching flash profile, offline simulator and WAV demos. The engine has ten instruments, 808 and 303 sounds, seeded grooves, eight mixer channels, delay sends and sidechain, hotkeys, live key detection and an exclusive drone session. |
+| [littleseed development](https://github.com/mdmarinato/littleseed/tree/feature/session-harmony) | Minimal startup prompt, history and clear commands, plus `key()` and `transpose()`. The build produces both the Launcher application and a full-flash image. |
+| [ADV-emu 0.0.3 beta](https://github.com/mdmarinato/adv-emu/releases/tag/v0.0.3-beta) | Local QEMU, application and full-flash input, serial console, and offline JavaScript or ZIP playback. littleseed supplies LCD state and mono PCM via UART. |
+| [ADV-emu development](https://github.com/mdmarinato/adv-emu/tree/feature/littleseed-prompt) | Prefills the startup command for compatible littleseed builds. GitHub Pages publishes the interface from `main`; firmware runs in the local service. |
 
-littleseed uses the same C++ engine in the ESP32-S3 build, the WebAssembly simulator and the native WAV renderer. ADV-emu boots the application binary in Espressif QEMU with its matching flash profile. littleseed's UART bridge supplies LCD state and mono PCM. Other compatible firmware can use QEMU's UART. Direct display, keyboard and codec support is still pending for firmware that uses the board peripherals.
-
-The development build adds opt-in session harmony with `key()` and `transpose()`, and a startup prompt. These changes are planned for the next release. On the Cardputer and standalone simulator, press **Enter** at `> littleseed start`. In ADV-emu binary mode, send `littleseed start` through **Serial command** when it appears on the LCD. The `--help`, `-h` and `help` forms show startup guidance before launch and command help afterward. Use **Up** and **Down** to browse the last eight commands in the firmware or standalone simulator. `clear` and `cls` clear feedback during playback. `stop()` clears playback and returns to the open prompt.
+The native engine, WebAssembly, Chromium and ESP32-S3 build were checked. The application and full-flash images booted and played audio in ADV-emu on Linux. Physical Cardputer ADV installation and playback, the Windows package and the hosted Pages-to-local connection still need verification.
 
 ## Tuning and tonal balance
 
@@ -49,70 +49,33 @@ The source values such as −6.7 LUFS, a 22 dB bass drop at the beat, and a pad 
 
 ## Roadmap
 
-Expose each playback feature through the same lowercase terminal grammar before adding a visual control for it. Keep one command path for the firmware and simulator. Physical key labels such as `Aa` can retain their printed case. Record generated choices by seed and provide a manual command for the musical settings they vary.
-
-1. **Verify on hardware.** Test the current binary on a physical Cardputer ADV with Launcher. Check prompt entry, hotkeys, long commands, channel routing, volume, cutoff, return and drone transitions. Run a one-hour sound and latency check. Verify the packaged ADV-emu setup on Windows.
-2. **Extend generated arrangements.** Build on the session tonic, scale and transposition with progression changes and seeded variation across bass, lead and pad. Add per-step velocity and timing controls and give drum engines independent octave, envelope and resampling controls.
-3. **Calibrate the audio.** Measure the kick spectrum and bass during and between beats, check pad and lead levels per scene, and set mix headroom and true-peak targets. Define separate playback targets for rhythm and drone after listening on headphones and the built-in speaker.
-4. **Finish session controls.** Persist drone scenes and terminal pads, improve the mixer and drone views from their existing state snapshots, and measure whether stereo output and adaptive voice limits fit the hardware budget.
-5. **Extend ADV-emu compatibility.** Deploy the Pages interface with the local-service connection. Model the ST7789 display over SPI, the TCA8418 keyboard over I²C, then I²S and codec audio. Verify the board models with a separate firmware that uses those drivers directly.
-
-Native tests, Chromium and WebAssembly tests, ESP32-S3 builds, and Linux ADV-emu/QEMU smoke tests cover the current workspace. Those results cover the littleseed UART bridge. Physical Cardputer and Windows verification remain open.
+1. **Validate and package the next beta.** On a physical Cardputer ADV, verify Launcher install, boot, keyboard, speaker, filter sweep, mutes and fades, routing and drone handoff. Check timing and audio over one hour. On Windows, run the ADV-emu package and connect the hosted interface to the local service. Then tag the tested builds and verify the downloadable artifacts and checksums.
+2. **Calibrate and extend the instrument.** Measure headroom and loudness for drums, bass, lead, pad and drone on speaker and headphones. Then build shared chord progressions, seeded pitched variation and per-step velocity and timing. Keep manual input and deterministic seeds.
+3. **Extend sessions and compatibility.** Persist terminal pads and drone scenes, profile stereo and voice limits, then model ADV display, keyboard and codec peripherals for firmware that uses the hardware drivers directly.
 
 ### LauncherHub and USB installation
 
-Use **littleseed** as the public name, `littleseed` as the repository name, and **mdmarinato** as the author. Keep the release asset name `little-seed-cardputer-adv.bin` stable so LauncherHub can track future releases by filename.
+Install the stable application filename `little-seed-cardputer-adv.bin` through the Launcher SD menu or Web UI. The [official Launcher Web Flasher](https://bmorcelli.github.io/Launcher/webflasher.html) installs Launcher over USB. After the physical check, submit **littleseed** by **mdmarinato** (MIT, Cardputer ADV only) to LauncherHub with the tested release and binary. [GitHub listing precedent](https://github.com/bmorcelli/Launcher/issues/485) · [Filename tracking](https://github.com/bmorcelli/Launcher/issues/497#issuecomment-7346970628) · [M5Burner submission](https://github.com/bmorcelli/Launcher/issues/488#issuecomment-7080802111)
 
-The 0.0.2 beta application binary is published and its SHA-256 matches the release checksums. Install it from the Launcher SD menu or the Web UI served by the Launcher already running on the device. The official Launcher Web Flasher installs Launcher itself over USB. ADV-emu boots the same littleseed application binary using the matching `flash-profile.zip`. [littleseed release and checksums](https://github.com/mdmarinato/littleseed/releases/tag/v0.0.2-beta) · [Launcher Web Flasher](https://bmorcelli.github.io/Launcher/webflasher.html)
-
-1. **Verify the beta on a physical Cardputer ADV.** Install through Launcher, boot littleseed, enter `kick(techno,130,sub)`, check speaker playback, and confirm you can reopen Launcher. Record the Launcher version and installation method.
-2. **Request a LauncherHub listing.** Open an issue in the Launcher repository with the name **littleseed**, author **mdmarinato**, MIT license, and **M5Stack Cardputer ADV only**. The current Launcher source uses the `cardputer-adv` device tag. Include the tagged `v0.0.2-beta` release, the direct application binary link, and the hardware test result. Use the description “Command-line drum machine, sequencer, and drone synth for the Cardputer ADV.” Confirm whether LauncherHub tracks GitHub prereleases, then check that the entry appears on the ADV and installs over OTA. M5Burner is another submission route. LauncherHub mirrors approved M5Burner entries. [GitHub listing precedent](https://github.com/bmorcelli/Launcher/issues/485) · [Release tracking guidance](https://github.com/bmorcelli/Launcher/issues/497#issuecomment-7346970628) · [M5Burner guidance](https://github.com/bmorcelli/Launcher/issues/488#issuecomment-7080802111)
-3. **Add a standalone USB installer.** Build a separate full flash image with the matching bootloader, partition table, application and any other required flash parts. Test it from a clean flash on a physical Cardputer ADV and document its effect on an existing Launcher installation. Publish it under a distinct name and keep the application binary available for LauncherHub and ADV-emu.
+The release workflow can generate `little-seed-full-flash.bin` from the application and flash profile. This image booted in QEMU. A clean USB flash on the physical Cardputer ADV and the impact on an existing Launcher installation still need testing. The published 0.0.2 beta includes the application and flash profile.
 
 ## littleseed command reference
 
-0.0.2 implements **33 engine commands** and one terminal hotkey command. The development build adds two engine commands for session harmony. The sequencer has ten instrument types and eight simultaneous mixer channels.
-
-| Command example | Effect |
+| Area | Commands and examples |
 | --- | --- |
-| `tempo(140)` | Set the session tempo from 40 to 240 beats per minute. |
-| `kit(808)` | Select the session sounds. `808` gives the drums an 808-style kit and the bass a sine voice. `303` keeps the 808-style drums and selects a filtered saw bass. |
-| `key(c, minor)` | Set the tonic and scale for automatic bass, lead and pad pitches. Development build. |
-| `transpose(-12)` | Set the session transposition for pitched sequencer tracks. Development build. |
-| `kick(techno, 808)` | Play a kick. Patterns include `techno`, `house`, `garage`, `psytrance`, and `subculture`. Sounds include `sub` and `808`. |
-| `clap(steps=(5,13))` | Play claps on selected steps. Patterns include `house` and `psytrance`. |
-| `snare(garage)` | Play a snare. Patterns include `garage` and `psytrance`. |
-| `closed_hat(house)` | Play short hats. Patterns include `house`, `garage`, and `psytrance`. |
-| `open_hat(steps=(3,7,11,15))` | Play longer hats. Patterns include `house` and `psytrance`. |
-| `shaker(psytrance)` | Play a synthesized shaker. |
-| `percussion(three_against_four)` | Play a percussion hit every three beats against the shared four-beat bar. |
-| `bass(303, shifted)` | Play bass using `303` or `808`. Patterns include `psytrance`, `subculture`, `quantized`, and `shifted`. |
-| `lead(subculture_alt)` | Play the source note events from `subculture` or its alternate reading `subculture_alt`. |
-| `pad(subculture)` | Play sustained chords from the Subculture study. |
-| `filter((kick,bass), cutoff=45)` | Set or sweep the filter on selected instruments. |
-| `fx(all, drive=20, tremolo=15)` | Set saturation and beat-synced tremolo on selected instruments. |
-| `kick.cutoff(from=10, to=40, seconds=20)` | Sweep the kick low-pass filter from 0 to 100 over 1–300 whole seconds. |
-| `groove(house, variation=rolling, seed=42)` | Generate related rhythms for instruments using `pattern=groove`. |
-| `mixer(club)` | Load the `clean` or `club` mixer settings. |
-| `master(level=85)` | Set the final mix level. |
-| `send_master(level=65, delay=90, feedback=30)` | Set the shared delay return level, time in milliseconds, and feedback. |
-| `send((kick,bass), level=20)` | Set an instrument send to the shared return. |
-| `sidechain(source=kick, targets=(bass), send=0)` | Duck the target with the kick envelope and silence the kick in the mix. |
-| `mute(kick)` | Silence a layer at the next beat while its sequence keeps running. |
-| `fade((kick,bass), to=40, seconds=4)` | Fade the performance gain to a percentage. |
-| `fade_out(kick, seconds=2)` | Fade the layer to silence. |
-| `fade_in(kick, seconds=2)` | Fade back to the last saved performance gain. |
-| `return(kick, seconds=2)` | Restore the last saved performance gain. Omit the duration for a quick return. |
-| `drone(seed=42, mood=dark, voices=4)` | Start an exclusive drone session. |
-| `analyze()` | Listen to the rendered bass, lead and pad and report their dominant note and likely key. |
-| `drone_mutate(amount=35)` | Introduce a seeded change to the current scene. |
-| `drone_save(slot=0)` | Save the current drone settings in a session slot. |
-| `drone_load(slot=0)` | Restart a drone from a saved slot. |
-| `hotkey(fn+4, return(kick))` | Assign a terminal pad that can fill the prompt or execute directly. |
-| `stop()` | Stop the sequencer immediately or fade out the exclusive drone session. |
-| `help()` | Show command guidance. |
+| Transport and kits | `tempo(140)` (40–240 BPM), `kit(808)`, `kit(303)`, `stop()`, `help()` |
+| Drums | `kick(techno,808)`, `clap(steps=(5,13))`, `snare(garage)`, `closed_hat(house)`, `open_hat(house)`, `shaker(psytrance)`, `percussion(three_against_four)` |
+| Pitched tracks | `bass(303,shifted)`, `lead(subculture_alt)`, `pad(subculture)`, `note=`, `notes=` |
+| Rhythm and effects | `groove(house,variation=rolling,seed=42)`, `filter((kick,bass),cutoff=45)`, `fx(all,drive=20,tremolo=15)`, `kick.cutoff(10-40,20s)` |
+| Mixer | `mixer(club)`, `master(level=85)`, `send_master(level=65,delay=90,feedback=30)`, `send((kick,bass),level=20)`, `sidechain(source=kick,targets=(bass),send=0)` |
+| Performance | `mute(kick)`, `fade((kick,bass),to=40,seconds=4)`, `fade_out(kick,seconds=2)`, `fade_in(kick,seconds=2)`, `return(kick,seconds=2)` |
+| Drone and analysis | `drone(seed=42,mood=dark)`, `analyze()`, `drone_mutate(amount=35)`, `drone_save(slot=0)`, `drone_load(slot=0)` |
+| Hotkeys | `hotkey(fn+4,return(kick))` |
+| Development | `littleseed start`, `--help` or `-h`, `clear` or `cls`, `key(c,minor)`, `transpose(-12)` |
 
-Type `(`, `)`, and `&` on the physical keyboard with **Shift + 9**, **Shift + 0**, and **Shift + 7**. The original `kick(techno,130,sub)` and `kick.cutoff(10-40,20s)` forms still work. They queue at the next beat when submitted without bar-quantized changes. A cutoff sweep needs an active kick or a kick in the same chain.
+Press **Enter** at `> littleseed start` in the development build. Browse the last eight commands with **Up** and **Down**. `clear` clears feedback during playback. `stop()` leaves the prompt open. On the Cardputer, type `(`, `)` and `&` with **Shift + 9**, **Shift + 0** and **Shift + 7**.
+
+The legacy `kick(techno,130,sub)` and `kick.cutoff(10-40,20s)` forms queue at the next beat unless chained with a bar-quantized change. The cutoff sweep requires an active kick or a kick in the same chain.
 
 ## Build and verify littleseed
 
@@ -377,13 +340,13 @@ For a quick audio test, open the standalone HTML in your browser and enter the s
 
 ### GitHub Pages deployment
 
-ADV-emu 0.0.3 beta supports the connection with `--allow-pages`. The official deployment remains pending. Enable Pages for the ADV-emu repository using **Settings → Pages → Deploy from a branch → main → / (root)**.
+GitHub publishes the [ADV-emu interface](https://mdmarinato.github.io/adv-emu/) from the root of `main`. The hosted interface needs the local service with `--allow-pages` for firmware uploads.
 
 ```sh
 python3 -m server.run --profile /path/to/flash-profile --allow-pages
 ```
 
-From the hosted interface select **ESP32-S3 binary** and **Connect to local ADV-emu**. Grant local network access if the browser asks. Keep the service on port 3003. If the browser blocks the connection, open http://127.0.0.1:3003/ to run it locally. [Expected Pages URL](https://mdmarinato.github.io/adv-emu/)
+From the hosted interface select **ESP32-S3 binary** and **Connect to local ADV-emu**. Grant local network access if the browser asks. Keep the service on port 3003. If the browser blocks the connection, open http://127.0.0.1:3003/ to run it locally.
 
 ## License and credits
 
