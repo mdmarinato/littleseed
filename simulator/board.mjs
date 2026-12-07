@@ -11,7 +11,7 @@ export function mountBoard(sendKey, stop, pressPad) {
     document.getElementById('btn-g0').setAttribute('aria-label', 'G0 (stop)');
     document.getElementById('btn-g0').title = 'Stop';
     document.getElementById('btn-g0').addEventListener('click', stop);
-    document.getElementById('btn-reset').addEventListener('click', stop);
+    document.getElementById('btn-reset').addEventListener('click', () => location.reload());
 
     const keyboard = new Keyboard();
     const keypad = renderKeypad(document.getElementById('keypad'), keyboard);
@@ -41,6 +41,7 @@ export function mountBoard(sendKey, stop, pressPad) {
                 else if (key === 'del') sendKey('Backspace');
                 else if (key === 'space') sendKey(' ');
                 else if (fn && key === ';') sendKey('ArrowUp');
+                else if (fn && key === '.') sendKey('ArrowDown');
                 else if (fn && key === ',') sendKey('ArrowLeft');
                 else if (fn && key === '/') sendKey('ArrowRight');
                 else if (key.length === 1) sendKey(shift ? shifted[key] ?? key.toUpperCase() : key);
@@ -65,29 +66,27 @@ export function mountBoard(sendKey, stop, pressPad) {
                 display.setTextColor(color);
                 display.print(text);
             };
-            print(8, 8, status.drone ? 'LITTLE SEED / DRONE' : 'LITTLE SEED', 0xbfed);
             if (status.drone) {
                 const drone = status.drone;
-                print(8, 27, `${drone.root} Hz   ${drone.mood}   ${drone.phase}`);
-                print(8, 41, `SEED ${drone.seed}   ${drone.voices} VOICES`);
-            } else {
-                print(8, 27, status.running ? `${status.bpm} BPM   ${status.bar}.${status.beat}   PLAYING` : 'STOPPED');
-                print(8, 41, `CUTOFF ${status.cutoff}${status.ramping ? ` > ${status.target}` : ''}${status.queued ? '   [QUEUED]' : ''}`);
+                print(8, 8, `${drone.root} Hz   ${drone.mood}   ${drone.phase}`);
+                print(8, 24, `SEED ${drone.seed}   ${drone.voices} VOICES`);
+            } else if (status.running) {
+                print(8, 8, `${status.bpm} BPM   ${status.bar}.${status.beat}   ${status.queued ? 'QUEUED' : 'PLAYING'}`);
+                if (status.ramping) print(8, 24, `CUTOFF ${status.cutoff} > ${status.target}`);
             }
-            display.drawLine(8, 55, 231, 55, 0x3a66);
-            print(8, 63, '>', 0xbfed);
+            const promptY = status.running ? 45 : 8;
+            print(8, promptY, '>', 0xbfed);
             const columns = 37;
             const cursorRow = Math.floor(cursor / columns);
             const firstRow = Math.max(0, cursorRow - 2);
             for (let row = firstRow; row < firstRow + 3 && row * columns < line.length; ++row) {
                 const offset = row * columns;
-                print(20, 63 + 11 * (row - firstRow), line.slice(offset, offset + columns), 0xffff);
+                print(20, promptY + 11 * (row - firstRow), line.slice(offset, offset + columns), 0xffff);
             }
             const caret = 20 + (cursor % columns) * 5;
-            const caretY = 72 + 11 * (cursorRow - firstRow);
+            const caretY = promptY + 9 + 11 * (cursorRow - firstRow);
             display.drawLine(caret, caretY, caret + 4, caretY, 0xbfed);
-            print(8, 104, feedback.slice(0, 42));
-            print(8, 118, 'ENTER run   FN+; recall   G0 stop', 0xad75);
+            if (feedback) print(8, promptY + 38, feedback.slice(0, 37), 0xad75);
         }
     };
 }

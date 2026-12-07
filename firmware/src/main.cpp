@@ -24,14 +24,37 @@ struct ScreenState {
 };
 
 seed::Terminal terminal(sampleRate);
+seed::StartupPrompt startup;
 seed::Hotkeys hotkeys;
 QueueHandle_t commands;
 QueueHandle_t screenStates;
 M5Canvas canvas(&M5Cardputer.Display);
-char line[seed::lineCapacity]{};
-char previousLine[seed::lineCapacity]{};
-unsigned length = 0;
-unsigned cursor = 0;
+char line[seed::lineCapacity] = "littleseed start";
+constexpr unsigned historySize = 8;
+char history[historySize][seed::lineCapacity]{};
+char draft[seed::lineCapacity]{};
+unsigned historyNext = 0, historyCount = 0, historyOffset = 0;
+unsigned length = sizeof(seed::startCommand) - 1;
+unsigned cursor = length;
+
+void setLine(const char* text) {
+    std::strcpy(line, text);
+    length = cursor = std::strlen(line);
+}
+
+void recall(bool older) {
+    if (!startup.ready()) {
+        setLine(seed::startCommand);
+        return;
+    }
+    if (older) {
+        if (historyOffset == historyCount) return;
+        if (!historyOffset) std::strcpy(draft, line);
+        ++historyOffset;
+    } else if (historyOffset) --historyOffset;
+    else return;
+    setLine(historyOffset ? history[(historyNext + historySize - historyOffset) % historySize] : draft);
+}
 
 void play(void*) {
     // M5Unified can retain two blocks per channel while its speaker task plays them.
@@ -91,19 +114,15 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback) {
     canvas.fillScreen(0x0861);
     canvas.setTextSize(1);
     canvas.setTextColor(0xbfed);
-    canvas.setCursor(8, 8);
-    canvas.print(state.drone.active ? "LITTLE SEED / DRONE" : "LITTLE SEED");
     canvas.setTextColor(0xdedb);
-    canvas.setCursor(8, 27);
+    canvas.setCursor(8, 8);
     const auto& status = state.status;
     if (state.drone.active) {
         canvas.printf("%u Hz   %s   %s", state.drone.root, seed::droneMoodName(state.drone.mood), seed::dronePhaseName(state.drone.phase));
     } else if (status.running) {
         canvas.printf("%u BPM   %02u.%u   PLAYING", status.bpm, status.bar, status.beat);
-    } else {
-        canvas.print("STOPPED");
     }
-    canvas.setCursor(8, 41);
+    canvas.setCursor(8, 24);
     if (state.drone.active) canvas.printf("SEED %u   %u VOICES", state.drone.seed, state.drone.voices);
     else if (status.ramping) canvas.printf("CUTOFF %u > %u", status.cutoff, status.target);
     else if (state.key.listening) {
@@ -117,32 +136,35 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback) {
                 canvas.printf("%u:%c ", i + 1, *seed::instrumentName(state.mixer.channels[i].instrument));
             }
         }
-    } else canvas.printf("CUTOFF %u", status.cutoff);
+    }
     if (status.queued) canvas.print("   [QUEUED]");
-    canvas.drawFastHLine(8, 55, 224, 0x3a66);
 
+    const unsigned promptY = status.running || state.key.listening ? 45 : 8;
     canvas.setTextColor(0xbfed);
-    canvas.setCursor(8, 63);
+    canvas.setCursor(8, promptY);
     canvas.print(">");
     canvas.setTextColor(0xffff);
     const unsigned cursorRow = cursor / columns;
     const unsigned firstRow = cursorRow > 2 ? cursorRow - 2 : 0;
     const unsigned first = firstRow * columns;
     for (unsigned i = first; i < length && i < first + 3 * columns; ++i) {
-        canvas.setCursor(20 + 6 * (i % columns), 63 + 11 * (i / columns - firstRow));
+        canvas.setCursor(20 + 6 * (i % columns), promptY + 11 * (i / columns - firstRow));
         canvas.write(line[i]);
     }
-    canvas.drawFastHLine(20 + 6 * (cursor % columns), 72 + 11 * (cursorRow - firstRow), 5, 0xbfed);
+    canvas.drawFastHLine(20 + 6 * (cursor % columns), promptY + 9 + 11 * (cursorRow - firstRow), 5, 0xbfed);
 
     canvas.setTextColor(0xad75);
-    canvas.setCursor(8, 104);
+    canvas.setCursor(8, promptY + 38);
     if (busy) canvas.print("Audio queue busy. Try again.");
     else if (padFeedback) canvas.print(padFeedback);
     else if (state.reply == seed::Reply::Help) canvas.print("kit(808)  kick(techno,808)");
-    else if (state.revision) canvas.print(seed::message(state.reply));
-    else canvas.print("Type help() or kick(techno,130,sub)");
-    canvas.setCursor(8, 118);
-    canvas.print(state.reply == seed::Reply::Help ? "bass(303)  clap()  stop()" : "ENTER run   FN+; recall   G0 stop");
+    else if (state.revision && state.reply != seed::Reply::Stopped) canvas.print(seed::message(state.reply));
+    if (state.reply == seed::Reply::Help && !padFeedback) {
+        canvas.setCursor(8, promptY + 51);
+        canvas.print("bass(303)  clap()  stop()");
+        canvas.setCursor(8, promptY + 64);
+        canvas.print("ENTER run   FN+; recall   G0 stop");
+    }
     canvas.pushSprite(0, 0);
 }
 
@@ -167,14 +189,14 @@ void setup() {
 void loop() {
     static char previousWord[seed::lineCapacity]{};
     static bool previousEnter = false, previousBackspace = false;
-    static bool previousUp = false, previousLeft = false, previousRight = false;
+    static bool previousUp = false, previousDown = false, previousLeft = false, previousRight = false;
     static bool queueBusy = false;
     static bool padHeld = false;
     static const char* padFeedback = nullptr;
     static ScreenState screen{{130, 1, 1, 40, 40, false, false, false, 0}, seed::Reply::Empty, 0, {}, {}, {}};
 
     M5Cardputer.update();
-    if (M5Cardputer.BtnA.wasPressed()) queueBusy = !queue("stop()");
+    if (M5Cardputer.BtnA.wasPressed() && startup.ready()) queueBusy = !queue("stop()");
     const auto& keys = M5Cardputer.Keyboard.keysState();
     if (M5Cardputer.Keyboard.isChange()) {
         unsigned modifiers = (keys.fn ? seed::Hotkeys::Function : 0) | (keys.ctrl ? seed::Hotkeys::Control : 0)
@@ -189,11 +211,10 @@ void loop() {
                 ++keyCount;
             }
         }
-        const auto match = keyCount <= 2 ? hotkeys.match(modifiers, chord[0], chord[1]) : seed::Hotkeys::Match{nullptr, false};
+        const auto match = startup.ready() && keyCount <= 2 ? hotkeys.match(modifiers, chord[0], chord[1]) : seed::Hotkeys::Match{nullptr, false};
         const bool triggerPad = match.command && !padHeld;
         if (triggerPad) {
-            std::strcpy(line, match.command);
-            length = cursor = std::strlen(line);
+            setLine(match.command);
             padFeedback = "Hotkey loaded";
             padHeld = true;
         } else if (!padHeld) {
@@ -207,24 +228,33 @@ void loop() {
         previousWord[count] = '\0';
 
         if (keys.backspace && !previousBackspace) erase();
-        if (keys.up && !previousUp) {
-            std::strcpy(line, previousLine);
-            length = cursor = std::strlen(line);
-        }
+        if (keys.up && !previousUp) recall(true);
+        if (keys.down && !previousDown) recall(false);
         if (keys.left && !previousLeft && cursor) --cursor;
         if (keys.right && !previousRight && cursor < length) ++cursor;
         if (((keys.enter && !previousEnter) || (triggerPad && match.execute)) && length) {
-            padFeedback = hotkeys.configure(line);
-            queueBusy = !padFeedback && !queue(line);
-            if (!queueBusy) {
-                std::strcpy(previousLine, line);
-                length = cursor = 0;
-                line[0] = '\0';
+            if (!startup.ready()) {
+                const auto reply = startup.submit(line);
+                padFeedback = startup.ready() ? nullptr : seed::message(reply);
+                setLine(startup.ready() ? "" : seed::startCommand);
+            } else {
+                padFeedback = hotkeys.configure(line);
+                queueBusy = !padFeedback && !queue(line);
+                if (!queueBusy) {
+                    if (!historyCount || std::strcmp(line, history[(historyNext + historySize - 1) % historySize]) != 0) {
+                        std::strcpy(history[historyNext], line);
+                        historyNext = (historyNext + 1) % historySize;
+                        if (historyCount < historySize) ++historyCount;
+                    }
+                    historyOffset = 0;
+                    setLine("");
+                }
             }
         }
         previousEnter = keys.enter;
         previousBackspace = keys.backspace;
         previousUp = keys.up;
+        previousDown = keys.down;
         previousLeft = keys.left;
         previousRight = keys.right;
     }

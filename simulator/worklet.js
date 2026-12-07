@@ -77,4 +77,4 @@ class SeedProcessor extends AudioWorkletProcessor {
     }
 }
 
-registerProcessor('little-seed', SeedProcessor);
+registerProcessor('littleseed', SeedProcessor);

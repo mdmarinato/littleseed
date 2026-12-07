@@ -148,6 +148,8 @@ public:
         return *next_ == '\0';
     }
 
+    bool helpFlag() { return (take("--help") || take("-h")) && end(); }
+
 private:
     static bool noteName(const char*& cursor, int& value) {
         char name = *cursor;
@@ -251,6 +253,21 @@ unsigned readHotkeyChord(Input& input) {
 
 } // namespace
 
+Reply StartupPrompt::submit(const char* line) {
+    if (ready_) return Reply::Empty;
+    Input input(line);
+    const bool named = input.word("littleseed");
+    if (named && input.word("start") && input.end()) {
+        ready_ = true;
+        return Reply::SessionReady;
+    }
+    if (input.helpFlag() || (!named && input.word("help") &&
+        (input.end() || (input.take("(") && input.take(")") && input.end())))) {
+        return Reply::StartHelp;
+    }
+    return Reply::StartRequired;
+}
+
 const char* Hotkeys::configure(const char* line) {
     Input input(line);
     if (!input.word("hotkey")) return nullptr;
@@ -353,6 +370,10 @@ const char* message(Reply reply) {
         case Reply::LineTooLong: return "Command is too long";
         case Reply::KeyArguments: return "Use key(a, minor) or key(off)";
         case Reply::TransposeArguments: return "Transpose: -24 to +24 semitones";
+        case Reply::StartRequired: return "Run littleseed start. See --help.";
+        case Reply::StartHelp: return "Enter littleseed start to begin.";
+        case Reply::SessionReady: return "Ready. Type --help for commands.";
+        case Reply::Cleared: return "";
     }
     return "";
 }
@@ -885,8 +906,14 @@ Reply Terminal::submit(const char* line) {
 
     Input input(line);
     if (input.end()) return Reply::Empty;
+    Input shell(input);
+    const bool named = shell.word("littleseed");
+    if (shell.helpFlag()) return Reply::Help;
+    if (named && shell.word("start") && shell.end()) return Reply::SessionReady;
+    Input clear(input);
+    if ((clear.word("clear") || clear.word("cls")) && clear.end()) return Reply::Cleared;
     if (input.word("help")) {
-        return input.take("(") && input.take(")") && input.end() ? Reply::Help : Reply::Syntax;
+        return input.end() || (input.take("(") && input.take(")") && input.end()) ? Reply::Help : Reply::Syntax;
     }
     if (input.word("stop")) {
         if (!input.take("(") || !input.take(")") || !input.end()) return Reply::Syntax;

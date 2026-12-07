@@ -73,7 +73,21 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
     await field.press('Enter');
   };
 
-  await submit('help()');
+  assert.equal(await field.inputValue(), 'littleseed start');
+  assert.equal(await page.locator('.status').isVisible(), false);
+  assert.equal(await page.locator('#feedback').isVisible(), false);
+  await submit('kick()');
+  await feedback('Run littleseed start. See --help.');
+  assert.equal(await field.inputValue(), 'littleseed start');
+  assert.equal(await page.evaluate(() => typeof window.readPeak), 'undefined');
+  await submit('-h');
+  await feedback('Enter littleseed start to begin.');
+  await field.press('Enter');
+  await feedback('');
+  assert.equal(await field.inputValue(), '');
+  assert.equal(await page.locator('.status').isVisible(), false);
+
+  await submit('--help');
   await feedback('tempo / kit / instruments / stop');
   assert.equal(await page.locator('#help').isVisible(), true);
 
@@ -94,8 +108,20 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await submit('kick(techno,140,sub)');
   await feedback('Queued for next beat');
   await page.waitForFunction(() => /140 BPM/.test(document.querySelector('#position').textContent));
+  await field.fill('draft');
+  await field.press('ArrowUp');
+  assert.equal(await field.inputValue(), 'kick(techno,140,sub)');
+  await field.press('ArrowUp');
+  assert.equal(await field.inputValue(), 'kick(techno,170,sub) && invalid()');
+  await field.press('ArrowDown');
+  await field.press('ArrowDown');
+  assert.equal(await field.inputValue(), 'draft');
+  await submit('cls');
+  await feedback('');
+  assert.match(await page.locator('#position').textContent(), /140 BPM/);
   await field.press('Escape');
   await feedback('Stopped');
+  assert.equal(await page.locator('#feedback').isVisible(), false);
   await page.waitForFunction(() => window.readPeak?.() === 0);
 
   await submit('kit(808) && kick(house) && bass(303, shifted) && clap(steps=(5,13))');

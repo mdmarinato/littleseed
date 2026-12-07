@@ -1,17 +1,17 @@
-# Little Seed and ADV-emu
+# littleseed and ADV-emu
 
-This is the shared development plan and technical reference for Little Seed firmware, its standalone simulator, and ADV-emu.
+This is the shared development plan and technical reference for littleseed firmware, its standalone simulator, and ADV-emu.
 
 ## Current status
 
 | Project | Current beta | Scope |
 | --- | --- | --- |
-| Little Seed | [0.0.2 beta](https://github.com/mdmarinato/littleseed/releases/tag/v0.0.2-beta) | Ten instrument types, seeded grooves, eight mixer channels, shared delay and sidechain, performance cues, live key analysis, an exclusive drone session and terminal hotkeys. |
+| littleseed | [0.0.2 beta](https://github.com/mdmarinato/littleseed/releases/tag/v0.0.2-beta) | Ten instrument types, seeded grooves, eight mixer channels, shared delay and sidechain, performance cues, live key analysis, an exclusive drone session and terminal hotkeys. |
 | ADV-emu | [0.0.3 beta](https://github.com/mdmarinato/adv-emu/releases/tag/v0.0.3-beta) | Local QEMU, offline JavaScript and ZIP playback, 255-character serial input, and opt-in access from GitHub Pages. The official Pages deployment is pending. |
 
-Little Seed uses the same C++ engine in the ESP32-S3 build, the WebAssembly simulator and the native WAV renderer. ADV-emu boots the application binary in Espressif QEMU with its matching flash profile. Little Seed's UART bridge supplies LCD state and mono PCM. Other compatible firmware can use QEMU's UART. Direct display, keyboard and codec support is still pending for firmware that uses the board peripherals.
+littleseed uses the same C++ engine in the ESP32-S3 build, the WebAssembly simulator and the native WAV renderer. ADV-emu boots the application binary in Espressif QEMU with its matching flash profile. littleseed's UART bridge supplies LCD state and mono PCM. Other compatible firmware can use QEMU's UART. Direct display, keyboard and codec support is still pending for firmware that uses the board peripherals.
 
-The development build adds opt-in session harmony with `key()` and `transpose()`. These commands are planned for the next release.
+The development build adds opt-in session harmony with `key()` and `transpose()`, and a startup prompt. These changes are planned for the next release. On the Cardputer and standalone simulator, press **Enter** at `> littleseed start`. In ADV-emu binary mode, send `littleseed start` through **Serial command** when it appears on the LCD. The `--help`, `-h` and `help` forms show startup guidance before launch and command help afterward. Use **Up** and **Down** to browse the last eight commands in the firmware or standalone simulator. `clear` and `cls` clear feedback during playback. `stop()` clears playback and returns to the open prompt.
 
 ## Tuning and tonal balance
 
@@ -57,19 +57,19 @@ Expose each playback feature through the same lowercase terminal grammar before 
 4. **Finish session controls.** Persist drone scenes and terminal pads, improve the mixer and drone views from their existing state snapshots, and measure whether stereo output and adaptive voice limits fit the hardware budget.
 5. **Extend ADV-emu compatibility.** Deploy the Pages interface with the local-service connection. Model the ST7789 display over SPI, the TCA8418 keyboard over I²C, then I²S and codec audio. Verify the board models with a separate firmware that uses those drivers directly.
 
-Native tests, Chromium and WebAssembly tests, ESP32-S3 builds, and Linux ADV-emu/QEMU smoke tests cover the current workspace. Those results cover the Little Seed UART bridge. Physical Cardputer and Windows verification remain open.
+Native tests, Chromium and WebAssembly tests, ESP32-S3 builds, and Linux ADV-emu/QEMU smoke tests cover the current workspace. Those results cover the littleseed UART bridge. Physical Cardputer and Windows verification remain open.
 
 ### LauncherHub and USB installation
 
-Use **Little Seed** as the public name, `littleseed` as the repository name, and **mdmarinato** as the author. Keep the release asset name `little-seed-cardputer-adv.bin` stable so LauncherHub can track future releases by filename.
+Use **littleseed** as the public name, `littleseed` as the repository name, and **mdmarinato** as the author. Keep the release asset name `little-seed-cardputer-adv.bin` stable so LauncherHub can track future releases by filename.
 
-The 0.0.2 beta application binary is published and its SHA-256 matches the release checksums. Install it from the Launcher SD menu or the Web UI served by the Launcher already running on the device. The official Launcher Web Flasher installs Launcher itself over USB. ADV-emu boots the same Little Seed application binary using the matching `flash-profile.zip`. [Little Seed release and checksums](https://github.com/mdmarinato/littleseed/releases/tag/v0.0.2-beta) · [Launcher Web Flasher](https://bmorcelli.github.io/Launcher/webflasher.html)
+The 0.0.2 beta application binary is published and its SHA-256 matches the release checksums. Install it from the Launcher SD menu or the Web UI served by the Launcher already running on the device. The official Launcher Web Flasher installs Launcher itself over USB. ADV-emu boots the same littleseed application binary using the matching `flash-profile.zip`. [littleseed release and checksums](https://github.com/mdmarinato/littleseed/releases/tag/v0.0.2-beta) · [Launcher Web Flasher](https://bmorcelli.github.io/Launcher/webflasher.html)
 
-1. **Verify the beta on a physical Cardputer ADV.** Install through Launcher, boot Little Seed, enter `kick(techno,130,sub)`, check speaker playback, and confirm you can reopen Launcher. Record the Launcher version and installation method.
-2. **Request a LauncherHub listing.** Open an issue in the Launcher repository with the name **Little Seed**, author **mdmarinato**, MIT license, and **M5Stack Cardputer ADV only**. The current Launcher source uses the `cardputer-adv` device tag. Include the tagged `v0.0.2-beta` release, the direct application binary link, and the hardware test result. Use the description “Command-line drum machine, sequencer, and drone synth for the Cardputer ADV.” Confirm whether LauncherHub tracks GitHub prereleases, then check that the entry appears on the ADV and installs over OTA. M5Burner is another submission route. LauncherHub mirrors approved M5Burner entries. [GitHub listing precedent](https://github.com/bmorcelli/Launcher/issues/485) · [Release tracking guidance](https://github.com/bmorcelli/Launcher/issues/497#issuecomment-7346970628) · [M5Burner guidance](https://github.com/bmorcelli/Launcher/issues/488#issuecomment-7080802111)
+1. **Verify the beta on a physical Cardputer ADV.** Install through Launcher, boot littleseed, enter `kick(techno,130,sub)`, check speaker playback, and confirm you can reopen Launcher. Record the Launcher version and installation method.
+2. **Request a LauncherHub listing.** Open an issue in the Launcher repository with the name **littleseed**, author **mdmarinato**, MIT license, and **M5Stack Cardputer ADV only**. The current Launcher source uses the `cardputer-adv` device tag. Include the tagged `v0.0.2-beta` release, the direct application binary link, and the hardware test result. Use the description “Command-line drum machine, sequencer, and drone synth for the Cardputer ADV.” Confirm whether LauncherHub tracks GitHub prereleases, then check that the entry appears on the ADV and installs over OTA. M5Burner is another submission route. LauncherHub mirrors approved M5Burner entries. [GitHub listing precedent](https://github.com/bmorcelli/Launcher/issues/485) · [Release tracking guidance](https://github.com/bmorcelli/Launcher/issues/497#issuecomment-7346970628) · [M5Burner guidance](https://github.com/bmorcelli/Launcher/issues/488#issuecomment-7080802111)
 3. **Add a standalone USB installer.** Build a separate full flash image with the matching bootloader, partition table, application and any other required flash parts. Test it from a clean flash on a physical Cardputer ADV and document its effect on an existing Launcher installation. Publish it under a distinct name and keep the application binary available for LauncherHub and ADV-emu.
 
-## Little Seed command reference
+## littleseed command reference
 
 0.0.2 implements **33 engine commands** and one terminal hotkey command. The development build adds two engine commands for session harmony. The sequencer has ten instrument types and eight simultaneous mixer channels.
 
@@ -114,7 +114,7 @@ The 0.0.2 beta application binary is published and its SHA-256 matches the relea
 
 Type `(`, `)`, and `&` on the physical keyboard with **Shift + 9**, **Shift + 0**, and **Shift + 7**. The original `kick(techno,130,sub)` and `kick.cutoff(10-40,20s)` forms still work. They queue at the next beat when submitted without bar-quantized changes. A cutoff sweep needs an active kick or a kick in the same chain.
 
-## Build and verify Little Seed
+## Build and verify littleseed
 
 Use a C++17 compiler and Make for the native checks and WAV demo.
 
@@ -278,7 +278,7 @@ The original shared C++ drone engine uses up to six paired wavetable voices with
 | `air`, `drift`, `time`, `bloom`, `space`, `sub`, `volume` | Macros from 0–100. `safe=on` caps the drone gain at 50% by default. |
 | `journey`, `evolve` | Journey length from 1–60 minutes. Periodic mutation interval from 0–600 seconds. Zero disables timed mutations between journey loops. |
 
-The drone session follows the supplied DRONEGEN brief. Inspiration includes tonic and interval layers and journeys from mdrone, mood-based generation from Mantice, and the browser-first workflow of Ambience. Little Seed uses its existing mono output. Hardware endurance, stereo headphone output, persistent banks and adaptive voice throttling remain future work. [mdrone](https://github.com/gdamdam/mdrone) · [Mantice](https://github.com/bassimatte/mantice) · [Ambience reference at the reviewed revision](https://github.com/xow/ambience/tree/36901c2b776546ca40d679656f89fe9795aaecec)
+The drone session follows the supplied DRONEGEN brief. Inspiration includes tonic and interval layers and journeys from mdrone, mood-based generation from Mantice, and the browser-first workflow of Ambience. littleseed uses its existing mono output. Hardware endurance, stereo headphone output, persistent banks and adaptive voice throttling remain future work. [mdrone](https://github.com/gdamdam/mdrone) · [Mantice](https://github.com/bassimatte/mantice) · [Ambience reference at the reviewed revision](https://github.com/xow/ambience/tree/36901c2b776546ca40d679656f89fe9795aaecec)
 
 ### Live key analysis
 
@@ -334,13 +334,13 @@ These steps are for Windows x64. The beta was tested on Linux with Espressif QEM
 Install Python 3.12 or later and save the other four files to **Downloads**. [Python for Windows](https://www.python.org/downloads/windows/)
 
 - [ADV-emu 0.0.3 Beta ZIP](https://github.com/mdmarinato/adv-emu/releases/download/v0.0.3-beta/adv-emu-0.0.3-beta.zip)
-- [Little Seed 0.0.2 Beta firmware](https://github.com/mdmarinato/littleseed/releases/download/v0.0.2-beta/little-seed-cardputer-adv.bin)
-- [Little Seed flash profile ZIP](https://github.com/mdmarinato/littleseed/releases/download/v0.0.2-beta/flash-profile.zip)
+- [littleseed 0.0.2 Beta firmware](https://github.com/mdmarinato/littleseed/releases/download/v0.0.2-beta/little-seed-cardputer-adv.bin)
+- [littleseed flash profile ZIP](https://github.com/mdmarinato/littleseed/releases/download/v0.0.2-beta/flash-profile.zip)
 - [Espressif QEMU for Windows x64](https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20260417/qemu-xtensa-softmmu-esp_develop_9.2.2_20260417-x86_64-w64-mingw32.tar.xz)
 
 ### Start the local service
 
-Open PowerShell and extract the archives. The flash profile supplies the bootloader and partition table for the Little Seed application binary.
+Open PowerShell and extract the archives. The flash profile supplies the bootloader and partition table for the littleseed application binary.
 
 ```powershell
 Set-Location "$HOME\Downloads"
@@ -365,7 +365,7 @@ py -3 -m server.run --profile ..\flash-profile --qemu "$qemu"
 
 1. Open [the local ADV-emu interface](http://127.0.0.1:3003/) in Chrome or Edge.
 2. Select **ESP32-S3 binary**, choose **Application**, and open `little-seed-cardputer-adv.bin`.
-3. Click **Run QEMU**. Once the board LCD shows **STOPPED**, enter the following line in **Serial command** and click **Send**.
+3. Click **Run QEMU**. If the board LCD shows `> littleseed start`, send `littleseed start` in **Serial command** to open the session. Then enter the following line and click **Send**.
 
    ```text
    kick(techno,130,sub) && kick.cutoff(10-40,20s)
@@ -373,7 +373,7 @@ py -3 -m server.run --profile ..\flash-profile --qemu "$qemu"
 
 The firmware plays one sub kick per beat at 130 BPM and sweeps the cutoff from 10 to 40 over 20 seconds. Click **G0** to stop the kick or **Stop** to end the QEMU session.
 
-For a quick audio test, open the standalone HTML in your browser and enter the same command. [Little Seed browser simulator](https://github.com/mdmarinato/littleseed/releases/download/v0.0.2-beta/simulator.html)
+For a quick audio test, open the standalone HTML in your browser and enter the same command. [littleseed browser simulator](https://github.com/mdmarinato/littleseed/releases/download/v0.0.2-beta/simulator.html)
 
 ### GitHub Pages deployment
 
@@ -387,9 +387,9 @@ From the hosted interface select **ESP32-S3 binary** and **Connect to local ADV-
 
 ## License and credits
 
-Little Seed's original code is MIT. The bundled standalone browser work includes GPL-3.0-only board controls from **ADV-emu by mdmarinato** and AGPL-3.0-or-later Cardputer ADV art from **Velxio by David Montero Crespo**. The HTML embeds the license texts. [Little Seed license](LICENSE) · [ADV-emu](https://github.com/mdmarinato/adv-emu) · [Original Velxio asset](https://github.com/davidmonterocrespo24/velxio/blob/a7336ecd038c066bec0d33cba4edae4fb727796b/docs/img/boards/cardputer-adv.png)
+littleseed's original code is MIT. The bundled standalone browser work includes GPL-3.0-only board controls from **ADV-emu by mdmarinato** and AGPL-3.0-or-later Cardputer ADV art from **Velxio by David Montero Crespo**. The HTML embeds the license texts. [littleseed license](LICENSE) · [ADV-emu](https://github.com/mdmarinato/adv-emu) · [Original Velxio asset](https://github.com/davidmonterocrespo24/velxio/blob/a7336ecd038c066bec0d33cba4edae4fb727796b/docs/img/boards/cardputer-adv.png)
 
-Design references are archived locally with their upstream commit and license. The synthesis implementation is original Little Seed code.
+Design references are archived locally with their upstream commit and license. The synthesis implementation is original littleseed code.
 
 - **Aciduino** for independent bass and drum step sequencing. [Upstream](https://github.com/midilab/aciduino) · [Local snapshot](data/references/upstream/aciduino/)
 - **AcidBox** for concurrent acid bass and drum synthesis on ESP32. [Upstream](https://github.com/copych/AcidBox) · [Local snapshot](data/references/upstream/AcidBox/)

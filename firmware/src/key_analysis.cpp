@@ -123,7 +123,7 @@ void KeyAnalysis::estimate() {
             dominant = strongest;
             note = strongestNote;
         }
-        // A Little Seed bass voice is monophonic. Keep its fundamental so its
+        // A littleseed bass voice is monophonic. Keep its fundamental so its
         // oscillator harmonics cannot manufacture an apparent chord.
         if (!channel) notes[strongestNote % 12] += 1;
         else for (unsigned pitch = 0; pitch < 12; ++pitch) notes[pitch] += peaks[pitch] / totalPeaks;

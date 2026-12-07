@@ -14,10 +14,21 @@ enum class Reply {
     NeedsKick, EffectArguments, MixerArguments, ChannelUnavailable, GrooveArguments,
     PerformanceArguments, DroneStarted, DroneArguments, DroneExclusive, DroneSlotEmpty,
     Analyzing, AnalysisFrozen, AnalysisArguments, DroneListening, QueueFull, LineTooLong,
-    KeyArguments, TransposeArguments
+    KeyArguments, TransposeArguments, StartRequired, StartHelp, SessionReady, Cleared
 };
 
 const char* message(Reply reply);
+
+inline constexpr char startCommand[] = "littleseed start";
+
+class StartupPrompt {
+public:
+    Reply submit(const char* line);
+    bool ready() const { return ready_; }
+
+private:
+    bool ready_ = false;
+};
 
 class Hotkeys {
 public:

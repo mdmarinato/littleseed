@@ -1,4 +1,4 @@
-# Little Seed for M5Stack Cardputer ADV
+# littleseed for M5Stack Cardputer ADV
 
 Command-line music instrument for M5Stack Cardputer ADV with a drum machine, sequencer and drone synth.
 
@@ -6,9 +6,11 @@ Play from the terminal, one instrument at a time or from a seeded groove.
 
 **[Download firmware 0.0.2 Beta](https://github.com/mdmarinato/littleseed/releases/download/v0.0.2-beta/little-seed-cardputer-adv.bin)** · **[Download standalone simulator](https://github.com/mdmarinato/littleseed/releases/download/v0.0.2-beta/simulator.html)**
 
-[Release notes and demos](https://github.com/mdmarinato/littleseed/releases/tag/v0.0.2-beta) · [Commands](PROJECT.md#little-seed-command-reference) · [Build](PROJECT.md#build-and-verify-little-seed) · [Development plan](PROJECT.md#roadmap)
+[Release notes and demos](https://github.com/mdmarinato/littleseed/releases/tag/v0.0.2-beta) · [Commands](PROJECT.md#littleseed-command-reference) · [Build](PROJECT.md#build-and-verify-littleseed) · [Development plan](PROJECT.md#roadmap)
 
 ## Quick start
+
+In the development build, press **Enter** at `> littleseed start` to open the session. Use `--help` for commands and `clear` or `cls` to clear terminal feedback during playback.
 
 Open the standalone HTML in Chrome or Chromium and paste this line into the terminal.
 
@@ -37,4 +39,4 @@ Start a drone with `drone(seed=42, mood=cosmic, root=55, voices=4)`, or enter `d
 
 ## Attribution and use
 
-Little Seed by mdmarinato is distributed under MIT. The standalone simulator includes [ADV-emu](https://github.com/mdmarinato/adv-emu) controls under GPL-3.0-only and Velxio artwork by David Montero Crespo under AGPL-3.0-or-later. [License](LICENSE) · [References and credits](PROJECT.md#license-and-credits)
+littleseed by mdmarinato is distributed under MIT. The standalone simulator includes [ADV-emu](https://github.com/mdmarinato/adv-emu) controls under GPL-3.0-only and Velxio artwork by David Montero Crespo under AGPL-3.0-or-later. [License](LICENSE) · [References and credits](PROJECT.md#license-and-credits)

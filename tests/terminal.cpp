@@ -45,6 +45,24 @@ void parser() {
     assert(engine.submit("kick(techno,180,sub)") == Reply::QueueFull);
 }
 
+void startupPrompt() {
+    seed::StartupPrompt prompt;
+    assert(!prompt.ready());
+    assert(prompt.submit("kick()") == Reply::StartRequired);
+    assert(prompt.submit("hotkey(fn+4, kick())") == Reply::StartRequired);
+    assert(prompt.submit("littleseed start && kick()") == Reply::StartRequired);
+    assert(prompt.submit("--help") == Reply::StartHelp);
+    assert(prompt.submit("littleseed -h") == Reply::StartHelp);
+    assert(!prompt.ready());
+    assert(prompt.submit(" littleseed  start ") == Reply::SessionReady);
+    assert(prompt.ready());
+    assert(prompt.submit("kick()") == Reply::Empty);
+    Terminal engine(rate);
+    assert(engine.submit("-h") == Reply::Help);
+    assert(engine.submit("littleseed --help") == Reply::Help);
+    assert(engine.submit("--help && kick()") == Reply::Syntax);
+}
+
 void clock() {
     Terminal engine(rate);
     assert(render(engine, 256) == 0);
@@ -375,6 +393,7 @@ void sessionHarmony() {
 
 int main() {
     parser();
+    startupPrompt();
     clock();
     automation();
     instruments();
