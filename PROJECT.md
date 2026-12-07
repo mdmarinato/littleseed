@@ -6,8 +6,7 @@ This is the shared development plan and technical reference for littleseed firmw
 
 | Delivery | Available now |
 | --- | --- |
-| [littleseed 0.0.2 beta](https://github.com/mdmarinato/littleseed/releases/tag/v0.0.2-beta) | Cardputer ADV application, matching flash profile, offline simulator and WAV demos. The engine has ten instruments, 808 and 303 sounds, seeded grooves, eight mixer channels, delay sends and sidechain, hotkeys, live key detection and an exclusive drone session. |
-| [littleseed development](https://github.com/mdmarinato/littleseed/tree/feature/session-harmony) | Minimal startup prompt, history and clear commands, plus `key()` and `transpose()`. The build produces both the Launcher application and a full-flash image. |
+| [littleseed 0.0.3 beta](https://github.com/mdmarinato/littleseed/releases/tag/v0.0.3-beta) | Launcher application, flash profile, full-flash image, offline simulator and WAV demos. Ten instruments, 303 and 808 sounds, seeded grooves, eight mixer channels, delay and sidechain, hotkeys, live key detection and drone. This beta adds the startup prompt, history and clear commands, session key and transposition. |
 | [ADV-emu 0.0.3 beta](https://github.com/mdmarinato/adv-emu/releases/tag/v0.0.3-beta) | Local QEMU, application and full-flash input, serial console, and offline JavaScript or ZIP playback. littleseed supplies LCD state and mono PCM via UART. |
 | [ADV-emu development](https://github.com/mdmarinato/adv-emu/tree/feature/littleseed-prompt) | Prefills the startup command for compatible littleseed builds. GitHub Pages publishes the interface from `main`; firmware runs in the local service. |
 
@@ -49,7 +48,7 @@ The source values such as −6.7 LUFS, a 22 dB bass drop at the beat, and a pad 
 
 ## Roadmap
 
-1. **Validate and package the next beta.** On a physical Cardputer ADV, verify Launcher install, boot, keyboard, speaker, filter sweep, mutes and fades, routing and drone handoff. Check timing and audio over one hour. On Windows, run the ADV-emu package and connect the hosted interface to the local service. Then tag the tested builds and verify the downloadable artifacts and checksums.
+1. **Test 0.0.3 on hardware.** On a physical Cardputer ADV, verify Launcher install, boot, keyboard, speaker, filter sweep, mutes and fades, routing and drone handoff. Check timing and audio over one hour. On Windows, run the ADV-emu package and connect the hosted interface to the local service. Record the results before deciding what to change in the next release.
 2. **Calibrate and extend the instrument.** Measure headroom and loudness for drums, bass, lead, pad and drone on speaker and headphones. Then build shared chord progressions, seeded pitched variation and per-step velocity and timing. Keep manual input and deterministic seeds.
 3. **Extend sessions and compatibility.** Persist terminal pads and drone scenes, profile stereo and voice limits, then model ADV display, keyboard and codec peripherals for firmware that uses the hardware drivers directly.
 
@@ -57,7 +56,7 @@ The source values such as −6.7 LUFS, a 22 dB bass drop at the beat, and a pad 
 
 Install the stable application filename `little-seed-cardputer-adv.bin` through the Launcher SD menu or Web UI. The [official Launcher Web Flasher](https://bmorcelli.github.io/Launcher/webflasher.html) installs Launcher over USB. After the physical check, submit **littleseed** by **mdmarinato** (MIT, Cardputer ADV only) to LauncherHub with the tested release and binary. [GitHub listing precedent](https://github.com/bmorcelli/Launcher/issues/485) · [Filename tracking](https://github.com/bmorcelli/Launcher/issues/497#issuecomment-7346970628) · [M5Burner submission](https://github.com/bmorcelli/Launcher/issues/488#issuecomment-7080802111)
 
-The release workflow can generate `little-seed-full-flash.bin` from the application and flash profile. This image booted in QEMU. A clean USB flash on the physical Cardputer ADV and the impact on an existing Launcher installation still need testing. The published 0.0.2 beta includes the application and flash profile.
+The 0.0.3 beta includes `little-seed-full-flash.bin` built from the matching application and flash profile. This image booted in QEMU. A clean USB flash on the physical Cardputer ADV and its effect on an existing Launcher installation still need testing.
 
 ## littleseed command reference
 
@@ -71,9 +70,9 @@ The release workflow can generate `little-seed-full-flash.bin` from the applicat
 | Performance | `mute(kick)`, `fade((kick,bass),to=40,seconds=4)`, `fade_out(kick,seconds=2)`, `fade_in(kick,seconds=2)`, `return(kick,seconds=2)` |
 | Drone and analysis | `drone(seed=42,mood=dark)`, `analyze()`, `drone_mutate(amount=35)`, `drone_save(slot=0)`, `drone_load(slot=0)` |
 | Hotkeys | `hotkey(fn+4,return(kick))` |
-| Development | `littleseed start`, `--help` or `-h`, `clear` or `cls`, `key(c,minor)`, `transpose(-12)` |
+| Terminal and harmony | `littleseed start`, `--help` or `-h`, `clear` or `cls`, `key(c,minor)`, `transpose(-12)` |
 
-Press **Enter** at `> littleseed start` in the development build. Browse the last eight commands with **Up** and **Down**. `clear` clears feedback during playback. `stop()` leaves the prompt open. On the Cardputer, type `(`, `)` and `&` with **Shift + 9**, **Shift + 0** and **Shift + 7**.
+Press **Enter** at `> littleseed start` in 0.0.3. Browse the last eight commands with **Up** and **Down**. `clear` clears feedback during playback. `stop()` leaves the prompt open. On the Cardputer, type `(`, `)` and `&` with **Shift + 9**, **Shift + 0** and **Shift + 7**.
 
 The legacy `kick(techno,130,sub)` and `kick.cutoff(10-40,20s)` forms queue at the next beat unless chained with a bar-quantized change. The cutoff sweep requires an active kick or a kick in the same chain.
 
@@ -138,7 +137,7 @@ Bass, lead and pad accept a single pitch with `note=a1` or a list with `notes=(a
 
 ### Session harmony
 
-In the development build, set a tonic and scale before starting the sequencer or change them during playback.
+Set a tonic and scale before starting the sequencer or change them during playback.
 
 ```text
 key(f#, minor) && kick(house) && bass(303, shifted) && lead() && pad()
@@ -297,8 +296,8 @@ These steps are for Windows x64. The beta was tested on Linux with Espressif QEM
 Install Python 3.12 or later and save the other four files to **Downloads**. [Python for Windows](https://www.python.org/downloads/windows/)
 
 - [ADV-emu 0.0.3 Beta ZIP](https://github.com/mdmarinato/adv-emu/releases/download/v0.0.3-beta/adv-emu-0.0.3-beta.zip)
-- [littleseed 0.0.2 Beta firmware](https://github.com/mdmarinato/littleseed/releases/download/v0.0.2-beta/little-seed-cardputer-adv.bin)
-- [littleseed flash profile ZIP](https://github.com/mdmarinato/littleseed/releases/download/v0.0.2-beta/flash-profile.zip)
+- [littleseed 0.0.3 beta firmware](https://github.com/mdmarinato/littleseed/releases/download/v0.0.3-beta/little-seed-cardputer-adv.bin)
+- [littleseed flash profile ZIP](https://github.com/mdmarinato/littleseed/releases/download/v0.0.3-beta/flash-profile.zip)
 - [Espressif QEMU for Windows x64](https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20260417/qemu-xtensa-softmmu-esp_develop_9.2.2_20260417-x86_64-w64-mingw32.tar.xz)
 
 ### Start the local service
@@ -336,7 +335,7 @@ py -3 -m server.run --profile ..\flash-profile --qemu "$qemu"
 
 The firmware plays one sub kick per beat at 130 BPM and sweeps the cutoff from 10 to 40 over 20 seconds. Click **G0** to stop the kick or **Stop** to end the QEMU session.
 
-For a quick audio test, open the standalone HTML in your browser and enter the same command. [littleseed browser simulator](https://github.com/mdmarinato/littleseed/releases/download/v0.0.2-beta/simulator.html)
+For a quick audio test, open the standalone HTML in your browser and enter the same command. [littleseed browser simulator](https://github.com/mdmarinato/littleseed/releases/download/v0.0.3-beta/simulator.html)
 
 ### GitHub Pages deployment
 
