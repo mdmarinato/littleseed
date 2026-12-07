@@ -1,15 +1,18 @@
 #include <Arduino.h>
 #include <M5Cardputer.h>
+#include <utility/Keyboard/KeyboardReader/TCA8418.h>
 #include <freertos/queue.h>
 #include <cstring>
 #include "terminal.h"
 #include "emulator.h"
 #include "pitch.h"
+#include "native_panel.h"
 
 namespace {
 
 constexpr unsigned sampleRate = 22050;
-constexpr unsigned blockSize = 256;
+constexpr unsigned blockSize = seed::emulatorBlockSize;
+constexpr unsigned blockMicros = blockSize * 1000000 / sampleRate;
 constexpr unsigned speakerChannel = 0;
 constexpr unsigned columns = 37;
 
@@ -29,6 +32,8 @@ seed::Hotkeys hotkeys;
 QueueHandle_t commands;
 QueueHandle_t screenStates;
 M5Canvas canvas(&M5Cardputer.Display);
+seed::NativePanel nativePanel;
+bool emulated = false;
 char line[seed::lineCapacity] = "littleseed start";
 constexpr unsigned historySize = 8;
 char history[historySize][seed::lineCapacity]{};
@@ -62,9 +67,10 @@ void play(void*) {
     unsigned slot = 0;
     unsigned revision = 0;
     auto reply = seed::Reply::Empty;
+    uint32_t nextBlock = micros();
 
     for (;;) {
-        if (M5Cardputer.Speaker.isPlaying(speakerChannel) >= 2) {
+        if (!emulated && M5Cardputer.Speaker.isPlaying(speakerChannel) >= 2) {
             vTaskDelay(1);
             continue;
         }
@@ -73,6 +79,22 @@ void play(void*) {
             reply = terminal.submit(command.line);
             ++revision;
         }
+        if (emulated && !terminal.status().running) {
+            ScreenState state{terminal.status(), reply, revision, terminal.mixerStatus(), terminal.droneStatus(), terminal.keyStatus()};
+            xQueueOverwrite(screenStates, &state);
+            nextBlock = micros();
+            vTaskDelay(1);
+            continue;
+        }
+        if (emulated) {
+            const uint32_t now = micros();
+            if (static_cast<int32_t>(now - nextBlock) < 0) {
+                vTaskDelay(1);
+                continue;
+            }
+            if (now - nextBlock > blockMicros * 4) nextBlock = now;
+            nextBlock += blockMicros;
+        }
         auto& block = buffers[slot];
         const bool waiting = terminal.droneWaiting();
         for (auto& value : block) value = static_cast<int16_t>(terminal.sample() * 32767);
@@ -80,7 +102,9 @@ void play(void*) {
             reply = seed::Reply::DroneStarted;
             ++revision;
         }
-        if (M5Cardputer.Speaker.playRaw(block, blockSize, sampleRate, false, 1, speakerChannel)) {
+        if (emulated) {
+            seed::writeEmulatorAudio(block);
+        } else if (M5Cardputer.Speaker.playRaw(block, blockSize, sampleRate, false, 1, speakerChannel)) {
             slot = (slot + 1) % 3;
         } else {
             vTaskDelay(1);
@@ -165,23 +189,56 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback) {
         canvas.setCursor(8, promptY + 64);
         canvas.print("ENTER run   FN+; recall   G0 stop");
     }
-    canvas.pushSprite(0, 0);
+    auto* display = emulated ? static_cast<lgfx::LGFX_Device*>(&nativePanel) : &M5Cardputer.Display;
+    canvas.pushSprite(display, 0, 0);
+}
+
+void submitLine(const char* text, bool& busy, const char*& feedback) {
+    if (!startup.ready()) {
+        const auto reply = startup.submit(text);
+        feedback = startup.ready() ? nullptr : seed::message(reply);
+        setLine(startup.ready() ? "" : seed::startCommand);
+        return;
+    }
+    feedback = hotkeys.configure(text);
+    busy = !feedback && !queue(text);
+    if (busy) return;
+    if (!historyCount || std::strcmp(text, history[(historyNext + historySize - 1) % historySize]) != 0) {
+        std::strcpy(history[historyNext], text);
+        historyNext = (historyNext + 1) % historySize;
+        if (historyCount < historySize) ++historyCount;
+    }
+    historyOffset = 0;
+    setLine("");
 }
 
 } // namespace
 
 void setup() {
-    if (seed::connectEmulator()) seed::runEmulator(terminal);
-    auto config = M5.config();
-    config.internal_mic = false;
-    M5Cardputer.begin(config, true);
+    const auto emulator = seed::connectEmulator();
+    if (emulator == seed::Emulator::Uart) seed::runEmulator(terminal);
+    emulated = emulator == seed::Emulator::Cardputer;
+    if (emulated) {
+        if (!nativePanel.begin()) {
+            while (true) delay(1000);
+        }
+        m5::In_I2C.begin(I2C_NUM_0, 8, 9);
+        M5Cardputer.Keyboard.begin(std::make_unique<TCA8418KeyboardReader>());
+        pinMode(0, INPUT_PULLUP);
+    } else {
+        auto config = M5.config();
+        config.internal_mic = false;
+        M5Cardputer.begin(config, true);
+        M5Cardputer.Speaker.setVolume(100);
+    }
+    canvas.setPsram(!emulated);
     canvas.createSprite(240, 135);
-    M5Cardputer.Speaker.setVolume(100);
     commands = xQueueCreate(8, sizeof(Command));
     screenStates = xQueueCreate(1, sizeof(ScreenState));
-    if (!commands || !screenStates || !M5Cardputer.Speaker.begin() ||
+    if (!commands || !screenStates || (!emulated && !M5Cardputer.Speaker.begin()) ||
         xTaskCreatePinnedToCore(play, "Audio", 6144, nullptr, 3, nullptr, 1) != pdPASS) {
-        M5Cardputer.Display.println("Audio initialization failed");
+        if (emulated) nativePanel.println("Audio initialization failed");
+        else M5Cardputer.Display.println("Audio initialization failed");
         while (true) delay(1000);
     }
 }
@@ -196,8 +253,26 @@ void loop() {
     static const char* padFeedback = nullptr;
     static ScreenState screen{{130, 1, 1, 40, 40, false, false, false, 0}, seed::Reply::Empty, 0, {}, {}, {}};
 
-    M5Cardputer.update();
-    if (M5Cardputer.BtnA.wasPressed() && startup.ready()) {
+    bool stopPressed = false;
+    if (emulated) {
+        auto& keyboard = M5Cardputer.Keyboard;
+        keyboard.updateKeyList();
+        keyboard.updateKeysState();
+        static bool g0Held = false;
+        const bool pressed = digitalRead(0) == LOW;
+        stopPressed = pressed && !g0Held;
+        g0Held = pressed;
+        bool tooLong;
+        if (const char* command = seed::readEmulatorCommand(tooLong)) {
+            if (tooLong) padFeedback = seed::message(startup.ready() ? seed::Reply::LineTooLong : seed::Reply::StartRequired);
+            else if (*command) submitLine(command, queueBusy, padFeedback);
+            redraw = true;
+        }
+    } else {
+        M5Cardputer.update();
+        stopPressed = M5Cardputer.BtnA.wasPressed();
+    }
+    if (stopPressed && startup.ready()) {
         queueBusy = !queue("stop()");
         redraw = true;
     }
@@ -238,23 +313,7 @@ void loop() {
         if (keys.left && !previousLeft && cursor) --cursor;
         if (keys.right && !previousRight && cursor < length) ++cursor;
         if (((keys.enter && !previousEnter) || (triggerPad && match.execute)) && length) {
-            if (!startup.ready()) {
-                const auto reply = startup.submit(line);
-                padFeedback = startup.ready() ? nullptr : seed::message(reply);
-                setLine(startup.ready() ? "" : seed::startCommand);
-            } else {
-                padFeedback = hotkeys.configure(line);
-                queueBusy = !padFeedback && !queue(line);
-                if (!queueBusy) {
-                    if (!historyCount || std::strcmp(line, history[(historyNext + historySize - 1) % historySize]) != 0) {
-                        std::strcpy(history[historyNext], line);
-                        historyNext = (historyNext + 1) % historySize;
-                        if (historyCount < historySize) ++historyCount;
-                    }
-                    historyOffset = 0;
-                    setLine("");
-                }
-            }
+            submitLine(line, queueBusy, padFeedback);
         }
         previousEnter = keys.enter;
         previousBackspace = keys.backspace;

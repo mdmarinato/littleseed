@@ -15,7 +15,7 @@ Use **Up** and **Down** for history, **Esc** to stop, and `--help` for commands.
 ## Firmware
 
 - **Cardputer ADV.** Install the [0.0.3 beta application binary](https://github.com/mdmarinato/littleseed/releases/download/v0.0.3-beta/little-seed-cardputer-adv.bin) through [Launcher](https://github.com/bmorcelli/Launcher). Physical installation and playback still need verification.
-- **ADV-emu.** Use the same binary with its [matching flash profile](https://github.com/mdmarinato/littleseed/releases/download/v0.0.3-beta/flash-profile.zip). You can also load the [full-flash image](https://github.com/mdmarinato/littleseed/releases/download/v0.0.3-beta/little-seed-full-flash.bin) in **Full flash** mode. [Local setup](https://github.com/mdmarinato/adv-emu#run-an-esp32-s3-binary)
+- **ADV-emu v0.5.2.** The current firmware build uses the native LCD and keypad and sends audio over USB Serial/JTAG. Open a full-flash image or use the Launcher application with its matching flash profile. For the published 0.0.3 beta, use the UART0 bridge. [Local setup](PROJECT.md#test-with-adv-emu) · [ADV-emu v0.5.2](https://github.com/mdmarinato/adv-emu/releases/tag/v0.5.2)
 
 [Commands](PROJECT.md#littleseed-command-reference) · [Build](PROJECT.md#build-and-verify-littleseed) · [Status and roadmap](PROJECT.md#current-status)
 

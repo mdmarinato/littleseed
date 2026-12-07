@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: mdmarinato/adv-emu
-          ref: a0809d10d1c276f8bcdc74a774795c4971f94bd7 # v0.0.3-beta
+          ref: 4d2ca3df361de0edf67e76be0ab53c0af4fa3c21 # v0.5.2
           path: adv-emu
           persist-credentials: false
       - name: Attach the application, full flash, flash profile, simulator, and WAV demos

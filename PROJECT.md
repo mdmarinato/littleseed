@@ -1,16 +1,15 @@
-# littleseed and ADV-emu
+# littleseed
 
-This is the shared development plan and technical reference for littleseed firmware, its standalone simulator, and ADV-emu.
+Development plan, command reference and build instructions for the littleseed firmware and offline simulator.
 
 ## Current status
 
 | Delivery | Available now |
 | --- | --- |
 | [littleseed 0.0.3 beta](https://github.com/mdmarinato/littleseed/releases/tag/v0.0.3-beta) | Launcher application, flash profile, full-flash image, offline simulator and WAV demos. Ten instruments, 303 and 808 sounds, seeded grooves, eight mixer channels, delay and sidechain, hotkeys, live key detection and drone. This beta adds the startup prompt, history and clear commands, session key and transposition. |
-| [ADV-emu 0.0.3 beta](https://github.com/mdmarinato/adv-emu/releases/tag/v0.0.3-beta) | Local QEMU, application and full-flash input, serial console, and offline JavaScript or ZIP playback. littleseed supplies LCD state and mono PCM via UART. |
-| [ADV-emu development](https://github.com/mdmarinato/adv-emu/tree/feature/littleseed-prompt) | Prefills the startup command for compatible littleseed builds. GitHub Pages publishes the interface from `main`; firmware runs in the local service. |
+| [ADV-emu v0.5.2](https://github.com/mdmarinato/adv-emu/releases/tag/v0.5.2) | The current littleseed build drives the emulated ST7789 and TCA8418. USB Serial/JTAG carries pasted commands and 22.05 kHz mono PCM from the firmware engine. The UART0 bridge remains available for earlier setup instructions and stock QEMU. |
 
-The native engine, WebAssembly, Chromium and ESP32-S3 build were checked. The application and full-flash images booted and played audio in ADV-emu on Linux. Physical Cardputer ADV installation and playback, the Windows package and the hosted Pages-to-local connection still need verification.
+On Debian 13 x86-64, the current build opened the session via the native keypad, played a kick with a cutoff sweep through Chromium and stopped via G0. Both full-flash and application loading were tested, along with UART0 fallback. Physical Cardputer ADV installation and playback still need verification.
 
 ## Tuning and tonal balance
 
@@ -48,9 +47,9 @@ The source values such as −6.7 LUFS, a 22 dB bass drop at the beat, and a pad 
 
 ## Roadmap
 
-1. **Test 0.0.3 on hardware.** On a physical Cardputer ADV, verify Launcher install, boot, keyboard, speaker, filter sweep, mutes and fades, routing and drone handoff. Check timing and audio over one hour. On Windows, run the ADV-emu package and connect the hosted interface to the local service. Record the results before deciding what to change in the next release.
+1. **Test on hardware.** On a physical Cardputer ADV, verify Launcher install, boot, keyboard, speaker, filter sweep, mutes and fades, routing and drone handoff. Check timing and audio over one hour. Record results for the application installed through Launcher and verify the restored prompt after reset.
 2. **Calibrate and extend the instrument.** Measure headroom and loudness for drums, bass, lead, pad and drone on speaker and headphones. Then build shared chord progressions, seeded pitched variation and per-step velocity and timing. Keep manual input and deterministic seeds.
-3. **Extend sessions and compatibility.** Persist terminal pads and drone scenes, profile stereo and voice limits, then model ADV display, keyboard and codec peripherals for firmware that uses the hardware drivers directly.
+3. **Extend sessions and compatibility.** Persist terminal pads and drone scenes, profile stereo and voice limits, and add release checks for the native display, keyboard and audio bridge.
 
 ### LauncherHub and USB installation
 
@@ -91,6 +90,22 @@ make firmware
 ```
 
 The build creates `build/little-seed-cardputer-adv.bin` for Launcher and `build/flash-profile/` for ADV-emu. It uses a 4 MiB DIO flash layout on the Cardputer ADV's 8 MiB chip. Use `./tools/build-arduino.sh --libraries /path/to/libraries` for libraries outside Arduino's default directory. [GitHub CI](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml)
+
+
+### Test with ADV-emu
+
+Install the local runner and its patched QEMU from the v0.5.2 release. From the extracted ADV-emu directory, point `--profile` at the flash profile generated with the current littleseed application.
+
+```sh
+python3 -m server.run --qemu ./qemu-cardputer-linux-x86-64/bin/qemu-system-xtensa \
+  --cardputer --console usb-serial-jtag --profile /path/to/littleseed/build/flash-profile
+```
+
+At **http://127.0.0.1:3003/** select **Application** and open `build/little-seed-cardputer-adv.bin`. A merged image can use **Full flash** with the same runner. Press **ok** on the virtual keypad at `> littleseed start`, then enter `kick(techno,130,sub) && kick.cutoff(10-40,2s)` in **Serial command**. G0 stops playback. For the published 0.0.3 beta, run with `--console uart0` and omit `--cardputer`. [ADV-emu setup](https://github.com/mdmarinato/adv-emu/blob/v0.5.2/README.md)
+
+Run the firmware smoke test against the extracted release with `python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.2`.
+
+### Build the standalone simulator
 
 Use Node.js 22 and Zig 0.15.2 to regenerate and test the standalone HTML.
 
