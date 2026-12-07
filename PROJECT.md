@@ -11,6 +11,8 @@ This is the shared development plan and technical reference for Little Seed firm
 
 Little Seed uses the same C++ engine in the ESP32-S3 build, the WebAssembly simulator and the native WAV renderer. ADV-emu boots the application binary in Espressif QEMU with its matching flash profile. Little Seed's UART bridge supplies LCD state and mono PCM. Other compatible firmware can use QEMU's UART. Direct display, keyboard and codec support is still pending for firmware that uses the board peripherals.
 
+The development build adds opt-in session harmony with `key()` and `transpose()`. These commands are planned for the next release.
+
 ## Tuning and tonal balance
 
 | Layer | Current behavior |
@@ -21,7 +23,7 @@ Little Seed uses the same C++ engine in the ESP32-S3 build, the WebAssembly simu
 | Subculture harmony | The pad uses A major followed by E major. The two lead transcriptions share rhythm and differ in pitch. A major and F♯ minor are the source's unconfirmed tonal centers. Choose `lead(subculture)` or `lead(subculture_alt)` according to the reference being reproduced. |
 | Drone | The exclusive session has its own root in hertz, scale, mood and tuning. The engine uses interval templates for `just`, `equal` or `drift` and adds a sub voice at half the root frequency. It clears rhythm tracks when it starts. |
 
-The sequencer has no session-wide scale lock, chord progression or automatic transposition across layers. Its pitched instruments use equal-tempered MIDI frequencies. The bass generator coordinates rhythm with the kick and selects pitches within its own interval set. Live key analysis can transfer an estimate from the pitched parts of the current mix to the drone session.
+The pitched instruments use equal-tempered MIDI frequencies. With session harmony enabled, generated pitches for bass, lead and pad share a major or minor tonic. The bass generator coordinates rhythm with the kick and selects the root, fifth or octave. Chord progressions and shared scale degrees across successive bars remain future work. Live key analysis can transfer an estimate from the pitched parts of the current mix to the drone session.
 
 Each instrument has its own gain envelope, low-pass or high-pass filter, drive and tremolo. The channel fader, performance gain and sidechain shape the dry mix and the send to the shared delay. The final mono mix uses a master gain and sample clamp. There is no automatic loudness matching, tonal balance correction, or true-peak limiter. The drone has its own volume, safety cap and soft clipping.
 
@@ -50,7 +52,7 @@ The source values such as −6.7 LUFS, a 22 dB bass drop at the beat, and a pad 
 Expose each playback feature through the same lowercase terminal grammar before adding a visual control for it. Keep one command path for the firmware and simulator. Physical key labels such as `Aa` can retain their printed case. Record generated choices by seed and provide a manual command for the musical settings they vary.
 
 1. **Verify on hardware.** Test the current binary on a physical Cardputer ADV with Launcher. Check prompt entry, hotkeys, long commands, channel routing, volume, cutoff, return and drone transitions. Run a one-hour sound and latency check. Verify the packaged ADV-emu setup on Windows.
-2. **Unify pitched tracks.** Add session key, scale and transposition with opt-in pitch constraints. Preserve explicit notes and the two Subculture readings. Extend the generator to coordinate bass, lead and pad harmony as well as rhythm. Add per-step velocity and timing controls and give drum engines independent octave, envelope and resampling controls.
+2. **Extend generated arrangements.** Build on the session tonic, scale and transposition with progression changes and seeded variation across bass, lead and pad. Add per-step velocity and timing controls and give drum engines independent octave, envelope and resampling controls.
 3. **Calibrate the audio.** Measure the kick spectrum and bass during and between beats, check pad and lead levels per scene, and set mix headroom and true-peak targets. Define separate playback targets for rhythm and drone after listening on headphones and the built-in speaker.
 4. **Finish session controls.** Persist drone scenes and terminal pads, improve the mixer and drone views from their existing state snapshots, and measure whether stereo output and adaptive voice limits fit the hardware budget.
 5. **Extend ADV-emu compatibility.** Deploy the Pages interface with the local-service connection. Model the ST7789 display over SPI, the TCA8418 keyboard over I²C, then I²S and codec audio. Verify the board models with a separate firmware that uses those drivers directly.
@@ -69,12 +71,14 @@ The 0.0.2 beta application binary is published and its SHA-256 matches the relea
 
 ## Little Seed command reference
 
-0.0.2 implements **33 engine commands** and one terminal hotkey command. The sequencer has ten instrument types and eight simultaneous mixer channels.
+0.0.2 implements **33 engine commands** and one terminal hotkey command. The development build adds two engine commands for session harmony. The sequencer has ten instrument types and eight simultaneous mixer channels.
 
 | Command example | Effect |
 | --- | --- |
 | `tempo(140)` | Set the session tempo from 40 to 240 beats per minute. |
 | `kit(808)` | Select the session sounds. `808` gives the drums an 808-style kit and the bass a sine voice. `303` keeps the 808-style drums and selects a filtered saw bass. |
+| `key(c, minor)` | Set the tonic and scale for automatic bass, lead and pad pitches. Development build. |
+| `transpose(-12)` | Set the session transposition for pitched sequencer tracks. Development build. |
 | `kick(techno, 808)` | Play a kick. Patterns include `techno`, `house`, `garage`, `psytrance`, and `subculture`. Sounds include `sub` and `808`. |
 | `clap(steps=(5,13))` | Play claps on selected steps. Patterns include `house` and `psytrance`. |
 | `snare(garage)` | Play a snare. Patterns include `garage` and `psytrance`. |
@@ -168,6 +172,19 @@ kick(steps=(1,5,9,13))
 Run the lines one at a time. Adding the clap keeps the kick playing. The last line edits the kick rhythm and keeps its selected sound. Step 1 is beat 1. Steps 5, 9, and 13 are beats 2, 3, and 4. A manual pattern loops over 16 steps by default. Set `cycle=` to 1–64 steps for a different length, such as `percussion(steps=(1,7), cycle=12)`. Use `steps=()` to remove a layer and release its channel. An explicit `sound=` takes precedence over the kit for its instrument.
 
 Bass, lead and pad accept a single pitch with `note=a1` or a list with `notes=(a1,c2,e2)`. The list repeats across the instrument's active steps in grid order. Use `notes=()` to clear a pitch override and play the pattern's pitches again. Notes accept flats, sharps, and MIDI numbers from 0 to 127. Drum commands use sound, rhythm and effects controls.
+
+### Session harmony
+
+In the development build, set a tonic and scale before starting the sequencer or change them during playback.
+
+```text
+key(f#, minor) && kick(house) && bass(303, shifted) && lead() && pad()
+transpose(-12)
+```
+
+`key(minor, f#)` and `key(root=f#, scale=minor)` give the same result. Use `major` or `minor` and name the tonic without an octave. Bass uses the nearest tonic in its register, lead cycles through the chord tones, and pad voices the triad. Explicit `note=` and `notes=` values and the direct Subculture transcriptions keep their pitches under `key()`. Use `key(off)` to restore the patterns' original pitch selection.
+
+`transpose()` sets an absolute offset from −24 to +24 semitones for bass, lead and pad, including explicit notes and Subculture transcriptions. Use `transpose(0)` to reset it. Notes that move outside the MIDI range wrap by octaves into range. The commands apply at the next bar during playback and stay set across `stop()`. Drums keep their own tuning. The drone session uses its own root and scale settings.
 
 For quick entry, `kick(techno, sub)` and `kick(sub, techno)` both mean `kick(pattern=techno, sound=sub)` at the current session tempo. Each bare name must match a single kind of option for that instrument. If a name can refer to either a pattern or a sound, the terminal asks for `pattern=` or `sound=`. An unknown name produces an error.
 

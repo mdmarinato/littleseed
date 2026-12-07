@@ -112,6 +112,16 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await feedback('Stopped');
   assert.equal(await page.locator('#mixer-feedback').isVisible(), false);
 
+  await submit('key(c, minor) && bass(808) && lead() && pad()');
+  await feedback('Playing on beat 1');
+  await page.waitForFunction(() => window.readPeak?.() > 0.04);
+  await submit('transpose(-12)');
+  await feedback('Queued for next bar');
+  await field.press('Escape');
+  await feedback('Stopped');
+  await submit('key(off) && transpose(0)');
+  await feedback('Session updated');
+
   await submit('groove(house,variation=rolling,seed=42) && kick(groove,channel=4) && bass(groove,303) && sidechain(source=kick,targets=(bass),send=0)');
   await feedback('Playing on beat 1');
   assert.match(await page.locator('#mixer-channels li[value="4"]').textContent(), /kick · 808 · groove · sidechain only/);

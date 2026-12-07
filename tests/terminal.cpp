@@ -337,6 +337,42 @@ void namedNotes() {
     assert(notes.droneStatus().root == 110 && notes.droneStatus().scale == seed::Minor);
 }
 
+void sessionHarmony() {
+    const auto sameAudio = [](const char* setup, const char* expected) {
+        Terminal actual(rate), reference(rate);
+        assert(actual.submit(setup) == Reply::Started);
+        assert(reference.submit(expected) == Reply::Started);
+        for (unsigned i = 0; i < rate * 2; ++i) assert(actual.sample() == reference.sample());
+    };
+    sameAudio("key(c, major) && bass(808,steps=(1))", "bass(808,steps=(1),note=c2)");
+    sameAudio("key(scale=minor, root=bb) && lead(steps=(1,2,3))", "lead(steps=(1,2,3),notes=(bb4,db5,f5))");
+    sameAudio("key(minor, c) && transpose(2) && pad()", "key(root=d,scale=minor) && pad()");
+    sameAudio("key(major, a) && pad()", "pad()");
+    sameAudio("key(c, major) && lead(subculture_alt)", "lead(subculture_alt)");
+    sameAudio("key(c, major) && lead(subculture)", "lead(subculture)");
+    sameAudio("key(c, major) && bass(808,steps=(1,5),notes=(a1,e2))", "bass(808,steps=(1,5),notes=(a1,e2))");
+    sameAudio("key(c, major) && transpose(semitones=-12) && bass(808,steps=(1),note=f2)",
+              "bass(808,steps=(1),note=f1)");
+    sameAudio("transpose(-24) && bass(808,steps=(1),note=1)", "bass(808,steps=(1),note=1)");
+    sameAudio("transpose(+24) && lead(steps=(1),note=127)", "lead(steps=(1),note=127)");
+    sameAudio("key(c, major) && transpose(-12) && kick() && clap()", "kick() && clap()");
+    sameAudio("key(c, major) && key(off) && lead() && pad()", "lead() && pad()");
+
+    Terminal live(rate), original(rate), shifted(rate);
+    assert(live.submit("tempo(120) && bass(808,steps=(1,5,9,13))") == Reply::Started);
+    assert(original.submit("tempo(120) && bass(808,steps=(1,5,9,13))") == Reply::Started);
+    assert(shifted.submit("bass(808,steps=(1),note=c1)") == Reply::Started);
+    assert(live.submit("key(c4, major)") == Reply::KeyArguments);
+    assert(live.submit("key(c, major, root=d)") == Reply::KeyArguments);
+    assert(live.submit("key(c, major) && transpose(-25)") == Reply::TransposeArguments);
+    assert(!live.status().queued);
+    assert(live.submit("key ( c , major ) && transpose(-12)") == Reply::QueuedBar);
+    for (unsigned i = 0; i < rate * 2; ++i) assert(live.sample() == original.sample());
+    assert(live.status().queued);
+    for (unsigned i = 0; i < 512; ++i) assert(live.sample() == shifted.sample());
+    assert(!live.status().queued);
+}
+
 int main() {
     parser();
     clock();
@@ -348,5 +384,6 @@ int main() {
     dronesAndPads();
     liveKeyDetection();
     namedNotes();
-    std::puts("Terminal: parser, audio, grooves, mixer, performance cues, drone sessions, and hotkeys passed.");
+    sessionHarmony();
+    std::puts("Terminal: parser, audio, grooves, harmony, mixer, performance cues, drone sessions, and hotkeys passed.");
 }
