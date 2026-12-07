@@ -33,7 +33,7 @@ jobs:
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta$ && "$RUN_ID" =~ ^[0-9]+$ ]]
           [[ "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" == true ]]
           [[ "$(gh run view "$RUN_ID" --json conclusion,headSha --jq '.conclusion + ":" + .headSha')" == "success:$(git rev-parse HEAD)" ]]
-      - name: Attach the application, flash profile, simulator, and WAV
+      - name: Attach the application, flash profile, simulator, and WAV demos
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
@@ -49,7 +49,7 @@ jobs:
               'https://github.com/espressif/arduino-esp32/tree/3.3.10' \
               'https://github.com/espressif/esp-idf' > flash-profile/NOTICE.txt
             python3 -m zipfile -c flash-profile.zip flash-profile
-            sha256sum little-seed-cardputer-adv.bin flash-profile.zip simulator.html little-seed.wav > SHA256SUMS.txt
+            sha256sum little-seed-cardputer-adv.bin flash-profile.zip simulator.html little-seed.wav little-seed-drone.wav > SHA256SUMS.txt
           )
           gh release upload "$RELEASE_TAG" --clobber release/little-seed-cardputer-adv.bin \
-            release/flash-profile.zip release/simulator.html release/little-seed.wav release/SHA256SUMS.txt
+            release/flash-profile.zip release/simulator.html release/little-seed.wav release/little-seed-drone.wav release/SHA256SUMS.txt

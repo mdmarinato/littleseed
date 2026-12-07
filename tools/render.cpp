@@ -29,7 +29,7 @@ int main(int argc, char** argv) {
 
     seed::Terminal engine(rate);
     const auto reply = engine.submit(argv[3]);
-    if (reply != seed::Reply::Started) {
+    if (reply != seed::Reply::Started && reply != seed::Reply::DroneStarted) {
         std::fprintf(stderr, "Expected a playable command. %s\n", seed::message(reply));
         return 1;
     }
@@ -57,5 +57,9 @@ int main(int argc, char** argv) {
         std::fputs("Could not write WAV.\n", stderr);
         return 1;
     }
-    std::printf("Rendered %u kicks to %s.\n", engine.status().hits, argv[1]);
+    if (reply == seed::Reply::DroneStarted) {
+        std::printf("Rendered drone seed %u to %s.\n", engine.droneStatus().seed, argv[1]);
+    } else {
+        std::printf("Rendered %u kicks to %s.\n", engine.status().hits, argv[1]);
+    }
 }

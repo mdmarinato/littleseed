@@ -37,6 +37,15 @@ test('WebAssembly renders the terminal transport and validates chains', async ()
     assert.equal(status()[2], 2);
     assert.equal(submit('stop()'), 'Stopped');
     assert.ok(render().every(value => value === 0));
+
+    assert.equal(submit('tempo (140) && kit ( 808 ) && kick ( house ) && bass ( 303 , shifted ) && clap ( steps = (5, 13) )'), 'Playing on beat 1');
+    assert.equal(status()[0], 140);
+    assert.ok(render().some(value => Math.abs(value) > 0.02));
+    assert.equal(submit('open_hat ( house )'), 'Queued for next bar');
+    assert.equal(submit('stop()'), 'Stopped');
+    assert.equal(submit('bass(303, shifted) && filter(all, from=15, to=60, seconds=2) && fx((bass), drive=35)'), 'Playing on beat 1');
+    assert.deepEqual(status().slice(3,7), [15, 60, 1, 1]);
+    assert.equal(submit('filter((bass), mode=highpass, cutoff=20)'), 'Queued for next beat');
   } finally {
     await rm(work, { recursive: true, force: true });
   }

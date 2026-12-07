@@ -1,0 +1,3 @@
+Repository: https://github.com/1ay1/acidflow
+Revision: ac91674636dfbd404ac09fdf7137e975a297b365
+Files: upstream README.md and LICENSE

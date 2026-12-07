@@ -6,16 +6,107 @@ const help = document.querySelector('#help');
 const transport = document.querySelector('#transport');
 const position = document.querySelector('#position');
 const cutoff = document.querySelector('#cutoff');
+const mixer = document.querySelector('#mixer-feedback');
+const mixerChannels = document.querySelector('#mixer-channels');
+const masterMeter = document.querySelector('#master-meter');
+const sendMeter = document.querySelector('#send-meter');
+const droneSession = document.querySelector('#drone-session');
+const droneDetails = document.querySelector('#drone-details');
+const droneMeter = document.querySelector('#drone-meter');
+const keyAnalysis = document.querySelector('#key-analysis');
+const pitchNames = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const mixerRows = new Map();
 let state = { bpm: 130, bar: 1, beat: 1, cutoff: 40, target: 40 };
 let lastLine = '';
 let audio;
-const board = mountBoard(key, () => submit('stop()'));
+let padEngine;
+const wasm = WebAssembly.compile(Uint8Array.from(atob(SEED_WASM), char => char.charCodeAt(0)));
+const hotkeys = wasm.then(module => { padEngine = new WebAssembly.Instance(module).exports; });
+const board = mountBoard(key, () => submit('stop()'), pressPad);
+
+function readPad(address) {
+    const bytes = new Uint8Array(padEngine.memory.buffer);
+    let end = address;
+    while (bytes[end]) ++end;
+    return new TextDecoder().decode(bytes.subarray(address, end));
+}
+
+function pressPad(modifiers, first, second = '') {
+    if (!padEngine || !first) return false;
+    const address = padEngine.seed_hotkey_match(modifiers, first.charCodeAt(0), second ? second.charCodeAt(0) : 0);
+    if (!address) return false;
+    field.value = readPad(address);
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+    if (padEngine.seed_hotkey_execute()) runLine();
+    else {
+        feedback.textContent = 'Hotkey loaded. Press Enter to run.';
+        display();
+    }
+    return true;
+}
+
+function displayMixer(status) {
+    if (!status) return;
+    mixer.hidden = status.channels.length === 0;
+    const active = new Set(status.channels.map(track => track.channel));
+    for (const [channel, row] of mixerRows) {
+        if (!active.has(channel)) {
+            row.remove();
+            mixerRows.delete(channel);
+        }
+    }
+    for (const track of status.channels) {
+        let row = mixerRows.get(track.channel);
+        if (!row) {
+            row = document.createElement('li');
+            row.value = track.channel;
+            const label = document.createElement('span');
+            const meter = document.createElement('meter');
+            meter.max = 100;
+            row.append(label, meter);
+            const later = [...mixerChannels.children].find(item => item.value > track.channel);
+            mixerChannels.insertBefore(row, later ?? null);
+            mixerRows.set(track.channel, row);
+        }
+        const name = track.name.replaceAll('_', ' ');
+        const pattern = track.pattern.replaceAll('_', ' ');
+        const cue = track.fading ? ` · fading to ${track.performanceTarget}%` : track.performanceGain === 0 ? ' · muted' : '';
+        const label = `${name} · ${track.sound} · ${pattern}${track.monitor === 0 ? ' · sidechain only' : ''}${cue}`;
+        if (row.firstChild.textContent !== label) row.firstChild.textContent = label;
+        row.lastChild.value = track.peak;
+        row.lastChild.setAttribute('aria-label', `${name} peak`);
+        row.title = `Level ${track.level}% · Send ${track.send}% · Performance ${track.performanceGain}% · Step ${track.step}/${track.cycle}`;
+    }
+    masterMeter.value = status.masterPeak;
+    masterMeter.title = `Level ${status.masterLevel}%`;
+    sendMeter.value = status.sendPeak;
+    sendMeter.title = `Level ${status.sendLevel}%`;
+}
 
 function display() {
     transport.textContent = state.running ? (state.queued ? 'Queued' : 'Playing') : 'Stopped';
     transport.classList.toggle('playing', !!state.running);
-    position.textContent = state.running ? `${state.bpm} BPM · ${state.bar}.${state.beat} · KICK SUB` : '-- BPM · --.-';
+    position.textContent = state.drone ? 'Drone session' : state.running ? `${state.bpm} BPM · ${state.bar}.${state.beat}` : '-- BPM · --.-';
+    cutoff.hidden = !!state.drone;
     cutoff.textContent = `Cutoff ${state.cutoff}${state.ramping ? ` → ${state.target}` : ''}`;
+    droneSession.hidden = !state.drone;
+    if (state.drone) {
+        const { seed, root, mood, scale, tuning, voices, phase, peak } = state.drone;
+        droneDetails.textContent = `${seed} · ${root} Hz · ${mood} · ${scale} · ${tuning} · ${voices} voices · ${phase}`;
+        droneMeter.value = peak;
+    }
+    const tone = state.key;
+    keyAnalysis.hidden = !tone || (!tone.listening && tone.note === 128);
+    if (tone && !keyAnalysis.hidden) {
+        const channels = state.mixer?.channels ?? [];
+        const percussionOnly = channels.length > 0 && channels.every(track => !['bass', 'lead', 'pad'].includes(track.name));
+        const dominant = tone.note === 128 ? (percussionOnly ? 'Drums only · waiting for pitched audio' : 'Waiting for pitched audio') :
+            `Note ${pitchNames[tone.note % 12]}${Math.floor(tone.note / 12) - 1}`;
+        const suggestion = tone.mode ? ` · ${pitchNames[tone.tonic]} ${tone.mode === 1 ? 'major' : 'minor'} · confidence ${tone.confidence}%` : ' · scale unclear';
+        keyAnalysis.textContent = (state.droneWaiting ? 'Drone waiting · ' : '') + dominant + (tone.note === 128 ? '' : suggestion);
+    }
+    displayMixer(state.mixer);
     board.draw(field.value, field.selectionStart, state, feedback.textContent);
 }
 
@@ -25,18 +116,19 @@ async function startAudio() {
     try {
         const [, module] = await Promise.all([
             context.audioWorklet.addModule(url),
-            WebAssembly.compile(Uint8Array.from(atob(SEED_WASM), char => char.charCodeAt(0))),
+            wasm,
             context.resume(),
         ]);
         const node = new AudioWorkletNode(context, 'little-seed', {
             numberOfInputs: 0, outputChannelCount: [1], processorOptions: { module },
         });
         node.port.onmessage = ({ data }) => {
+            const handedOff = state.droneWaiting && data.status?.drone;
             if (data.status) state = data.status;
             if (data.feedback !== undefined) {
                 feedback.textContent = data.feedback;
-                help.hidden = data.feedback !== 'kick / cutoff / stop / help';
-            }
+                help.hidden = data.feedback !== "tempo / kit / instruments / stop";
+            } else if (handedOff) feedback.textContent = 'Drone session started';
             display();
         };
         node.addEventListener('processorerror', () => {
@@ -58,6 +150,17 @@ async function startAudio() {
 async function submit(text) {
     if (!text.trim()) return;
     try {
+        if (/^\s*hotkey\s*\(/.test(text)) {
+            await hotkeys;
+            const bytes = new TextEncoder().encode(text + '\0');
+            if (bytes.length > padEngine.seed_input_capacity()) feedback.textContent = 'Command is too long';
+            else {
+                new Uint8Array(padEngine.memory.buffer).set(bytes, padEngine.seed_input());
+                feedback.textContent = readPad(padEngine.seed_hotkey_configure());
+            }
+            display();
+            return;
+        }
         audio ??= startAudio();
         const node = await audio;
         node.port.postMessage(text);
@@ -115,4 +218,18 @@ document.querySelector('#screen').addEventListener('keydown', event => {
     event.preventDefault();
     key(event.key);
 });
+const down = new Set();
+const letter = code => /^(?:Key([A-Z])|Digit(\d))$/.exec(code)?.slice(1).find(Boolean)?.toLowerCase();
+window.addEventListener('keydown', event => {
+    const input = letter(event.code);
+    if (!input || (event.target !== field && event.target?.id !== 'screen' && event.target !== document.body)) return;
+    down.add(input);
+    const modifiers = (event.altKey ? 1 : 0) | (event.ctrlKey ? 2 : 0) | (event.shiftKey ? 4 : 0) | (event.metaKey ? 16 : 0);
+    if (down.size <= 2 && !event.repeat && pressPad(modifiers, ...down)) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+}, true);
+window.addEventListener('keyup', event => down.delete(letter(event.code)));
+window.addEventListener('blur', () => down.clear());
 display();

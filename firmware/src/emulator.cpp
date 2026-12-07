@@ -1,5 +1,6 @@
 #include "emulator.h"
 #include "terminal.h"
+#include "pitch.h"
 
 #include <Arduino.h>
 #include <cstring>
@@ -18,7 +19,8 @@ public:
             const int character = Serial0.read();
             if (character == '\r') continue;
             if (character == '\n') {
-                text[overflow_ ? 0 : length_] = '\0';
+                text[length_] = '\0';
+                tooLong = overflow_;
                 length_ = 0;
                 overflow_ = false;
                 return true;
@@ -34,6 +36,7 @@ public:
     }
 
     char text[lineCapacity]{};
+    bool tooLong = false;
 
 private:
     unsigned length_ = 0;
@@ -42,11 +45,31 @@ private:
 
 void screen(const Terminal& terminal, Reply reply) {
     const auto state = terminal.status();
+    const auto drone = terminal.droneStatus();
     Serial0.print("ADVEMU LCD ");
-    if (state.running) Serial0.printf("%u BPM   %u.%u   KICK SUB", state.bpm, state.bar, state.beat);
+    if (drone.active) {
+        Serial0.printf("DRONE %u Hz  %s  %s", drone.root, droneMoodName(drone.mood), dronePhaseName(drone.phase));
+        Serial0.printf("|SEED %u  %u VOICES|", drone.seed, drone.voices);
+        Serial0.println(message(reply));
+        return;
+    }
+    if (state.running) {
+        Serial0.printf("%u BPM   %u.%u", state.bpm, state.bar, state.beat);
+        const auto mixer = terminal.mixerStatus();
+        for (unsigned i = 0; i < mixerChannels; ++i) {
+            if (mixer.channels[i].instrument) Serial0.printf(" %u:%c", i + 1, *instrumentName(mixer.channels[i].instrument));
+        }
+    }
     else Serial0.print("STOPPED");
-    Serial0.printf("|CUTOFF %u", state.cutoff);
-    if (state.ramping) Serial0.printf(" > %u", state.target);
+    const auto key = terminal.keyStatus();
+    if (key.listening && !state.ramping) {
+        if (key.mode) Serial0.printf("|KEY %s %s", pitchName(key.tonic), key.mode == KeyMajor ? "major" : "minor");
+        else if (key.note < 128) Serial0.printf("|NOTE %s%u", pitchName(key.note % 12), key.note / 12 - 1);
+        else Serial0.print("|LISTENING FOR KEY");
+    } else {
+        Serial0.printf("|CUTOFF %u", state.cutoff);
+        if (state.ramping) Serial0.printf(" > %u", state.target);
+    }
     if (state.queued) Serial0.print("   [QUEUED]");
     Serial0.print('|');
     Serial0.println(message(reply));
@@ -81,8 +104,7 @@ bool connectEmulator() {
     return false;
 }
 
-void runEmulator() {
-    Terminal terminal(sampleRate);
+void runEmulator(Terminal& terminal) {
     SerialLine line;
     Reply reply = Reply::Empty;
     uint32_t nextBlock = micros();
@@ -91,16 +113,18 @@ void runEmulator() {
     for (;;) {
         if (line.read()) {
             const bool stopped = !terminal.status().running;
-            reply = terminal.submit(line.text);
+            reply = line.tooLong ? Reply::LineTooLong : terminal.submit(line.text);
             if (stopped) nextBlock = micros();
             screen(terminal, reply);
         }
         const uint32_t now = micros();
         if (terminal.status().running && static_cast<int32_t>(now - nextBlock) >= 0) {
             if (now - nextBlock > blockMicros * 4) nextBlock = now;
+            const bool waiting = terminal.droneWaiting();
             audio(terminal);
+            if (waiting && terminal.droneStatus().active) reply = Reply::DroneStarted;
             nextBlock += blockMicros;
-            if (++blocks % 8 == 0) screen(terminal, reply);
+            if (++blocks % 8 == 0 || !terminal.status().running) screen(terminal, reply);
         }
         delay(1);
     }

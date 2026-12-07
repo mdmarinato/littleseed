@@ -25,6 +25,7 @@ jobs:
       - name: Check documentation and test the browser engine
         run: |
           python3 .github/check-references.py
+          python3 tools/generate-references.py --check
           python3 -m venv build/wasm
           build/wasm/bin/python -m pip install 'ziglang==0.15.2'
           npm --prefix simulator ci
@@ -33,11 +34,13 @@ jobs:
           npm --prefix simulator test
       - name: Test the standalone simulator in Chrome
         run: npm --prefix simulator run test:browser
-      - name: Upload the WAV demo
+      - name: Upload the WAV demos
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: little-seed-wav-demo
-          path: build/little-seed.wav
+          path: |
+            build/little-seed.wav
+            build/little-seed-drone.wav
           if-no-files-found: error
 
   firmware:

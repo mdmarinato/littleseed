@@ -5,12 +5,22 @@ seed::Terminal terminal(48000);
 char input[seed::lineCapacity];
 float output[128];
 unsigned snapshot[9];
+seed::MixerStatus mixer;
+seed::DroneStatus drone;
+seed::KeyStatus key;
+seed::Hotkeys hotkeys;
+bool hotkeyExecute;
+static_assert(sizeof(seed::ChannelStatus) == 14 * sizeof(unsigned));
+static_assert(sizeof(seed::MixerStatus) == 116 * sizeof(unsigned));
+static_assert(sizeof(seed::DroneStatus) == 10 * sizeof(unsigned));
+static_assert(sizeof(seed::KeyStatus) == 5 * sizeof(unsigned));
 }
 
 #define EXPORTED(name) extern "C" __attribute__((export_name(#name)))
 
 EXPORTED(seed_init) void seed_init(unsigned rate) { terminal = seed::Terminal(rate); }
 EXPORTED(seed_input) char* seed_input() { return input; }
+EXPORTED(seed_input_capacity) unsigned seed_input_capacity() { return seed::lineCapacity; }
 
 EXPORTED(seed_submit) const char* seed_submit() {
     input[seed::lineCapacity - 1] = '\0';
@@ -35,3 +45,42 @@ EXPORTED(seed_status) unsigned* seed_status() {
     snapshot[8] = s.hits;
     return snapshot;
 }
+
+EXPORTED(seed_mixer) const seed::MixerStatus* seed_mixer() {
+    mixer = terminal.mixerStatus();
+    return &mixer;
+}
+
+EXPORTED(seed_instrument_name) const char* seed_instrument_name(unsigned id) { return seed::instrumentName(id); }
+EXPORTED(seed_pattern_name) const char* seed_pattern_name(unsigned id) { return seed::patternName(id); }
+EXPORTED(seed_sound_name) const char* seed_sound_name(unsigned id) { return seed::soundName(id); }
+
+EXPORTED(seed_drone) const seed::DroneStatus* seed_drone() {
+    drone = terminal.droneStatus();
+    return &drone;
+}
+
+EXPORTED(seed_drone_mood) const char* seed_drone_mood(unsigned id) { return seed::droneMoodName(id); }
+EXPORTED(seed_drone_scale) const char* seed_drone_scale(unsigned id) { return seed::droneScaleName(id); }
+EXPORTED(seed_drone_tuning) const char* seed_drone_tuning(unsigned id) { return seed::droneTuningName(id); }
+EXPORTED(seed_drone_phase) const char* seed_drone_phase(unsigned id) { return seed::dronePhaseName(id); }
+
+EXPORTED(seed_key) const seed::KeyStatus* seed_key() {
+    key = terminal.keyStatus();
+    return &key;
+}
+
+EXPORTED(seed_drone_waiting) unsigned seed_drone_waiting() { return terminal.droneWaiting(); }
+
+EXPORTED(seed_hotkey_configure) const char* seed_hotkey_configure() {
+    input[seed::lineCapacity - 1] = '\0';
+    return hotkeys.configure(input);
+}
+
+EXPORTED(seed_hotkey_match) const char* seed_hotkey_match(unsigned modifiers, int first, int second) {
+    const auto match = hotkeys.match(modifiers, static_cast<char>(first), static_cast<char>(second));
+    hotkeyExecute = match.execute;
+    return match.command;
+}
+
+EXPORTED(seed_hotkey_execute) unsigned seed_hotkey_execute() { return hotkeyExecute; }

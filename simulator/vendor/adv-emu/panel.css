@@ -1,0 +1,70 @@
+.device-stage {
+  padding: clamp(6px, 2vw, 20px);
+  background: #0a0a0c;
+}
+
+.board {
+  position: relative;
+  container-type: inline-size;
+  width: min(100%, 688px);
+  aspect-ratio: 688 / 550;
+  margin-inline: auto;
+  overflow: hidden;
+}
+
+.board img {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+
+#screen {
+  position: absolute;
+  left: 34%;
+  top: 32.97%;
+  width: 25.3%;
+  height: auto;
+  aspect-ratio: 240 / 135;
+  background: #000;
+  image-rendering: pixelated;
+}
+
+.board-button, .key {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  touch-action: none;
+  user-select: none;
+}
+
+.board-button {
+  position: absolute;
+  top: 21.2%;
+  width: 4.5%;
+  height: 5.7%;
+  border-radius: 50%;
+}
+
+#btn-g0 { left: 7.65%; }
+#btn-reset { left: 59.4%; }
+#keypad {
+  position: absolute;
+  inset: 57.8% 2.8% 3.45% 3.45%;
+  display: grid;
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  row-gap: 4.08cqw;
+}
+
+#keypad .row {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  column-gap: .57cqw;
+}
+
+.key { min-width: 0; min-height: 0; border-radius: 1.15cqw; }
+.key:hover, .board-button:hover { background: #f5be7138; }
+.key.on, .board-button.on, .board-button:active { background: #f5be7177; }
+.key:focus-visible, .board-button:focus-visible { outline-offset: -1px; }
+

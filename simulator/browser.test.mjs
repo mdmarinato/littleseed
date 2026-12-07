@@ -74,7 +74,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   };
 
   await submit('help()');
-  await feedback('kick / cutoff / stop / help');
+  await feedback('tempo / kit / instruments / stop');
   assert.equal(await page.locator('#help').isVisible(), true);
 
   const line = 'kick(techno,130,sub) && kick.cutoff(10-40,20s)';
@@ -98,7 +98,68 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await feedback('Stopped');
   await page.waitForFunction(() => window.readPeak?.() === 0);
 
+  await submit('kit(808) && kick(house) && bass(303, shifted) && clap(steps=(5,13))');
+  await feedback('Playing on beat 1');
+  await page.waitForFunction(() => window.readPeak?.() > 0.05);
+  assert.match(await page.locator('#mixer-channels li[value="1"]').textContent(), /kick · 808 · house/);
+  assert.match(await page.locator('#mixer-channels li[value="2"]').textContent(), /bass · 303 · shifted/);
+  await submit('filter((kick,bass), cutoff=33) && fx(all, drive=12)');
+  await feedback('Queued for next beat');
+  await page.waitForFunction(() => document.querySelector('#cutoff').textContent === 'Cutoff 33');
+  await submit('open_hat ( house )');
+  await feedback('Queued for next bar');
+  await field.press('Escape');
+  await feedback('Stopped');
+  assert.equal(await page.locator('#mixer-feedback').isVisible(), false);
+
+  await submit('groove(house,variation=rolling,seed=42) && kick(groove,channel=4) && bass(groove,303) && sidechain(source=kick,targets=(bass),send=0)');
+  await feedback('Playing on beat 1');
+  assert.match(await page.locator('#mixer-channels li[value="4"]').textContent(), /kick · 808 · groove · sidechain only/);
+  assert.match(await page.locator('#mixer-channels li[value="1"]').textContent(), /bass · 303 · groove/);
+  await field.press('Escape');
+  await feedback('Stopped');
+
   const virtualKey = name => page.locator(`#keypad [data-key="${name}"]`);
+  await submit('kick(808)');
+  await feedback('Playing on beat 1');
+  await submit('mute(kick)');
+  await page.waitForFunction(() => document.querySelector('#mixer-channels').textContent.includes('muted'));
+  await submit('return(kick, seconds=1)');
+  await page.waitForFunction(() => document.querySelector('#mixer-channels').textContent.includes('fading to 100%'));
+  await field.press('Escape');
+  await feedback('Stopped');
+
+  const drone = 'drone(seed=42, mood=dark, voices=4)';
+  await submit(`hotkey(fn+4, ${drone})`);
+  await feedback('Hotkey saved');
+  await virtualKey('fn').click();
+  await virtualKey('4').click();
+  await feedback('Hotkey loaded. Press Enter to run.');
+  assert.equal(await field.inputValue(), drone);
+  assert.equal(await page.locator('#drone-session').isVisible(), false);
+  await virtualKey('ctrl').click();
+  await virtualKey('fn').click();
+  await virtualKey('4').click();
+  await feedback('Drone session started');
+  await page.waitForFunction(() => window.readPeak?.() > 0.015);
+  assert.match(await page.locator('#drone-details').textContent(), /42 · .*dark.*4 voices/);
+  await field.press('Escape');
+  await feedback('Stopped');
+  await page.waitForFunction(() => document.querySelector('#drone-session').hidden);
+
+  await submit('tempo(240) && kick(808)');
+  await feedback('Playing on beat 1');
+  await submit('drone(key=detected, seed=42)');
+  await feedback('Listening before starting drone');
+  assert.match(await page.locator('#key-analysis').textContent(), /Drums only/);
+  assert.equal(await page.locator('#drone-session').isVisible(), false);
+  await submit('pad(steps=(1),cycle=4)');
+  await page.waitForFunction(() => document.querySelector('#drone-details').textContent.includes('110 Hz'));
+  assert.match(await page.locator('#drone-details').textContent(), /major · equal/);
+  await field.press('Escape');
+  await feedback('Stopped');
+  await page.waitForFunction(() => document.querySelector('#drone-session').hidden);
+
   for (const [button, text] of [['k', 'k'], ['i', 'ki'], ['c', 'kic'], ['k', 'kick']]) {
     await virtualKey(button).click();
     await page.waitForFunction(value => document.querySelector('#command').value === value, text);

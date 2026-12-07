@@ -1,0 +1,132 @@
+{
+  "meta": {
+    "archive": "anexos.zip",
+    "prepared_by": "mdmarinato",
+    "method": "Manual transcription of 148 × 320 screenshots.",
+    "step_origin": 0,
+    "midi_convention": "C4 = 60. The first source's note pitches are unknown. For the timing study, the pitch label and the MIDI conversion have independent confidence.",
+    "confidence": {
+      "observed": "Readable on the screenshot.",
+      "estimated": "Approximate visual reading of a graphic or blurred label.",
+      "inferred": "Derived from the screenshot or from an explicitly stated convention."
+    },
+    "missing_value": null
+  },
+  "studies": [
+    {
+      "id": "psytrance_full_drop",
+      "source_label": "PausePlayRepeat.com — Psytrance / Full drop",
+      "files": ["image0.png", "image1.png"],
+      "bpm": 140,
+      "loop_bars": 2,
+      "visible_bars": [1],
+      "grid": "1/16",
+      "time_signature": {"value": "4/4", "confidence": "inferred"},
+      "steps_per_bar": 16,
+      "layers": {
+        "kick": {"steps": [0, 4, 8, 12], "confidence": "observed", "files": ["image0.png", "image1.png"]},
+        "bass": {
+          "large_mark_steps": [2, 3, 6, 7, 10, 11, 14, 15],
+          "small_mark_steps": [0, 1, 4, 5, 8, 9, 12, 13],
+          "confidence": "observed",
+          "mark_meaning": null
+        },
+        "clap": {"steps": [4, 12], "confidence": "observed"},
+        "snare": {"steps": [4, 12], "confidence": "observed"},
+        "open_hat": {"steps": [2, 6, 10, 14], "confidence": "observed"},
+        "closed_hat": {"steps": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], "confidence": "observed"},
+        "shaker": {
+          "large_mark_steps": [0, 4, 8, 12],
+          "small_mark_steps": [1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15],
+          "confidence": "observed",
+          "mark_meaning": null
+        }
+      },
+      "open_questions": [
+        "The archive only shows bar 1 of 2.",
+        "The meaning of the two marker sizes, MIDI pitches, note lengths, and velocities are unknown."
+      ]
+    },
+    {
+      "id": "kick_in_time_bass_ab",
+      "source_label": "The Science of Sound — Kick in Time",
+      "files": ["image4.png", "image5.png", "image6.png", "image7.png", "image8.png", "image10.png", "image11.png", "image12.png"],
+      "bpm": {"value": 134, "confidence": "estimated", "reason": "Low-resolution tempo label."},
+      "visible_beats": 1,
+      "loop_bars": null,
+      "grid": "1/16",
+      "steps_per_beat": 4,
+      "shared_layers": {
+        "kick": {"steps": [0], "confidence": "observed"},
+        "lead": {"steps": [1, 2, 3], "midi": null, "confidence": "estimated", "files": ["image7.png", "image10.png"]},
+        "hats": {
+          "visible_onset_steps": [0, 1, 2, 3],
+          "strongest_visible_onset_step": 2,
+          "confidence": "estimated",
+          "files": ["image5.png", "image11.png", "image12.png"],
+          "note": "The cards describe hats as identical in A and B. A transient at the right boundary is outside the interior count."
+        }
+      },
+      "bass_variants": [
+        {
+          "id": "A",
+          "timing": "quantized",
+          "base_steps": [2, 3],
+          "delay_steps": [0, 0],
+          "files": ["image4.png", "image7.png", "image8.png", "image11.png", "image12.png"]
+        },
+        {
+          "id": "B",
+          "timing": "shifted",
+          "base_steps": [2, 3],
+          "delay_steps": [null, null],
+          "delay_relationship": "Both notes start after their A counterparts, and the second note has the larger delay.",
+          "confidence": "observed",
+          "files": ["image4.png", "image5.png", "image6.png", "image8.png", "image10.png"]
+        }
+      ],
+      "bass_pitch": {"label": "A1", "label_confidence": "estimated", "midi_if_label_is_correct": 33},
+      "open_questions": ["Exact bass offsets and note lengths, lead pitches, and hat velocities are unavailable."]
+    },
+    {
+      "id": "kick_centered_cycles",
+      "source_label": "Andrew Mills — kick-centered cycle diagrams",
+      "files": ["image2.png", "image3.png", "image13.png"],
+      "bpm": null,
+      "concept": "The kick is the common reference. Layers run across different cycle lengths and return to alignment.",
+      "visible_cycle_lengths_bars": {
+        "bass": 0.25,
+        "shaker": 0.5,
+        "perc_1": 0.5,
+        "clap": 1
+      },
+      "partially_readable_legend": {"label": "HH", "cycle_bars": 1, "confidence": "estimated"},
+      "other_visible_layers": ["noise", "perc_2", "ride", "synth"],
+      "open_questions": [
+        "The right-column loop lengths are obscured or unreadable.",
+        "The images do not provide step positions, exact phase offsets, a tempo, or an overall repeat length."
+      ]
+    }
+  ],
+  "metric_plan": {
+    "version": "v0",
+    "checks": [
+      {
+        "study": "psytrance_full_drop",
+        "metric": "visible_bar_step_density",
+        "expected": {"kick": 4, "clap": 2, "snare": 2, "open_hat": 4, "closed_hat": 16},
+        "rule": "Compare against the visible bar. Keep the two marker sizes for bass and shaker separate until their meaning is known."
+      },
+      {
+        "study": "kick_in_time_bass_ab",
+        "metric": "bass_onset_delta_by_note",
+        "rule": "Compare B against A per note. Both deltas are positive and the second delta is larger. Reuse the kick, lead timing and hats in both renders."
+      },
+      {
+        "study": "kick_centered_cycles",
+        "metric": "phase_return",
+        "rule": "Measure the shared-kick phase at each layer restart. Set an overall repeat length once all participating cycle lengths are known."
+      }
+    ]
+  }
+}

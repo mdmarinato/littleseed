@@ -1,0 +1,3 @@
+Repository: https://github.com/auditive-tokyo/BoomBaby
+Revision: b5f9d6bdbeaf03fae3dc0aa9568a0ba4aff6d28e
+Files: upstream README.md and LICENSE.md

@@ -1,0 +1,112 @@
+{
+  "meta": {
+    "archive": "anexos(1).zip",
+    "prepared_by": "mdmarinato",
+    "method": "Manual transcription of 296 × 640 screenshots.",
+    "step_origin": 0,
+    "confidence": {
+      "observed": "Readable on the screenshot.",
+      "estimated": "Approximate reading of a graphic or label.",
+      "inferred": "Derived from the screenshot and a stated convention."
+    },
+    "missing_value": null
+  },
+  "studies": [
+    {
+      "id": "house_drums_layering",
+      "source_label": "99 Hertz — How to program House Drums",
+      "files": ["image0.png", "image1.png", "image6.png", "image7.png"],
+      "bpm": null,
+      "loop_bars": null,
+      "grid": null,
+      "layers": {
+        "kick": {"beats": [1, 2, 3, 4], "confidence": "observed", "files": ["image6.png"]},
+        "open_hat": {"placement": "Between kick and clap.", "confidence": "observed", "files": ["image7.png"]},
+        "closed_hat": {"placement": "Fill the gaps and apply swing.", "confidence": "observed", "files": ["image1.png"]},
+        "snare": {"placement": "After the second open hat.", "hit_count_options": [1, 2], "confidence": "observed", "files": ["image0.png"]}
+      },
+      "open_questions": [
+        "Tempo, loop length, exact hat and snare steps, swing amount, pitches, and velocities are unknown.",
+        "The clap-only tutorial card is absent."
+      ]
+    },
+    {
+      "id": "house_909",
+      "source_label": "Andrew Dysart — House",
+      "files": ["image3.png"],
+      "bpm": 125,
+      "loop_bars": 2,
+      "visible_bars": [1],
+      "grid": "1/16",
+      "steps_per_bar": 16,
+      "kit_label": "909 kit",
+      "swing": {"label": "MPC swing", "value": 61, "unit": null, "confidence": "observed"},
+      "layers": {
+        "kick": {"steps": [0, 4, 8, 12], "confidence": "observed"},
+        "clap": {"steps": [4, 12], "confidence": "observed"},
+        "hat": {"steps": [0, 1, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15], "confidence": "estimated"},
+        "open_hat": {"steps": [2, 6, 10, 14], "confidence": "observed"}
+      },
+      "open_questions": [
+        "The archive only shows bar 1 of 2.",
+        "Exact swing offsets and velocities are unknown. A cropped caption mentions 25 ms without identifying the event."
+      ]
+    },
+    {
+      "id": "united_kingdom_garage_two_step",
+      "source_label": "Andrew Dysart / PausePlayRepeat.com — UK Garage",
+      "files": ["image8.png"],
+      "bpm": 132,
+      "loop_bars": 2,
+      "visible_bars": [2],
+      "grid": "1/16",
+      "steps_per_bar": 16,
+      "kit_label": "Garage Kit",
+      "swing": {"label": "MPC swing", "value": 64, "unit": null, "confidence": "observed"},
+      "layers": {
+        "kick": {"steps": [0, 3, 10], "confidence": "estimated"},
+        "snare": {"steps": [4, 12], "confidence": "observed"},
+        "hat": {"steps": [2, 3, 6, 7, 10, 11, 14, 15], "confidence": "estimated"}
+      },
+      "open_questions": [
+        "The archive only shows bar 2 of 2. Steps are local to that bar.",
+        "Exact swing offsets, kit details, pitches, and velocities are unknown."
+      ]
+    },
+    {
+      "id": "techno_three_against_four",
+      "source_label": "Nicko Shuo — Wrong Ways / Groove in 3, Beat in 4",
+      "files": ["image2.png", "image4.png", "image5.png"],
+      "bpm": 140,
+      "loop_bars": 3,
+      "layers": {
+        "beat": {"cycle_beats": 4, "confidence": "observed"},
+        "groove": {"cycle_beats": 3, "confidence": "observed"}
+      },
+      "realignment": {"after_beats": 12, "confidence": "inferred"},
+      "open_questions": ["The diagrams do not provide instrument events, pitches, velocities, or a subdivision grid."]
+    },
+    {
+      "id": "psytrance_full_drop_corroboration",
+      "source_label": "Andrew Dysart / PausePlayRepeat.com — Psytrance / Full drop",
+      "files": ["image9.png", "image10.png"],
+      "bpm": 140,
+      "loop_bars": 2,
+      "visible_bars": [1],
+      "grid": "1/16",
+      "steps_per_bar": 16,
+      "corroborates": {"file": "anexos_rhythm_studies.json", "study": "psytrance_full_drop"},
+      "open_questions": ["These frames show bar 1 again. Bar 2 remains unobserved."]
+    }
+  ],
+  "metric_plan": {
+    "version": "v0",
+    "checks": [
+      {"study": "house_drums_layering", "metric": "relative_placement", "rule": "Verify four kick beats and snare placement after the second open hat. Keep the one- and two-hit options distinct."},
+      {"study": "house_909", "metric": "visible_bar_step_density", "expected": {"kick": 4, "clap": 2, "hat": 12, "open_hat": 4}},
+      {"study": "united_kingdom_garage_two_step", "metric": "visible_bar_step_density", "expected": {"kick": 3, "snare": 2, "hat": 8}},
+      {"study": "techno_three_against_four", "metric": "phase_return", "expected": {"beats": 12, "bars": 3}},
+      {"study": "psytrance_full_drop_corroboration", "metric": "source_agreement", "rule": "Reuse the earlier bar 1 grid. These frames add source evidence for that bar."}
+    ]
+  }
+}

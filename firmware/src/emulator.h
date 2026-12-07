@@ -3,6 +3,6 @@
 namespace seed {
 
 bool connectEmulator();
-void runEmulator();
+void runEmulator(class Terminal& terminal);
 
 } // namespace seed

@@ -1,0 +1,2096 @@
+{
+ "meta": {
+  "source": "Casepeat Loop Lab - 'Casepeat - Seongsu · Subculture' (Facebook carousel, 8 slides + extra screenshots)",
+  "files": "IMG_3628..IMG_3636 (3636=slide 08 ... 3628=slide 01)",
+  "extraction_method": "manual reading of piano-roll screenshots; positions are visual estimates (+-1 step)",
+  "pitch_convention": "MIDI numbers computed with C4=60; app label convention unverified",
+  "confidence_legend": "observed = read from screenshot | inferred = deduced | estimated = approximated visually"
+ },
+ "global": {
+  "bpm": 140,
+  "grid": "1/16",
+  "steps_per_bar": 16,
+  "time_signature": "4/4 (assumed)",
+  "loop_bars": 4,
+  "loop_steps": 64,
+  "beat_ms": 428.57,
+  "step_ms": 107.14,
+  "bar_ms": 1714.3,
+  "loop_s": 6.857,
+  "pitch_set_all_layers": [
+   "A",
+   "B",
+   "C#",
+   "D",
+   "E",
+   "F#",
+   "G#"
+  ],
+  "tonal_centre_hypothesis": "A major / F# minor (unconfirmed)",
+  "master_loudness_lufs": -6.7,
+  "layers": [
+   "bass",
+   "kick",
+   "lead",
+   "drums",
+   "pads_fx"
+  ],
+  "concept": "Every beat has a 'gap' (bass silent on the beat, -22 dB) where the kick lands; pads fill the air under the lead"
+ },
+ "layers": {
+  "kick": {
+   "source_slide": 2,
+   "pitch": "B5",
+   "midi": 83,
+   "len_steps": 1,
+   "rule": "hit on every beat (step %4==0) + one 8th-note pickup at step 62",
+   "hits_per_loop_observed": 16,
+   "hits_per_loop_incl_inferred": 17,
+   "interval_ms": 429,
+   "low_end_peak_hz": 54,
+   "events": [
+    {
+     "step": 0,
+     "bar": 1,
+     "beat_pos": 0.0,
+     "pitch": "B5",
+     "midi": 83,
+     "len_steps": 1,
+     "confidence": "inferred (hidden under axis label; waveform shows a hit)"
+    },
+    {
+     "step": 4,
+     "bar": 1,
+     "beat_pos": 1.0,
+     "pitch": "B5",
+     "midi": 83,
+     "len_steps": 1
+    },
+    {
+     "step": 8,
+     "bar": 1,
+     "beat_pos": 2.0,
+     "pitch": "B5",
+     "midi": 83,
+     "len_steps": 1
+    },
+    {
+     "step": 12,
+     "bar": 1,
+     "beat_pos": 3.0,
+     "pitch": "B5",
+     "midi": 83,
+     "len_steps": 1
+    },
+    {
+     "step": 16,
+     "bar": 2,
+     "beat_pos": 0.0,
+     "pitch": "B5",
+     "midi": 83,
+     "len_steps": 1
+    },
+    {
+     "step": 20,
+     "bar": 2,
+     "beat_pos": 1.0,
+     "pitch": "B5",
+     "midi": 83,
+     "len_steps": 1
+    },
+    {
+     "step": 24,
+     "bar": 2,
+     "beat_pos": 2.0,
+     "pitch": "B5",
+     "midi": 83,
+     "len_steps": 1
+    },
+    {
+     "step": 28,
+     "bar": 2,
+     "beat_pos": 3.0,
+     "pitch": "B5",
+     "midi": 83,
+     "len_steps": 1
+    },
+    {
+     "step": 32,
+     "bar": 3,
+     "beat_pos": 0.0,
+     "pitch": "B5",
+     "midi": 83,
+     "len_steps": 1
+    },
+    {
+     "step": 36,
+     "bar": 3,
+     "beat_pos": 1.0,
+     "pitch": "B5",
+     "midi": 83,
+     "len_steps": 1
+    },
+    {
+     "step": 40,
+     "bar": 3,
+     "beat_pos": 2.0,
+     "pitch": "B5",
+     "midi": 83,
+     "len_steps": 1
+    },
+    {
+     "step": 44,
+     "bar": 3,
+     "beat_pos": 3.0,
+     "pitch": "B5",
+     "midi": 83,
+     "len_steps": 1
+    },
+    {
+     "step": 48,
+     "bar": 4,
+     "beat_pos": 0.0,
+     "pitch": "B5",
+     "midi": 83,
+     "len_steps": 1
+    },
+    {
+     "step": 52,
+     "bar": 4,
+     "beat_pos": 1.0,
+     "pitch": "B5",
+     "midi": 83,
+     "len_steps": 1
+    },
+    {
+     "step": 56,
+     "bar": 4,
+     "beat_pos": 2.0,
+     "pitch": "B5",
+     "midi": 83,
+     "len_steps": 1
+    },
+    {
+     "step": 60,
+     "bar": 4,
+     "beat_pos": 3.0,
+     "pitch": "B5",
+     "midi": 83,
+     "len_steps": 1
+    },
+    {
+     "step": 62,
+     "bar": 4,
+     "beat_pos": 3.5,
+     "pitch": "B5",
+     "midi": 83,
+     "len_steps": 1,
+     "note": "pickup 8th before the loop restarts"
+    }
+   ]
+  },
+  "bass": {
+   "source_slide": 1,
+   "len_steps": 1,
+   "rule": "per beat: rest on step 0, notes on steps 1,2,3 (three 16ths in a row); root changes every 2 bars",
+   "notes_per_beat": 3,
+   "on_beat_ratio": 0.0,
+   "notes_per_loop": 48,
+   "roots_by_bar": {
+    "bars_1_2": "F#4",
+    "bars_3_4": "D4"
+   },
+   "level_drop_on_beat_db": 22,
+   "events": [
+    {
+     "step": 1,
+     "bar": 1,
+     "beat_pos": 0.25,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1,
+     "confidence": "partly under axis label; group inferred"
+    },
+    {
+     "step": 2,
+     "bar": 1,
+     "beat_pos": 0.5,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1,
+     "confidence": "partly under axis label; group inferred"
+    },
+    {
+     "step": 3,
+     "bar": 1,
+     "beat_pos": 0.75,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1,
+     "confidence": "partly under axis label; group inferred"
+    },
+    {
+     "step": 5,
+     "bar": 1,
+     "beat_pos": 1.25,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 6,
+     "bar": 1,
+     "beat_pos": 1.5,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 7,
+     "bar": 1,
+     "beat_pos": 1.75,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 9,
+     "bar": 1,
+     "beat_pos": 2.25,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 10,
+     "bar": 1,
+     "beat_pos": 2.5,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 11,
+     "bar": 1,
+     "beat_pos": 2.75,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 13,
+     "bar": 1,
+     "beat_pos": 3.25,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 14,
+     "bar": 1,
+     "beat_pos": 3.5,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 15,
+     "bar": 1,
+     "beat_pos": 3.75,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 17,
+     "bar": 2,
+     "beat_pos": 0.25,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 18,
+     "bar": 2,
+     "beat_pos": 0.5,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 19,
+     "bar": 2,
+     "beat_pos": 0.75,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 21,
+     "bar": 2,
+     "beat_pos": 1.25,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 22,
+     "bar": 2,
+     "beat_pos": 1.5,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 23,
+     "bar": 2,
+     "beat_pos": 1.75,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 25,
+     "bar": 2,
+     "beat_pos": 2.25,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 26,
+     "bar": 2,
+     "beat_pos": 2.5,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 27,
+     "bar": 2,
+     "beat_pos": 2.75,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 29,
+     "bar": 2,
+     "beat_pos": 3.25,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 30,
+     "bar": 2,
+     "beat_pos": 3.5,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 31,
+     "bar": 2,
+     "beat_pos": 3.75,
+     "pitch": "F#4",
+     "midi": 66,
+     "len_steps": 1
+    },
+    {
+     "step": 33,
+     "bar": 3,
+     "beat_pos": 0.25,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 34,
+     "bar": 3,
+     "beat_pos": 0.5,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 35,
+     "bar": 3,
+     "beat_pos": 0.75,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 37,
+     "bar": 3,
+     "beat_pos": 1.25,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 38,
+     "bar": 3,
+     "beat_pos": 1.5,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 39,
+     "bar": 3,
+     "beat_pos": 1.75,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 41,
+     "bar": 3,
+     "beat_pos": 2.25,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 42,
+     "bar": 3,
+     "beat_pos": 2.5,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 43,
+     "bar": 3,
+     "beat_pos": 2.75,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 45,
+     "bar": 3,
+     "beat_pos": 3.25,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 46,
+     "bar": 3,
+     "beat_pos": 3.5,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 47,
+     "bar": 3,
+     "beat_pos": 3.75,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 49,
+     "bar": 4,
+     "beat_pos": 0.25,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 50,
+     "bar": 4,
+     "beat_pos": 0.5,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 51,
+     "bar": 4,
+     "beat_pos": 0.75,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 53,
+     "bar": 4,
+     "beat_pos": 1.25,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 54,
+     "bar": 4,
+     "beat_pos": 1.5,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 55,
+     "bar": 4,
+     "beat_pos": 1.75,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 57,
+     "bar": 4,
+     "beat_pos": 2.25,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 58,
+     "bar": 4,
+     "beat_pos": 2.5,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 59,
+     "bar": 4,
+     "beat_pos": 2.75,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 61,
+     "bar": 4,
+     "beat_pos": 3.25,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 62,
+     "bar": 4,
+     "beat_pos": 3.5,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    },
+    {
+     "step": 63,
+     "bar": 4,
+     "beat_pos": 3.75,
+     "pitch": "D4",
+     "midi": 62,
+     "len_steps": 1
+    }
+   ]
+  },
+  "lead": {
+   "source_slides": [
+    3,
+    4
+   ],
+   "notes_reported": 64,
+   "notes_visible": 61,
+   "hidden_notes_note": "~3 notes sit under axis labels at steps 0-2",
+   "len_steps": 1,
+   "range_slide3": "D3-A5",
+   "top_note_slide4": "E5",
+   "pitch_classes_slide4_topline": [
+    "C#",
+    "E",
+    "A",
+    "B"
+   ],
+   "rhythm_structure": {
+    "top_line": "23 notes, gaps of 2 or 3 steps (3-2-3-3-3-2-3 feel), average gap ~2.8 steps",
+    "mid_stab": "8 notes, one every 8 steps (half bar), steps 4,12,20,...,60",
+    "low_pulse": "30 notes, irregular 1-3 step gaps, with 16th doubles; same rhythm in both halves"
+   },
+   "variant_slide3": {
+    "top_line": [
+     {
+      "step": 3,
+      "bar": 1,
+      "beat_pos": 0.75,
+      "pitch": "A5",
+      "midi": 81,
+      "len_steps": 1
+     },
+     {
+      "step": 6,
+      "bar": 1,
+      "beat_pos": 1.5,
+      "pitch": "A5",
+      "midi": 81,
+      "len_steps": 1
+     },
+     {
+      "step": 8,
+      "bar": 1,
+      "beat_pos": 2.0,
+      "pitch": "A5",
+      "midi": 81,
+      "len_steps": 1
+     },
+     {
+      "step": 11,
+      "bar": 1,
+      "beat_pos": 2.75,
+      "pitch": "A5",
+      "midi": 81,
+      "len_steps": 1
+     },
+     {
+      "step": 14,
+      "bar": 1,
+      "beat_pos": 3.5,
+      "pitch": "A5",
+      "midi": 81,
+      "len_steps": 1
+     },
+     {
+      "step": 17,
+      "bar": 2,
+      "beat_pos": 0.25,
+      "pitch": "A5",
+      "midi": 81,
+      "len_steps": 1
+     },
+     {
+      "step": 19,
+      "bar": 2,
+      "beat_pos": 0.75,
+      "pitch": "A5",
+      "midi": 81,
+      "len_steps": 1
+     },
+     {
+      "step": 22,
+      "bar": 2,
+      "beat_pos": 1.5,
+      "pitch": "A5",
+      "midi": 81,
+      "len_steps": 1
+     },
+     {
+      "step": 24,
+      "bar": 2,
+      "beat_pos": 2.0,
+      "pitch": "G#5",
+      "midi": 80,
+      "len_steps": 1
+     },
+     {
+      "step": 27,
+      "bar": 2,
+      "beat_pos": 2.75,
+      "pitch": "G#5",
+      "midi": 80,
+      "len_steps": 1
+     },
+     {
+      "step": 30,
+      "bar": 2,
+      "beat_pos": 3.5,
+      "pitch": "E5",
+      "midi": 76,
+      "len_steps": 1
+     },
+     {
+      "step": 33,
+      "bar": 3,
+      "beat_pos": 0.25,
+      "pitch": "F#5",
+      "midi": 78,
+      "len_steps": 1
+     },
+     {
+      "step": 35,
+      "bar": 3,
+      "beat_pos": 0.75,
+      "pitch": "F#5",
+      "midi": 78,
+      "len_steps": 1
+     },
+     {
+      "step": 38,
+      "bar": 3,
+      "beat_pos": 1.5,
+      "pitch": "F#5",
+      "midi": 78,
+      "len_steps": 1
+     },
+     {
+      "step": 40,
+      "bar": 3,
+      "beat_pos": 2.0,
+      "pitch": "F#5",
+      "midi": 78,
+      "len_steps": 1
+     },
+     {
+      "step": 43,
+      "bar": 3,
+      "beat_pos": 2.75,
+      "pitch": "F#5",
+      "midi": 78,
+      "len_steps": 1
+     },
+     {
+      "step": 46,
+      "bar": 3,
+      "beat_pos": 3.5,
+      "pitch": "F#5",
+      "midi": 78,
+      "len_steps": 1
+     },
+     {
+      "step": 49,
+      "bar": 4,
+      "beat_pos": 0.25,
+      "pitch": "F#5",
+      "midi": 78,
+      "len_steps": 1
+     },
+     {
+      "step": 51,
+      "bar": 4,
+      "beat_pos": 0.75,
+      "pitch": "F#5",
+      "midi": 78,
+      "len_steps": 1
+     },
+     {
+      "step": 54,
+      "bar": 4,
+      "beat_pos": 1.5,
+      "pitch": "F#5",
+      "midi": 78,
+      "len_steps": 1
+     },
+     {
+      "step": 56,
+      "bar": 4,
+      "beat_pos": 2.0,
+      "pitch": "F#5",
+      "midi": 78,
+      "len_steps": 1
+     },
+     {
+      "step": 59,
+      "bar": 4,
+      "beat_pos": 2.75,
+      "pitch": "F#5",
+      "midi": 78,
+      "len_steps": 1
+     },
+     {
+      "step": 62,
+      "bar": 4,
+      "beat_pos": 3.5,
+      "pitch": "E5",
+      "midi": 76,
+      "len_steps": 1
+     }
+    ],
+    "mid_stab": [
+     {
+      "step": 4,
+      "bar": 1,
+      "beat_pos": 1.0,
+      "pitch": "F#4",
+      "midi": 66,
+      "len_steps": 1
+     },
+     {
+      "step": 12,
+      "bar": 1,
+      "beat_pos": 3.0,
+      "pitch": "F#4",
+      "midi": 66,
+      "len_steps": 1
+     },
+     {
+      "step": 20,
+      "bar": 2,
+      "beat_pos": 1.0,
+      "pitch": "F#4",
+      "midi": 66,
+      "len_steps": 1
+     },
+     {
+      "step": 28,
+      "bar": 2,
+      "beat_pos": 3.0,
+      "pitch": "F#4",
+      "midi": 66,
+      "len_steps": 1
+     },
+     {
+      "step": 36,
+      "bar": 3,
+      "beat_pos": 1.0,
+      "pitch": "D4",
+      "midi": 62,
+      "len_steps": 1
+     },
+     {
+      "step": 44,
+      "bar": 3,
+      "beat_pos": 3.0,
+      "pitch": "D4",
+      "midi": 62,
+      "len_steps": 1
+     },
+     {
+      "step": 52,
+      "bar": 4,
+      "beat_pos": 1.0,
+      "pitch": "D4",
+      "midi": 62,
+      "len_steps": 1
+     },
+     {
+      "step": 60,
+      "bar": 4,
+      "beat_pos": 3.0,
+      "pitch": "D4",
+      "midi": 62,
+      "len_steps": 1
+     }
+    ],
+    "low_pulse": [
+     {
+      "step": 5,
+      "bar": 1,
+      "beat_pos": 1.25,
+      "pitch": "F#3",
+      "midi": 54,
+      "len_steps": 1
+     },
+     {
+      "step": 7,
+      "bar": 1,
+      "beat_pos": 1.75,
+      "pitch": "F#3",
+      "midi": 54,
+      "len_steps": 1
+     },
+     {
+      "step": 9,
+      "bar": 1,
+      "beat_pos": 2.25,
+      "pitch": "F#3",
+      "midi": 54,
+      "len_steps": 1
+     },
+     {
+      "step": 10,
+      "bar": 1,
+      "beat_pos": 2.5,
+      "pitch": "F#3",
+      "midi": 54,
+      "len_steps": 1
+     },
+     {
+      "step": 13,
+      "bar": 1,
+      "beat_pos": 3.25,
+      "pitch": "F#3",
+      "midi": 54,
+      "len_steps": 1
+     },
+     {
+      "step": 15,
+      "bar": 1,
+      "beat_pos": 3.75,
+      "pitch": "F#3",
+      "midi": 54,
+      "len_steps": 1
+     },
+     {
+      "step": 16,
+      "bar": 2,
+      "beat_pos": 0.0,
+      "pitch": "F#3",
+      "midi": 54,
+      "len_steps": 1
+     },
+     {
+      "step": 18,
+      "bar": 2,
+      "beat_pos": 0.5,
+      "pitch": "F#3",
+      "midi": 54,
+      "len_steps": 1
+     },
+     {
+      "step": 21,
+      "bar": 2,
+      "beat_pos": 1.25,
+      "pitch": "F#3",
+      "midi": 54,
+      "len_steps": 1
+     },
+     {
+      "step": 23,
+      "bar": 2,
+      "beat_pos": 1.75,
+      "pitch": "F#3",
+      "midi": 54,
+      "len_steps": 1
+     },
+     {
+      "step": 25,
+      "bar": 2,
+      "beat_pos": 2.25,
+      "pitch": "F#3",
+      "midi": 54,
+      "len_steps": 1
+     },
+     {
+      "step": 26,
+      "bar": 2,
+      "beat_pos": 2.5,
+      "pitch": "F#3",
+      "midi": 54,
+      "len_steps": 1
+     },
+     {
+      "step": 29,
+      "bar": 2,
+      "beat_pos": 3.25,
+      "pitch": "F#3",
+      "midi": 54,
+      "len_steps": 1
+     },
+     {
+      "step": 31,
+      "bar": 2,
+      "beat_pos": 3.75,
+      "pitch": "F#3",
+      "midi": 54,
+      "len_steps": 1
+     },
+     {
+      "step": 32,
+      "bar": 3,
+      "beat_pos": 0.0,
+      "pitch": "D3",
+      "midi": 50,
+      "len_steps": 1
+     },
+     {
+      "step": 34,
+      "bar": 3,
+      "beat_pos": 0.5,
+      "pitch": "D3",
+      "midi": 50,
+      "len_steps": 1
+     },
+     {
+      "step": 37,
+      "bar": 3,
+      "beat_pos": 1.25,
+      "pitch": "D3",
+      "midi": 50,
+      "len_steps": 1
+     },
+     {
+      "step": 39,
+      "bar": 3,
+      "beat_pos": 1.75,
+      "pitch": "D3",
+      "midi": 50,
+      "len_steps": 1
+     },
+     {
+      "step": 41,
+      "bar": 3,
+      "beat_pos": 2.25,
+      "pitch": "D3",
+      "midi": 50,
+      "len_steps": 1
+     },
+     {
+      "step": 42,
+      "bar": 3,
+      "beat_pos": 2.5,
+      "pitch": "D3",
+      "midi": 50,
+      "len_steps": 1
+     },
+     {
+      "step": 45,
+      "bar": 3,
+      "beat_pos": 3.25,
+      "pitch": "D3",
+      "midi": 50,
+      "len_steps": 1
+     },
+     {
+      "step": 47,
+      "bar": 3,
+      "beat_pos": 3.75,
+      "pitch": "D3",
+      "midi": 50,
+      "len_steps": 1
+     },
+     {
+      "step": 48,
+      "bar": 4,
+      "beat_pos": 0.0,
+      "pitch": "D3",
+      "midi": 50,
+      "len_steps": 1
+     },
+     {
+      "step": 50,
+      "bar": 4,
+      "beat_pos": 0.5,
+      "pitch": "D3",
+      "midi": 50,
+      "len_steps": 1
+     },
+     {
+      "step": 53,
+      "bar": 4,
+      "beat_pos": 1.25,
+      "pitch": "D3",
+      "midi": 50,
+      "len_steps": 1
+     },
+     {
+      "step": 55,
+      "bar": 4,
+      "beat_pos": 1.75,
+      "pitch": "D3",
+      "midi": 50,
+      "len_steps": 1
+     },
+     {
+      "step": 57,
+      "bar": 4,
+      "beat_pos": 2.25,
+      "pitch": "D3",
+      "midi": 50,
+      "len_steps": 1
+     },
+     {
+      "step": 58,
+      "bar": 4,
+      "beat_pos": 2.5,
+      "pitch": "D3",
+      "midi": 50,
+      "len_steps": 1
+     },
+     {
+      "step": 61,
+      "bar": 4,
+      "beat_pos": 3.25,
+      "pitch": "D3",
+      "midi": 50,
+      "len_steps": 1
+     },
+     {
+      "step": 63,
+      "bar": 4,
+      "beat_pos": 3.75,
+      "pitch": "D3",
+      "midi": 50,
+      "len_steps": 1
+     }
+    ]
+   },
+   "variant_slide4": {
+    "top_line": [
+     {
+      "step": 3,
+      "bar": 1,
+      "beat_pos": 0.75,
+      "pitch": "C#5",
+      "midi": 73,
+      "len_steps": 1
+     },
+     {
+      "step": 6,
+      "bar": 1,
+      "beat_pos": 1.5,
+      "pitch": "C#5",
+      "midi": 73,
+      "len_steps": 1
+     },
+     {
+      "step": 8,
+      "bar": 1,
+      "beat_pos": 2.0,
+      "pitch": "C#5",
+      "midi": 73,
+      "len_steps": 1
+     },
+     {
+      "step": 11,
+      "bar": 1,
+      "beat_pos": 2.75,
+      "pitch": "C#5",
+      "midi": 73,
+      "len_steps": 1
+     },
+     {
+      "step": 14,
+      "bar": 1,
+      "beat_pos": 3.5,
+      "pitch": "C#5",
+      "midi": 73,
+      "len_steps": 1
+     },
+     {
+      "step": 17,
+      "bar": 2,
+      "beat_pos": 0.25,
+      "pitch": "C#5",
+      "midi": 73,
+      "len_steps": 1
+     },
+     {
+      "step": 19,
+      "bar": 2,
+      "beat_pos": 0.75,
+      "pitch": "C#5",
+      "midi": 73,
+      "len_steps": 1
+     },
+     {
+      "step": 22,
+      "bar": 2,
+      "beat_pos": 1.5,
+      "pitch": "C#5",
+      "midi": 73,
+      "len_steps": 1
+     },
+     {
+      "step": 24,
+      "bar": 2,
+      "beat_pos": 2.0,
+      "pitch": "E5",
+      "midi": 76,
+      "len_steps": 1
+     },
+     {
+      "step": 27,
+      "bar": 2,
+      "beat_pos": 2.75,
+      "pitch": "E5",
+      "midi": 76,
+      "len_steps": 1
+     },
+     {
+      "step": 30,
+      "bar": 2,
+      "beat_pos": 3.5,
+      "pitch": "A4",
+      "midi": 69,
+      "len_steps": 1
+     },
+     {
+      "step": 33,
+      "bar": 3,
+      "beat_pos": 0.25,
+      "pitch": "B4",
+      "midi": 71,
+      "len_steps": 1
+     },
+     {
+      "step": 35,
+      "bar": 3,
+      "beat_pos": 0.75,
+      "pitch": "B4",
+      "midi": 71,
+      "len_steps": 1
+     },
+     {
+      "step": 38,
+      "bar": 3,
+      "beat_pos": 1.5,
+      "pitch": "B4",
+      "midi": 71,
+      "len_steps": 1
+     },
+     {
+      "step": 40,
+      "bar": 3,
+      "beat_pos": 2.0,
+      "pitch": "B4",
+      "midi": 71,
+      "len_steps": 1
+     },
+     {
+      "step": 43,
+      "bar": 3,
+      "beat_pos": 2.75,
+      "pitch": "B4",
+      "midi": 71,
+      "len_steps": 1
+     },
+     {
+      "step": 46,
+      "bar": 3,
+      "beat_pos": 3.5,
+      "pitch": "B4",
+      "midi": 71,
+      "len_steps": 1
+     },
+     {
+      "step": 49,
+      "bar": 4,
+      "beat_pos": 0.25,
+      "pitch": "B4",
+      "midi": 71,
+      "len_steps": 1
+     },
+     {
+      "step": 51,
+      "bar": 4,
+      "beat_pos": 0.75,
+      "pitch": "B4",
+      "midi": 71,
+      "len_steps": 1
+     },
+     {
+      "step": 54,
+      "bar": 4,
+      "beat_pos": 1.5,
+      "pitch": "B4",
+      "midi": 71,
+      "len_steps": 1
+     },
+     {
+      "step": 56,
+      "bar": 4,
+      "beat_pos": 2.0,
+      "pitch": "C#5",
+      "midi": 73,
+      "len_steps": 1
+     },
+     {
+      "step": 59,
+      "bar": 4,
+      "beat_pos": 2.75,
+      "pitch": "C#5",
+      "midi": 73,
+      "len_steps": 1
+     },
+     {
+      "step": 62,
+      "bar": 4,
+      "beat_pos": 3.5,
+      "pitch": "B4",
+      "midi": 71,
+      "len_steps": 1
+     }
+    ],
+    "mid_stab": [
+     {
+      "step": 4,
+      "bar": 1,
+      "beat_pos": 1.0,
+      "pitch": "A4",
+      "midi": 69,
+      "len_steps": 1
+     },
+     {
+      "step": 12,
+      "bar": 1,
+      "beat_pos": 3.0,
+      "pitch": "A4",
+      "midi": 69,
+      "len_steps": 1
+     },
+     {
+      "step": 20,
+      "bar": 2,
+      "beat_pos": 1.0,
+      "pitch": "A4",
+      "midi": 69,
+      "len_steps": 1
+     },
+     {
+      "step": 28,
+      "bar": 2,
+      "beat_pos": 3.0,
+      "pitch": "A4",
+      "midi": 69,
+      "len_steps": 1
+     },
+     {
+      "step": 36,
+      "bar": 3,
+      "beat_pos": 1.0,
+      "pitch": "E4",
+      "midi": 64,
+      "len_steps": 1
+     },
+     {
+      "step": 44,
+      "bar": 3,
+      "beat_pos": 3.0,
+      "pitch": "E4",
+      "midi": 64,
+      "len_steps": 1
+     },
+     {
+      "step": 52,
+      "bar": 4,
+      "beat_pos": 1.0,
+      "pitch": "E4",
+      "midi": 64,
+      "len_steps": 1
+     },
+     {
+      "step": 60,
+      "bar": 4,
+      "beat_pos": 3.0,
+      "pitch": "E4",
+      "midi": 64,
+      "len_steps": 1
+     }
+    ],
+    "low_pulse": [
+     {
+      "step": 5,
+      "bar": 1,
+      "beat_pos": 1.25,
+      "pitch": "A3",
+      "midi": 57,
+      "len_steps": 1
+     },
+     {
+      "step": 7,
+      "bar": 1,
+      "beat_pos": 1.75,
+      "pitch": "A3",
+      "midi": 57,
+      "len_steps": 1
+     },
+     {
+      "step": 9,
+      "bar": 1,
+      "beat_pos": 2.25,
+      "pitch": "A3",
+      "midi": 57,
+      "len_steps": 1
+     },
+     {
+      "step": 10,
+      "bar": 1,
+      "beat_pos": 2.5,
+      "pitch": "A3",
+      "midi": 57,
+      "len_steps": 1
+     },
+     {
+      "step": 13,
+      "bar": 1,
+      "beat_pos": 3.25,
+      "pitch": "A3",
+      "midi": 57,
+      "len_steps": 1
+     },
+     {
+      "step": 15,
+      "bar": 1,
+      "beat_pos": 3.75,
+      "pitch": "A3",
+      "midi": 57,
+      "len_steps": 1
+     },
+     {
+      "step": 16,
+      "bar": 2,
+      "beat_pos": 0.0,
+      "pitch": "A3",
+      "midi": 57,
+      "len_steps": 1
+     },
+     {
+      "step": 18,
+      "bar": 2,
+      "beat_pos": 0.5,
+      "pitch": "A3",
+      "midi": 57,
+      "len_steps": 1
+     },
+     {
+      "step": 21,
+      "bar": 2,
+      "beat_pos": 1.25,
+      "pitch": "A3",
+      "midi": 57,
+      "len_steps": 1
+     },
+     {
+      "step": 23,
+      "bar": 2,
+      "beat_pos": 1.75,
+      "pitch": "A3",
+      "midi": 57,
+      "len_steps": 1
+     },
+     {
+      "step": 25,
+      "bar": 2,
+      "beat_pos": 2.25,
+      "pitch": "A3",
+      "midi": 57,
+      "len_steps": 1
+     },
+     {
+      "step": 26,
+      "bar": 2,
+      "beat_pos": 2.5,
+      "pitch": "A3",
+      "midi": 57,
+      "len_steps": 1
+     },
+     {
+      "step": 29,
+      "bar": 2,
+      "beat_pos": 3.25,
+      "pitch": "A3",
+      "midi": 57,
+      "len_steps": 1
+     },
+     {
+      "step": 31,
+      "bar": 2,
+      "beat_pos": 3.75,
+      "pitch": "A3",
+      "midi": 57,
+      "len_steps": 1
+     },
+     {
+      "step": 32,
+      "bar": 3,
+      "beat_pos": 0.0,
+      "pitch": "E3",
+      "midi": 52,
+      "len_steps": 1
+     },
+     {
+      "step": 34,
+      "bar": 3,
+      "beat_pos": 0.5,
+      "pitch": "E3",
+      "midi": 52,
+      "len_steps": 1
+     },
+     {
+      "step": 37,
+      "bar": 3,
+      "beat_pos": 1.25,
+      "pitch": "E3",
+      "midi": 52,
+      "len_steps": 1
+     },
+     {
+      "step": 39,
+      "bar": 3,
+      "beat_pos": 1.75,
+      "pitch": "E3",
+      "midi": 52,
+      "len_steps": 1
+     },
+     {
+      "step": 41,
+      "bar": 3,
+      "beat_pos": 2.25,
+      "pitch": "E3",
+      "midi": 52,
+      "len_steps": 1
+     },
+     {
+      "step": 42,
+      "bar": 3,
+      "beat_pos": 2.5,
+      "pitch": "E3",
+      "midi": 52,
+      "len_steps": 1
+     },
+     {
+      "step": 45,
+      "bar": 3,
+      "beat_pos": 3.25,
+      "pitch": "E3",
+      "midi": 52,
+      "len_steps": 1
+     },
+     {
+      "step": 47,
+      "bar": 3,
+      "beat_pos": 3.75,
+      "pitch": "E3",
+      "midi": 52,
+      "len_steps": 1
+     },
+     {
+      "step": 48,
+      "bar": 4,
+      "beat_pos": 0.0,
+      "pitch": "E3",
+      "midi": 52,
+      "len_steps": 1
+     },
+     {
+      "step": 50,
+      "bar": 4,
+      "beat_pos": 0.5,
+      "pitch": "E3",
+      "midi": 52,
+      "len_steps": 1
+     },
+     {
+      "step": 53,
+      "bar": 4,
+      "beat_pos": 1.25,
+      "pitch": "E3",
+      "midi": 52,
+      "len_steps": 1
+     },
+     {
+      "step": 55,
+      "bar": 4,
+      "beat_pos": 1.75,
+      "pitch": "E3",
+      "midi": 52,
+      "len_steps": 1
+     },
+     {
+      "step": 57,
+      "bar": 4,
+      "beat_pos": 2.25,
+      "pitch": "E3",
+      "midi": 52,
+      "len_steps": 1
+     },
+     {
+      "step": 58,
+      "bar": 4,
+      "beat_pos": 2.5,
+      "pitch": "E3",
+      "midi": 52,
+      "len_steps": 1
+     },
+     {
+      "step": 61,
+      "bar": 4,
+      "beat_pos": 3.25,
+      "pitch": "E3",
+      "midi": 52,
+      "len_steps": 1
+     },
+     {
+      "step": 63,
+      "bar": 4,
+      "beat_pos": 3.75,
+      "pitch": "E3",
+      "midi": 52,
+      "len_steps": 1
+     }
+    ]
+   },
+   "discrepancy": "Rhythm positions identical in both slides, but pitch labels differ: slide 3 roots F#->D (match bass roots), slide 4 roots A->E (match pad chord roots). Unresolved: alternate voicing, different section or infographic error."
+  },
+  "drums": {
+   "source_slide": 5,
+   "hits_per_bar": 4.5,
+   "hits_per_loop": 18,
+   "energy_centre_khz": 6.3,
+   "positions": "not visible (no piano roll in the screenshot)",
+   "spectrum_40_bands_norm": [
+    0.59,
+    0.4,
+    0.17,
+    0.12,
+    0.18,
+    0.51,
+    0.26,
+    0.06,
+    0.06,
+    0.16,
+    0.73,
+    0.1,
+    0.5,
+    0.14,
+    0.12,
+    0.14,
+    0.59,
+    0.07,
+    0.06,
+    0.17,
+    0.4,
+    0.3,
+    0.38,
+    0.49,
+    0.37,
+    0.52,
+    0.33,
+    0.43,
+    0.38,
+    0.58,
+    0.43,
+    0.46,
+    0.45,
+    0.42,
+    0.45,
+    0.48,
+    0.6,
+    0.53,
+    0.55,
+    0.57
+   ]
+  },
+  "pads_fx": {
+   "source_slide": 6,
+   "level_rel_lead_db": -6,
+   "len_steps": 32,
+   "pitch_classes": [
+    "C#",
+    "E",
+    "G#",
+    "A",
+    "B"
+   ],
+   "rule": "sustained triads, one chord per 2 bars",
+   "chords": {
+    "bars_1_2": "A major (E5, C#6, A6)",
+    "bars_3_4": "E major (B4, G#5, E6)"
+   },
+   "events": [
+    {
+     "step": 0,
+     "bar": 1,
+     "beat_pos": 0.0,
+     "pitch": "E5",
+     "midi": 76,
+     "len_steps": 32
+    },
+    {
+     "step": 0,
+     "bar": 1,
+     "beat_pos": 0.0,
+     "pitch": "C#6",
+     "midi": 85,
+     "len_steps": 32
+    },
+    {
+     "step": 0,
+     "bar": 1,
+     "beat_pos": 0.0,
+     "pitch": "A6",
+     "midi": 93,
+     "len_steps": 32
+    },
+    {
+     "step": 32,
+     "bar": 3,
+     "beat_pos": 0.0,
+     "pitch": "B4",
+     "midi": 71,
+     "len_steps": 32
+    },
+    {
+     "step": 32,
+     "bar": 3,
+     "beat_pos": 0.0,
+     "pitch": "G#5",
+     "midi": 80,
+     "len_steps": 32
+    },
+    {
+     "step": 32,
+     "bar": 3,
+     "beat_pos": 0.0,
+     "pitch": "E6",
+     "midi": 88,
+     "len_steps": 32
+    }
+   ]
+  }
+ },
+ "spectra_40_bands": {
+  "scale": "bar height / ~400px plot height (visual estimate, +-0.05). Band-to-Hz mapping not shown in the screenshot.",
+  "slide_01_master": [
+   0.46,
+   0.64,
+   0.69,
+   0.37,
+   0.08,
+   0.09,
+   0.74,
+   0.43,
+   0.27,
+   0.12,
+   0.21,
+   0.58,
+   0.38,
+   0.53,
+   0.13,
+   0.51,
+   0.23,
+   0.61,
+   0.31,
+   0.31,
+   0.47,
+   0.55,
+   0.62,
+   0.75,
+   0.62,
+   0.69,
+   0.75,
+   0.8,
+   0.72,
+   0.86,
+   0.7,
+   0.7,
+   0.77,
+   0.67,
+   0.6,
+   0.6,
+   0.58,
+   0.59,
+   0.63,
+   0.7
+  ],
+  "slide_02_all_layers": [
+   0.17,
+   0.12,
+   0.23,
+   0.57,
+   0.81,
+   0.81,
+   0.66,
+   0.59,
+   0.53,
+   0.56,
+   0.45,
+   0.45,
+   0.32,
+   0.28,
+   0.42,
+   0.39,
+   0.23,
+   0.16,
+   0.2,
+   0.32,
+   0.63,
+   0.28,
+   0.17,
+   0.47,
+   0.28,
+   0.28,
+   0.4,
+   0.3,
+   0.32,
+   0.42,
+   0.42,
+   0.39,
+   0.45,
+   0.46,
+   0.42,
+   0.46,
+   0.39,
+   0.47,
+   0.5,
+   0.55
+  ],
+  "slide_05_drums": [
+   0.59,
+   0.4,
+   0.17,
+   0.12,
+   0.18,
+   0.51,
+   0.26,
+   0.06,
+   0.06,
+   0.16,
+   0.73,
+   0.1,
+   0.5,
+   0.14,
+   0.12,
+   0.14,
+   0.59,
+   0.07,
+   0.06,
+   0.17,
+   0.4,
+   0.3,
+   0.38,
+   0.49,
+   0.37,
+   0.52,
+   0.33,
+   0.43,
+   0.38,
+   0.58,
+   0.43,
+   0.46,
+   0.45,
+   0.42,
+   0.45,
+   0.48,
+   0.6,
+   0.53,
+   0.55,
+   0.57
+  ],
+  "highlighted_bands_pink": {
+   "slide_01_master": [
+    28,
+    30
+   ],
+   "slide_02_all_layers": [
+    5,
+    6
+   ]
+  },
+  "note": "Master spectrum has a dip at bands 5-6 while the all-layers view peaks there; meaning of the highlight is not explained in the post."
+ },
+ "slides": [
+  {
+   "n": 1,
+   "file": "IMG_3628",
+   "title": "Can you hear the gap on every beat?",
+   "layer": "bass",
+   "data": "piano roll + audio",
+   "key_facts": [
+    "3 notes per beat, never on the beat",
+    "drops 22 dB on each beat"
+   ]
+  },
+  {
+   "n": 2,
+   "file": "IMG_3629",
+   "title": "The kick lands in the gap.",
+   "layer": "kick",
+   "data": "piano roll + audio",
+   "key_facts": [
+    "kick on every beat, 429 ms apart",
+    "low end peaks at 54 Hz"
+   ]
+  },
+  {
+   "n": 3,
+   "file": "IMG_3630",
+   "title": "Bring in the lead.",
+   "layer": "lead",
+   "data": "piano roll + audio",
+   "key_facts": [
+    "64 notes in 4 bars, D3 to A5",
+    "rendered from lead synths in the project"
+   ]
+  },
+  {
+   "n": 4,
+   "file": "IMG_3631",
+   "title": "Follow the top line.",
+   "layer": "lead",
+   "data": "piano roll + audio",
+   "key_facts": [
+    "top note E5",
+    "4 pitches: C# E A B"
+   ]
+  },
+  {
+   "n": 5,
+   "file": "IMG_3632",
+   "title": "Add the drums.",
+   "layer": "drums",
+   "data": "spectrum + audio",
+   "key_facts": [
+    "4.5 hits per bar",
+    "energy centres around 6.3 kHz"
+   ]
+  },
+  {
+   "n": 6,
+   "file": "IMG_3633/3634",
+   "title": "Fill the air.",
+   "layer": "pads_fx",
+   "data": "piano roll + audio",
+   "key_facts": [
+    "pad notes C# E G# A B",
+    "sits 6 dB under the lead"
+   ]
+  },
+  {
+   "n": 7,
+   "file": "IMG_3635",
+   "title": "Can you still hear the gap?",
+   "layer": "all",
+   "data": "spectrum + audio",
+   "key_facts": [
+    "all five layers together",
+    "bass still steps aside"
+   ]
+  },
+  {
+   "n": 8,
+   "file": "IMG_3636",
+   "title": "Now the released master.",
+   "layer": "master",
+   "data": "spectrum + audio",
+   "key_facts": [
+    "same bars mastered at -6.7 LUFS"
+   ]
+  }
+ ],
+ "metric_plan": {
+  "version": "v0",
+  "purpose": "Parametric spec for the generation script; the script (Codex) maps these to kit and sound descriptors",
+  "parameters": [
+   {
+    "id": "bpm",
+    "value": 140,
+    "source": "all slides"
+   },
+   {
+    "id": "loop_bars",
+    "value": 4
+   },
+   {
+    "id": "grid_steps_per_bar",
+    "value": 16
+   },
+   {
+    "id": "kick.on_beat_ratio",
+    "value": 1.0,
+    "tolerance": "all 4 beats per bar",
+    "source": "slide 2"
+   },
+   {
+    "id": "kick.pickup_step",
+    "value": 62,
+    "optional": true
+   },
+   {
+    "id": "kick.low_peak_hz",
+    "value": 54
+   },
+   {
+    "id": "bass.on_beat_ratio",
+    "value": 0.0,
+    "source": "slide 1"
+   },
+   {
+    "id": "bass.notes_per_beat",
+    "value": 3,
+    "steps": [
+     1,
+     2,
+     3
+    ]
+   },
+   {
+    "id": "bass.beat_level_drop_db",
+    "value": 22
+   },
+   {
+    "id": "bass.root_change_every_bars",
+    "value": 2,
+    "roots": [
+     "F#4",
+     "D4"
+    ]
+   },
+   {
+    "id": "lead.notes_per_loop",
+    "value": 64,
+    "layers": {
+     "top": 23,
+     "mid": 8,
+     "low": 30,
+     "hidden": 3
+    }
+   },
+   {
+    "id": "lead.range",
+    "value": "D3-A5"
+   },
+   {
+    "id": "lead.mid_stab_interval_steps",
+    "value": 8
+   },
+   {
+    "id": "lead.layer_roots_follow",
+    "value": "bass roots (slide 3) or pad roots (slide 4)"
+   },
+   {
+    "id": "pads.chord_length_bars",
+    "value": 2
+   },
+   {
+    "id": "pads.level_rel_lead_db",
+    "value": -6
+   },
+   {
+    "id": "pads.chords",
+    "value": [
+     "A major",
+     "E major"
+    ]
+   },
+   {
+    "id": "drums.hits_per_bar",
+    "value": 4.5
+   },
+   {
+    "id": "drums.energy_centre_khz",
+    "value": 6.3
+   },
+   {
+    "id": "master.lufs",
+    "value": -6.7
+   },
+   {
+    "id": "key.pitch_set",
+    "value": [
+     "A",
+     "B",
+     "C#",
+     "D",
+     "E",
+     "F#",
+     "G#"
+    ]
+   }
+  ],
+  "validation_metrics": [
+   "gap_score: mean energy in a +-1/16 window around each beat onset, bass vs kick (target bass ~22 dB below its off-beat level)",
+   "onset_density per layer per bar (kick 4-5, bass 12, lead 16, drums 4.5)",
+   "on_beat_ratio per layer (kick 1.0, bass 0.0)",
+   "pitch_class_set per layer vs key set",
+   "register range per layer in MIDI numbers",
+   "inter-layer level offsets (pads -6 dB vs lead)",
+   "spectral centroid per layer (drums ~6.3 kHz) and kick low peak (54 Hz)",
+   "integrated loudness target -6.7 LUFS"
+  ],
+  "design_pattern": "rhythmic complementarity: kick owns the beat; bass fills only the 3 steps after it; lead mid-stab on half bars; pads sustain across bars; drums fill high band"
+ },
+ "open_questions": [
+  "Velocity not visible in any slide",
+  "Drum hit positions and drum kit pieces not visible (only spectrum + 4.5 hits/bar)",
+  "Band-to-frequency mapping of the 40-band spectrum is not labelled",
+  "Slide 3 vs slide 4 lead pitch labels disagree (same rhythm)",
+  "Kick hit at step 0 is occluded by the axis label",
+  "Bass and lead synth type/patch not shown (only 'lead synths in the project')"
+ ]
+}

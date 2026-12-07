@@ -8,7 +8,7 @@ class SeedProcessor extends AudioWorkletProcessor {
         this.offset = 128;
         this.framesUntilStatus = 0;
         this.port.onmessage = ({ data }) => {
-            if (data.length >= 96) {
+            if (data.length >= this.engine.seed_input_capacity()) {
                 this.port.postMessage({ feedback: 'Command is too long' });
                 return;
             }
@@ -18,16 +18,44 @@ class SeedProcessor extends AudioWorkletProcessor {
             }
             this.bytes[this.input + data.length] = 0;
             const address = this.engine.seed_submit();
-            let feedback = '';
-            for (let i = address; this.bytes[i]; ++i) feedback += String.fromCharCode(this.bytes[i]);
-            this.report(feedback);
+            this.report(this.readText(address));
         };
+    }
+
+    readText(address) {
+        let text = '';
+        for (let i = address; this.bytes[i]; ++i) text += String.fromCharCode(this.bytes[i]);
+        return text;
     }
 
     report(feedback) {
         const state = new Uint32Array(this.engine.memory.buffer, this.engine.seed_status(), 9);
         const [bpm, bar, beat, cutoff, target, running, ramping, queued, hits] = state;
-        this.port.postMessage({ status: { bpm, bar, beat, cutoff, target, running, ramping, queued, hits }, feedback });
+        const mixer = new Uint32Array(this.engine.memory.buffer, this.engine.seed_mixer(), 116);
+        const channels = [];
+        for (let i = 0; i < 8; ++i) {
+            const [instrument, level, send, peak, monitor, pattern, sound, cycle, step, stepsLow, stepsHigh,
+                performanceGain, performanceTarget, fading] = mixer.subarray(i * 14, (i + 1) * 14);
+            if (!instrument) continue;
+            channels.push({ channel: i + 1, level, send, peak, monitor, cycle, step, stepsLow, stepsHigh,
+                performanceGain, performanceTarget, fading,
+                name: this.readText(this.engine.seed_instrument_name(instrument)),
+                pattern: this.readText(this.engine.seed_pattern_name(pattern)),
+                sound: this.readText(this.engine.seed_sound_name(sound)),
+            });
+        }
+        const [masterLevel, sendLevel, masterPeak, sendPeak] = mixer.subarray(112);
+        const [droneActive, seed, root, voices, mood, scale, tuning, phase, seconds, dronePeak] =
+            new Uint32Array(this.engine.memory.buffer, this.engine.seed_drone(), 10);
+        const drone = droneActive ? { seed, root, voices, seconds, peak: dronePeak,
+            mood: this.readText(this.engine.seed_drone_mood(mood)), scale: this.readText(this.engine.seed_drone_scale(scale)),
+            tuning: this.readText(this.engine.seed_drone_tuning(tuning)), phase: this.readText(this.engine.seed_drone_phase(phase)),
+        } : null;
+        const [listening, note, tonic, mode, confidence] =
+            new Uint32Array(this.engine.memory.buffer, this.engine.seed_key(), 5);
+        this.port.postMessage({ status: { bpm, bar, beat, cutoff, target, running, ramping, queued, hits,
+            mixer: { channels, masterLevel, sendLevel, masterPeak, sendPeak }, drone,
+            key: { listening, note, tonic, mode, confidence }, droneWaiting: this.engine.seed_drone_waiting() }, feedback });
     }
 
     process(inputs, outputs) {

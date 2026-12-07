@@ -54,6 +54,12 @@ input::placeholder { color: #80947c; }
 #feedback { min-height: 2.9em; padding-top: 12px; color: var(--muted); font-size: 13px; }
 #help code { display: block; color: var(--accent); margin-top: 5px; }
 #help p { margin: 12px 0; }
+#mixer-feedback { margin-top: 10px; font-size: 12px; }
+#mixer-channels { margin: 0 0 6px; padding-left: 21px; }
+#mixer-channels li { padding-right: 6px; line-height: 1.55; }
+#mixer-channels meter { float: right; width: 55px; }
+.mixer-buses { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); }
+.mixer-buses meter { width: 38px; }
 footer, #help, .licenses { color: var(--muted); font-size: 12px; }
 footer { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 12px; }
 kbd { color: var(--text); }
