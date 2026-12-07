@@ -1,6 +1,8 @@
 # Little Seed for M5Stack Cardputer ADV
 
-Little Seed is a command-line music instrument for M5Stack Cardputer ADV. Play a drum machine, sequencer and drone synth from the terminal, one instrument at a time or from a seeded groove.
+Command-line music instrument for M5Stack Cardputer ADV with a drum machine, sequencer and drone synth.
+
+Play from the terminal, one instrument at a time or from a seeded groove.
 
 **[Download firmware 0.0.2 Beta](https://github.com/mdmarinato/littleseed/releases/download/v0.0.2-beta/little-seed-cardputer-adv.bin)** · **[Download standalone simulator](https://github.com/mdmarinato/littleseed/releases/download/v0.0.2-beta/simulator.html)**
 
