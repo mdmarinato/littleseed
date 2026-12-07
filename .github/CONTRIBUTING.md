@@ -2,13 +2,13 @@
 
 ## Report a problem or suggest a feature
 
-For unexpected behavior, [open a bug report](https://github.com/mdmarinato/Little-Seed/issues/new?template=bug_report.md) with the revision, starting view and shortest steps to reproduce the issue.
+For unexpected behavior, include the revision, the initial screen and the shortest steps to reproduce the issue. Identify the browser or the Cardputer ADV hardware and firmware version. [Bug report](https://github.com/mdmarinato/Little-Seed/issues/new?template=bug_report.md)
 
-For a [feature request](https://github.com/mdmarinato/Little-Seed/issues/new?template=feature_request.md), describe what you want to hear, see or control on the Cardputer ADV.
+For a feature request, describe what you want to hear, see or control on the Cardputer ADV. [Feature request](https://github.com/mdmarinato/Little-Seed/issues/new?template=feature_request.md)
 
 ## Submit a change
 
 1. Branch from `main` and keep the pull request focused on one change.
-2. Update the [controls guide](../docs/controls.md) if a control or workflow changes.
-3. Follow the [build guide](../docs/build.md) and report the commands and results. Identify browser, host and hardware checks separately.
-4. Identify the source of third-party code or assets and retain their notices.
+2. Follow the [build guide](../docs/build.md) and report browser, host and hardware checks separately.
+3. Regenerate `docs/simulator.html` when changing its sources, and update the [controls guide](../docs/controls.md) when behavior changes.
+4. Identify third-party sources and preserve their notices. [Project license](../LICENSE) · [Third-party credits](../docs/credits.md)

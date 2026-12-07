@@ -2,8 +2,14 @@
 
 ## Browser simulator
 
-Download [simulator.html](simulator.html) and open it in Chromium or another browser that supports the Web Audio API. Click a key or press A to start audio, then release it. Open **Synth** to change an FM algorithm or **Seq** to edit a pattern.
+Open [simulator.html](https://github.com/mdmarinato/Little-Seed/blob/main/docs/simulator.html) on GitHub, select **Download raw file**, and open the downloaded HTML in a browser with Web Audio support.
+
+1. Tap a key on the board, or focus the LCD and press A. Release the key to hear the note decay.
+2. Open **Synth** to inspect the FM algorithms and operator controls.
+3. Open **Seq**, tap a step, then use **Play** and **Stop** to verify the pattern.
+
+The standalone HTML embeds all the resources it needs for playback. If your browser blocks local HTML files, serve the page using the [build guide](build.md).
 
 ## Cardputer ADV firmware
 
-The firmware release is pending build and hardware verification. Follow the [build guide](build.md) for the development target. Before publishing an installable image, verify the exact artifact and its SHA-256 digest, install it on an 8 MB Cardputer ADV, and record the Launcher version and recovery procedure used.
+The firmware release is pending build and hardware verification. Before publishing an installable image, check the artifact and its SHA-256 digest, install it on an 8 MB Cardputer ADV, and document the Launcher version and recovery procedure. [Firmware build](build.md#cardputer-adv-firmware)

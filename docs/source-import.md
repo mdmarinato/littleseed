@@ -1,16 +1,14 @@
-# Source import and layout
-
-The initial firmware import came from `Little-Seed-optimized.zip`. The original archive used Windows path separators. The repository uses the following layout:
+# Source layout
 
 | Path | Purpose |
 | --- | --- |
-| [`firmware/src/`](../firmware/src/) | Cardputer ADV application, hardware adapters and alternate subsystem implementations |
+| [`firmware/src/`](../firmware/src/) | Cardputer ADV application, hardware adapters and alternate subsystems |
 | [`firmware/lib/mdma_core/`](../firmware/lib/mdma_core/) | Shared DSP, synthesis, sequencing and MIDI code |
-| [`firmware/include/`](../firmware/include/) | Firmware configuration |
-| [`firmware/scripts/`](../firmware/scripts/) | PlatformIO app-image copy and draft OTA packaging |
+| [`firmware/include/`](../firmware/include/) | Hardware and build constants |
+| [`firmware/scripts/`](../firmware/scripts/) | App-image packaging and draft OTA tooling |
 | [`firmware/platformio.ini`](../firmware/platformio.ini) | Arduino target and native configuration |
-| [`simulator.html`](simulator.html) | Standalone browser simulator |
-| [`roadmap.md`](roadmap.md) | Development priorities drawn from the original plan |
-| [`LICENSE`](../LICENSE) | Imported license and notices |
+| [`simulator/`](../simulator/) | Browser synthesizer, sequencer, ADV-emu adapter and pinned build |
+| [`docs/simulator.html`](simulator.html) | Generated standalone app for browser testing |
+| [`docs/`](./) and [`.github/`](../.github/) | User guides, contribution templates and CI |
 
-The original archive retains the prebuilt app image and the full planning notes. The app image has no verified link to this source revision. Build output belongs in `firmware/dist/`. Use [the installation guide](install.md) for release and verification status.
+The first firmware import came from `Little-Seed-optimized.zip`. The original archive retains the planning notes and the prebuilt app image. That image is pending source and device verification. The [roadmap](roadmap.md) records the current development priorities, and generated firmware images belong in `firmware/dist/`.
