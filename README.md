@@ -1,6 +1,6 @@
 # Little Seed
 
-A command-line drum machine for the **M5Stack Cardputer ADV**. Maintained by **mdmarinato**.
+A modular command-line rack-machine for the **M5Stack Cardputer ADV**. Maintained by **mdmarinato**.
 
 **[Download Little Seed 0.0.1 Beta](https://github.com/mdmarinato/littleseed/releases/tag/v0.0.1-beta)** · **[Standalone browser simulator](docs/simulator.html)**
 
