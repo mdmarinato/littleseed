@@ -1,6 +1,9 @@
 # Little Seed documentation
 
-- [Source import](source-import.md) records what to inspect and retain from the original archive.
-- [Contributing](../.github/CONTRIBUTING.md) describes the Git workflow and how to report firmware verification.
-
-Once the sources are imported, record the firmware build in `docs/build.md`, including the board target, toolchain version, dependencies, build command and output path. Document the controls and installation after checking them on a Cardputer ADV.
+- [Install and verify](install.md) covers the browser simulator and firmware release status.
+- [Controls](controls.md) covers the browser keyboard, FM editor and sequencer.
+- [Build and test](build.md) covers the PlatformIO target and verification commands.
+- [Development roadmap](roadmap.md) records the implementation priorities and hardware checks.
+- [Source import](source-import.md) records the archive contents and repository layout.
+- [ESP-IDF design draft](design/esp-idf.md) preserves the alternate architecture proposal.
+- [Contributing](../.github/CONTRIBUTING.md) explains which checks to include in a pull request.

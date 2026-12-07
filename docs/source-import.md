@@ -1,21 +1,16 @@
-# Import the Little Seed sources
+# Source import and layout
 
-The original source archive is `Little Seed.zip`. Inspect its contents to identify the build system, dependency versions and board configuration before moving files.
+The initial firmware import came from `Little-Seed-optimized.zip`. The original archive used Windows path separators. The repository uses the following layout:
 
-## Prepare the archive
+| Path | Purpose |
+| --- | --- |
+| [`firmware/src/`](../firmware/src/) | Cardputer ADV application, hardware adapters and alternate subsystem implementations |
+| [`firmware/lib/mdma_core/`](../firmware/lib/mdma_core/) | Shared DSP, synthesis, sequencing and MIDI code |
+| [`firmware/include/`](../firmware/include/) | Firmware configuration |
+| [`firmware/scripts/`](../firmware/scripts/) | PlatformIO app-image copy and draft OTA packaging |
+| [`firmware/platformio.ini`](../firmware/platformio.ini) | Arduino target and native configuration |
+| [`simulator.html`](simulator.html) | Standalone browser simulator |
+| [`roadmap.md`](roadmap.md) | Development priorities drawn from the original plan |
+| [`LICENSE`](../LICENSE) | Imported license and notices |
 
-Retain these items when present:
-
-- Firmware source, headers, board configuration and partition tables.
-- Build manifests, dependency lockfiles, toolchain version pins and scripts.
-- Assets read by the build or firmware, including fonts, icons, sprites, audio and test fixtures.
-- Existing documentation, license texts, attribution and third-party notices.
-
-Generated binaries, dependency caches and editor settings can be left out when the build can reproduce them. Keep any prebuilt library or binary asset that the firmware actually needs. Leave the archive's Git metadata out of the import so the Little-Seed checkout retains its own remote and history.
-
-## Import and verify
-
-1. Inspect the ZIP listing before extracting. Check for absolute paths, parent-directory traversal and symlinks. Extract into a temporary directory.
-2. Identify the project root and build entry point. Keep their relative paths together under `firmware/` where the build permits it. Keep project-level documentation in `docs/`.
-3. Build for the Cardputer ADV using the imported toolchain configuration. Record the command and its result in the build guide. Record any checks on a physical device separately.
-4. Review `git status` for the source files, required assets and generated outputs before committing the import.
+The original archive retains the prebuilt app image and the full planning notes. The app image has no verified link to this source revision. Build output belongs in `firmware/dist/`. Use [the installation guide](install.md) for release and verification status.

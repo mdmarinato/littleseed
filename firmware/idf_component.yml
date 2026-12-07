@@ -1,0 +1,78 @@
+# ESP-IDF Component Manager manifest for Little Seed by mdmarinato
+# This file defines dependencies for native ESP-IDF builds
+
+dependencies:
+  # M5Stack libraries
+  m5stack/m5unified:
+    version: ">=0.1.12"
+  m5stack/m5gfx:
+    version: ">=0.1.12"
+  
+  # Audio
+  espressif/esp-adf:
+    version: ">=2.5.0"
+    # Alternative: use specific audio components
+    # espressif/esp-audio-player:
+    #   version: ">=1.0.0"
+  
+  # MIDI
+  # No official ESP-IDF MIDI component yet, using Arduino libraries via PlatformIO
+  
+  # JSON
+  espressif/esp-cjson:
+    version: ">=1.0.0"
+  # Or use nlohmann_json via CMake
+  
+  # File system
+  espressif/spiffs:
+    version: ">=1.0.0"
+  
+  # OTA
+  espressif/esp-https-ota:
+    version: ">=1.0.0"
+  
+  # WiFi provisioning
+  espressif/wifi_provisioning:
+    version: ">=1.0.0"
+  
+  # Power management
+  espressif/esp-pm:
+    version: ">=1.0.0"
+
+# Build configuration
+build:
+  # Compiler flags
+  cpp_flags: "-std=c++17 -O2 -flto"
+  c_flags: "-std=c11 -O2 -flto"
+  
+  # Include directories
+  include_dirs:
+    - "src"
+    - "src/engine"
+    - "src/audio"
+    - "src/midi"
+    - "src/ui"
+    - "src/system"
+
+# Target-specific configuration
+targets:
+  - esp32s3
+
+# Kconfig options (for menuconfig)
+kconfig:
+  - name: "LITTLE_SEED_FIRMWARE"
+    type: "bool"
+    default: true
+    help: "Enable Little Seed by mdmarinato features"
+  - name: "FIRMWARE_VERSION"
+    type: "string"
+    default: "1.0.0"
+    help: "Firmware version string"
+  - name: "LAUNCHER_VERSION"
+    type: "int"
+    default: 30000
+    help: "M5Stack Launcher version compatibility (30000 = 3.0.0)"
+  - name: "OTA_ENABLED"
+    type: "bool"
+    default: true
+    help: "Enable OTA updates via Launcher store"

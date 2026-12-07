@@ -1,0 +1,4 @@
+/firmware/.pio/
+/firmware/dist/
+/firmware/build/
+__pycache__/
