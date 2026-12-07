@@ -3,6 +3,7 @@
 #include <freertos/queue.h>
 #include <cstring>
 #include "terminal.h"
+#include "emulator.h"
 
 namespace {
 
@@ -120,6 +121,7 @@ void draw(const ScreenState& state, bool busy) {
 } // namespace
 
 void setup() {
+    if (seed::connectEmulator()) seed::runEmulator();
     auto config = M5.config();
     config.internal_mic = false;
     M5Cardputer.begin(config, true);

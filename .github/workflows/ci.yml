@@ -47,11 +47,19 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Build the ESP32-S3 application image
+      - uses: arduino/setup-arduino-cli@b3cda96fddef6af6c56b4c5efb5c47e2357935db # v2.1.0
+        with:
+          version: '1.4.1'
+      - name: Install the pinned ESP32 core and board libraries
         run: |
-          python3 -m venv build/pio
-          build/pio/bin/python -m pip install 'platformio==6.1.19'
-          PATH="$PWD/build/pio/bin:$PATH" make firmware
+          arduino-cli core update-index --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
+          arduino-cli core install esp32:esp32@3.3.10 --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
+          mkdir -p build/libraries
+          git clone --depth 1 --branch 0.2.21 https://github.com/m5stack/M5GFX.git build/libraries/M5GFX
+          git clone --depth 1 --branch 0.2.11 https://github.com/m5stack/M5Unified.git build/libraries/M5Unified
+          git clone --depth 1 --branch 1.2.0 https://github.com/m5stack/M5Cardputer.git build/libraries/M5Cardputer
+      - name: Build the ESP32-S3 application and flash profile
+        run: ./tools/build-arduino.sh --libraries build/libraries
       - name: Write the application image checksum
         working-directory: build
         run: sha256sum little-seed-cardputer-adv.bin > little-seed-cardputer-adv.sha256
@@ -62,4 +70,5 @@ jobs:
           path: |
             build/little-seed-cardputer-adv.bin
             build/little-seed-cardputer-adv.sha256
+            build/flash-profile/
           if-no-files-found: error

@@ -17,6 +17,4 @@ build/render: tools/render.cpp $(CORE)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tools/render.cpp firmware/src/terminal.cpp $(LDFLAGS) -o $@
 
 firmware:
-	pio run --project-dir firmware --environment adv
-	mkdir -p build
-	cp firmware/.pio/build/adv/firmware.bin build/little-seed-cardputer-adv.bin
+	./tools/build-arduino.sh
