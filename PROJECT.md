@@ -57,6 +57,16 @@ Expose each playback feature through the same lowercase terminal grammar before 
 
 Native tests, Chromium and WebAssembly tests, ESP32-S3 builds, and Linux ADV-emu/QEMU smoke tests cover the current workspace. Those results cover the Little Seed UART bridge. Physical Cardputer and Windows verification remain open.
 
+### LauncherHub and USB installation
+
+Use **Little Seed** as the public name, `littleseed` as the repository name, and **mdmarinato** as the author. Keep the release asset name `little-seed-cardputer-adv.bin` stable so LauncherHub can track future releases by filename.
+
+The 0.0.2 beta application binary is published and its SHA-256 matches the release checksums. Install it from the Launcher SD menu or the Web UI served by the Launcher already running on the device. The official Launcher Web Flasher installs Launcher itself over USB. ADV-emu boots the same Little Seed application binary using the matching `flash-profile.zip`. [Little Seed release and checksums](https://github.com/mdmarinato/littleseed/releases/tag/v0.0.2-beta) · [Launcher Web Flasher](https://bmorcelli.github.io/Launcher/webflasher.html)
+
+1. **Verify the beta on a physical Cardputer ADV.** Install through Launcher, boot Little Seed, enter `kick(techno,130,sub)`, check speaker playback, and confirm you can reopen Launcher. Record the Launcher version and installation method.
+2. **Request a LauncherHub listing.** Open an issue in the Launcher repository with the name **Little Seed**, author **mdmarinato**, MIT license, and **M5Stack Cardputer ADV only**. The current Launcher source uses the `cardputer-adv` device tag. Include the tagged `v0.0.2-beta` release, the direct application binary link, and the hardware test result. Use the description “Command-line drum machine, sequencer, and drone synth for the Cardputer ADV.” Confirm whether LauncherHub tracks GitHub prereleases, then check that the entry appears on the ADV and installs over OTA. M5Burner is another submission route. LauncherHub mirrors approved M5Burner entries. [GitHub listing precedent](https://github.com/bmorcelli/Launcher/issues/485) · [Release tracking guidance](https://github.com/bmorcelli/Launcher/issues/497#issuecomment-7346970628) · [M5Burner guidance](https://github.com/bmorcelli/Launcher/issues/488#issuecomment-7080802111)
+3. **Add a standalone USB installer.** Build a separate full flash image with the matching bootloader, partition table, application and any other required flash parts. Test it from a clean flash on a physical Cardputer ADV and document its effect on an existing Launcher installation. Publish it under a distinct name and keep the application binary available for LauncherHub and ADV-emu.
+
 ## Little Seed command reference
 
 0.0.2 implements **33 engine commands** and one terminal hotkey command. The sequencer has ten instrument types and eight simultaneous mixer channels.
