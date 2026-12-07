@@ -3,20 +3,22 @@
 #include "pitch.h"
 
 #include <Arduino.h>
+#include <HWCDC.h>
 #include <cstring>
 
 namespace seed {
 namespace {
 
 constexpr unsigned sampleRate = 22050;
-constexpr unsigned blockSize = 256;
+constexpr unsigned blockSize = emulatorBlockSize;
 constexpr unsigned blockMicros = blockSize * 1000000 / sampleRate;
+constexpr char pcmHeader[] = "ADVEMU PCM ";
 
 class SerialLine {
 public:
-    bool read() {
-        while (Serial0.available()) {
-            const int character = Serial0.read();
+    bool read(Stream& port) {
+        while (port.available()) {
+            const int character = port.read();
             if (character == '\r') continue;
             if (character == '\n') {
                 text[length_] = '\0';
@@ -73,33 +75,59 @@ void screen(const Terminal& terminal, Reply reply) {
     Serial0.println(reply == Reply::SessionReady || reply == Reply::Stopped ? "" : message(reply));
 }
 
-void audio(Terminal& terminal) {
+SerialLine usbLine;
+HWCDC usbConsole;
+
+void audio(Print& port, const int16_t (&samples)[blockSize]) {
     constexpr char digits[] = "0123456789abcdef";
-    char text[blockSize * 2];
+    constexpr unsigned headerSize = sizeof(pcmHeader) - 1;
+    char text[headerSize + blockSize * 2 + 1];
+    std::memcpy(text, pcmHeader, headerSize);
     for (unsigned i = 0; i < blockSize; ++i) {
-        const auto byte = static_cast<unsigned>(128 + terminal.sample() * 127);
-        text[i * 2] = digits[byte >> 4];
-        text[i * 2 + 1] = digits[byte & 15];
+        const auto byte = static_cast<unsigned>(128 + samples[i] * 127 / 32767);
+        text[headerSize + i * 2] = digits[byte >> 4];
+        text[headerSize + i * 2 + 1] = digits[byte & 15];
     }
-    Serial0.print("ADVEMU PCM ");
-    Serial0.write(reinterpret_cast<const uint8_t*>(text), sizeof(text));
-    Serial0.print('\n');
+    text[sizeof(text) - 1] = '\n';
+    port.write(reinterpret_cast<const uint8_t*>(text), sizeof(text));
 }
 
 } // namespace
 
-bool connectEmulator() {
+Emulator connectEmulator() {
+    constexpr char ready[] = "ADVEMU READY 1";
+    constexpr char start[] = "ADVEMU START 1";
     Serial0.begin(921600);
     Serial0.setRxFIFOFull(1);
-    Serial0.println("ADVEMU READY 1");
+    usbConsole.setTxBufferSize(2048);
+    usbConsole.begin();
+    usbConsole.setTxTimeoutMs(2);
+    Serial0.println(ready);
+    usbConsole.println(ready);
     const unsigned started = millis();
-    SerialLine line;
+    SerialLine uartLine;
     while (millis() - started < 700) {
-        if (line.read() && std::strcmp(line.text, "ADVEMU START 1") == 0) return true;
+        if (usbLine.read(usbConsole) && !usbLine.tooLong && std::strcmp(usbLine.text, start) == 0) {
+            Serial0.end();
+            return Emulator::Cardputer;
+        }
+        if (uartLine.read(Serial0) && !uartLine.tooLong && std::strcmp(uartLine.text, start) == 0) {
+            return Emulator::Uart;
+        }
         delay(1);
     }
     Serial0.end();
-    return false;
+    return Emulator::None;
+}
+
+const char* readEmulatorCommand(bool& tooLong) {
+    if (!usbLine.read(usbConsole)) return nullptr;
+    tooLong = usbLine.tooLong;
+    return usbLine.text;
+}
+
+void writeEmulatorAudio(const int16_t (&samples)[emulatorBlockSize]) {
+    audio(usbConsole, samples);
 }
 
 void runEmulator(Terminal& terminal) {
@@ -110,7 +138,7 @@ void runEmulator(Terminal& terminal) {
     unsigned blocks = 0;
     Serial0.printf("ADVEMU LCD > %s||\n", startCommand);
     for (;;) {
-        if (line.read()) {
+        if (line.read(Serial0)) {
             if (!startup.ready()) {
                 reply = line.tooLong ? Reply::StartRequired : startup.submit(line.text);
                 if (startup.ready()) screen(terminal, reply);
@@ -126,7 +154,9 @@ void runEmulator(Terminal& terminal) {
         if (terminal.status().running && static_cast<int32_t>(now - nextBlock) >= 0) {
             if (now - nextBlock > blockMicros * 4) nextBlock = now;
             const bool waiting = terminal.droneWaiting();
-            audio(terminal);
+            int16_t samples[blockSize];
+            for (auto& value : samples) value = static_cast<int16_t>(terminal.sample() * 32767);
+            audio(Serial0, samples);
             if (waiting && terminal.droneStatus().active) reply = Reply::DroneStarted;
             nextBlock += blockMicros;
             if (++blocks % 8 == 0 || !terminal.status().running) screen(terminal, reply);

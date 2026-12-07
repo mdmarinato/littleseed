@@ -1,8 +1,18 @@
 #pragma once
 
+#include <cstdint>
+
 namespace seed {
 
-bool connectEmulator();
-void runEmulator(class Terminal& terminal);
+class Terminal;
+
+enum class Emulator { None, Uart, Cardputer };
+
+constexpr unsigned emulatorBlockSize = 256;
+
+Emulator connectEmulator();
+void runEmulator(Terminal& terminal);
+const char* readEmulatorCommand(bool& tooLong);
+void writeEmulatorAudio(const int16_t (&samples)[emulatorBlockSize]);
 
 } // namespace seed
