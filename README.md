@@ -1,6 +1,6 @@
 # Little Seed for M5Stack Cardputer ADV
 
-Little Seed is a modular command-line rack with a drum machine, sequencer and drone synth. Build a rhythm one instrument at a time or start from a seeded groove.
+Little Seed is a command-line music instrument for M5Stack Cardputer ADV. Play a drum machine, sequencer and drone synth from the terminal, one instrument at a time or from a seeded groove.
 
 **[Download firmware 0.0.2 Beta](https://github.com/mdmarinato/littleseed/releases/download/v0.0.2-beta/little-seed-cardputer-adv.bin)** · **[Download standalone simulator](https://github.com/mdmarinato/littleseed/releases/download/v0.0.2-beta/simulator.html)**
 
@@ -8,12 +8,19 @@ Little Seed is a modular command-line rack with a drum machine, sequencer and dr
 
 ## Quick start
 
-Save the standalone HTML and open it in Chrome or Chromium. Enter a command and press **Enter**. Use **Up** to recall the last line and **Esc** to stop.
-
-Try these commands in the simulator or in firmware 0.0.2.
+Open the standalone HTML in Chrome or Chromium and paste this line into the terminal.
 
 ```text
 tempo(140) && kit(808) && kick(house) && clap(house) && bass(303, shifted)
+```
+
+Press **Enter** to hear an 808 groove with a kick, clap, and 303 bass at 140 BPM. Use **Up** to recall the last line and **Esc** to stop.
+
+## Commands
+
+Run these one at a time after the groove starts.
+
+```text
 mute(kick)
 return(kick, seconds=2)
 hotkey(fn+4, mute(kick))
@@ -24,7 +31,7 @@ Start a drone with `drone(seed=42, mood=cosmic, root=55, voices=4)`, or enter `d
 ## Install and test
 
 - **Cardputer ADV.** Install the application binary through Launcher using its SD menu or Web UI. Use **Fn + ;** to recall a command and **G0** to stop. [Launcher](https://github.com/bmorcelli/Launcher)
-- **ADV-emu.** Load the same application binary with its matching flash profile and send commands through the serial input. [ADV-emu setup](https://github.com/mdmarinato/adv-emu#run-a-binary)
+- **ADV-emu.** Load the same application binary with its matching flash profile and send commands through the serial input. [ADV-emu setup](https://github.com/mdmarinato/adv-emu#run-an-esp32-s3-binary)
 
 ## Attribution and use
 
