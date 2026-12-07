@@ -23,7 +23,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
     : { channel: 'chrome' });
   t.after(() => browser.close());
 
-  const page = await browser.newPage({ viewport: { width: 1150, height: 760 } });
+  const page = await browser.newPage({ viewport: { width: 1366, height: 654 } });
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -58,6 +58,13 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
     return route.continue();
   });
   assert.equal((await page.goto(url)).status(), 200);
+
+  const board = page.locator('.board');
+  const boardBox = await board.boundingBox();
+  const screenBox = await page.locator('#screen').boundingBox();
+  assert.ok(boardBox.width >= 680, 'desktop board should dominate the layout');
+  assert.ok(boardBox.y + boardBox.height <= 654, 'desktop board should fit the viewport');
+  assert.ok(screenBox.width >= 170, 'desktop LCD should scale with the board');
 
   const field = page.locator('#command');
   const feedback = text => page.waitForFunction(value => document.querySelector('#feedback').textContent === value, text);
@@ -102,6 +109,10 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await page.waitForFunction(() => document.querySelector('#command').value === 'kick(');
 
   await page.setViewportSize({ width: 390, height: 844 });
+  const mobileBoard = await board.boundingBox();
+  const mobileTerminal = await page.locator('.terminal').boundingBox();
+  assert.ok(mobileBoard.width >= 360, 'mobile board should use the available width');
+  assert.ok(mobileTerminal.y >= mobileBoard.y + mobileBoard.height, 'mobile terminal should stack below the board');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(externalRequests, []);
   assert.deepEqual(errors, []);

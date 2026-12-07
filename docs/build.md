@@ -55,7 +55,9 @@ The script writes the same application image path. Set `ARDUINO_CLI` to use a sp
 
 ### Install with Launcher
 
-With the Cardputer ADV version of Launcher already installed, copy `little-seed-cardputer-adv.bin` to a FAT32 SD card and select it through Launcher's SD menu. You can also upload the same application image through its Web UI. Use the application image from the build output for this flow. [Cardputer ADV Launcher guide](https://github.com/TheRealHaoLiu/cardputer-adv-launcher/blob/main/README.md)
+1. Set up the Cardputer ADV target using the official Launcher project. [Launcher installation guide](https://github.com/bmorcelli/Launcher#how-to-install)
+2. Get `little-seed-cardputer-adv.bin` from `make firmware` or extract it from the **cardputer-adv-firmware** CI artifact. This file contains the ESP32-S3 application for Launcher to install. [CI builds](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml)
+3. Copy the extracted `.bin` to a FAT32-formatted SD card and select it in Launcher's SD menu. For a wireless install, open **WUI** in Launcher and upload that same `.bin` through its Web UI. [Launcher usage guide](https://github.com/bmorcelli/Launcher#how-to-use)
 
 ### Verify on the device
 
@@ -64,4 +66,4 @@ With the Cardputer ADV version of Launcher already installed, copy `little-seed-
 3. Use **Fn + ;** to recall the line. Change the tempo and confirm that it updates on the next beat.
 4. Press **G0** and check that the speaker goes quiet.
 
-Record the Launcher version and the build revision when reporting the result.
+Physical verification is pending. Record the Launcher version and build revision when reporting the result. [Development plan](plan.md)

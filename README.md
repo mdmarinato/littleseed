@@ -19,10 +19,10 @@ If your browser blocks local HTML files, serve the simulator over HTTP. [Simulat
 
 ## Install on a Cardputer ADV
 
-Build the ESP32-S3 application image with `make firmware`, or download the **cardputer-adv-firmware** artifact from a successful CI run. Install `little-seed-cardputer-adv.bin` using the Cardputer ADV version of Launcher. The image has been built and inspected, and a physical Launcher installation and speaker test are pending. [Build and install guide](docs/build.md#cardputer-adv-firmware) · [CI runs](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml)
+Download **cardputer-adv-firmware** from a successful CI run, or build it with `make firmware`. Extract `little-seed-cardputer-adv.bin` and install it from an SD card or through the Web UI in **bmorcelli/Launcher**. [CI builds](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml) · [Install with Launcher](docs/build.md#install-with-launcher) · [Official Launcher project](https://github.com/bmorcelli/Launcher)
 
 ## Develop
 
-Run `make test demo` to test the C++ engine and render a 21-second WAV of the example above. The engine and firmware entry point are in [firmware/src](firmware/src/), the ADV-emu integration is in [simulator](simulator/), and the native tests are in [tests](tests/).
+Run `make test demo` to test the C++ engine and render a 21-second WAV of the example above. The development plan describes the repository layout and the next hardware checks.
 
-[Commands and controls](docs/terminal.md) · [Build and test](docs/build.md) · [Contributing](.github/CONTRIBUTING.md) · [License](LICENSE) · [Third-party credits](docs/credits.md)
+[Development plan](docs/plan.md) · [Commands and controls](docs/terminal.md) · [Build and test](docs/build.md) · [Contributing](.github/CONTRIBUTING.md) · [License](LICENSE) · [Third-party credits](docs/credits.md)
