@@ -73,12 +73,8 @@ public:
     bool namedNote(unsigned& result) {
         space();
         const char* cursor = next_;
-        char name = *cursor++;
-        if (name >= 'a' && name <= 'g') name -= 'a' - 'A';
-        if (name < 'A' || name > 'G') return false;
-        constexpr int pitch[] = {9, 11, 0, 2, 4, 5, 7};
-        int value = pitch[name - 'A'];
-        if (*cursor == '#' || *cursor == 'b') value += *cursor++ == '#' ? 1 : -1;
+        int value;
+        if (!noteName(cursor, value)) return false;
         if (*cursor == '-') {
             ++cursor;
             if (*cursor++ != '1') return false;
@@ -89,6 +85,16 @@ public:
         if (value < 0 || value > 127) return false;
         next_ = cursor;
         result = static_cast<unsigned>(value);
+        return true;
+    }
+
+    bool pitchClass(unsigned& result) {
+        space();
+        const char* cursor = next_;
+        int value;
+        if (!noteName(cursor, value)) return false;
+        next_ = cursor;
+        result = (value + 12) % 12;
         return true;
     }
 
@@ -142,7 +148,20 @@ public:
         return *next_ == '\0';
     }
 
+    bool helpFlag() { return (take("--help") || take("-h")) && end(); }
+
 private:
+    static bool noteName(const char*& cursor, int& value) {
+        char name = *cursor;
+        if (name >= 'a' && name <= 'g') name -= 'a' - 'A';
+        if (name < 'A' || name > 'G') return false;
+        ++cursor;
+        constexpr int pitch[] = {9, 11, 0, 2, 4, 5, 7};
+        value = pitch[name - 'A'];
+        if (*cursor == '#' || *cursor == 'b') value += *cursor++ == '#' ? 1 : -1;
+        return true;
+    }
+
     bool identifier() {
         space();
         if (*next_ < 'a' || *next_ > 'z') return false;
@@ -233,6 +252,21 @@ unsigned readHotkeyChord(Input& input) {
 }
 
 } // namespace
+
+Reply StartupPrompt::submit(const char* line) {
+    if (ready_) return Reply::Empty;
+    Input input(line);
+    const bool named = input.word("littleseed");
+    if (named && input.word("start") && input.end()) {
+        ready_ = true;
+        return Reply::SessionReady;
+    }
+    if (input.helpFlag() || (!named && input.word("help") &&
+        (input.end() || (input.take("(") && input.take(")") && input.end())))) {
+        return Reply::StartHelp;
+    }
+    return Reply::StartRequired;
+}
 
 const char* Hotkeys::configure(const char* line) {
     Input input(line);
@@ -334,6 +368,12 @@ const char* message(Reply reply) {
         case Reply::DroneListening: return "Listening before starting drone";
         case Reply::QueueFull: return "Queue full. Try after the next bar";
         case Reply::LineTooLong: return "Command is too long";
+        case Reply::KeyArguments: return "Use key(a, minor) or key(off)";
+        case Reply::TransposeArguments: return "Transpose: -24 to +24 semitones";
+        case Reply::StartRequired: return "Run littleseed start. See --help.";
+        case Reply::StartHelp: return "Enter littleseed start to begin.";
+        case Reply::SessionReady: return "Ready. Type --help for commands.";
+        case Reply::Cleared: return "";
     }
     return "";
 }
@@ -832,6 +872,32 @@ Reply Terminal::submitDrone(Input& input) {
     return Reply::DroneStarted;
 }
 
+bool Terminal::parseKey(Input& input, Action& action) {
+    if (!input.take("(")) return false;
+    if (input.word("off")) return input.take(")");
+    auto scale = SessionScale::Off;
+    bool hasRoot = false;
+    do {
+        const bool namedRoot = input.word("root");
+        const bool namedScale = !namedRoot && input.word("scale");
+        if ((namedRoot || namedScale) && !input.take("=")) return false;
+        auto choice = SessionScale::Off;
+        if (!namedRoot) {
+            if (input.word("major")) choice = SessionScale::Major;
+            else if (input.word("minor")) choice = SessionScale::Minor;
+        }
+        if (choice != SessionScale::Off) {
+            if (scale != SessionScale::Off) return false;
+            scale = choice;
+        } else {
+            if (namedScale || hasRoot || !input.pitchClass(action.first)) return false;
+            hasRoot = true;
+        }
+    } while (input.take(","));
+    action.second = static_cast<unsigned>(scale);
+    return hasRoot && scale != SessionScale::Off && input.take(")");
+}
+
 Reply Terminal::submit(const char* line) {
     unsigned length = 0;
     while (line[length]) {
@@ -840,8 +906,14 @@ Reply Terminal::submit(const char* line) {
 
     Input input(line);
     if (input.end()) return Reply::Empty;
+    Input shell(input);
+    const bool named = shell.word("littleseed");
+    if (shell.helpFlag()) return Reply::Help;
+    if (named && shell.word("start") && shell.end()) return Reply::SessionReady;
+    Input clear(input);
+    if ((clear.word("clear") || clear.word("cls")) && clear.end()) return Reply::Cleared;
     if (input.word("help")) {
-        return input.take("(") && input.take(")") && input.end() ? Reply::Help : Reply::Syntax;
+        return input.end() || (input.take("(") && input.take(")") && input.end()) ? Reply::Help : Reply::Syntax;
     }
     if (input.word("stop")) {
         if (!input.take("(") || !input.take(")") || !input.end()) return Reply::Syntax;
@@ -894,6 +966,19 @@ Reply Terminal::submit(const char* line) {
         } else if (input.word("groove")) {
             action.kind = Kind::Groove;
             if (!parseGroove(input, action)) return Reply::GrooveArguments;
+            atBar = true;
+        } else if (input.word("key")) {
+            action.kind = Kind::Key;
+            if (!parseKey(input, action)) return Reply::KeyArguments;
+            atBar = true;
+        } else if (input.word("transpose")) {
+            action.kind = Kind::Transpose;
+            unsigned semitones;
+            if (!input.take("(") || (input.word("semitones") && !input.take("="))) return Reply::TransposeArguments;
+            const bool negative = input.take("-");
+            if (!negative) input.take("+");
+            if (!input.number(semitones, 24) || !input.take(")")) return Reply::TransposeArguments;
+            action.semitones = negative ? -static_cast<int>(semitones) : static_cast<int>(semitones);
             atBar = true;
         } else {
             const char* const cues[] = {"mute", "fade", "fade_out", "fade_in", "return"};
@@ -990,6 +1075,11 @@ void Terminal::applyQueued() {
             }
             case Kind::Tempo: bpm_ = action.first; break;
             case Kind::Kit: kit_ = static_cast<Sound>(action.first); break;
+            case Kind::Key:
+                tonic_ = action.first;
+                scale_ = static_cast<SessionScale>(action.second);
+                break;
+            case Kind::Transpose: transpose_ = action.semitones; break;
             case Kind::Filter:
             case Kind::Effects:
                 for (unsigned layer = 0; layer < LayerCount; ++layer) {
@@ -1156,6 +1246,12 @@ Terminal::Sound Terminal::trackSound(Layer layer) const {
     return Inherit;
 }
 
+unsigned Terminal::sessionRoot(unsigned reference) const {
+    if (scale_ == SessionScale::Off) return reference;
+    const int distance = static_cast<int>((tonic_ + 18 - reference % 12) % 12) - 6;
+    return static_cast<unsigned>(static_cast<int>(reference) + distance);
+}
+
 void Terminal::trigger(Layer layer, unsigned step) {
     const auto& track = tracks_[layer];
     auto& voice = voices_[layer];
@@ -1166,9 +1262,13 @@ void Terminal::trigger(Layer layer, unsigned step) {
     voice.filter = voice.resonance = 0;
     auto addNote = [&](unsigned note) {
         if (voice.notes == 3) return;
+        int shifted = static_cast<int>(note) + transpose_;
+        while (shifted < 0) shifted += 12;
+        while (shifted > 127) shifted -= 12;
         voice.phase[voice.notes] = 0.25f;
-        voice.increment[voice.notes++] = midiFrequency(note) / rate_;
+        voice.increment[voice.notes++] = midiFrequency(static_cast<unsigned>(shifted)) / rate_;
     };
+    const unsigned third = scale_ == SessionScale::Minor ? 3 : 4;
     if (layer == Kick) {
         ++hits_;
         voice.phase[0] = 0.25f;
@@ -1182,12 +1282,12 @@ void Terminal::trigger(Layer layer, unsigned step) {
     } else if (track.note >= 0) {
         addNote(static_cast<unsigned>(track.note));
     } else if (layer == Bass) {
-        unsigned note = 33;
+        unsigned note = sessionRoot(33);
         if (track.pattern == Subculture) {
             for (const auto& event : subcultureBass) if (event.step == step) note = event.midi;
         }
         if (track.pattern == Groove) {
-            const unsigned root = groove_.family == Subculture ? 42 : 33;
+            const unsigned root = sessionRoot(groove_.family == Subculture ? 42 : 33);
             constexpr unsigned intervals[] = {0, 0, 7, 12};
             const unsigned pick = scramble(groove_.seed ^ (step + 1) * 0x9e3779b9u) & 3;
             note = root + (step % 4 == 1 ? 0 : intervals[pick]);
@@ -1200,12 +1300,15 @@ void Terminal::trigger(Layer layer, unsigned step) {
         if (track.pattern == Subculture) {
             for (const auto& note : subculturePad) if (note.step == step) addNote(note.midi);
         } else {
-            addNote(57);
-            addNote(61);
-            addNote(64);
+            const unsigned root = sessionRoot(57);
+            addNote(root);
+            addNote(root + third);
+            addNote(root + 7);
         }
     } else {
-        addNote(69 + (step % 3) * 3);
+        const unsigned index = step % 3;
+        const unsigned intervals[] = {0, third, 7};
+        addNote(scale_ == SessionScale::Off ? 69 + index * 3 : sessionRoot(69) + intervals[index]);
     }
 }
 

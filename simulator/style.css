@@ -26,11 +26,8 @@ body { margin: 0; color: var(--text); background: var(--background); }
 #screen:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #keypad .key[aria-pressed="true"] { outline: 2px solid var(--accent); }
 .terminal { background: var(--panel); border: 1px solid var(--line); padding: clamp(16px, 3vw, 28px); }
-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-h1 { color: var(--accent); font-size: clamp(20px, 4vw, 32px); letter-spacing: -0.055em; margin: 0; }
-.transport { color: var(--muted); font-size: 12px; }
-.transport.playing { color: var(--accent); }
-.status { display: flex; flex-wrap: wrap; gap: 8px 24px; color: var(--muted); margin: 14px 0 20px; font-size: 13px; }
+.transport { color: var(--accent); }
+.status:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--muted); margin-bottom: 12px; font-size: 13px; }
 #prompt {
   display: flex;
   align-items: center;
@@ -40,19 +37,10 @@ h1 { color: var(--accent); font-size: clamp(20px, 4vw, 32px); letter-spacing: -0
 }
 #prompt:focus-within { border-color: var(--accent); }
 label { color: var(--accent); padding-left: 12px; }
-input, button { font: inherit; }
-input { flex: 1; min-width: 0; padding: 12px 8px; border: 0; outline: 0; color: var(--text); background: transparent; }
-input::placeholder { color: #80947c; }
-#prompt button {
-  border: 0;
-  background: var(--accent);
-  color: #16220a;
-  padding: 10px 12px;
-  margin: 2px;
-  cursor: pointer;
-}
-#feedback { min-height: 2.9em; padding-top: 12px; color: var(--muted); font-size: 13px; }
+input { font: inherit; flex: 1; min-width: 0; padding: 12px 8px; border: 0; outline: 0; color: var(--text); background: transparent; }
+#feedback { padding-top: 12px; color: var(--muted); font-size: 13px; }
 #help code { display: block; color: var(--accent); margin-top: 5px; }
+#help code.inline-command { display: inline; }
 #help p { margin: 12px 0; }
 #mixer-feedback { margin-top: 10px; font-size: 12px; }
 #mixer-channels { margin: 0 0 6px; padding-left: 21px; }
@@ -60,13 +48,10 @@ input::placeholder { color: #80947c; }
 #mixer-channels meter { float: right; width: 55px; }
 .mixer-buses { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); }
 .mixer-buses meter { width: 38px; }
-footer, #help, .licenses { color: var(--muted); font-size: 12px; }
-footer { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 12px; }
+#help { color: var(--muted); font-size: 12px; }
 kbd { color: var(--text); }
-footer kbd:not(:first-child) { margin-left: 12px; }
-.licenses { max-width: 1248px; margin-inline: auto; padding: 0 var(--page-inset) 20px; }
 .licenses pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 800px) {
   .workbench { grid-template-columns: minmax(0, 1fr); }
-  .workbench, .licenses { max-width: 720px; }
+  .workbench { max-width: 720px; }
 }

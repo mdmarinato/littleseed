@@ -60,19 +60,17 @@ void screen(const Terminal& terminal, Reply reply) {
             if (mixer.channels[i].instrument) Serial0.printf(" %u:%c", i + 1, *instrumentName(mixer.channels[i].instrument));
         }
     }
-    else Serial0.print("STOPPED");
+    else Serial0.print(">");
     const auto key = terminal.keyStatus();
     if (key.listening && !state.ramping) {
         if (key.mode) Serial0.printf("|KEY %s %s", pitchName(key.tonic), key.mode == KeyMajor ? "major" : "minor");
         else if (key.note < 128) Serial0.printf("|NOTE %s%u", pitchName(key.note % 12), key.note / 12 - 1);
         else Serial0.print("|LISTENING FOR KEY");
-    } else {
-        Serial0.printf("|CUTOFF %u", state.cutoff);
-        if (state.ramping) Serial0.printf(" > %u", state.target);
-    }
+    } else if (state.ramping) Serial0.printf("|CUTOFF %u > %u", state.cutoff, state.target);
+    else Serial0.print('|');
     if (state.queued) Serial0.print("   [QUEUED]");
     Serial0.print('|');
-    Serial0.println(message(reply));
+    Serial0.println(reply == Reply::SessionReady || reply == Reply::Stopped ? "" : message(reply));
 }
 
 void audio(Terminal& terminal) {
@@ -106,12 +104,19 @@ bool connectEmulator() {
 
 void runEmulator(Terminal& terminal) {
     SerialLine line;
+    StartupPrompt startup;
     Reply reply = Reply::Empty;
     uint32_t nextBlock = micros();
     unsigned blocks = 0;
-    screen(terminal, reply);
+    Serial0.printf("ADVEMU LCD > %s||\n", startCommand);
     for (;;) {
         if (line.read()) {
+            if (!startup.ready()) {
+                reply = line.tooLong ? Reply::StartRequired : startup.submit(line.text);
+                if (startup.ready()) screen(terminal, reply);
+                else Serial0.printf("ADVEMU LCD > %s||%s\n", startCommand, message(reply));
+                continue;
+            }
             const bool stopped = !terminal.status().running;
             reply = line.tooLong ? Reply::LineTooLong : terminal.submit(line.text);
             if (stopped) nextBlock = micros();

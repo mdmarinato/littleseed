@@ -9,6 +9,7 @@ seed::MixerStatus mixer;
 seed::DroneStatus drone;
 seed::KeyStatus key;
 seed::Hotkeys hotkeys;
+seed::StartupPrompt startup;
 bool hotkeyExecute;
 static_assert(sizeof(seed::ChannelStatus) == 14 * sizeof(unsigned));
 static_assert(sizeof(seed::MixerStatus) == 116 * sizeof(unsigned));
@@ -21,6 +22,13 @@ static_assert(sizeof(seed::KeyStatus) == 5 * sizeof(unsigned));
 EXPORTED(seed_init) void seed_init(unsigned rate) { terminal = seed::Terminal(rate); }
 EXPORTED(seed_input) char* seed_input() { return input; }
 EXPORTED(seed_input_capacity) unsigned seed_input_capacity() { return seed::lineCapacity; }
+
+EXPORTED(seed_startup_submit) const char* seed_startup_submit() {
+    input[seed::lineCapacity - 1] = '\0';
+    return seed::message(startup.submit(input));
+}
+
+EXPORTED(seed_startup_ready) bool seed_startup_ready() { return startup.ready(); }
 
 EXPORTED(seed_submit) const char* seed_submit() {
     input[seed::lineCapacity - 1] = '\0';

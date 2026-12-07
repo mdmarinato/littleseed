@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>Little Seed — Cardputer ADV</title>
+<title>littleseed — Cardputer ADV</title>
 <style>/* SIMULATOR_STYLE */</style>
 </head>
 <body>
@@ -12,21 +12,17 @@
   <section class="device" aria-label="Virtual Cardputer ADV">
     <!-- ADV_EMU_BOARD -->
   </section>
-  <section class="terminal" aria-labelledby="title">
-    <header>
-      <h1 id="title">Little Seed</h1>
-      <span id="transport" class="transport">Stopped</span>
-    </header>
-    <div class="status">
-      <span id="position">-- BPM · --.-</span>
-      <span id="cutoff">Cutoff 40</span>
+  <section class="terminal" aria-label="littleseed terminal">
+    <div class="status" hidden>
+      <span id="transport" class="transport"></span>
+      <span id="position"></span>
+      <span id="cutoff"></span>
     </div>
     <form id="prompt">
       <label for="command" aria-label="Command">&gt;</label>
-      <input id="command" maxlength="255" placeholder="kick(techno,130,sub)" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" autofocus>
-      <button type="submit">Run</button>
+      <input id="command" maxlength="255" value="littleseed start" type="text" enterkeyhint="go" spellcheck="false" autocapitalize="off" autocomplete="off" autofocus>
     </form>
-    <div id="feedback" role="status">Type a command and press Enter.</div>
+    <div id="feedback" role="status" hidden></div>
     <div id="key-analysis" hidden></div>
     <section id="drone-session" aria-label="Drone session" hidden>
       <p id="drone-details"></p>
@@ -46,6 +42,8 @@
       <code>filter((kick,bass), cutoff=45)</code>
       <code>fx(all, drive=15, tremolo=10)</code>
       <code>groove(house, variation=rolling, seed=42)</code>
+      <code>key(c, minor) &amp;&amp; bass(303) &amp;&amp; lead() &amp;&amp; pad()</code>
+      <code>transpose(-12)</code>
       <code>send(kick, level=20)</code>
       <code>sidechain(source=kick, targets=(bass), send=0)</code>
       <code>mute(kick) &nbsp; return(kick, seconds=2)</code>
@@ -54,11 +52,11 @@
       <code>hotkey(fn+4, drone(seed=42))</code>
       <code>stop()</code>
       <p>Join musical commands with <kbd>&amp;&amp;</kbd> to start them together.</p>
+      <p><kbd>↑</kbd> <kbd>↓</kbd> History · <kbd>Enter</kbd> Run · <kbd>Esc</kbd> Stop · <code class="inline-command">clear</code></p>
+      <details class="licenses"><summary>Third-party notices</summary><pre><!-- LICENSES --></pre></details>
     </div>
-    <footer><kbd>↑</kbd> Recall <kbd>Enter</kbd> Run <kbd>Esc</kbd> Stop</footer>
   </section>
 </main>
-<details class="licenses"><summary>Third-party notices</summary><pre><!-- LICENSES --></pre></details>
 <script type="module">// SIMULATOR_BUNDLE</script>
 </body>
 </html>

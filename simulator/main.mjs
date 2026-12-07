@@ -3,6 +3,7 @@ import { mountBoard } from './board.mjs';
 const field = document.querySelector('#command');
 const feedback = document.querySelector('#feedback');
 const help = document.querySelector('#help');
+const transportStatus = document.querySelector('.status');
 const transport = document.querySelector('#transport');
 const position = document.querySelector('#position');
 const cutoff = document.querySelector('#cutoff');
@@ -17,7 +18,10 @@ const keyAnalysis = document.querySelector('#key-analysis');
 const pitchNames = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const mixerRows = new Map();
 let state = { bpm: 130, bar: 1, beat: 1, cutoff: 40, target: 40 };
-let lastLine = '';
+const history = [];
+let historyIndex = 0;
+let draft = '';
+let ready = false;
 let audio;
 let padEngine;
 const wasm = WebAssembly.compile(Uint8Array.from(atob(SEED_WASM), char => char.charCodeAt(0)));
@@ -85,9 +89,10 @@ function displayMixer(status) {
 }
 
 function display() {
-    transport.textContent = state.running ? (state.queued ? 'Queued' : 'Playing') : 'Stopped';
-    transport.classList.toggle('playing', !!state.running);
-    position.textContent = state.drone ? 'Drone session' : state.running ? `${state.bpm} BPM · ${state.bar}.${state.beat}` : '-- BPM · --.-';
+    transportStatus.hidden = !state.running;
+    feedback.hidden = !feedback.textContent || (!state.running && feedback.textContent === 'Stopped');
+    transport.textContent = state.queued ? 'Queued' : 'Playing';
+    position.textContent = state.drone ? 'Drone session' : `${state.bpm} BPM · ${state.bar}.${state.beat}`;
     cutoff.hidden = !!state.drone;
     cutoff.textContent = `Cutoff ${state.cutoff}${state.ramping ? ` → ${state.target}` : ''}`;
     droneSession.hidden = !state.drone;
@@ -97,7 +102,7 @@ function display() {
         droneMeter.value = peak;
     }
     const tone = state.key;
-    keyAnalysis.hidden = !tone || (!tone.listening && tone.note === 128);
+    keyAnalysis.hidden = !tone || (!tone.listening && (!state.running || tone.note === 128));
     if (tone && !keyAnalysis.hidden) {
         const channels = state.mixer?.channels ?? [];
         const percussionOnly = channels.length > 0 && channels.every(track => !['bass', 'lead', 'pad'].includes(track.name));
@@ -107,7 +112,7 @@ function display() {
         keyAnalysis.textContent = (state.droneWaiting ? 'Drone waiting · ' : '') + dominant + (tone.note === 128 ? '' : suggestion);
     }
     displayMixer(state.mixer);
-    board.draw(field.value, field.selectionStart, state, feedback.textContent);
+    board.draw(field.value, field.selectionStart, state, feedback.hidden ? '' : feedback.textContent);
 }
 
 async function startAudio() {
@@ -119,7 +124,7 @@ async function startAudio() {
             wasm,
             context.resume(),
         ]);
-        const node = new AudioWorkletNode(context, 'little-seed', {
+        const node = new AudioWorkletNode(context, 'littleseed', {
             numberOfInputs: 0, outputChannelCount: [1], processorOptions: { module },
         });
         node.port.onmessage = ({ data }) => {
@@ -148,7 +153,7 @@ async function startAudio() {
 }
 
 async function submit(text) {
-    if (!text.trim()) return;
+    if (!ready || !text.trim()) return;
     try {
         if (/^\s*hotkey\s*\(/.test(text)) {
             await hotkeys;
@@ -172,12 +177,30 @@ async function submit(text) {
     }
 }
 
-function runLine() {
+async function runLine() {
     if (!field.value.trim()) return;
-    lastLine = field.value;
+    const line = field.value;
     field.value = '';
+    if (!ready) {
+        await hotkeys;
+        const bytes = new TextEncoder().encode(line + '\0');
+        if (bytes.length <= padEngine.seed_input_capacity()) {
+            new Uint8Array(padEngine.memory.buffer).set(bytes, padEngine.seed_input());
+            const address = padEngine.seed_startup_submit();
+            ready = !!padEngine.seed_startup_ready();
+            feedback.textContent = ready ? '' : readPad(address);
+        } else feedback.textContent = 'Run littleseed start. See --help.';
+        if (!ready && !field.value) field.value = field.defaultValue;
+        display();
+        return;
+    }
+    if (history.at(-1) !== line) {
+        history.push(line);
+        if (history.length > 8) history.shift();
+    }
+    historyIndex = history.length;
     display();
-    submit(lastLine);
+    submit(line);
 }
 
 function key(value) {
@@ -185,9 +208,15 @@ function key(value) {
     const { selectionStart: start, selectionEnd: end } = field;
     if (value === 'Enter') runLine();
     else if (value === 'Escape') submit('stop()');
-    else if (value === 'ArrowUp') {
-        field.value = lastLine;
-        field.setSelectionRange(lastLine.length, lastLine.length);
+    else if (value === 'ArrowUp' || value === 'ArrowDown') {
+        if (ready) {
+            const next = historyIndex + (value === 'ArrowUp' ? -1 : 1);
+            if (next < 0 || next > history.length) return;
+            if (historyIndex === history.length) draft = field.value;
+            historyIndex = next;
+            field.value = history[historyIndex] ?? draft;
+        } else field.value = field.defaultValue;
+        field.setSelectionRange(field.value.length, field.value.length);
     } else if (value === 'ArrowLeft' || value === 'ArrowRight') {
         const target = value === 'ArrowLeft' ? Math.max(0, start - 1) : Math.min(field.value.length, end + 1);
         field.setSelectionRange(target, target);
@@ -208,7 +237,7 @@ field.addEventListener('input', display);
 field.addEventListener('select', display);
 field.addEventListener('keyup', display);
 field.addEventListener('keydown', event => {
-    if (event.key === 'ArrowUp' || event.key === 'Escape') {
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'Escape') {
         event.preventDefault();
         key(event.key);
     }
@@ -232,4 +261,5 @@ window.addEventListener('keydown', event => {
 }, true);
 window.addEventListener('keyup', event => down.delete(letter(event.code)));
 window.addEventListener('blur', () => down.clear());
+field.setSelectionRange(field.value.length, field.value.length);
 display();

@@ -13,10 +13,22 @@ enum class Reply {
     LayerArguments, TempoArguments, KitArguments, Updated, CutoffArguments,
     NeedsKick, EffectArguments, MixerArguments, ChannelUnavailable, GrooveArguments,
     PerformanceArguments, DroneStarted, DroneArguments, DroneExclusive, DroneSlotEmpty,
-    Analyzing, AnalysisFrozen, AnalysisArguments, DroneListening, QueueFull, LineTooLong
+    Analyzing, AnalysisFrozen, AnalysisArguments, DroneListening, QueueFull, LineTooLong,
+    KeyArguments, TransposeArguments, StartRequired, StartHelp, SessionReady, Cleared
 };
 
 const char* message(Reply reply);
+
+inline constexpr char startCommand[] = "littleseed start";
+
+class StartupPrompt {
+public:
+    Reply submit(const char* line);
+    bool ready() const { return ready_; }
+
+private:
+    bool ready_ = false;
+};
 
 class Hotkeys {
 public:
@@ -70,11 +82,12 @@ public:
 private:
     enum Layer { Kick, Clap, Snare, ClosedHat, OpenHat, Shaker, Percussion, Bass, Lead, Pad, LayerCount };
     enum class Kind { Track, Tempo, Kit, Filter, Effects, Groove, Mixer, Master, SendMaster, Send, Sidechain,
-                      Mute, Fade, FadeOut, FadeIn, Return };
+                      Mute, Fade, FadeOut, FadeIn, Return, Key, Transpose };
     enum FilterMode { Unchanged, Off, Lowpass, Highpass };
     enum Pattern { Default, Techno, House, Garage, Psytrance, Subculture, SubcultureAlt, Quantized, Shifted, ThreeAgainstFour, Groove, Manual };
     enum Variation { Straight, Rolling, Broken };
     enum Sound { Inherit, Sub, Drum808, Acid303 };
+    enum class SessionScale { Off, Major, Minor };
     struct Notes { unsigned count = 0; uint8_t values[64]{}; };
     struct Track {
         uint64_t steps = 0;
@@ -104,7 +117,7 @@ private:
         unsigned first = 0, second = 0, targets = 0;
         Track track;
         EffectEdit effects;
-        int level = -1, send = -1, feedback = -1;
+        int level = -1, send = -1, feedback = -1, semitones = 0;
         unsigned attack = 0, release = 0, delay = 0;
         bool changesPattern = false, changesCycle = false, changesNotes = false, legacyBeat = false;
     };
@@ -138,6 +151,7 @@ private:
     static bool parseEffects(class Input& input, Action& action, bool sweepAlias = false);
     static bool parseTrack(class Input& input, Action& action);
     static bool parseGroove(class Input& input, Action& action);
+    static bool parseKey(class Input& input, Action& action);
     static bool parseRouting(class Input& input, Action& action);
     static bool parsePerformance(class Input& input, Action& action);
     Reply submitDrone(class Input& input);
@@ -149,6 +163,7 @@ private:
     void applyQueued();
     void triggerStep();
     void trigger(Layer layer, unsigned step);
+    unsigned sessionRoot(unsigned reference) const;
     Sound trackSound(Layer layer) const;
     void stop();
     float layerSample(Layer layer);
@@ -169,6 +184,9 @@ private:
     Voice voices_[LayerCount]{};
     Effects effects_[LayerCount]{{40, 40, 0, 40, 0, 0, 0, 0, Lowpass}};
     GrooveSettings groove_;
+    unsigned tonic_ = 0;
+    SessionScale scale_ = SessionScale::Off;
+    int transpose_ = 0;
     Channel channels_[mixerChannels]{};
     Performance performance_[LayerCount]{};
     Sidechain sidechains_[LayerCount]{};

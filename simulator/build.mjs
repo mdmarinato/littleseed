@@ -53,7 +53,7 @@ try {
   });
 
   const licensing = [
-    'Little Seed (MIT, see bundled notice)',
+    'littleseed (MIT, see bundled notice)',
     `ADV-emu components (GPL-3.0-only): ${upstream}/tree/${revision}`,
     'Velxio board artwork (AGPL-3.0-or-later). Copyright 2025 David Montero Crespo.',
     mit,
