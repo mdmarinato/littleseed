@@ -172,10 +172,10 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback) {
     const unsigned firstRow = cursorRow > 2 ? cursorRow - 2 : 0;
     const unsigned first = firstRow * columns;
     for (unsigned i = first; i < length && i < first + 3 * columns; ++i) {
-        canvas.setCursor(20 + 6 * (i % columns), promptY + 11 * (i / columns - firstRow));
+        canvas.setCursor(14 + 6 * (i % columns), promptY + 11 * (i / columns - firstRow));
         canvas.write(line[i]);
     }
-    canvas.drawFastHLine(20 + 6 * (cursor % columns), promptY + 9 + 11 * (cursorRow - firstRow), 5, 0xbfed);
+    canvas.drawFastHLine(14 + 6 * (cursor % columns), promptY + 9 + 11 * (cursorRow - firstRow), 5, 0xbfed);
 
     canvas.setTextColor(0xad75);
     canvas.setCursor(8, promptY + 38);

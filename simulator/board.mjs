@@ -81,9 +81,9 @@ export function mountBoard(sendKey, stop, pressPad) {
             const firstRow = Math.max(0, cursorRow - 2);
             for (let row = firstRow; row < firstRow + 3 && row * columns < line.length; ++row) {
                 const offset = row * columns;
-                print(20, promptY + 11 * (row - firstRow), line.slice(offset, offset + columns), 0xffff);
+                print(13, promptY + 11 * (row - firstRow), line.slice(offset, offset + columns), 0xffff);
             }
-            const caret = 20 + (cursor % columns) * 5;
+            const caret = 13 + (cursor % columns) * 5;
             const caretY = promptY + 9 + 11 * (cursorRow - firstRow);
             display.drawLine(caret, caretY, caret + 4, caretY, 0xbfed);
             if (feedback) print(8, promptY + 38, feedback.slice(0, 37), 0xad75);
