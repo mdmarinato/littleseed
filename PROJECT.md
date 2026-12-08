@@ -4,8 +4,8 @@ Project status, command reference and build guide.
 
 ## Current status
 
-- **Published firmware and simulator** are at littleseed 0.0.4 beta. Assets include the Launcher application, full flash, matching flash profile, offline HTML and WAV demos. [Release](https://github.com/mdmarinato/littleseed/releases/tag/v0.0.4-beta)
-- **littleseed 0.0.4 beta** supports the native ST7789 LCD and TCA8418 keypad in ADV-emu v0.5.2. USB Serial/JTAG carries commands and 22.05 kHz mono PCM. UART0 remains available for stock QEMU and littleseed 0.0.3 beta. [Integration](https://github.com/mdmarinato/littleseed/pull/4) · [ADV-emu release](https://github.com/mdmarinato/adv-emu/releases/tag/v0.5.2)
+- **Published downloads** include the Cardputer ADV application and localhost bridge in one hardware kit, the offline simulator and SHA-256 checksums. [Latest release](https://github.com/mdmarinato/littleseed/releases/latest)
+- **littleseed** supports the native ST7789 LCD and TCA8418 keypad in ADV-emu v0.5.2. USB Serial/JTAG carries commands and 22.05 kHz mono PCM. UART0 remains available for stock QEMU and littleseed 0.0.3 beta. [Integration](https://github.com/mdmarinato/littleseed/pull/4) · [ADV-emu release](https://github.com/mdmarinato/adv-emu/releases/tag/v0.5.2)
 - **Verified on Debian 13 x86-64 and Chromium** with both application and full-flash images. Virtual Enter opened the terminal, a 130 BPM kick played with a cutoff sweep, G0 stopped playback and reset restored the startup prompt. The UART0 fallback, native engine, standalone WebAssembly and CI firmware build also passed. [CI run](https://github.com/mdmarinato/littleseed/actions/runs/47948178274)
 
 ## Open work
@@ -76,7 +76,7 @@ For firmware, install Arduino CLI 1.4.1, Espressif Arduino core 3.3.10, M5GFX 0.
 make firmware
 ```
 
-The application `build/little-seed-cardputer-adv.bin` and `build/flash-profile/` use a 4 MiB DIO layout on the 8 MiB Cardputer ADV. The release workflow combines the same application and profile into the full-flash asset. For custom library paths, use `./tools/build-arduino.sh --libraries /path/to/libraries`. [CI workflow](.github/workflows/ci.yml) · [Release workflow](.github/workflows/release.yml)
+The application `build/little-seed-cardputer-adv.bin` and `build/flash-profile/` use a 4 MiB DIO layout on the 8 MiB Cardputer ADV. The release workflow packages the application for Launcher. The profile remains available in the firmware CI artifact for emulator testing. For custom library paths, use `./tools/build-arduino.sh --libraries /path/to/libraries`. [CI workflow](.github/workflows/ci.yml) · [Release workflow](.github/workflows/release.yml)
 
 ### Test with ADV-emu
 
