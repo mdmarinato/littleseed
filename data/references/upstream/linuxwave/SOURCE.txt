@@ -1,0 +1,16 @@
+linuxwave by Orhun Parmaksız
+Repository: https://github.com/orhun/linuxwave
+Revision: ba0b91cf48741f9aa1baef621137d5c426168cef
+License: MIT
+Archived file: src/gen.zig
+
+The generator uses each input byte to choose a scale degree via modulo and
+emits a sine segment. The same bytes and generator settings reproduce the
+selection. The CLI can read a file or stdin and write WAV to stdout.
+
+Potential littleseed work: prototype a seeded scale-degree sequence for lead
+and pad on the existing step grid. Verify that the same seed produces the
+same note sequence and that generated notes stay in the selected key. Consider
+stdout WAV output in the host renderer for local analysis pipelines.
+
+The archived generator is reference material.

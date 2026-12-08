@@ -4,8 +4,8 @@ Project status, command reference and build guide.
 
 ## Current status
 
-- **Published firmware and simulator** are at littleseed 0.0.3 beta. Assets include the Launcher application, full flash, matching flash profile, offline HTML and WAV demos. [Release](https://github.com/mdmarinato/littleseed/releases/tag/v0.0.3-beta)
-- **Current source** supports the native ST7789 LCD and TCA8418 keypad in ADV-emu v0.5.2. USB Serial/JTAG carries commands and 22.05 kHz mono PCM. UART0 remains available for stock QEMU and the published beta. [Integration](https://github.com/mdmarinato/littleseed/pull/4) · [ADV-emu release](https://github.com/mdmarinato/adv-emu/releases/tag/v0.5.2)
+- **Published firmware and simulator** are at littleseed 0.0.4 beta. Assets include the Launcher application, full flash, matching flash profile, offline HTML and WAV demos. [Release](https://github.com/mdmarinato/littleseed/releases/tag/v0.0.4-beta)
+- **littleseed 0.0.4 beta** supports the native ST7789 LCD and TCA8418 keypad in ADV-emu v0.5.2. USB Serial/JTAG carries commands and 22.05 kHz mono PCM. UART0 remains available for stock QEMU and littleseed 0.0.3 beta. [Integration](https://github.com/mdmarinato/littleseed/pull/4) · [ADV-emu release](https://github.com/mdmarinato/adv-emu/releases/tag/v0.5.2)
 - **Verified on Debian 13 x86-64 and Chromium** with both application and full-flash images. Virtual Enter opened the terminal, a 130 BPM kick played with a cutoff sweep, G0 stopped playback and reset restored the startup prompt. The UART0 fallback, native engine, standalone WebAssembly and CI firmware build also passed. [CI run](https://github.com/mdmarinato/littleseed/actions/runs/47948178274)
 
 ## Open work
@@ -14,11 +14,10 @@ Project status, command reference and build guide.
 | --- | --- | --- |
 | Next | Verify physical Cardputer ADV through Launcher | Install the application, boot, enter commands from the keypad, play through the speaker and verify cutoff, mute and fade, routing and drone handoff. Record G0, reset and one-hour playback results. |
 | Next | Verify direct USB flashing and Launcher recovery | Test the merged image on hardware and record how to restore Launcher. The application binary is the Launcher input. |
-| Next | Publish a littleseed build with native ADV-emu support | Use the tested revision to package the application, matching flash profile, full flash, standalone HTML, WAV demos and checksums. Run the ADV-emu smoke test against the release artifacts. |
 | After hardware validation | Submit to LauncherHub | Use the verified release and application filename `little-seed-cardputer-adv.bin`. Keep the catalog name `littleseed`, author `mdmarinato`, MIT and Cardputer ADV support. [LauncherHub precedent](https://github.com/bmorcelli/Launcher/issues/485) |
 | Compatibility | Verify Windows and hosted Pages connections | Boot and play via stock QEMU and UART0 on Windows. Test Pages-to-local upload and playback with `--allow-pages`. Follow native emulator platform support upstream. [ADV-emu guide](https://github.com/mdmarinato/adv-emu/blob/v0.5.2/README.md) · [ADV-emu plan](https://github.com/mdmarinato/adv-emu/blob/v0.5.2/PROJECT.md) |
 | Audio | Measure headroom, timing and voice limits on hardware | Capture loudness, peak and underrun results for drums, bass, lead, pad and drone on speaker and headphones. Use the results to scope stereo output and adaptive voice limits. |
-| Sequencing | Extend pitched and rhythmic variation | Add chord progressions across bars, seeded pitched variations and per-step velocity and timing. Preserve manual patterns and seed reproducibility. |
+| Sequencing | Extend pitched and rhythmic variation | Add chord progressions across bars, seeded pitched variations and per-step velocity and timing. Preserve manual patterns and seed reproducibility. Prototype byte-driven scale-degree selection for lead and pad on the existing step grid. [linuxwave reference](data/references/upstream/linuxwave/SOURCE.txt) |
 | Sessions | Persist pads and drone banks | Save, restart and restore terminal hotkeys and drone scenes on device. |
 | References | Complete unresolved transcriptions | Record swing offsets, velocities and three obscured lead events when source evidence is available. Keep unknown values as `null`. |
 
@@ -126,6 +125,6 @@ Reference measurements use fresh 24-second mono renders at 22.05 kHz and FFmpeg 
 
 Original littleseed code by mdmarinato is MIT. The standalone HTML embeds GPL-3.0-only ADV-emu controls and AGPL-3.0-or-later Cardputer artwork by David Montero Crespo. [MIT license](LICENSE) · [ADV-emu](https://github.com/mdmarinato/adv-emu) · [Velxio artwork](https://github.com/davidmonterocrespo24/velxio/blob/a7336ecd038c066bec0d33cba4edae4fb727796b/docs/img/boards/cardputer-adv.png)
 
-Original synthesis draws on locally archived design references. [Aciduino](data/references/upstream/aciduino/) · [AcidBox](data/references/upstream/AcidBox/) · [BoomBaby](data/references/upstream/BoomBaby/) · [DaisySP](data/references/upstream/DaisySP/) · [acidflow](data/references/upstream/acidflow/) · [ESP32Synth](data/references/upstream/ESP32Synth/)
+Original synthesis draws on locally archived design references. [Aciduino](data/references/upstream/aciduino/) · [AcidBox](data/references/upstream/AcidBox/) · [BoomBaby](data/references/upstream/BoomBaby/) · [DaisySP](data/references/upstream/DaisySP/) · [acidflow](data/references/upstream/acidflow/) · [ESP32Synth](data/references/upstream/ESP32Synth/) · [linuxwave](data/references/upstream/linuxwave/)
 
 The drone session also draws on the supplied DRONEGEN brief. [mdrone](https://github.com/gdamdam/mdrone) · [Mantice](https://github.com/bassimatte/mantice) · [Ambience](https://github.com/xow/ambience/tree/36901c2b776546ca40d679656f89fe9795aaecec)
