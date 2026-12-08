@@ -4,7 +4,7 @@ Project status, command reference and build guide.
 
 ## Current status
 
-- **Published downloads** include the Cardputer ADV application and localhost bridge in one hardware kit, the offline simulator and SHA-256 checksums. [Latest release](https://github.com/mdmarinato/littleseed/releases/latest)
+- **Published downloads** include the application binary for the native OTA WebUI in [M5Launcher 3.0.0 by bmorcelli (Pirata)](https://github.com/bmorcelli/Launcher/tree/3.0.0), the offline simulator and SHA-256 checksums. [Latest release](https://github.com/mdmarinato/littleseed/releases/latest)
 - **littleseed** supports the native ST7789 LCD and TCA8418 keypad in ADV-emu v0.5.2. USB Serial/JTAG carries commands and 22.05 kHz mono PCM. UART0 remains available for stock QEMU and littleseed 0.0.3 beta. [Integration](https://github.com/mdmarinato/littleseed/pull/4) · [ADV-emu release](https://github.com/mdmarinato/adv-emu/releases/tag/v0.5.2)
 - **Verified on Debian 13 x86-64 and Chromium** with both application and full-flash images. Virtual Enter opened the terminal, a 130 BPM kick played with a cutoff sweep, G0 stopped playback and reset restored the startup prompt. The UART0 fallback, native engine, standalone WebAssembly and CI firmware build also passed. [CI run](https://github.com/mdmarinato/littleseed/actions/runs/47948178274)
 
@@ -35,7 +35,7 @@ Project status, command reference and build guide.
 | Drone and analysis | `analyze()`, `drone(key=detected,seed=42,mood=cosmic)`, `drone_mutate(amount=35)`, `drone_save(slot=0)`, `drone_load(slot=0)` |
 | Hotkeys | `hotkey(fn+4,return(kick))`, `hotkey(fn+4,clear)` |
 
-Press **Enter** at `> littleseed start`. **Up** and **Down** browse the last eight commands. `clear` clears feedback during playback. On Cardputer, use **Shift + 9**, **Shift + 0** and **Shift + 7** for `(`, `)` and `&`.
+Press **Enter** at `>littleseed start`. **Up** and **Down** browse the last eight commands. `clear` clears feedback during playback. On Cardputer, use **Shift + 9**, **Shift + 0** and **Shift + 7** for `(`, `)` and `&`.
 
 ### Patterns and harmony
 

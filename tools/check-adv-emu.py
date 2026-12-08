@@ -61,7 +61,7 @@ def main():
                 session.monitor(lambda directory: native_key(directory, "ret"))
                 wait_for(lambda: session.monitor(lcd) != prompt, "Enter did not change the LCD")
             else:
-                wait_for(lambda: session.state()["lcd"] == ["> littleseed start", "", ""],
+                wait_for(lambda: session.state()["lcd"] == [">littleseed start", "", ""],
                          "Missing UART0 startup prompt")
                 session.input(b"littleseed start\n")
                 wait_for(lambda: session.state()["lcd"] == [">", "", ""], "UART0 session did not open")

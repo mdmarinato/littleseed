@@ -136,13 +136,13 @@ void runEmulator(Terminal& terminal) {
     Reply reply = Reply::Empty;
     uint32_t nextBlock = micros();
     unsigned blocks = 0;
-    Serial0.printf("ADVEMU LCD > %s||\n", startCommand);
+    Serial0.printf("ADVEMU LCD >%s||\n", startCommand);
     for (;;) {
         if (line.read(Serial0)) {
             if (!startup.ready()) {
                 reply = line.tooLong ? Reply::StartRequired : startup.submit(line.text);
                 if (startup.ready()) screen(terminal, reply);
-                else Serial0.printf("ADVEMU LCD > %s||%s\n", startCommand, message(reply));
+                else Serial0.printf("ADVEMU LCD >%s||%s\n", startCommand, message(reply));
                 continue;
             }
             const bool stopped = !terminal.status().running;

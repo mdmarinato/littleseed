@@ -4,16 +4,10 @@ Command-line drum machine, sequencer and drone synth for M5Stack Cardputer ADV.
 
 ## Quick start
 
-1. Download and extract the hardware kit on your computer. It includes the compiled application, a Python 3 localhost bridge and this guide. [Cardputer ADV hardware kit](https://github.com/mdmarinato/littleseed/releases/latest/download/littleseed-launcher.zip)
-2. On the Cardputer ADV, open **WUI** in the installed Launcher. Connect the computer to the same Wi-Fi network or the board's access point. Read the IPv4 address on the display. [Launcher](https://github.com/bmorcelli/Launcher)
-3. From the extracted folder, run the command below, replacing the example IP with the address on the display. On Windows use `py -3` in place of `python3`.
-
-   ```sh
-   python3 launcher.py 192.168.4.1
-   ```
-
-4. Open **http://127.0.0.1:8765/**, sign in with the credentials shown by Launcher and use its firmware installation control to select **little-seed-cardputer-adv.bin**. Keep the board powered and the bridge running through completion. Then launch littleseed on the board.
-5. Press **Enter** at the startup prompt and try a pattern.
+1. Download the compiled application for **M5Stack Cardputer ADV** to your phone or computer. [little-seed-cardputer-adv.bin](https://github.com/mdmarinato/littleseed/releases/latest/download/little-seed-cardputer-adv.bin)
+2. On the Cardputer, open **WUI** in **M5Launcher 3.0.0** by **bmorcelli (Pirata)**. Connect to the same Wi-Fi network or join the board's access point. Open the address shown on the Cardputer in your browser and sign in. [Launcher 3.0.0](https://github.com/bmorcelli/Launcher/tree/3.0.0)
+3. In the WebUI, choose **Menu → OTA**, select the downloaded `little-seed-cardputer-adv.bin` and choose **Start Update**. Keep the board powered through completion.
+4. Open littleseed. The screen shows `>littleseed start` with the command already filled in. Press **Enter**, then type a pattern. The terminal supplies the `>` prompt.
 
    ```text
    tempo(140) && kit(808) && kick(house) && clap(house) && bass(303, shifted)
@@ -27,4 +21,6 @@ Run `make test` for the native engine. The project guide covers firmware compila
 
 ## Attribution and use
 
-littleseed is by mdmarinato and distributed under the MIT license. The project guide identifies third-party reference material and its upstream licenses. [License](LICENSE) · [Credits](PROJECT.md#license-and-credits)
+littleseed is by mdmarinato and distributed under the MIT license. M5Launcher by bmorcelli (Pirata) provides the firmware installation WebUI. [M5Launcher upstream](https://github.com/bmorcelli/Launcher)
+
+The project guide identifies third-party reference material and its upstream licenses. [License](LICENSE) · [Credits](PROJECT.md#license-and-credits)

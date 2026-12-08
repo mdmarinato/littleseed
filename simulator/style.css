@@ -37,7 +37,7 @@ body { margin: 0; color: var(--text); background: var(--background); }
 }
 #prompt:focus-within { border-color: var(--accent); }
 label { color: var(--accent); padding-left: 12px; }
-input { font: inherit; flex: 1; min-width: 0; padding: 12px 8px; border: 0; outline: 0; color: var(--text); background: transparent; }
+input { font: inherit; flex: 1; min-width: 0; padding: 12px 8px 12px 0; border: 0; outline: 0; color: var(--text); background: transparent; }
 #feedback { padding-top: 12px; color: var(--muted); font-size: 13px; }
 #help code { display: block; color: var(--accent); margin-top: 5px; }
 #help code.inline-command { display: inline; }
