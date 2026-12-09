@@ -120,7 +120,10 @@ public:
         do {
             if (!identifier()) return false;
             while (take(".")) if (!identifier()) return false;
-            if (!take("(")) return false;
+            if (!take("(")) {
+                if (!atCommandEnd(true)) return false;
+                continue;
+            }
             unsigned depth = 1;
             bool quote = false;
             while (depth) {
@@ -146,6 +149,15 @@ public:
     bool end() {
         space();
         return *next_ == '\0';
+    }
+
+    bool atCommandEnd(bool insideCall = false) const {
+        Input rest(*this);
+        return rest.end() || rest.take("&&") || (insideCall && rest.take(")"));
+    }
+
+    bool noArguments() {
+        return end() || (take("(") && take(")") && end());
     }
 
     bool helpFlag() { return (take("--help") || take("-h")) && end(); }
@@ -576,6 +588,7 @@ bool Terminal::parseEffects(Input& input, Action& action, bool sweepAlias) {
 }
 
 bool Terminal::parseTrack(Input& input, Action& action) {
+    if (input.atCommandEnd()) return true;
     if (!input.take("(")) return false;
     if (input.take(")")) return true;
     const bool pitched = action.layer >= Bass;
@@ -792,10 +805,11 @@ void Terminal::chooseDroneKey(DroneSettings& settings) const {
 
 Reply Terminal::submitDrone(Input& input) {
     if (input.word("drone")) {
-        if (!input.take("(")) return Reply::DroneArguments;
+        const bool bare = input.end();
+        if (!bare && !input.take("(")) return Reply::DroneArguments;
         DroneSettings settings;
         bool detected = false, chosenTuning = false;
-        if (!input.take(")")) {
+        if (!bare && !input.take(")")) {
             struct Field { const char* name; unsigned DroneSettings::*value; unsigned minimum, maximum; };
             constexpr Field fields[] = {
                 {"seed", &DroneSettings::seed, 0, 999999999}, {"root", &DroneSettings::root, 28, 220},
@@ -869,7 +883,7 @@ Reply Terminal::submitDrone(Input& input) {
     }
 
     if (input.word("drone_stop")) {
-        if (!input.take("(") || !input.take(")") || !input.end()) return Reply::DroneArguments;
+        if (!input.noArguments()) return Reply::DroneArguments;
         if (droneWaiting_) keyAnalysis_.freeze();
         droneWaiting_ = false;
         drone_.stop();
@@ -940,7 +954,7 @@ Reply Terminal::submit(const char* line) {
         return input.end() || (input.take("(") && input.take(")") && input.end()) ? Reply::Help : Reply::Syntax;
     }
     if (input.word("stop")) {
-        if (!input.take("(") || !input.take(")") || !input.end()) return Reply::Syntax;
+        if (!input.noArguments()) return Reply::Syntax;
         stop();
         return Reply::Stopped;
     }

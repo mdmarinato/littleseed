@@ -131,6 +131,26 @@ void instruments() {
     assert(shortcut.submit("kick.808.house.extra") == Reply::Syntax);
     assert(shortcut.submit("kick.808.techno") == Reply::QueuedBar);
 
+    Terminal simple(rate), legacy(rate);
+    assert(simple.submit("kick && clap") == Reply::Started);
+    assert(legacy.submit("kick() && clap()") == Reply::Started);
+    for (unsigned i = 0; i < 512; ++i) assert(simple.sample() == legacy.sample());
+    assert(simple.submit("kick house") == Reply::KickArguments);
+    assert(simple.submit("kick(pattern=house)") == Reply::QueuedBar);
+    render(simple, rate * 2);
+    assert(std::string(seed::patternName(simple.mixerStatus().channels[0].pattern)) == "house");
+    assert(simple.submit("kick(sound=808)") == Reply::QueuedBar);
+    render(simple, rate * 2);
+    const auto kick = simple.mixerStatus().channels[0];
+    assert(std::string(seed::patternName(kick.pattern)) == "house");
+    assert(std::string(seed::soundName(kick.sound)) == "808");
+    assert(simple.submit("drone") == Reply::DroneStarted);
+    assert(simple.submit("drone_stop") == Reply::DroneStopped);
+    render(simple, rate);
+    assert(simple.status().running && !simple.droneStatus().active);
+    assert(simple.submit("stop") == Reply::Stopped);
+    assert(!simple.status().running);
+
     Terminal engine(rate);
     assert(engine.submit(" tempo ( beats_per_minute = 120 ) && kit ( 808 ) ") == Reply::Updated);
     assert(!engine.status().running && engine.status().bpm == 120);
@@ -330,6 +350,8 @@ void dronesAndPads() {
     assert(pads.match(seed::Hotkeys::Shift, 'b').command);
     assert(std::string(pads.configure("hotkey(fn+4, mute(kick) && )")).find("Use hotkey") == 0);
     assert(std::string(pads.configure("hotkey(fn+4, clear)")) == "Hotkey cleared");
+    assert(std::string(pads.configure("hotkey(fn+4, kick && clap)")) == "Hotkey saved");
+    assert(std::string(pads.match(seed::Hotkeys::Function, '4').command) == "kick && clap");
 }
 
 void liveKeyDetection() {

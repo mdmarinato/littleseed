@@ -13,12 +13,13 @@ Command-driven drum machine, sequencer and drone synth for M5Stack Cardputer ADV
 On the development build, enter these commands one at a time:
 
 ```text
-kick.808.house && clap(house) && bass.303.shifted
-drone(root=a2,seed=42,voices=4)
-drone_stop()
+kick
+kick(pattern=house)
+clap
+drone
 ```
 
-Use **G0** on the ADV or **Esc** in the simulator to stop playback.
+Use `drone_stop` to stop the drone or `stop` to stop everything. **G0** on the ADV and **Esc** in the simulator also stop everything.
 
 ## Project links
 

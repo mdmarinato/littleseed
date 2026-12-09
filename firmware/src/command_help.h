@@ -6,29 +6,35 @@ struct HelpEntry { const char* example; const char* description; };
 struct HelpPage { const char* title; HelpEntry entries[4]; };
 
 inline constexpr HelpPage commandHelp[] = {
-    {"Session", {
-        {"littleseed start / --help", "Open the session. Use help, help(), --help or -h for this guide."},
-        {"tempo(140) / stop()", "Set 40-240 BPM. Stop all tracks and drone with stop() or G0."},
-        {"clear / cls", "Clear feedback while playback continues."},
-        {"kick() && clap()", "Join compatible commands. Track edits during playback take effect at the next bar."},
+    {"Start playing", {
+        {"kick / clap / bass", "Enter a track name to add it. Each track has a default sound and pattern."},
+        {"kick(sound=808)", "Change how the kick sounds. Its pattern stays the same."},
+        {"kick(pattern=house)", "Change when the kick hits. Its sound stays the same."},
+        {"stop", "Stop everything. G0 does the same on the Cardputer."},
     }},
     {"Drums and sounds", {
-        {"kick.808.house", "Shortcut order is instrument, engine, pattern. This is the same as kick(house,808)."},
-        {"kick(techno,sub) / kit(808)", "Choose 808 or sub for kick. kit(808) and kit(303) set session defaults."},
-        {"clap(house) / snare(garage)", "Reference presets contain the parts present in their source patterns."},
-        {"closed_hat() / open_hat()", "Use shaker() or percussion() for additional rhythmic layers."},
+        {"kick(sound=808,pattern=house)", "Set both options in one command. Kick also supports sound=sub."},
+        {"clap(pattern=house)", "House includes kick, clap and hats. Garage includes kick, snare and closed hat."},
+        {"closed_hat / open_hat / shaker", "Each name adds a separate drum track."},
+        {"snare / percussion", "Add a snare or a percussion track with its default pattern."},
     }},
     {"Pitched tracks", {
-        {"bass.303.shifted", "Bass supports 303 or 808. Presets include quantized and shifted."},
-        {"lead(subculture_alt) / pad()", "Play melodic or chord tracks. Use note=a1 or notes=(a1,c2,e2)."},
+        {"bass(sound=303,pattern=shifted)", "Bass supports sound=303 or sound=808. Choose a pattern separately."},
+        {"lead / pad", "Add a melody or chords. Use note=a1 or notes=(a1,c2,e2) to set pitches."},
         {"key(f#,minor) / key(off)", "Set major or minor harmony for generated pitches, or restore their original notes."},
         {"transpose(-12)", "Set an absolute pitch shift between -24 and +24 semitones."},
     }},
-    {"Patterns", {
-        {"groove(house,seed=42)", "Families are house, techno, garage, psytrance and subculture."},
-        {"kick(groove) / bass.303.groove", "Use a shared groove. Add variation=straight, rolling or broken to groove()."},
+    {"Session and kits", {
+        {"littleseed start / help", "Open the session. Type help to open this guide."},
+        {"tempo(140) / kit(808)", "Set 40-240 BPM or choose default sounds for the session. kit(303) switches the bass default to 303."},
+        {"kick && clap", "Enter both commands together. Track edits during playback take effect at the next bar."},
+        {"clear", "Clear feedback while playback continues."},
+    }},
+    {"Pattern editing", {
+        {"kick(pattern=default)", "Return to the default kick pattern."},
         {"clap(steps=(5,13),cycle=16)", "Set one-based steps in a cycle of 1-64 steps."},
         {"clap(steps=())", "Remove the track and free its mixer channel."},
+        {"groove(family=house,seed=42)", "Advanced. Generate a shared arrangement. Set pattern=groove on the tracks that should use it."},
     }},
     {"Effects and mixer", {
         {"filter((kick,bass),cutoff=45)", "Use filter=lowpass, highpass or off. Target one track, a list or all."},
@@ -43,9 +49,9 @@ inline constexpr HelpPage commandHelp[] = {
         {"fade_in(kick) / return(kick)", "Restore the previous audible performance gain."},
     }},
     {"Drone and key analysis", {
-        {"drone(root=a2,seed=42,voices=4)", "Play the drone alongside other tracks. Set mood, scale, tuning and volume as needed."},
+        {"drone / drone_stop", "Start the drone alongside the sequence or stop only the drone."},
         {"analyze() / drone(key=detected)", "Listen to pitched tracks. Start a drone when a usable pitch is found. analyze(stop) freezes analysis."},
-        {"drone_mutate(35) / drone_stop()", "Vary the drone or fade it out while the sequencer continues."},
+        {"drone(root=a2,voices=4)", "Set the drone root and number of voices. Use drone_mutate(amount=35) to vary it."},
         {"drone_save(0) / drone_load(0)", "Store or recall a scene in a session slot from 0 to 9."},
     }},
     {"Keys and hotkeys", {

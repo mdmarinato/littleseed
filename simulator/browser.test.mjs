@@ -90,9 +90,17 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await submit('--help');
   await feedback('Command help');
   assert.equal(await page.locator('#help').isVisible(), true);
+  assert.equal(await page.getByRole('heading', { name: 'Start playing' }).count(), 1);
   assert.equal(await page.getByRole('heading', { name: 'Drums and sounds' }).count(), 1);
-  assert.equal(await page.locator('#help code').filter({ hasText: 'kick.808.house' }).count(), 1);
+  assert.equal(await page.locator('#help code').filter({ hasText: /^kick\(pattern=house\)$/ }).count(), 1);
   const promptTop = (await field.boundingBox()).y;
+
+  await submit('kick');
+  await feedback('Playing on beat 1');
+  await page.waitForFunction(() => window.readPeak?.() > 0.04);
+  assert.equal((await field.boundingBox()).y, promptTop);
+  await submit('stop');
+  await feedback('Stopped');
 
   const line = 'kick(techno,130,sub) && kick.cutoff(10-40,20s)';
   await submit(line);
