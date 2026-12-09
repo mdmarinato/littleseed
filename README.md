@@ -2,6 +2,8 @@
 
 Command-line drum machine, sequencer and drone synth for M5Stack Cardputer ADV.
 
+[Install on Cardputer ADV](#quick-start) · [Open the offline simulator](https://github.com/mdmarinato/littleseed/releases/latest/download/simulator.html) · [Project status](PROJECT.md)
+
 ## Quick start
 
 1. Download the compiled application for **M5Stack Cardputer ADV** to your phone or computer. [little-seed-cardputer-adv.bin](https://github.com/mdmarinato/littleseed/releases/latest/download/little-seed-cardputer-adv.bin)
@@ -17,7 +19,7 @@ For browser-only playback, open the standalone simulator in Chrome or Chromium. 
 
 ## Verify and contribute
 
-Run `make test` for the native engine. The project guide covers firmware compilation, browser checks, WAV rendering and the ADV-emu flash profile. Physical speaker, keypad and installation checks are tracked there. [Build and verify](PROJECT.md#build-and-verify-littleseed) · [Open work](PROJECT.md#open-work) · [Command reference](PROJECT.md#littleseed-command-reference)
+Run `make test` for the native engine. The project guide covers firmware compilation, browser checks, WAV rendering and the ADV-emu flash profile. The build and simulator are verified. Installation, keypad and speaker checks on a physical Cardputer ADV are pending. [Build and verify](PROJECT.md#build-and-verify-littleseed) · [Open work](PROJECT.md#open-work) · [Command reference](PROJECT.md#littleseed-command-reference)
 
 ## Attribution and use
 
