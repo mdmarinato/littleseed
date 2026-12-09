@@ -12,9 +12,9 @@
 | Drone and analysis | `analyze()`, `drone(key=detected,seed=42,mood=cosmic)`, `drone_stop()`, `drone_mutate(amount=35)`, `drone_save(slot=0)`, `drone_load(slot=0)` |
 | Hotkeys | `hotkey(fn+4,return(kick))`, `hotkey(fn+4,clear)` |
 
-Press **Enter** at `> littleseed start`. **Up** and **Down** browse the last eight commands. `clear` clears feedback during playback. On Cardputer, use **Shift + 9**, **Shift + 0** and **Shift + 7** for `(`, `)` and `&`.
+Press **Enter** at `> littleseed start`. **Up** and **Down** browse the last eight commands. When the command guide is open, those keys browse its categories instead. `clear` clears feedback during playback. On Cardputer, use **Shift + 9**, **Shift + 0** and **Shift + 7** for `(`, `)` and `&`.
 
-Use lowercase commands and values, commas between arguments, and parentheses for both calls and lists. Whitespace around separators is optional. `kick(techno,sub)`, `kick(sub,techno)` and `kick(pattern=techno,sound=sub)` are equivalent. Use named arguments when you need extra settings. The fixed-order shortcut `kick.808.techno` selects the same track, sound and pattern. The engine validates a whole `&&` chain before applying it. Commands start at beat 1. Pattern, kit and tempo edits during playback queue for the next bar. Enter `stop()` and `help()` on their own.
+Use lowercase commands and values, commas between arguments, and parentheses for both calls and lists. Whitespace around separators is optional. `kick(techno,sub)`, `kick(sub,techno)` and `kick(pattern=techno,sound=sub)` are equivalent. Use named arguments when you need extra settings. The fixed-order shortcut `kick.sub.techno` selects the same track, sound and pattern. The engine validates a whole `&&` chain before applying it. Commands start at beat 1. Pattern, kit and tempo edits during playback queue for the next bar. Enter `stop()` and `help()` on their own.
 
 ### Instrument, engine and pattern
 
