@@ -2,7 +2,7 @@
 
 Command-line drum machine, sequencer and drone synth for M5Stack Cardputer ADV.
 
-[Install on Cardputer ADV](#quick-start) · [Open the offline simulator](https://github.com/mdmarinato/littleseed/releases/latest/download/simulator.html) · [Project status](PROJECT.md)
+[Install on Cardputer ADV](#quick-start) · [Download the offline simulator](https://github.com/mdmarinato/littleseed/releases/latest/download/simulator.html) · [Project status](PROJECT.md)
 
 ## Quick start
 
@@ -15,7 +15,7 @@ Command-line drum machine, sequencer and drone synth for M5Stack Cardputer ADV.
    tempo(140) && kit(808) && kick(house) && clap(house) && bass(303, shifted)
    ```
 
-For browser-only playback, open the standalone simulator in Chrome or Chromium. Use **Esc** to stop and `--help` for commands. [Offline simulator](https://github.com/mdmarinato/littleseed/releases/latest/download/simulator.html)
+For browser-only playback, download `simulator.html` and open the saved file in Chrome or Chromium. Use **Esc** to stop and `--help` for commands. [Offline simulator](https://github.com/mdmarinato/littleseed/releases/latest/download/simulator.html)
 
 ## Verify and contribute
 
