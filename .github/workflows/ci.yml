@@ -65,13 +65,13 @@ jobs:
         run: ./tools/build-arduino.sh --libraries build/libraries
       - name: Write the application image checksum
         working-directory: build
-        run: sha256sum little-seed-cardputer-adv.bin > little-seed-cardputer-adv.sha256
+        run: sha256sum littleseed.bin > littleseed.sha256
       - name: Upload the Launcher application image
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: cardputer-adv-firmware
           path: |
-            build/little-seed-cardputer-adv.bin
-            build/little-seed-cardputer-adv.sha256
+            build/littleseed.bin
+            build/littleseed.sha256
             build/flash-profile/
           if-no-files-found: error

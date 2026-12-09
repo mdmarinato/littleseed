@@ -1,4 +1,5 @@
 #include "../firmware/src/terminal.h"
+#include "../firmware/src/command_help.h"
 
 namespace {
 seed::Terminal terminal(48000);
@@ -22,6 +23,15 @@ static_assert(sizeof(seed::KeyStatus) == 5 * sizeof(unsigned));
 EXPORTED(seed_init) void seed_init(unsigned rate) { terminal = seed::Terminal(rate); }
 EXPORTED(seed_input) char* seed_input() { return input; }
 EXPORTED(seed_input_capacity) unsigned seed_input_capacity() { return seed::lineCapacity; }
+EXPORTED(seed_help_count) unsigned seed_help_count() { return seed::helpPageCount; }
+EXPORTED(seed_help_title) const char* seed_help_title(unsigned page) {
+    return page < seed::helpPageCount ? seed::commandHelp[page].title : "";
+}
+EXPORTED(seed_help_entry) const char* seed_help_entry(unsigned page, unsigned row, bool description) {
+    if (page >= seed::helpPageCount || row >= 4) return "";
+    const auto& entry = seed::commandHelp[page].entries[row];
+    return description ? entry.description : entry.example;
+}
 
 EXPORTED(seed_startup_submit) const char* seed_startup_submit() {
     input[seed::lineCapacity - 1] = '\0';

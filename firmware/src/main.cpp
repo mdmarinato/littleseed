@@ -7,6 +7,7 @@
 #include "emulator.h"
 #include "pitch.h"
 #include "native_panel.h"
+#include "command_help.h"
 
 namespace {
 
@@ -14,7 +15,10 @@ constexpr unsigned sampleRate = 22050;
 constexpr unsigned blockSize = seed::emulatorBlockSize;
 constexpr unsigned blockMicros = blockSize * 1000000 / sampleRate;
 constexpr unsigned speakerChannel = 0;
-constexpr unsigned columns = 37;
+constexpr unsigned columns = 36;
+constexpr unsigned promptY = 8;
+constexpr unsigned inputX = 20;
+constexpr unsigned dividerY = 66;
 
 struct Command { char line[seed::lineCapacity]; };
 struct ScreenState {
@@ -134,36 +138,9 @@ void erase() {
     --length;
 }
 
-void draw(const ScreenState& state, bool busy, const char* padFeedback) {
+void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned helpPage) {
     canvas.fillScreen(0x0861);
     canvas.setTextSize(1);
-    canvas.setTextColor(0xbfed);
-    canvas.setTextColor(0xdedb);
-    canvas.setCursor(8, 8);
-    const auto& status = state.status;
-    if (state.drone.active) {
-        canvas.printf("%u Hz   %s   %s", state.drone.root, seed::droneMoodName(state.drone.mood), seed::dronePhaseName(state.drone.phase));
-    } else if (status.running) {
-        canvas.printf("%u BPM   %02u.%u   PLAYING", status.bpm, status.bar, status.beat);
-    }
-    canvas.setCursor(8, 24);
-    if (state.drone.active) canvas.printf("SEED %u   %u VOICES", state.drone.seed, state.drone.voices);
-    else if (status.ramping) canvas.printf("CUTOFF %u > %u", status.cutoff, status.target);
-    else if (state.key.listening) {
-        if (state.key.mode) canvas.printf("KEY %s %s", seed::pitchName(state.key.tonic), state.key.mode == seed::KeyMajor ? "major" : "minor");
-        else if (state.key.note < 128) canvas.printf("NOTE %s%u   SCALE UNCLEAR", seed::pitchName(state.key.note % 12), state.key.note / 12 - 1);
-        else canvas.print("LISTENING FOR KEY");
-    }
-    else if (status.running) {
-        for (unsigned i = 0; i < seed::mixerChannels; ++i) {
-            if (state.mixer.channels[i].instrument) {
-                canvas.printf("%u:%c ", i + 1, *seed::instrumentName(state.mixer.channels[i].instrument));
-            }
-        }
-    }
-    if (status.queued) canvas.print("   [QUEUED]");
-
-    const unsigned promptY = status.running || state.key.listening ? 45 : 8;
     canvas.setTextColor(0xbfed);
     canvas.setCursor(8, promptY);
     canvas.print(">");
@@ -172,22 +149,58 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback) {
     const unsigned firstRow = cursorRow > 2 ? cursorRow - 2 : 0;
     const unsigned first = firstRow * columns;
     for (unsigned i = first; i < length && i < first + 3 * columns; ++i) {
-        canvas.setCursor(14 + 6 * (i % columns), promptY + 11 * (i / columns - firstRow));
+        canvas.setCursor(inputX + 6 * (i % columns), promptY + 11 * (i / columns - firstRow));
         canvas.write(line[i]);
     }
-    canvas.drawFastHLine(14 + 6 * (cursor % columns), promptY + 9 + 11 * (cursorRow - firstRow), 5, 0xbfed);
+    canvas.drawFastHLine(inputX + 6 * (cursor % columns), promptY + 9 + 11 * (cursorRow - firstRow), 5, 0xbfed);
 
     canvas.setTextColor(0xad75);
     canvas.setCursor(8, promptY + 38);
     if (busy) canvas.print("Audio queue busy. Try again.");
     else if (padFeedback) canvas.print(padFeedback);
-    else if (state.reply == seed::Reply::Help) canvas.print("kit(808)  kick(techno,808)");
     else if (state.revision && state.reply != seed::Reply::Stopped) canvas.print(seed::message(state.reply));
-    if (state.reply == seed::Reply::Help && !padFeedback) {
-        canvas.setCursor(8, promptY + 51);
-        canvas.print("bass(303)  clap()  stop()");
-        canvas.setCursor(8, promptY + 64);
-        canvas.print("ENTER run   FN+; recall   G0 stop");
+    canvas.drawFastHLine(8, dividerY, 224, 0x4208);
+    canvas.setCursor(8, 72);
+    canvas.setTextColor(0xdedb);
+    if (state.reply == seed::Reply::Help) {
+        const auto& page = seed::commandHelp[helpPage];
+        canvas.printf("%u/%u  %s", helpPage + 1, seed::helpPageCount, page.title);
+        for (unsigned i = 0; i < 4; ++i) {
+            canvas.setCursor(8, 84 + i * 10);
+            canvas.print(page.entries[i].example);
+        }
+        canvas.setCursor(8, 125);
+        canvas.setTextColor(0xad75);
+        canvas.print("Fn+; / Fn+.  Browse help");
+    } else {
+        const auto& status = state.status;
+        bool hasTracks = false;
+        for (const auto& channel : state.mixer.channels) hasTracks |= channel.instrument != 0;
+        if (hasTracks) {
+            canvas.printf("%u BPM  %02u.%u  %s", status.bpm, status.bar, status.beat,
+                          status.queued ? "QUEUED" : "PLAYING");
+        } else if (state.drone.active) canvas.print("DRONE PLAYING");
+        else if (startup.ready()) canvas.print("help()  Command guide");
+
+        canvas.setCursor(8, 87);
+        if (hasTracks) {
+            for (unsigned i = 0; i < seed::mixerChannels; ++i) {
+                if (state.mixer.channels[i].instrument) {
+                    canvas.printf("%u:%c ", i + 1, *seed::instrumentName(state.mixer.channels[i].instrument));
+                }
+            }
+        }
+        canvas.setCursor(8, 102);
+        if (state.drone.active) {
+            canvas.printf("DRONE %u Hz  %s  %u VOICES", state.drone.root, seed::droneMoodName(state.drone.mood), state.drone.voices);
+        }
+        canvas.setCursor(8, 117);
+        if (status.ramping) canvas.printf("CUTOFF %u > %u", status.cutoff, status.target);
+        else if (state.key.listening) {
+            if (state.key.mode) canvas.printf("KEY %s %s", seed::pitchName(state.key.tonic), state.key.mode == seed::KeyMajor ? "major" : "minor");
+            else if (state.key.note < 128) canvas.printf("NOTE %u   SCALE UNCLEAR", state.key.note);
+            else canvas.print("LISTENING FOR KEY");
+        }
     }
     auto* display = emulated ? static_cast<lgfx::LGFX_Device*>(&nativePanel) : &M5Cardputer.Display;
     canvas.pushSprite(display, 0, 0);
@@ -250,6 +263,7 @@ void loop() {
     static bool queueBusy = false;
     static bool padHeld = false;
     static bool redraw = true, displayedLive = false;
+    static unsigned helpPage = 0;
     static const char* padFeedback = nullptr;
     static ScreenState screen{{130, 1, 1, 40, 40, false, false, false, 0}, seed::Reply::Empty, 0, {}, {}, {}};
 
@@ -308,8 +322,16 @@ void loop() {
         previousWord[count] = '\0';
 
         if (keys.backspace && !previousBackspace) erase();
-        if (keys.up && !previousUp) recall(true);
-        if (keys.down && !previousDown) recall(false);
+        if (keys.up && !previousUp) {
+            if (!length && screen.reply == seed::Reply::Help) {
+                helpPage = (helpPage + seed::helpPageCount - 1) % seed::helpPageCount;
+            } else recall(true);
+        }
+        if (keys.down && !previousDown) {
+            if (!length && screen.reply == seed::Reply::Help) {
+                helpPage = (helpPage + 1) % seed::helpPageCount;
+            } else recall(false);
+        }
         if (keys.left && !previousLeft && cursor) --cursor;
         if (keys.right && !previousRight && cursor < length) ++cursor;
         if (((keys.enter && !previousEnter) || (triggerPad && match.execute)) && length) {
@@ -325,12 +347,13 @@ void loop() {
 
     const unsigned previousRevision = screen.revision;
     xQueuePeek(screenStates, &screen, 0);
+    if (screen.revision != previousRevision && screen.reply == seed::Reply::Help) helpPage = 0;
     redraw |= screen.revision != previousRevision;
     const bool live = screen.status.running || screen.key.listening;
     static unsigned lastDraw = 0;
     if ((redraw || live || displayedLive) && millis() - lastDraw >= 33) {
         lastDraw = millis();
-        draw(screen, queueBusy, padFeedback);
+        draw(screen, queueBusy, padFeedback, helpPage);
         redraw = false;
         displayedLive = live;
     }

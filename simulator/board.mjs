@@ -66,27 +66,31 @@ export function mountBoard(sendKey, stop, pressPad) {
                 display.setTextColor(color);
                 display.print(text);
             };
-            if (status.drone) {
-                const drone = status.drone;
-                print(8, 8, `${drone.root} Hz   ${drone.mood}   ${drone.phase}`);
-                print(8, 24, `SEED ${drone.seed}   ${drone.voices} VOICES`);
-            } else if (status.running) {
-                print(8, 8, `${status.bpm} BPM   ${status.bar}.${status.beat}   ${status.queued ? 'QUEUED' : 'PLAYING'}`);
-                if (status.ramping) print(8, 24, `CUTOFF ${status.cutoff} > ${status.target}`);
-            }
-            const promptY = status.running ? 45 : 8;
+            const promptY = 8;
+            const inputX = 18;
             print(8, promptY, '>', 0xbfed);
-            const columns = 37;
+            const columns = 36;
             const cursorRow = Math.floor(cursor / columns);
             const firstRow = Math.max(0, cursorRow - 2);
             for (let row = firstRow; row < firstRow + 3 && row * columns < line.length; ++row) {
                 const offset = row * columns;
-                print(13, promptY + 11 * (row - firstRow), line.slice(offset, offset + columns), 0xffff);
+                print(inputX, promptY + 11 * (row - firstRow), line.slice(offset, offset + columns), 0xffff);
             }
-            const caret = 13 + (cursor % columns) * 5;
+            const caret = inputX + (cursor % columns) * 5;
             const caretY = promptY + 9 + 11 * (cursorRow - firstRow);
             display.drawLine(caret, caretY, caret + 4, caretY, 0xbfed);
             if (feedback) print(8, promptY + 38, feedback.slice(0, 37), 0xad75);
+            display.drawLine(8, 66, 231, 66, 0x4208);
+            const tracks = status.mixer?.channels ?? [];
+            if (tracks.length) {
+                print(8, 72, `${status.bpm} BPM   ${status.bar}.${status.beat}   ${status.queued ? 'QUEUED' : 'PLAYING'}`);
+                print(8, 87, tracks.map(track => `${track.channel}:${track.name[0]}`).join(' '));
+            } else if (status.drone) print(8, 72, 'DRONE PLAYING');
+            if (status.drone) {
+                const { root, mood, voices } = status.drone;
+                print(8, 102, `DRONE ${root} Hz  ${mood}  ${voices} VOICES`);
+            }
+            if (status.ramping) print(8, 117, `CUTOFF ${status.cutoff} > ${status.target}`);
         }
     };
 }

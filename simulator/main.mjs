@@ -25,7 +25,25 @@ let ready = false;
 let audio;
 let padEngine;
 const wasm = WebAssembly.compile(Uint8Array.from(atob(SEED_WASM), char => char.charCodeAt(0)));
-const hotkeys = wasm.then(module => { padEngine = new WebAssembly.Instance(module).exports; });
+const hotkeys = wasm.then(module => {
+    padEngine = new WebAssembly.Instance(module).exports;
+    const sections = document.querySelector('#help-categories');
+    for (let page = 0; page < padEngine.seed_help_count(); ++page) {
+        const title = document.createElement('h3');
+        title.textContent = readPad(padEngine.seed_help_title(page));
+        const list = document.createElement('dl');
+        for (let row = 0; row < 4; ++row) {
+            const term = document.createElement('dt');
+            const command = document.createElement('code');
+            command.textContent = readPad(padEngine.seed_help_entry(page, row, false));
+            term.append(command);
+            const details = document.createElement('dd');
+            details.textContent = readPad(padEngine.seed_help_entry(page, row, true));
+            list.append(term, details);
+        }
+        sections.append(title, list);
+    }
+});
 const board = mountBoard(key, () => submit('stop()'), pressPad);
 
 function readPad(address) {
@@ -92,8 +110,9 @@ function display() {
     transportStatus.hidden = !state.running;
     feedback.hidden = !feedback.textContent || (!state.running && feedback.textContent === 'Stopped');
     transport.textContent = state.queued ? 'Queued' : 'Playing';
-    position.textContent = state.drone ? 'Drone session' : `${state.bpm} BPM · ${state.bar}.${state.beat}`;
-    cutoff.hidden = !!state.drone;
+    const hasTracks = !!state.mixer?.channels.length;
+    position.textContent = state.drone && !hasTracks ? 'Drone' : `${state.bpm} BPM · ${state.bar}.${state.beat}`;
+    cutoff.hidden = !!state.drone && !hasTracks;
     cutoff.textContent = `Cutoff ${state.cutoff}${state.ramping ? ` → ${state.target}` : ''}`;
     droneSession.hidden = !state.drone;
     if (state.drone) {
@@ -128,12 +147,12 @@ async function startAudio() {
             numberOfInputs: 0, outputChannelCount: [1], processorOptions: { module },
         });
         node.port.onmessage = ({ data }) => {
-            const handedOff = state.droneWaiting && data.status?.drone;
+            const detectedDrone = state.droneWaiting && data.status?.drone;
             if (data.status) state = data.status;
             if (data.feedback !== undefined) {
                 feedback.textContent = data.feedback;
-                help.hidden = data.feedback !== "tempo / kit / instruments / stop";
-            } else if (handedOff) feedback.textContent = 'Drone session started';
+                help.hidden = data.feedback !== 'Command help';
+            } else if (detectedDrone) feedback.textContent = 'Drone started';
             display();
         };
         node.addEventListener('processorerror', () => {

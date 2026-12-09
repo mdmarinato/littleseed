@@ -344,7 +344,7 @@ const char* message(Reply reply) {
         case Reply::Queued: return "Queued for next beat";
         case Reply::QueuedBar: return "Queued for next bar";
         case Reply::Stopped: return "Stopped";
-        case Reply::Help: return "tempo / kit / instruments / stop";
+        case Reply::Help: return "Command help";
         case Reply::Syntax: return "Unknown command or separator";
         case Reply::KickArguments: return "Check kick pattern, sound or steps";
         case Reply::LayerArguments: return "Check pattern, sound, note or steps";
@@ -358,9 +358,9 @@ const char* message(Reply reply) {
         case Reply::ChannelUnavailable: return "Mix channel is busy or full";
         case Reply::GrooveArguments: return "Check groove family, variation or seed";
         case Reply::PerformanceArguments: return "Check tracks, fade level or seconds";
-        case Reply::DroneStarted: return "Drone session started";
+        case Reply::DroneStarted: return "Drone started";
+        case Reply::DroneStopped: return "Drone stopped";
         case Reply::DroneArguments: return "Check drone settings";
-        case Reply::DroneExclusive: return "Stop the drone session first";
         case Reply::DroneSlotEmpty: return "Drone slot is empty";
         case Reply::Analyzing: return "Listening to pitched tracks";
         case Reply::AnalysisFrozen: return "Key analysis frozen";
@@ -644,10 +644,7 @@ bool Terminal::parseTrack(Input& input, Action& action) {
                 action.track.cycle = selection.cycle;
                 action.changesPattern = true;
             } else if (!namedPattern) {
-                Sound sound = Inherit;
-                if (action.layer == Kick && input.word("sub")) sound = Sub;
-                else if (action.layer <= Bass && input.word("808")) sound = Drum808;
-                else if (action.layer == Bass && input.word("303")) sound = Acid303;
+                const Sound sound = readTrackSound(input, action.layer);
                 if (sound != Inherit) {
                     if (action.track.sound != Inherit) return false;
                     action.track.sound = sound;
@@ -665,6 +662,27 @@ bool Terminal::parseTrack(Input& input, Action& action) {
                         action.changesCycle || action.changesNotes)) return false;
     action.legacyBeat = legacyTempo;
     return true;
+}
+
+Terminal::Sound Terminal::readTrackSound(Input& input, Layer layer) {
+    if (layer == Kick && input.word("sub")) return Sub;
+    if (layer <= Bass && input.word("808")) return Drum808;
+    if (layer == Bass && input.word("303")) return Acid303;
+    return Inherit;
+}
+
+bool Terminal::parseTrackShortcut(Input& input, Action& action) {
+    const Sound sound = readTrackSound(input, action.layer);
+    if (sound == Inherit || !input.take(".")) return false;
+    for (unsigned pattern = 0; pattern < Manual; ++pattern) {
+        if (!input.word(patternNames[pattern])) continue;
+        action.track = preset(action.layer, static_cast<Pattern>(pattern));
+        if (!action.track.enabled) return false;
+        action.track.sound = sound;
+        action.changesPattern = true;
+        return true;
+    }
+    return false;
 }
 
 bool Terminal::parseGroove(Input& input, Action& action) {
@@ -840,17 +858,23 @@ Reply Terminal::submitDrone(Input& input) {
                 if (drone_.active()) return Reply::DroneArguments;
                 if (!key.listening) keyAnalysis_.start();
                 droneWaiting_ = true;
-                handoff_ = 0;
                 pendingDrone_ = settings;
                 return Reply::DroneListening;
             }
             chooseDroneKey(settings);
         }
-        if (!drone_.active()) stop();
+        droneWaiting_ = false;
         drone_.start(settings);
         return Reply::DroneStarted;
     }
 
+    if (input.word("drone_stop")) {
+        if (!input.take("(") || !input.take(")") || !input.end()) return Reply::DroneArguments;
+        if (droneWaiting_) keyAnalysis_.freeze();
+        droneWaiting_ = false;
+        drone_.stop();
+        return Reply::DroneStopped;
+    }
     const bool mutate = input.word("drone_mutate");
     const bool save = !mutate && input.word("drone_save");
     if (!mutate && !save && !input.word("drone_load")) return Reply::Empty;
@@ -867,7 +891,7 @@ Reply Terminal::submitDrone(Input& input) {
         return Reply::Updated;
     }
     if (!(savedDroneSlots_ & (1u << value))) return Reply::DroneSlotEmpty;
-    if (!drone_.active()) stop();
+    droneWaiting_ = false;
     drone_.start(droneSlots_[value]);
     return Reply::DroneStarted;
 }
@@ -927,18 +951,14 @@ Reply Terminal::submit(const char* line) {
         if (freeze) {
             keyAnalysis_.freeze();
             droneWaiting_ = false;
-            handoff_ = 0;
             return Reply::AnalysisFrozen;
         }
-        if (drone_.active()) return Reply::DroneExclusive;
         keyAnalysis_.start();
-        handoff_ = 0;
         return Reply::Analyzing;
     }
     Input droneInput = input;
     const Reply droneReply = submitDrone(droneInput);
     if (droneReply != Reply::Empty) return droneReply;
-    if (drone_.active()) return Reply::DroneExclusive;
 
     Action actions[queueCapacity]{};
     unsigned count = 0;
@@ -1002,7 +1022,11 @@ Reply Terminal::submit(const char* line) {
             action.layer = static_cast<Layer>(layer);
             if (input.take(".")) {
                 const bool cutoff = input.word("cutoff");
-                if (!cutoff && !input.word("fx")) return Reply::Syntax;
+                if (!cutoff && !input.word("fx")) {
+                    if (!parseTrackShortcut(input, action)) return Reply::Syntax;
+                    atBar = true;
+                    continue;
+                }
                 action.kind = cutoff ? Kind::Filter : Kind::Effects;
                 action.targets = 1u << layer;
                 if (!parseEffects(input, action, cutoff)) {
@@ -1315,7 +1339,6 @@ void Terminal::trigger(Layer layer, unsigned step) {
 void Terminal::stop() {
     keyAnalysis_.freeze();
     droneWaiting_ = false;
-    handoff_ = 0;
     if (drone_.active()) drone_.stop();
     running_ = false;
     queued_ = 0;
@@ -1401,8 +1424,12 @@ float Terminal::layerSample(Layer layer) {
 }
 
 float Terminal::sample() {
-    if (drone_.active()) return drone_.sample();
-    if (!running_) return 0;
+    const float droneSignal = drone_.active() ? drone_.sample() : 0;
+    if (!running_) {
+        if (!drone_.active()) return 0;
+        const float silence[LayerCount]{};
+        return mix(silence, droneSignal);
+    }
     if (stepPhase_ >= stepPeriod_) {
         stepPhase_ -= stepPeriod_;
         ++step_;
@@ -1419,28 +1446,21 @@ float Terminal::sample() {
         if (onsetDelay_[layer] && --onsetDelay_[layer] == 0) trigger(voice, delayedStep_[layer]);
         inputs[layer] = processEffects(voice, layerSample(voice), pulse);
     }
-    float output = mix(inputs);
+    const float output = mix(inputs, droneSignal);
     if (droneWaiting_) {
-        if (handoff_) {
-            output *= handoff_ * (100.0f / rate_);
-            if (--handoff_ == 0) {
-                stop();
-                drone_.start(pendingDrone_);
-            }
-        } else {
-            const auto key = keyAnalysis_.status();
-            const unsigned windows = keyAnalysis_.windows();
-            if (key.note != 128 && ((key.mode != Uncertain && windows >= 3) || windows >= 6)) {
-                chooseDroneKey(pendingDrone_);
-                keyAnalysis_.freeze();
-                handoff_ = rate_ / 100;
-            }
+        const auto key = keyAnalysis_.status();
+        const unsigned windows = keyAnalysis_.windows();
+        if (key.note != 128 && ((key.mode != Uncertain && windows >= 3) || windows >= 6)) {
+            chooseDroneKey(pendingDrone_);
+            keyAnalysis_.freeze();
+            droneWaiting_ = false;
+            drone_.start(pendingDrone_);
         }
     }
     return output;
 }
 
-float Terminal::mix(const float (&inputs)[LayerCount]) {
+float Terminal::mix(const float (&inputs)[LayerCount], float droneSignal) {
     const auto magnitude = [](float value) { return value < 0 ? -value : value; };
     const auto peak = [&](float previous, float value) {
         const float current = magnitude(value);
@@ -1491,7 +1511,7 @@ float Terminal::mix(const float (&inputs)[LayerCount]) {
     }
     keyAnalysis_.add(pitched[0], pitched[1], pitched[2]);
     sendPeak_ = peak(sendPeak_, wet);
-    const float output = limited((dry + wet) * masterLevel_);
+    const float output = limited((dry + wet + droneSignal) * masterLevel_);
     masterPeak_ = peak(masterPeak_, output);
     return output;
 }

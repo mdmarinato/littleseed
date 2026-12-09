@@ -48,13 +48,7 @@ private:
 void screen(const Terminal& terminal, Reply reply) {
     const auto state = terminal.status();
     const auto drone = terminal.droneStatus();
-    Serial0.print("ADVEMU LCD ");
-    if (drone.active) {
-        Serial0.printf("DRONE %u Hz  %s  %s", drone.root, droneMoodName(drone.mood), dronePhaseName(drone.phase));
-        Serial0.printf("|SEED %u  %u VOICES|", drone.seed, drone.voices);
-        Serial0.println(message(reply));
-        return;
-    }
+    Serial0.print("ADVEMU LCD >|");
     if (state.running) {
         Serial0.printf("%u BPM   %u.%u", state.bpm, state.bar, state.beat);
         const auto mixer = terminal.mixerStatus();
@@ -62,17 +56,16 @@ void screen(const Terminal& terminal, Reply reply) {
             if (mixer.channels[i].instrument) Serial0.printf(" %u:%c", i + 1, *instrumentName(mixer.channels[i].instrument));
         }
     }
-    else Serial0.print(">");
     const auto key = terminal.keyStatus();
-    if (key.listening && !state.ramping) {
-        if (key.mode) Serial0.printf("|KEY %s %s", pitchName(key.tonic), key.mode == KeyMajor ? "major" : "minor");
-        else if (key.note < 128) Serial0.printf("|NOTE %s%u", pitchName(key.note % 12), key.note / 12 - 1);
-        else Serial0.print("|LISTENING FOR KEY");
-    } else if (state.ramping) Serial0.printf("|CUTOFF %u > %u", state.cutoff, state.target);
-    else Serial0.print('|');
     if (state.queued) Serial0.print("   [QUEUED]");
     Serial0.print('|');
-    Serial0.println(reply == Reply::SessionReady || reply == Reply::Stopped ? "" : message(reply));
+    if (drone.active) {
+        Serial0.printf("DRONE %u Hz  %s  %u VOICES\n", drone.root, droneMoodName(drone.mood), drone.voices);
+    } else if (state.ramping) Serial0.printf("CUTOFF %u > %u\n", state.cutoff, state.target);
+    else if (key.listening) {
+        if (key.mode) Serial0.printf("KEY %s %s\n", pitchName(key.tonic), key.mode == KeyMajor ? "major" : "minor");
+        else Serial0.println("LISTENING FOR KEY");
+    } else Serial0.println(reply == Reply::SessionReady || reply == Reply::Stopped ? "" : message(reply));
 }
 
 SerialLine usbLine;
@@ -136,13 +129,13 @@ void runEmulator(Terminal& terminal) {
     Reply reply = Reply::Empty;
     uint32_t nextBlock = micros();
     unsigned blocks = 0;
-    Serial0.printf("ADVEMU LCD >%s||\n", startCommand);
+    Serial0.printf("ADVEMU LCD > %s||\n", startCommand);
     for (;;) {
         if (line.read(Serial0)) {
             if (!startup.ready()) {
                 reply = line.tooLong ? Reply::StartRequired : startup.submit(line.text);
                 if (startup.ready()) screen(terminal, reply);
-                else Serial0.printf("ADVEMU LCD >%s||%s\n", startCommand, message(reply));
+                else Serial0.printf("ADVEMU LCD > %s||%s\n", startCommand, message(reply));
                 continue;
             }
             const bool stopped = !terminal.status().running;

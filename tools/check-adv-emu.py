@@ -30,7 +30,7 @@ def main():
     qemu = args.qemu or root / "qemu-cardputer-linux-x86-64/bin/qemu-system-xtensa"
     build = Path(__file__).resolve().parents[1] / "build"
     profile = Profile.read(build / "flash-profile")
-    app = (build / "little-seed-cardputer-adv.bin").read_bytes()
+    app = (build / "littleseed.bin").read_bytes()
     full_flash = build_flash(app, "app", profile)
     assert build_flash(full_flash, "flash", None) == full_flash
 
@@ -45,6 +45,10 @@ def main():
     def startup_screen(session):
         pixels = session.monitor(lcd)
         return pixels if 0 < pixels.count(b"\xff\xff\xff") < 1024 else None
+
+    def prompt_cell(pixels):
+        stride = 240 * 3
+        return b"".join(pixels[y * stride + 8 * 3:y * stride + 14 * 3] for y in range(8, 16))
 
     def has_audio(state):
         return any(any(abs(sample - 128) > 8 for sample in bytes.fromhex(block))
@@ -61,13 +65,25 @@ def main():
                 session.monitor(lambda directory: native_key(directory, "ret"))
                 wait_for(lambda: session.monitor(lcd) != prompt, "Enter did not change the LCD")
             else:
-                wait_for(lambda: session.state()["lcd"] == [">littleseed start", "", ""],
+                wait_for(lambda: session.state()["lcd"] == ["> littleseed start", "", ""],
                          "Missing UART0 startup prompt")
                 session.input(b"littleseed start\n")
                 wait_for(lambda: session.state()["lcd"] == [">", "", ""], "UART0 session did not open")
 
-            session.input(b"kick(techno,130,sub) && kick.cutoff(10-40,2s)\n")
+            session.input(b"kick.808.house && clap(house)\n")
             wait_for(lambda: has_audio(session.state(0)), "Kick produced no nonzero PCM")
+            if native:
+                active = session.monitor(lcd)
+                assert len(set(prompt_cell(prompt))) > 1, "The native prompt was not drawn"
+                assert prompt_cell(active) == prompt_cell(prompt), "Playback moved the native prompt"
+            else:
+                wait_for(lambda: session.state()["lcd"][0] == ">", "Playback moved the UART0 prompt")
+            session.input(b"drone(root=a2,seed=42)\n")
+            if not native:
+                wait_for(lambda: any("DRONE 110 Hz" in row for row in session.state()["lcd"]),
+                         "Drone status was not displayed")
+                assert "1:k" in session.state()["lcd"][1], "The drone stopped the sequencer"
+            session.input(b"drone_stop()\n")
             if native:
                 session.monitor(lambda directory: native_key(directory, "f1"))
             else:
@@ -78,7 +94,7 @@ def main():
             state = session.state()
             assert state["audioCursor"] == count, f"{transport} did not stop playback"
             assert state["running"] and state["romBoots"] == 1 and state["guestAssertions"] == 0
-            print(f"{transport}: startup, PCM and stop verified")
+            print(f"{transport}: fixed prompt, PCM and stop verified")
         except Exception:
             print(session.state()["serial"], file=sys.stderr)
             raise

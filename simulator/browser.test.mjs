@@ -88,12 +88,16 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   assert.equal(await page.locator('.status').isVisible(), false);
 
   await submit('--help');
-  await feedback('tempo / kit / instruments / stop');
+  await feedback('Command help');
   assert.equal(await page.locator('#help').isVisible(), true);
+  assert.equal(await page.getByRole('heading', { name: 'Drums and sounds' }).count(), 1);
+  assert.equal(await page.locator('#help code').filter({ hasText: 'kick.808.house' }).count(), 1);
+  const promptTop = (await field.boundingBox()).y;
 
   const line = 'kick(techno,130,sub) && kick.cutoff(10-40,20s)';
   await submit(line);
   await feedback('Playing on beat 1');
+  assert.equal((await field.boundingBox()).y, promptTop);
   await page.waitForFunction(() => window.readPeak?.() > 0.04);
   await page.waitForFunction(() => {
     const text = document.querySelector('#cutoff').textContent;
@@ -176,7 +180,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await virtualKey('ctrl').click();
   await virtualKey('fn').click();
   await virtualKey('4').click();
-  await feedback('Drone session started');
+  await feedback('Drone started');
   await page.waitForFunction(() => window.readPeak?.() > 0.015);
   assert.match(await page.locator('#drone-details').textContent(), /42 · .*dark.*4 voices/);
   await field.press('Escape');
@@ -192,6 +196,11 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await submit('pad(steps=(1),cycle=4)');
   await page.waitForFunction(() => document.querySelector('#drone-details').textContent.includes('110 Hz'));
   assert.match(await page.locator('#drone-details').textContent(), /major · equal/);
+  assert.equal(await page.locator('#mixer-feedback').isVisible(), true);
+  await submit('drone_stop()');
+  await feedback('Drone stopped');
+  await page.waitForFunction(() => document.querySelector('#drone-session').hidden);
+  assert.equal(await page.locator('#mixer-feedback').isVisible(), true);
   await field.press('Escape');
   await feedback('Stopped');
   await page.waitForFunction(() => document.querySelector('#drone-session').hidden);

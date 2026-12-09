@@ -122,6 +122,14 @@ void instruments() {
         assert(engine.submit(example) == Reply::Started);
         assert(render(engine, rate * 2) > 0.025f);
     }
+    Terminal shortcut(rate), call(rate);
+    assert(shortcut.submit("kick.808.house && bass.303.shifted") == Reply::Started);
+    assert(call.submit("kick(house,808) && bass(shifted,303)") == Reply::Started);
+    for (unsigned i = 0; i < rate; ++i) assert(shortcut.sample() == call.sample());
+    assert(shortcut.submit("kick.303.house") == Reply::Syntax);
+    assert(shortcut.submit("kick.house.808") == Reply::Syntax);
+    assert(shortcut.submit("kick.808.house.extra") == Reply::Syntax);
+    assert(shortcut.submit("kick.808.techno") == Reply::QueuedBar);
 
     Terminal engine(rate);
     assert(engine.submit(" tempo ( beats_per_minute = 120 ) && kit ( 808 ) ") == Reply::Updated);
@@ -272,7 +280,6 @@ void dronesAndPads() {
     const char* scene = "drone(seed=42,mood=dark,voices=4,tuning=just,journey=1,volume=75)";
     assert(first.submit(scene) == Reply::DroneStarted && duplicate.submit(scene) == Reply::DroneStarted);
     assert(other.submit("drone(seed=43,mood=dark,voices=4,journey=1)") == Reply::DroneStarted);
-    assert(first.submit("kick()") == Reply::DroneExclusive);
     float peak = 0, difference = 0;
     for (unsigned frame = 0; frame < rate * 3; ++frame) {
         const float sample = first.sample();
@@ -291,6 +298,19 @@ void dronesAndPads() {
     assert(!first.status().running && render(first, 128) == 0);
     assert(first.submit("drone_load(4)") == Reply::DroneStarted && first.droneStatus().seed == 42);
     assert(first.submit("drone_load(5)") == Reply::DroneSlotEmpty);
+
+    Terminal layered(rate), beats(rate);
+    assert(layered.submit(scene) == Reply::DroneStarted);
+    assert(layered.submit("kick.808.house") == Reply::Started);
+    assert(beats.submit("kick.808.house") == Reply::Started);
+    float layeredDifference = 0;
+    for (unsigned i = 0; i < rate * 2; ++i) layeredDifference += std::abs(layered.sample() - beats.sample());
+    assert(layeredDifference > 1 && layered.droneStatus().active);
+    assert(layered.status().hits == beats.status().hits && layered.status().hits > 0);
+    assert(layered.submit("drone_stop()") == Reply::DroneStopped);
+    render(layered, rate);
+    assert(!layered.droneStatus().active && layered.status().running);
+    assert(layered.status().hits > beats.status().hits);
 
     seed::Hotkeys pads;
     assert(std::string(pads.configure("hotkey(key=fn+q, command=\"kick() && bass(303)\")")) == "Hotkey saved");
@@ -333,6 +353,7 @@ void liveKeyDetection() {
     render(handoff, rate * 5);
     assert(handoff.droneStatus().active && handoff.droneStatus().root == 110);
     assert(handoff.droneStatus().scale == seed::Major && !handoff.droneWaiting());
+    assert(handoff.mixerStatus().channels[0].instrument && handoff.mixerStatus().channels[1].instrument);
 
     Terminal note(rate);
     assert(note.submit("bass(303,note=33,steps=(1,5,9,13))") == Reply::Started);

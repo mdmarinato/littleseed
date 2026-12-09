@@ -12,7 +12,7 @@ enum class Reply {
     Empty, Started, Queued, QueuedBar, Stopped, Help, Syntax, KickArguments,
     LayerArguments, TempoArguments, KitArguments, Updated, CutoffArguments,
     NeedsKick, EffectArguments, MixerArguments, ChannelUnavailable, GrooveArguments,
-    PerformanceArguments, DroneStarted, DroneArguments, DroneExclusive, DroneSlotEmpty,
+    PerformanceArguments, DroneStarted, DroneStopped, DroneArguments, DroneSlotEmpty,
     Analyzing, AnalysisFrozen, AnalysisArguments, DroneListening, QueueFull, LineTooLong,
     KeyArguments, TransposeArguments, StartRequired, StartHelp, SessionReady, Cleared
 };
@@ -150,6 +150,8 @@ private:
     static bool readFilterMode(class Input& input, FilterMode& mode);
     static bool parseEffects(class Input& input, Action& action, bool sweepAlias = false);
     static bool parseTrack(class Input& input, Action& action);
+    static bool parseTrackShortcut(class Input& input, Action& action);
+    static Sound readTrackSound(class Input& input, Layer layer);
     static bool parseGroove(class Input& input, Action& action);
     static bool parseKey(class Input& input, Action& action);
     static bool parseRouting(class Input& input, Action& action);
@@ -168,7 +170,7 @@ private:
     void stop();
     float layerSample(Layer layer);
     float noiseSample();
-    float mix(const float (&inputs)[LayerCount]);
+    float mix(const float (&inputs)[LayerCount], float droneSignal);
 
     unsigned rate_, stepPeriod_;
     Drone drone_;
@@ -176,7 +178,6 @@ private:
     DroneSettings droneSlots_[10]{};
     DroneSettings pendingDrone_;
     unsigned savedDroneSlots_ = 0;
-    unsigned handoff_ = 0;
     bool droneWaiting_ = false;
     unsigned bpm_ = 130, stepPhase_ = 0, step_ = 0, hits_ = 0;
     bool running_ = false, queueAtBar_ = false;
