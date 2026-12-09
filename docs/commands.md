@@ -6,15 +6,35 @@ Type one command per line. The terminal supplies the `>` prompt.
 
 | Command | What it does |
 | --- | --- |
-| `kick` | Start the kick with the default sound and rhythm. |
-| `kick(pattern=house)` | Change the rhythm. |
-| `kick(sound=808)` | Change the sound. |
-| `clap` | Add another track. |
-| `drone` | Add a sustained drone. |
-| `drone_stop` | Stop the drone while other tracks continue. |
-| `stop` | Stop everything. |
+| `kick.808.techno1` | Launch Kick with the 808 engine and the kick part of Techno 1. |
+| `clap.808.techno1` | Launch Clap with the clap part of the same pattern. |
+| `bass.303.house5` | Launch Bass with the 303 engine. |
+| `lead.synth.house5` | Launch the lead part. Use `pad.synth.house5` for chords. |
+| `drone.additive.cosmic1` | Launch a continuous drone scene alongside the sequencer. |
+| `kick` or `drone` | Mute or unmute the configured sound. |
+| `pause` / `play` | Hold or resume the session at the same position. |
+| `stop` | Return to bar one and keep the session for the next `play`. |
 
-Use `kick(sound=808,pattern=house)` to set both options in one command. While playing, track edits take effect at the next bar. When setting only one option, the other stays as it was.
+The first selected track starts playback. During playback, sequencer changes take effect at the next bar. Use the full command when selecting a different engine or pattern. Previously stored calls such as `kick(house,808)` still work. The legacy `stop()` clears tracks.
+
+### Patterns and engines
+
+`house1` through `house5` and `techno1` through `techno5` contain fixed parts for each sequenced instrument. `cosmic1` through `cosmic5` are separate deterministic scenes for the additive drone.
+
+| Tracks | Engines |
+| --- | --- |
+| Kick | `808`, `sub` |
+| Clap, snare, closed hat, open hat, shaker, percussion | `808` |
+| Bass | `303`, `808` |
+| Lead, pad | `synth` |
+| Drone | `additive` |
+
+### Mixer and hotkeys
+
+- `tracks` shows each configured sequencer track, its engine, pattern and level. Use `kick(level=70)` to change one track and `tempo(140)` to set BPM. On the ADV, use the same navigation as help to see the other channels and `clear` to return to the mixer.
+- `master(level=80,clip=soft)` sets the master level and soft clipping. Use `clip=hard` for the original hard limit or `master(delta=-5)` for a relative change.
+- **Fn + =** and **Fn + -** raise or lower master volume by five points. The simulator uses **Alt** in place of **Fn**.
+- `hotkeys` lists the current bindings. Use `hotkey(fn+plus,master(delta=3))` to rebind volume up and `hotkey(fn+minus,clear)` to remove volume down. Changes last for the current session.
 
 ## Command reference
 
@@ -25,14 +45,14 @@ Use `kick(sound=808,pattern=house)` to set both options in one command. While pl
 | Drums | `kick(sound=808,pattern=techno)`, `clap(steps=(5,13))`, `snare(pattern=garage)`, `closed_hat(pattern=house)`, `open_hat(pattern=house)`, `shaker(pattern=psytrance)`, `percussion(pattern=three_against_four)` |
 | Pitched tracks | `bass(sound=303,pattern=shifted)`, `lead(pattern=subculture_alt)`, `pad(pattern=subculture)`, `key(f#,minor)`, `transpose(-12)` |
 | Effects | `filter((kick,bass),cutoff=45)`, `fx(all,drive=20,tremolo=15)`, `kick.cutoff(10-40,20s)` |
-| Mixer | `mixer(club)`, `master(level=85)`, `send((kick,bass),level=20)`, `send_master(level=65,delay=90,feedback=30)`, `sidechain(source=kick,targets=(bass),send=0)` |
+| Mixer | `mixer(club)`, `master(level=85,clip=hard)`, `send((kick,bass),level=20)`, `send_master(level=65,delay=90,feedback=30)`, `sidechain(source=kick,targets=(bass),send=0)` |
 | Performance | `mute(kick)`, `fade((kick,bass),to=40,seconds=4)`, `fade_out(kick,seconds=2)`, `fade_in(kick,seconds=2)`, `return(kick,seconds=2)` |
 | Drone and analysis | `analyze()`, `drone(key=detected,seed=42,mood=cosmic)`, `drone_stop`, `drone_mutate(amount=35)`, `drone_save(slot=0)`, `drone_load(slot=0)` |
 | Hotkeys | `hotkey(fn+4,return(kick))`, `hotkey(fn+4,clear)` |
 
 Press **Enter** at `> littleseed start`. **Up** and **Down** browse the last eight commands. When the command guide is open, those keys browse its categories instead. `clear` clears feedback during playback. On Cardputer, use **Shift + 9**, **Shift + 0** and **Shift + 7** for `(`, `)` and `&`.
 
-Use lowercase commands and values. Put options inside parentheses and separate them with commas. Use `kick && clap` to add both tracks in one line. The terminal validates the whole chain before applying it. Enter `stop` and `help` on their own.
+Use lowercase commands and values. Put options inside parentheses and separate them with commas. Use `kick.808.techno1 && clap.808.techno1` to launch both tracks in one line. The terminal validates the whole chain before applying it. Enter `stop` and `help` on their own.
 
 ### Track options
 

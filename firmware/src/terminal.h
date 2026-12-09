@@ -14,7 +14,8 @@ enum class Reply {
     NeedsKick, EffectArguments, MixerArguments, ChannelUnavailable, GrooveArguments,
     PerformanceArguments, DroneStarted, DroneStopped, DroneArguments, DroneSlotEmpty,
     Analyzing, AnalysisFrozen, AnalysisArguments, DroneListening, QueueFull, LineTooLong,
-    KeyArguments, TransposeArguments, StartRequired, StartHelp, SessionReady, Cleared
+    KeyArguments, TransposeArguments, StartRequired, StartHelp, SessionReady, Cleared,
+    Paused, Resumed, TrackMuted, TrackUnmuted, TrackRequired, Tracks
 };
 
 const char* message(Reply reply);
@@ -35,17 +36,24 @@ public:
     enum Modifier { Function = 1, Control = 2, Shift = 4, Alternate = 8, Option = 16 };
     struct Match { const char* command; bool execute; };
     const char* configure(const char* line);
+    const char* listing() const;
+    bool isListing(const char* text) const { return text == listing_; }
     Match match(unsigned modifiers, char first, char second = 0) const;
 
 private:
     struct Pad { unsigned chord = 0; char command[lineCapacity]{}; };
-    Pad pads_[12]{};
+    Pad pads_[12]{
+        {(Function << 16) | ('=' << 8), "master(delta=5)"},
+        {(Function << 16) | ('-' << 8), "master(delta=-5)"},
+    };
+    mutable char listing_[12 * (lineCapacity + 40)]{};
 };
 
 struct Status {
     unsigned bpm, bar, beat, cutoff, target;
     bool running, ramping, queued;
     unsigned hits;
+    bool paused = false, stopped = false, softClip = false, droneMuted = false;
 };
 
 struct ChannelStatus {
@@ -84,7 +92,7 @@ private:
     enum class Kind { Track, Tempo, Kit, Filter, Effects, Groove, Mixer, Master, SendMaster, Send, Sidechain,
                       Mute, Fade, FadeOut, FadeIn, Return, Key, Transpose };
     enum FilterMode { Unchanged, Off, Lowpass, Highpass };
-    enum Pattern { Default, Techno, House, Garage, Psytrance, Subculture, SubcultureAlt, Quantized, Shifted, ThreeAgainstFour, Groove, Manual };
+    enum Pattern { Default, Techno, House, Garage, Psytrance, Subculture, SubcultureAlt, Quantized, Shifted, ThreeAgainstFour, Groove, Manual, FirstNumbered };
     enum Variation { Straight, Rolling, Broken };
     enum Sound { Inherit, Sub, Drum808, Acid303 };
     enum class SessionScale { Off, Major, Minor };
@@ -157,6 +165,7 @@ private:
     static bool parseRouting(class Input& input, Action& action);
     static bool parsePerformance(class Input& input, Action& action);
     Reply submitDrone(class Input& input);
+    void launchDrone(const DroneSettings& settings);
     void chooseDroneKey(DroneSettings& settings) const;
     void applyRouting(const Action& action);
     void applyPerformance(const Action& action);
@@ -168,6 +177,7 @@ private:
     unsigned sessionRoot(unsigned reference) const;
     Sound trackSound(Layer layer) const;
     void stop();
+    Reply play();
     float layerSample(Layer layer);
     float noiseSample();
     float mix(const float (&inputs)[LayerCount], float droneSignal);
@@ -176,11 +186,12 @@ private:
     Drone drone_;
     KeyAnalysis keyAnalysis_;
     DroneSettings droneSlots_[10]{};
-    DroneSettings pendingDrone_;
+    DroneSettings pendingDrone_, parkedDrone_;
+    float droneGain_ = 1;
     unsigned savedDroneSlots_ = 0;
-    bool droneWaiting_ = false;
+    bool droneWaiting_ = false, droneMuted_ = false, droneParked_ = false;
     unsigned bpm_ = 130, stepPhase_ = 0, step_ = 0, hits_ = 0;
-    bool running_ = false, queueAtBar_ = false;
+    bool running_ = false, queueAtBar_ = false, paused_ = false, stopped_ = false, softClip_ = false;
     Track tracks_[LayerCount]{};
     Voice voices_[LayerCount]{};
     Effects effects_[LayerCount]{{40, 40, 0, 40, 0, 0, 0, 0, Lowpass}};

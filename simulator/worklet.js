@@ -29,8 +29,8 @@ class SeedProcessor extends AudioWorkletProcessor {
     }
 
     report(feedback) {
-        const state = new Uint32Array(this.engine.memory.buffer, this.engine.seed_status(), 9);
-        const [bpm, bar, beat, cutoff, target, running, ramping, queued, hits] = state;
+        const state = new Uint32Array(this.engine.memory.buffer, this.engine.seed_status(), 13);
+        const [bpm, bar, beat, cutoff, target, running, ramping, queued, hits, paused, stopped, softClip, droneMuted] = state;
         const mixer = new Uint32Array(this.engine.memory.buffer, this.engine.seed_mixer(), 116);
         const channels = [];
         for (let i = 0; i < 8; ++i) {
@@ -47,13 +47,13 @@ class SeedProcessor extends AudioWorkletProcessor {
         const [masterLevel, sendLevel, masterPeak, sendPeak] = mixer.subarray(112);
         const [droneActive, seed, root, voices, mood, scale, tuning, phase, seconds, dronePeak] =
             new Uint32Array(this.engine.memory.buffer, this.engine.seed_drone(), 10);
-        const drone = droneActive ? { seed, root, voices, seconds, peak: dronePeak,
+        const drone = droneActive && !stopped ? { seed, root, voices, seconds, peak: dronePeak,
             mood: this.readText(this.engine.seed_drone_mood(mood)), scale: this.readText(this.engine.seed_drone_scale(scale)),
             tuning: this.readText(this.engine.seed_drone_tuning(tuning)), phase: this.readText(this.engine.seed_drone_phase(phase)),
         } : null;
         const [listening, note, tonic, mode, confidence] =
             new Uint32Array(this.engine.memory.buffer, this.engine.seed_key(), 5);
-        this.port.postMessage({ status: { bpm, bar, beat, cutoff, target, running, ramping, queued, hits,
+        this.port.postMessage({ status: { bpm, bar, beat, cutoff, target, running, ramping, queued, hits, paused, stopped, softClip, droneMuted,
             mixer: { channels, masterLevel, sendLevel, masterPeak, sendPeak }, drone,
             key: { listening, note, tonic, mode, confidence }, droneWaiting: this.engine.seed_drone_waiting() }, feedback });
     }

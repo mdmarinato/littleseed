@@ -129,6 +129,11 @@ void Drone::start(const DroneSettings& settings) {
     }
 }
 
+void Drone::silence() {
+    active_ = pending_ = stopping_ = false;
+    peak_ = 0;
+}
+
 void Drone::stop() {
     pending_ = false;
     stopping_ = true;

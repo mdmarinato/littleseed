@@ -5,7 +5,7 @@ namespace {
 seed::Terminal terminal(48000);
 char input[seed::lineCapacity];
 float output[128];
-unsigned snapshot[9];
+unsigned snapshot[13];
 seed::MixerStatus mixer;
 seed::DroneStatus drone;
 seed::KeyStatus key;
@@ -61,6 +61,10 @@ EXPORTED(seed_status) unsigned* seed_status() {
     snapshot[6] = s.ramping;
     snapshot[7] = s.queued;
     snapshot[8] = s.hits;
+    snapshot[9] = s.paused;
+    snapshot[10] = s.stopped;
+    snapshot[11] = s.softClip;
+    snapshot[12] = s.droneMuted;
     return snapshot;
 }
 

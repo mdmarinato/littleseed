@@ -42,9 +42,14 @@ def main():
         qmp.command(directory, "screendump", filename=str(frame), format="ppm")
         return frame.read_bytes().split(b"\n", 3)[3]
 
+    def editor_has_text(pixels):
+        stride = 240 * 3
+        return any(b"\xff\xff\xff" in pixels[y * stride + 20 * 3:(y + 1) * stride]
+                   for y in range(8, 16))
+
     def startup_screen(session):
         pixels = session.monitor(lcd)
-        return pixels if 0 < pixels.count(b"\xff\xff\xff") < 1024 else None
+        return pixels if editor_has_text(pixels) else None
 
     def prompt_cell(pixels):
         stride = 240 * 3
@@ -63,14 +68,14 @@ def main():
             if native:
                 prompt = wait_for(lambda: startup_screen(session), "No startup text on the LCD")
                 session.monitor(lambda directory: native_key(directory, "ret"))
-                wait_for(lambda: session.monitor(lcd) != prompt, "Enter did not change the LCD")
+                wait_for(lambda: not editor_has_text(session.monitor(lcd)), "Enter did not clear the startup text")
             else:
                 wait_for(lambda: session.state()["lcd"] == ["> littleseed start", "", ""],
                          "Missing UART0 startup prompt")
                 session.input(b"littleseed start\n")
                 wait_for(lambda: session.state()["lcd"] == [">", "", ""], "UART0 session did not open")
 
-            session.input(b"kick && clap\n")
+            session.input(b"kick.808.techno1 && clap.808.house5\n")
             wait_for(lambda: has_audio(session.state(0)), "Kick produced no nonzero PCM")
             if native:
                 active = session.monitor(lcd)
@@ -78,16 +83,16 @@ def main():
                 assert prompt_cell(active) == prompt_cell(prompt), "Playback moved the native prompt"
             else:
                 wait_for(lambda: session.state()["lcd"][0] == ">", "Playback moved the UART0 prompt")
-            session.input(b"drone(root=a2)\n")
+            session.input(b"drone.additive.cosmic1\n")
             if not native:
-                wait_for(lambda: any("DRONE 110 Hz" in row for row in session.state()["lcd"]),
+                wait_for(lambda: any("DRONE " in row for row in session.state()["lcd"]),
                          "Drone status was not displayed")
                 assert "1:k" in session.state()["lcd"][1], "The drone stopped the sequencer"
             session.input(b"drone_stop\n")
             if native:
                 session.monitor(lambda directory: native_key(directory, "f1"))
             else:
-                session.input(b"stop()\n")
+                session.input(b"stop\n")
             time.sleep(0.75)
             count = session.state()["audioCursor"]
             time.sleep(0.25)

@@ -10,16 +10,15 @@ Command-driven drum machine, sequencer and drone synth for M5Stack Cardputer ADV
 2. Open **WUI** in **M5Launcher 3.0.0**, then choose **Menu → OTA** in its browser interface. Select the application file and start the update. [M5Launcher](https://github.com/bmorcelli/Launcher/tree/3.0.0)
 3. Open littleseed and press **Enter** at `> littleseed start`. Type `--help` for the command guide.
 
-On the development build, enter these commands one at a time:
+On the development build, launch tracks with `element.engine.pattern`:
 
 ```text
-kick
-kick(pattern=house)
-clap
-drone
+kick.808.techno1
+clap.808.techno1
+drone.additive.cosmic1
 ```
 
-Use `drone_stop` to stop the drone or `stop` to stop everything. **G0** on the ADV and **Esc** in the simulator also stop everything.
+Type `kick` to mute or unmute it. Use `pause`, `play` and `stop` to control the session. Type `help` for commands or `hotkeys` to see the current bindings.
 
 ## Project links
 

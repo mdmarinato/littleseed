@@ -1,6 +1,6 @@
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Wpedantic
 ENGINE = firmware/src/terminal.cpp firmware/src/drone.cpp firmware/src/key_analysis.cpp
-CORE = $(ENGINE) firmware/src/terminal.h firmware/src/drone.h firmware/src/key_analysis.h firmware/src/pitch.h firmware/src/reference_notes.h
+CORE = $(ENGINE) firmware/src/terminal.h firmware/src/drone.h firmware/src/key_analysis.h firmware/src/pitch.h firmware/src/reference_notes.h firmware/src/numbered_patterns.h
 
 .PHONY: test demo firmware
 test: build/terminal-test

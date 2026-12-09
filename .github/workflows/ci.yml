@@ -26,6 +26,7 @@ jobs:
         run: |
           python3 .github/check-references.py
           python3 tools/generate-references.py --check
+          python3 tools/generate-patterns.py --check
           python3 -m venv build/wasm
           build/wasm/bin/python -m pip install 'ziglang==0.15.2'
           npm --prefix simulator ci

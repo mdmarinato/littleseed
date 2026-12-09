@@ -59,7 +59,7 @@ void screen(const Terminal& terminal, Reply reply) {
     const auto key = terminal.keyStatus();
     if (state.queued) Serial0.print("   [QUEUED]");
     Serial0.print('|');
-    if (drone.active) {
+    if (drone.active && !state.stopped) {
         Serial0.printf("DRONE %u Hz  %s  %u VOICES\n", drone.root, droneMoodName(drone.mood), drone.voices);
     } else if (state.ramping) Serial0.printf("CUTOFF %u > %u\n", state.cutoff, state.target);
     else if (key.listening) {

@@ -44,7 +44,7 @@ const hotkeys = wasm.then(module => {
         sections.append(title, list);
     }
 });
-const board = mountBoard(key, () => submit('stop()'), pressPad);
+const board = mountBoard(key, () => submit('stop'), pressPad);
 
 function readPad(address) {
     const bytes = new Uint8Array(padEngine.memory.buffer);
@@ -57,7 +57,12 @@ function pressPad(modifiers, first, second = '') {
     if (!padEngine || !first) return false;
     const address = padEngine.seed_hotkey_match(modifiers, first.charCodeAt(0), second ? second.charCodeAt(0) : 0);
     if (!address) return false;
-    field.value = readPad(address);
+    const command = readPad(address);
+    if ((first === '=' || first === '-') && padEngine.seed_hotkey_execute()) {
+        submit(command);
+        return true;
+    }
+    field.value = command;
     field.focus();
     field.setSelectionRange(field.value.length, field.value.length);
     if (padEngine.seed_hotkey_execute()) runLine();
@@ -70,7 +75,7 @@ function pressPad(modifiers, first, second = '') {
 
 function displayMixer(status) {
     if (!status) return;
-    mixer.hidden = status.channels.length === 0;
+    mixer.hidden = !state.running && !state.paused && feedback.textContent !== 'Track settings';
     const active = new Set(status.channels.map(track => track.channel));
     for (const [channel, row] of mixerRows) {
         if (!active.has(channel)) {
@@ -107,18 +112,19 @@ function displayMixer(status) {
 }
 
 function display() {
-    transportStatus.hidden = !state.running;
+    transportStatus.hidden = !state.mixer;
     feedback.hidden = !feedback.textContent || (!state.running && feedback.textContent === 'Stopped');
-    transport.textContent = state.queued ? 'Queued' : 'Playing';
+    transport.textContent = state.paused ? 'Paused' : state.running ? 'Playing' : 'Stopped';
     const hasTracks = !!state.mixer?.channels.length;
     position.textContent = state.drone && !hasTracks ? 'Drone' : `${state.bpm} BPM · ${state.bar}.${state.beat}`;
-    cutoff.hidden = !!state.drone && !hasTracks;
+    cutoff.hidden = !state.ramping;
     cutoff.textContent = `Cutoff ${state.cutoff}${state.ramping ? ` → ${state.target}` : ''}`;
+    document.querySelector('#master-setting').textContent = state.mixer ? `Master ${state.mixer.masterLevel}% · ${state.softClip ? 'Soft clip' : 'Hard clip'}` : '';
     droneSession.hidden = !state.drone;
     if (state.drone) {
         const { seed, root, mood, scale, tuning, voices, phase, peak } = state.drone;
-        droneDetails.textContent = `${seed} · ${root} Hz · ${mood} · ${scale} · ${tuning} · ${voices} voices · ${phase}`;
-        droneMeter.value = peak;
+        droneDetails.textContent = `${seed} · ${root} Hz · ${mood} · ${scale} · ${tuning} · ${voices} voices · ${state.droneMuted ? 'Muted' : phase}`;
+        droneMeter.value = state.droneMuted ? 0 : peak;
     }
     const tone = state.key;
     keyAnalysis.hidden = !tone || (!tone.listening && (!state.running || tone.note === 128));
@@ -174,7 +180,7 @@ async function startAudio() {
 async function submit(text) {
     if (!ready || !text.trim()) return;
     try {
-        if (/^\s*hotkey\s*\(/.test(text)) {
+        if (/^\s*(?:hotkey\s*\(|hotkeys\s*$)/.test(text)) {
             await hotkeys;
             const bytes = new TextEncoder().encode(text + '\0');
             if (bytes.length > padEngine.seed_input_capacity()) feedback.textContent = 'Command is too long';
@@ -226,7 +232,7 @@ function key(value) {
     field.focus();
     const { selectionStart: start, selectionEnd: end } = field;
     if (value === 'Enter') runLine();
-    else if (value === 'Escape') submit('stop()');
+    else if (value === 'Escape') submit('stop');
     else if (value === 'ArrowUp' || value === 'ArrowDown') {
         if (ready) {
             const next = historyIndex + (value === 'ArrowUp' ? -1 : 1);
@@ -267,7 +273,7 @@ document.querySelector('#screen').addEventListener('keydown', event => {
     key(event.key);
 });
 const down = new Set();
-const letter = code => /^(?:Key([A-Z])|Digit(\d))$/.exec(code)?.slice(1).find(Boolean)?.toLowerCase();
+const letter = code => ({Equal:'=', Minus:'-'})[code] ?? /^(?:Key([A-Z])|Digit(\d))$/.exec(code)?.slice(1).find(Boolean)?.toLowerCase();
 window.addEventListener('keydown', event => {
     const input = letter(event.code);
     if (!input || (event.target !== field && event.target?.id !== 'screen' && event.target !== document.body)) return;
