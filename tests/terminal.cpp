@@ -1,4 +1,5 @@
 #include "../firmware/src/terminal.h"
+#include "../firmware/src/audio_stats.h"
 
 #include <cassert>
 #include <cmath>
@@ -277,6 +278,65 @@ void instruments() {
     assert(cycles.status().hits == 5 && cycles.status().bar == 4);
 }
 
+void pitchedEngines() {
+    Terminal sine(rate), alias(rate), pulse(rate), triangle(rate);
+    assert(sine.submit("lead1 sine house1") == Reply::Started);
+    assert(alias.submit("lead1 synth house1") == Reply::Started);
+    assert(pulse.submit("lead1 pulse house1") == Reply::Started);
+    assert(triangle.submit("lead1 triangle house1") == Reply::Started);
+    assert(std::string(seed::soundName(pulse.mixerStatus().channels[0].sound)) == "pulse");
+    bool differentPulse = false, differentTriangle = false;
+    for (unsigned i = 0; i < rate; ++i) {
+        const float sample = sine.sample();
+        assert(sample == alias.sample());
+        differentPulse |= sample != pulse.sample();
+        differentTriangle |= sample != triangle.sample();
+    }
+    assert(differentPulse && differentTriangle);
+    assert(pulse.submit("pad2 triangle house2") == Reply::QueuedBar);
+    assert(pulse.submit("clap1 303 house1") == Reply::LayerArguments);
+}
+
+void numberedDroneScenes() {
+    Terminal engine(rate);
+    assert(engine.submit("drone1 additive cosmic4") == Reply::DroneStarted);
+    assert(engine.submit("drone2 additive dark seed 73 root a2 voices 5 scale minor tuning equal safe on "
+                         "journey 2 evolve 30 air 55 drift 30 time 20 bloom 10 space 25 sub 15 volume 50") == Reply::DroneStarted);
+    const auto status = engine.droneStatus(true);
+    assert(status.seed == 73 && status.root == 110 && status.voices == 5);
+    assert(status.mood == seed::Dark && status.scale == seed::Minor && status.tuning == seed::Equal);
+    assert(engine.submit("drone2 additive nature seed 1 seed 2") == Reply::DroneArguments);
+    assert(engine.submit("drone2 additive dark root a2 key detected") == Reply::DroneArguments);
+    assert(engine.submit("drone2 mutate 35") == Reply::Updated);
+    assert(engine.submit("drone2 stop") == Reply::Updated);
+    assert(engine.submit("drone2 save 0") == Reply::Updated);
+    assert(engine.submit("drone1 load 0") == Reply::DroneSlotEmpty);
+    assert(engine.submit("drone2 del") == Reply::Updated);
+    assert(engine.submit("drone2 load 0") == Reply::DroneStarted);
+    assert(engine.droneStatus(true).seed == 73 && engine.droneStatus().seed == 4);
+    assert(engine.submit("drone2 additive sacred seed 81") == Reply::DroneStarted);
+    assert(engine.submit("drone2 save 1") == Reply::Updated);
+    assert(engine.submit("drone2 del") == Reply::Updated);
+    assert(engine.submit("drone2 load 1") == Reply::DroneStarted);
+    assert(engine.droneStatus(true).seed == 81 && engine.droneStatus(true).mood == seed::Sacred);
+    char scene[seed::lineCapacity] = "drone2 additive na";
+    assert(seed::completeCommand(scene) && std::string(scene) == "drone2 additive nature ");
+
+    Terminal detection(rate);
+    assert(detection.submit("drone1 additive cosmic key detected seed 11") == Reply::DroneListening);
+    assert(detection.submit("drone2 additive bright key detected seed 22") == Reply::DroneListening);
+    assert(detection.submit("drone2 del") == Reply::Updated && detection.droneWaiting());
+    assert(detection.submit("drone2 additive bright key detected seed 22") == Reply::DroneListening);
+    assert(detection.submit("bass(303,note=33,steps=(1,5,9,13))") == Reply::Started);
+    render(detection, rate * 5);
+    assert(!detection.droneWaiting());
+    assert(detection.droneStatus().seed == 11 && detection.droneStatus(true).seed == 22);
+    assert(detection.droneStatus().root == 110 && detection.droneStatus(true).root == 110);
+    assert(detection.submit("analyze") == Reply::Analyzing);
+    assert(detection.submit("drone2 additive classic key detected") == Reply::DroneListening);
+    assert(detection.submit("analyze stop") == Reply::AnalysisFrozen && !detection.droneWaiting());
+}
+
 void trackEffects() {
     Terminal group(rate), separate(rate);
     assert(group.submit("filter ( targets = ( kick , bass ), cutoff = 32 ) && fx(all, drive=40, tremolo=30)") == Reply::Updated);
@@ -530,16 +590,91 @@ void sessionHarmony() {
     assert(!live.status().queued);
 }
 
+void numberedGrooves() {
+    Terminal session(rate);
+    assert(session.submit("grooves") == Reply::Grooves);
+    assert(std::string(session.grooveList().rows[0]) == "groove1 house straight 0");
+    assert(std::string(session.grooveList().rows[1]) == "groove2 Empty");
+    assert(session.submit("pad1 triangle groove2") == Reply::GrooveUnavailable);
+    assert(session.submit("groove4 set subculture straight seed 999999999") == Reply::Updated);
+    assert(std::string(session.grooveList().rows[3]) == "groove4 subculture straight 999999999");
+    assert(session.submit("groove4 del") == Reply::Updated);
+    assert(session.submit("tempo 240; groove1 set house rolling seed 42; groove2 set garage straight seed 19; "
+                          "kick1 808 groove1; bass1 303 groove1; pad1 triangle groove2; clap1 808 house2") == Reply::Started);
+    auto before = session.mixerStatus();
+    assert(std::string(seed::patternName(before.channels[0].pattern)) == "groove1");
+    assert(std::string(seed::patternName(before.channels[2].pattern)) == "groove2");
+    assert(!(before.channels[0].stepsLow & before.channels[1].stepsLow));
+    assert(session.submit("groove1 set house broken seed 42") == Reply::QueuedBar);
+    render(session, rate - 1);
+    const auto waiting = session.mixerStatus();
+    assert(waiting.channels[0].stepsLow == before.channels[0].stepsLow &&
+           waiting.channels[1].stepsLow == before.channels[1].stepsLow);
+    render(session, 4);
+    const auto after = session.mixerStatus();
+    assert(!session.status().queued);
+    assert(after.channels[0].stepsLow != before.channels[0].stepsLow &&
+           after.channels[1].stepsLow != before.channels[1].stepsLow);
+    assert(!(after.channels[0].stepsLow & after.channels[1].stepsLow));
+    for (unsigned i = 2; i < 4; ++i) assert(after.channels[i].stepsLow == before.channels[i].stepsLow);
+    assert(session.submit("groove1 del; groove1 set techno rolling seed 91") == Reply::QueuedBar);
+    render(session, rate);
+    const auto frozen = session.mixerStatus();
+    assert(std::string(seed::patternName(frozen.channels[0].pattern)) == "frozen");
+    assert(frozen.channels[0].stepsLow == after.channels[0].stepsLow);
+    assert(frozen.channels[1].stepsLow == after.channels[1].stepsLow);
+    assert(session.submit("stop()") == Reply::Stopped);
+    assert(std::string(session.grooveList().rows[0]) == "groove1 techno rolling 91");
+    assert(session.submit("groove2 del; pad1 triangle groove2") == Reply::GrooveUnavailable);
+    assert(std::string(session.grooveList().rows[1]) == "groove2 garage straight 19");
+    assert(session.submit("groove1 del") == Reply::Updated);
+    assert(std::string(session.grooveList().rows[0]) == "groove1 house straight 0");
+
+    Terminal legacy(rate), numbered(rate);
+    assert(legacy.submit("groove(house,variation=rolling,seed=42) && kick(groove,808) && bass(groove,303)") == Reply::Started);
+    assert(numbered.submit("groove1 set house rolling seed 42; kick1 808 groove1; bass1 303 groove1") == Reply::Started);
+    for (unsigned i = 0; i < rate; ++i) assert(legacy.sample() == numbered.sample());
+
+    Terminal full(rate);
+    assert(full.submit("pad1 pulse groove1; pad2 pulse groove1; pad3 pulse groove1; pad4 pulse groove1; "
+                       "pad5 pulse groove1; pad6 pulse groove1; pad7 pulse groove1; pad8 pulse groove1") == Reply::Started);
+    assert(full.submit("groove1 set house rolling seed 42; pad1 level 30; pad2 level 30; pad3 level 30; "
+                       "pad4 level 30; pad5 level 30; pad6 level 30; pad7 level 30") == Reply::QueuedBar);
+    assert(full.submit("groove2 set techno broken") == Reply::QueueFull);
+}
+
+void audioStats() {
+    seed::AudioStats stats;
+    stats.record(false, 0, 0, true, 1000);
+    stats.record(true, 0, 0, true, 2000);
+    stats.observeDepth(2);
+    stats.record(true, 1, 0, false, 5000);
+    stats.record(true, 0, 0, true, 6000);
+    assert(stats.blocks == 3 && stats.serviceTotal == 13000 && stats.serviceMax == 6000);
+    assert(stats.queueUnderruns == 1 && stats.rejectedBlocks == 1);
+    stats.observeDepth(2);
+    stats.record(false, 1, 0, true, 10000);
+    stats.record(true, 0, 0, true, 1000);
+    assert(stats.queueUnderruns == 1 && stats.serviceMax == 6000);
+    stats.observeDepth(2);
+    stats.record(true, 0, 0, true, 1000);
+    assert(stats.queueUnderruns == 2);
+}
+
 int main() {
     parser();
     startupPrompt();
     clock();
     automation();
     instruments();
+    pitchedEngines();
+    numberedDroneScenes();
     sessionTransport();
     independentTracks();
     trackEffects();
     mixerAndGroove();
+    numberedGrooves();
+    audioStats();
     performanceCues();
     dronesAndPads();
     liveKeyDetection();

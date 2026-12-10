@@ -16,7 +16,7 @@ These commands cover manual programming, synthesis and routing, and calls used b
 | Drone and analysis | `analyze()`, `drone(key=detected,seed=42,mood=cosmic)`, `drone_stop`, `drone_mutate(amount=35)`, `drone_save(slot=0)`, `drone_load(slot=0)` |
 | Hotkeys | `hotkey(fn+4,return(kick))`, `hotkey(fn+4,clear)` |
 
-Use lowercase commands and values. Separate call options with commas. Join sequencer calls with `&&` to apply them together. The terminal validates the whole chain first. On Cardputer, use **Shift + 9**, **Shift + 0** and **Shift + 7** for `(`, `)` and `&`.
+Use lowercase commands and values. Separate call options with commas. Both `;` and `&&` can join numbered actions and legacy sequencer calls in one batch. The terminal validates the whole batch first. On Cardputer, use **Shift + 9**, **Shift + 0** and **Shift + 7** for `(`, `)` and `&`.
 
 ### Track options
 
@@ -42,7 +42,9 @@ Manual patterns use one-based steps and a 16-step cycle by default. Use `cycle=1
 
 ### Drones and pads
 
-The drone plays alongside sequencer tracks through the master output. Use `drone_stop` to fade only the drone or `stop` to stop the entire session. Submit drone scene commands separately from sequencer chains. A scene can use `root=` in 28–220 Hz or a note from `a0` through `a3`, 1–6 voices, and `tuning=just`, `equal` or `drift`. Moods are `classic`, `dark`, `bright`, `sacred`, `cosmic`, `minimal`, `industrial` and `nature`. Scales are `open`, `suspended`, `minor`, `major`, `stack` and `dark`. The `air`, `drift`, `time`, `bloom`, `space`, `sub` and `volume` macros range from 0 to 100. The safe mode caps drone gain at 50%. `journey` spans 1–60 minutes and `evolve` runs from 0 to 600 seconds. Slots 0–9 last for the current session.
+Legacy drone commands address the first drone. Both numbered drones expose the scene settings and have separate save slots. [Numbered drone controls](commands.md#drone-scenes)
+
+The drone plays alongside sequencer tracks through the master output. Use `drone_stop` to fade only the drone or `stop` to stop the entire session. Submit drone scene commands separately from sequencer chains. A scene can use a whole-number `root=` in 28–220 Hz or a note from `a0` (27.5 Hz) through `a3`, 1–6 voices, and `tuning=just`, `equal` or `drift`. The default tuning is `just`, or `equal` with `key=detected`. Moods are `classic`, `dark`, `bright`, `sacred`, `cosmic`, `minimal`, `industrial` and `nature`. Scales are `open`, `suspended`, `minor`, `major`, `stack` and `dark`. The `air`, `drift`, `time`, `bloom`, `space`, `sub` and `volume` macros range from 0 to 100. Safe mode caps scene gain at 50% and leaves lower values at their normal gain. `journey` spans 1–60 minutes and `evolve` runs from 0 to 600 seconds. Slots 0–9 last for the current session.
 
 `analyze()` reads the internal bass, lead and pad before delay. `analyze(stop)` freezes the last result. `drone(key=detected)` starts analysis and waits for pitched material if drums are playing alone. A stable key starts a drone in the C2–B2 octave while the rhythm continues. A strong note without a stable scale uses open intervals. `stop` cancels a pending transition. Detected drones default to equal temperament and mutate within the detected major or minor scale.
 
@@ -52,4 +54,6 @@ Up to 12 terminal pads last for the session. Use one alphanumeric key with modif
 
 `groove(family=house,variation=rolling,seed=42)` generates a shared arrangement for instruments set to `pattern=groove`. Families are `house`, `techno`, `garage`, `psytrance` and `subculture`. Variations are `straight`, `rolling` and `broken`. Manual layers can play alongside generated layers.
 
-Built-in patterns such as `house` are fixed. With a generated pattern, reuse the family, variation and seed to reproduce the rhythm.
+The legacy `groove(...)` call edits `groove1`, and `pattern=groove` attaches the original slot for that instrument to `groove1`. Both forms can share the same recipe with numbered tracks. [Numbered groove commands](commands.md#numbered-grooves)
+
+Built-in patterns such as `house` are fixed. With a generated pattern, reuse the family, variation and seed to reproduce the rhythm. Changing the seed can leave a part unchanged. For example, `straight` and `rolling` use the base kick rhythm with any seed, and `broken` changes its hits. The generated bass avoids the recipe's kick steps. A manually selected kick or a kick on a fixed pattern can still overlap the bass.

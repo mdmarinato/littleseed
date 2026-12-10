@@ -116,7 +116,7 @@ function display() {
     feedback.hidden = !feedback.textContent || (!state.running && feedback.textContent === 'Stopped');
     transport.textContent = state.paused ? 'Paused' : state.running ? 'Playing' : 'Stopped';
     const hasTracks = !!state.mixer?.channels.length;
-    position.textContent = state.drone && !hasTracks ? 'Drone' : `${state.bpm} BPM · ${state.bar}.${state.beat}`;
+    position.textContent = (state.drone || state.secondDrone) && !hasTracks ? 'Drone' : `${state.bpm} BPM · ${state.bar}.${state.beat}`;
     cutoff.hidden = !state.ramping;
     cutoff.textContent = `Cutoff ${state.cutoff}${state.ramping ? ` → ${state.target}` : ''}`;
     document.querySelector('#master-setting').textContent = state.mixer ? `Master ${state.mixer.masterLevel}% · ${state.softClip ? 'Soft clip' : 'Hard clip'}` : '';
@@ -124,16 +124,19 @@ function display() {
     droneDetails.hidden = !state.drone && !state.droneTrack;
     document.querySelector('#drone-meter-label').hidden = droneDetails.hidden;
     const extraDrone = document.querySelector('#extra-drone');
+    const describeDrone = ({ seed, root, mood, scale, tuning, voices }) =>
+        `${seed} · ${root} Hz · ${mood} · ${scale} · ${tuning} · ${voices} voices`;
     extraDrone.hidden = !state.extraDroneState;
     extraDrone.textContent = state.extraDroneState
         ? `drone2 · ${['', 'playing', 'paused', 'stopped', 'muted'][state.extraDroneState]}` : '';
+    if (state.secondDrone) extraDrone.textContent += ` · ${describeDrone(state.secondDrone)}`;
     if (!state.drone && state.droneTrack) {
         droneDetails.textContent = 'drone1 · stopped';
         droneMeter.value = 0;
     }
     if (state.drone) {
-        const { seed, root, mood, scale, tuning, voices, phase, peak } = state.drone;
-        droneDetails.textContent = `${state.droneTrack ? 'drone1 · ' : ''}${seed} · ${root} Hz · ${mood} · ${scale} · ${tuning} · ${voices} voices · ${state.droneTransport === 1 ? 'Paused' : state.droneMuted ? 'Muted' : phase}`;
+        const { phase, peak } = state.drone;
+        droneDetails.textContent = `${state.droneTrack ? 'drone1 · ' : ''}${describeDrone(state.drone)} · ${state.droneTransport === 1 ? 'Paused' : state.droneMuted ? 'Muted' : phase}`;
         droneMeter.value = state.droneMuted ? 0 : peak;
     }
     const tone = state.key;
@@ -163,7 +166,7 @@ async function startAudio() {
             numberOfInputs: 0, outputChannelCount: [1], processorOptions: { module },
         });
         node.port.onmessage = ({ data }) => {
-            const detectedDrone = state.droneWaiting && data.status?.drone;
+            const detectedDrone = state.droneWaiting && !data.status?.droneWaiting && (data.status?.drone || data.status?.secondDrone);
             if (data.status) state = data.status;
             if (data.feedback !== undefined) {
                 feedback.textContent = data.feedback;

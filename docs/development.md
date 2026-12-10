@@ -37,6 +37,34 @@ From the littleseed checkout, run `python3 tools/check-adv-emu.py /path/to/adv-e
 
 To use the public ADV-emu interface, add `--allow-pages` to the local runner command above. In the hosted interface, select **ESP32-S3 binary**, click **Connect to local ADV-emu**, and allow local network access if the browser asks. [Hosted ADV-emu](https://mdmarinato.github.io/adv-emu/)
 
+### Verify audio under full load on Cardputer ADV
+
+Flash the source build under test and open a fresh session. Enter these commands one line at a time. Eight three-note pulse pads exercise the sequencer at full channel count. Both drones run six voices with reverb.
+
+```text
+vol 30
+clip soft
+tempo 240
+pad1 pulse house2
+pad2 pulse house2
+pad3 pulse house2
+pad4 pulse house2
+pad5 pulse house2
+pad6 pulse house2
+pad7 pulse house2
+pad8 pulse house2
+drone1 additive cosmic1 voices 6 space 100 bloom 100 journey 1
+drone2 additive cosmic2 voices 6 space 100 bloom 100 journey 1
+```
+
+Use `mix` to confirm eight active pads across both pages. Use `clear` to return to the mixer and confirm both drones are playing. Keep the full mix running for one hour and check the speaker and headphones for dropouts or stutter. Record the firmware revision, output used, and any audible interruptions. The hardware pass requires uninterrupted audio with all eight channels and both drones running.
+
+During the run, page through `mix` and return with `clear`. Submit `drone1 mutate 35` and `drone2 mutate 35`. Run `analyze` while the pads and both drones play, then start a replacement scene with `drone2 additive cosmic2 voices 6 space 100 bloom 100 journey 1 key detected`. Confirm the existing scene continues while detection is pending. Run `analyze` again after the new scene starts to exercise ongoing analysis. Record when these actions occur alongside any audio interruption.
+
+Open the Cardputer USB Serial/JTAG port to capture the `littleseed audio` summaries. The firmware reports active block count, mean and maximum service time in microseconds, whether the speaker queue reached two blocks, queue underruns after it was primed, rejected submissions, and minimum free internal heap in bytes. Service time includes command processing, PCM rendering, speaker submission and publishing the UI snapshot. Reports run outside the audio task. The counters cover the current boot.
+
+A 256-sample block at 22,050 Hz lasts about 11.61 ms. Target a worst service time below **8.707 ms**, about 75% of the interval. Record the mean and minimum heap with the test result. The software underrun counter measures the producer queue running empty after priming. Keep the one-hour check for uninterrupted audio at the actual output and require zero queue underruns and rejected submissions. The heap baseline and hardware result are pending.
+
 ## Offline simulator
 
 Use Node.js 22 and Zig 0.15.2. Set `CHROMIUM_PATH` to the Chromium executable if the browser test cannot find it.

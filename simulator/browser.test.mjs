@@ -110,8 +110,11 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await page.waitForFunction(() => !document.querySelector('#mixer-channels').textContent.includes('paused'));
   await submit('drone1 additive cosmic1');
   await page.waitForFunction(() => document.querySelector('#drone-details').textContent.includes('drone1'));
-  await submit('drone2 additive cosmic2');
-  await page.waitForFunction(() => document.querySelector('#extra-drone').textContent.includes('playing'));
+  await submit('drone2 additive dark seed 73 root a2 voices 5');
+  await page.waitForFunction(() => document.querySelector('#extra-drone').textContent.includes('playing · 73 · 110 Hz · dark'));
+  assert.match(await page.locator('#extra-drone').textContent(), /5 voices/);
+  await submit('drone2 save 0');
+  await feedback('Session updated');
   await submit('drone2 stop');
   await page.waitForFunction(() => document.querySelector('#extra-drone').textContent.includes('stopped'));
   await submit('drone2 del');
@@ -203,6 +206,16 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await feedback('Playing on beat 1');
   assert.match(await page.locator('#mixer-channels li[value="4"]').textContent(), /kick · 808 · groove · sidechain only/);
   assert.match(await page.locator('#mixer-channels li[value="1"]').textContent(), /bass · 303 · groove/);
+  await submit('stop()');
+  await feedback('Stopped');
+
+  await submit('groove2 set techno broken seed 19; pad2 triangle groove2');
+  await feedback('Playing on beat 1');
+  await page.waitForFunction(() => document.querySelector('#mixer-channels').textContent.includes('pad2 · triangle · groove2'));
+  await submit('grooves');
+  await page.waitForFunction(() => document.querySelector('#feedback').textContent.includes('groove2 techno broken 19'));
+  await submit('groove2 del');
+  await page.waitForFunction(() => document.querySelector('#mixer-channels').textContent.includes('pad2 · triangle · frozen'));
   await submit('stop()');
   await feedback('Stopped');
 

@@ -10,7 +10,7 @@ demo: build/render
 	./build/render build/littleseed.wav 24 'tempo 140; kick1 808 house2; kick2 sub house2; kick2 level 35; clap1 808 house2; closed_hat1 808 house2; bass1 303 house2; clip soft'
 	./build/render build/littleseed-drone.wav 24 'drone1 additive cosmic1'
 
-build/terminal-test: tests/terminal.cpp $(CORE)
+build/terminal-test: tests/terminal.cpp firmware/src/audio_stats.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/terminal.cpp $(ENGINE) $(LDFLAGS) -o $@
 

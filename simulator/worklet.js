@@ -45,16 +45,18 @@ class SeedProcessor extends AudioWorkletProcessor {
             });
         }
         const [masterLevel, sendLevel, masterPeak, sendPeak] = mixer.subarray(128);
-        const [droneActive, seed, root, voices, mood, scale, tuning, phase, seconds, dronePeak] =
-            new Uint32Array(this.engine.memory.buffer, this.engine.seed_drone(), 10);
-        const drone = droneActive && !stopped ? { seed, root, voices, seconds, peak: dronePeak,
-            mood: this.readText(this.engine.seed_drone_mood(mood)), scale: this.readText(this.engine.seed_drone_scale(scale)),
-            tuning: this.readText(this.engine.seed_drone_tuning(tuning)), phase: this.readText(this.engine.seed_drone_phase(phase)),
-        } : null;
+        const droneStatus = slot => {
+            const [active, seed, root, voices, mood, scale, tuning, phase, seconds, peak] =
+                new Uint32Array(this.engine.memory.buffer, this.engine.seed_drone(slot), 10);
+            return active && !stopped ? { seed, root, voices, seconds, peak,
+                mood: this.readText(this.engine.seed_drone_mood(mood)), scale: this.readText(this.engine.seed_drone_scale(scale)),
+                tuning: this.readText(this.engine.seed_drone_tuning(tuning)), phase: this.readText(this.engine.seed_drone_phase(phase)),
+            } : null;
+        };
         const [listening, note, tonic, mode, confidence] =
             new Uint32Array(this.engine.memory.buffer, this.engine.seed_key(), 5);
         this.port.postMessage({ status: { bpm, bar, beat, cutoff, target, running, ramping, queued, hits, paused, stopped, softClip, droneMuted, droneTrack, droneTransport, extraDroneState,
-            mixer: { channels, masterLevel, sendLevel, masterPeak, sendPeak }, drone,
+            mixer: { channels, masterLevel, sendLevel, masterPeak, sendPeak }, drone: droneStatus(0), secondDrone: droneStatus(1),
             key: { listening, note, tonic, mode, confidence }, droneWaiting: this.engine.seed_drone_waiting() }, feedback });
     }
 

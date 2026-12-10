@@ -222,6 +222,18 @@ const char* const instrumentNames[] = {"kick", "clap", "snare", "closed_hat", "o
                                        "percussion", "bass", "lead", "pad"};
 const char* const patternNames[] = {"default", "techno", "house", "garage", "psytrance", "subculture",
                                     "subculture_alt", "quantized", "shifted", "three_against_four", "groove", "manual"};
+constexpr const char* grooveNames[] = {"groove1", "groove2", "groove3", "groove4"};
+constexpr const char* variationNames[] = {"straight", "rolling", "broken"};
+constexpr unsigned numberedCount = sizeof numberedPatterns / sizeof *numberedPatterns;
+constexpr unsigned grooveDisplay = sizeof patternNames / sizeof *patternNames + numberedCount;
+static_assert(sizeof grooveNames / sizeof *grooveNames == grooveCount);
+
+unsigned readGrooveId(Input& input) {
+    for (unsigned i = 0; i < grooveCount; ++i) {
+        if (input.word(grooveNames[i])) return i + 1;
+    }
+    return 0;
+}
 
 uint32_t scramble(uint32_t value) {
     value ^= value >> 16;
@@ -411,11 +423,13 @@ const char* patternName(unsigned pattern) {
     constexpr unsigned standard = sizeof(patternNames) / sizeof(*patternNames);
     if (pattern < standard) return patternNames[pattern];
     const unsigned index = pattern - standard;
-    return index < sizeof numberedPatterns / sizeof *numberedPatterns ? numberedPatterns[index].name : "";
+    if (index < numberedCount) return numberedPatterns[index].name;
+    if (pattern - grooveDisplay < grooveCount) return grooveNames[pattern - grooveDisplay];
+    return pattern == grooveDisplay + grooveCount ? "frozen" : "";
 }
 
 const char* soundName(unsigned sound) {
-    const char* const sounds[] = {"synth", "sub", "808", "303"};
+    const char* const sounds[] = {"sine", "sub", "808", "303", "sine", "triangle", "pulse"};
     return sound < sizeof(sounds) / sizeof(*sounds) ? sounds[sound] : "";
 }
 
@@ -438,8 +452,9 @@ bool completeCommand(char (&line)[lineCapacity]) {
         for (i = 0; (completion[i] = candidate[i]) != 0; ++i) {}
     };
     if (!fields && start == 0) {
-        constexpr const char* commands[] = {"play", "pause", "stop", "mix", "kit", "help", "vol", "clip", "bind", "binds", "tempo", "clear"};
+        constexpr const char* commands[] = {"play", "pause", "stop", "mix", "kit", "help", "vol", "clip", "bind", "binds", "tempo", "clear", "analyze", "grooves"};
         for (const char* command : commands) offer(command);
+        for (const char* name : grooveNames) offer(name);
         for (const char* name : instrumentNames) {
             char candidate[20]{};
             unsigned i = 0;
@@ -449,12 +464,24 @@ bool completeCommand(char (&line)[lineCapacity]) {
         }
         offer(prefix > 5 && line[5] == '2' ? "drone2" : "drone1");
     } else if (fields == 1) {
-        constexpr const char* commands[] = {"level", "mute", "unmute", "pause", "stop", "play", "del", "follow",
-                                             "send", "cutoff", "drive", "tremolo", "808", "303", "sub", "synth", "additive"};
-        for (const char* command : commands) offer(command);
+        Input target(line);
+        if (readGrooveId(target)) {
+            offer("set");
+            offer("del");
+        } else {
+            constexpr const char* commands[] = {"level", "mute", "unmute", "pause", "stop", "play", "del", "follow",
+                                                 "send", "cutoff", "drive", "tremolo", "808", "303", "sub",
+                                                 "sine", "triangle", "pulse", "synth", "additive", "mutate", "save", "load"};
+            for (const char* command : commands) offer(command);
+        }
     } else {
         for (const auto& pattern : numberedPatterns) offer(pattern.name);
         for (const auto& scene : numberedDroneScenes) offer(scene.name);
+        for (const char* name : grooveNames) offer(name);
+        Input target(line);
+        if (fields == 2 && (target.word("drone1") || target.word("drone2")) && target.word("additive")) {
+            for (unsigned mood = 0; *droneMoodName(mood); ++mood) offer(droneMoodName(mood));
+        }
     }
     if (matches != 1) return false;
     unsigned i = prefix;
@@ -481,6 +508,9 @@ const char* message(Reply reply) {
         case Reply::TrackUnmuted: return "Unmuted";
         case Reply::TrackRequired: return "Choose element.engine.pattern first";
         case Reply::Tracks: return "Track settings";
+        case Reply::Grooves: return "Groove recipes";
+        case Reply::GrooveUnavailable: return "Groove slot is empty. Use grooves";
+        case Reply::GroovePartUnavailable: return "Groove has no steps for this track";
         case Reply::Help: return "Command help";
         case Reply::Syntax: return "Unknown command or separator";
         case Reply::KickArguments: return "Check kick pattern, sound or steps";
@@ -576,7 +606,26 @@ Terminal::Track Terminal::generate(Layer layer, GrooveSettings groove) {
     return track;
 }
 
-bool Terminal::editTrack(Track (&tracks)[slotCount], const Action& action, unsigned step, GrooveSettings groove) {
+Terminal::GrooveRecipe Terminal::makeGroove(GrooveSettings settings) {
+    GrooveRecipe recipe;
+    recipe.defined = true;
+    recipe.settings = settings;
+    for (unsigned role = 0; role < LayerCount; ++role) {
+        const auto part = generate(static_cast<Layer>(role), settings);
+        recipe.steps[role] = static_cast<uint16_t>(part.steps);
+        recipe.cycles[role] = static_cast<uint8_t>(part.cycle);
+    }
+    return recipe;
+}
+
+void Terminal::assignGroove(Track& track, Layer role, unsigned id, const GrooveRecipe& recipe) {
+    track.grooveId = id;
+    track.groove = recipe.settings;
+    track.steps = recipe.steps[role];
+    track.cycle = recipe.cycles[role];
+}
+
+bool Terminal::editTrack(Track (&tracks)[slotCount], const Action& action, unsigned step, const GrooveRecipe& groove) {
     auto& track = tracks[action.layer];
     if (!track.enabled || action.changesPattern) {
         const auto sound = track.sound;
@@ -587,7 +636,7 @@ bool Terminal::editTrack(Track (&tracks)[slotCount], const Action& action, unsig
         const auto transport = track.transport;
         const auto heldStep = track.heldStep;
         track = action.changesPattern ? action.track : preset(action.layer, Default);
-        if (track.pattern == Groove) track = generate(action.layer, groove);
+        if (track.pattern == Groove) assignGroove(track, action.layer, 1, groove);
         track.sound = sound;
         track.note = note;
         track.notes = notes;
@@ -630,16 +679,26 @@ Terminal::Layer Terminal::roleFor(unsigned slot, const Track& track) {
     return slot < LayerCount ? static_cast<Layer>(slot) : track.role;
 }
 
-void Terminal::changeGroove(GrooveSettings& groove, Track (&tracks)[slotCount], const Action& action, unsigned step) {
-    groove = {static_cast<Pattern>(action.first), static_cast<Variation>(action.second), action.targets};
+bool Terminal::changeGroove(GrooveRecipe (&grooves)[grooveCount], Track (&tracks)[slotCount],
+                            const Action& action, bool apply) {
+    auto& recipe = grooves[action.trackId - 1];
+    const bool remove = action.kind == Kind::GrooveDelete;
+    recipe = action.recipe;
     for (unsigned layer = 0; layer < slotCount; ++layer) {
         auto& track = tracks[layer];
-        if (track.pattern != Groove || !track.enabled) continue;
-        const auto generated = generate(roleFor(layer, track), groove);
-        track.steps = generated.steps;
-        track.cycle = generated.cycle;
-        track.origin = step;
+        if (!track.enabled || track.grooveId != action.trackId) continue;
+        if (remove) {
+            track.grooveId = 0;
+            continue;
+        }
+        const Layer role = roleFor(layer, track);
+        if (!recipe.steps[role]) return false;
+        assignGroove(track, role, action.trackId, recipe);
+        track.heldStep %= track.cycle;
+        track.origin = step_;
+        if (apply) onsetDelay_[layer] = 0;
     }
+    return true;
 }
 
 unsigned Terminal::readLayer(Input& input) {
@@ -818,13 +877,17 @@ Terminal::Sound Terminal::readTrackSound(Input& input, Layer layer) {
     if (layer == Kick && input.word("sub")) return Sub;
     if (layer <= Bass && input.word("808")) return Drum808;
     if (layer == Bass && input.word("303")) return Acid303;
+    if (layer >= Lead) {
+        if (input.word("sine") || input.word("synth")) return Sine;
+        if (input.word("triangle")) return Triangle;
+        if (input.word("pulse")) return Pulse;
+    }
     return Inherit;
 }
 
 bool Terminal::parseTrackShortcut(Input& input, Action& action) {
-    const bool pitchedSynth = action.layer >= Lead && input.word("synth");
-    const Sound sound = pitchedSynth ? Inherit : readTrackSound(input, action.layer);
-    if ((!pitchedSynth && sound == Inherit) || !input.take(".")) return false;
+    const Sound sound = readTrackSound(input, action.layer);
+    if (sound == Inherit || !input.take(".")) return false;
     for (unsigned index = 0; index < sizeof numberedPatterns / sizeof *numberedPatterns; ++index) {
         if (!input.word(numberedPatterns[index].name)) continue;
         action.track = preset(action.layer, static_cast<Pattern>(FirstNumbered + index));
@@ -871,11 +934,12 @@ bool Terminal::parseNumbered(Input& input, Action& action) {
         }
         return input.atCommandEnd();
     }
-    const bool synth = action.layer >= Lead && input.word("synth");
-    const Sound sound = synth ? Inherit : readTrackSound(input, action.layer);
-    const Pattern pattern = readNumberedPattern(input);
-    if ((!synth && sound == Inherit) || pattern == Default || !input.atCommandEnd()) return false;
+    const Sound sound = readTrackSound(input, action.layer);
+    const unsigned grooveId = readGrooveId(input);
+    const Pattern pattern = grooveId ? Groove : readNumberedPattern(input);
+    if (sound == Inherit || pattern == Default || !input.atCommandEnd()) return false;
     action.track = preset(action.layer, pattern);
+    action.track.grooveId = grooveId;
     action.track.sound = sound;
     return true;
 }
@@ -900,7 +964,8 @@ void Terminal::useSessionPattern(Track (&tracks)[slotCount], Pattern pattern, un
     }
 }
 
-bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pattern pattern, bool apply) {
+bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pattern pattern,
+                            const GrooveRecipe (&grooves)[grooveCount], bool apply) {
     unsigned slot = numberedSlot(tracks, action);
     if (action.trackOp == TrackOp::Launch) {
         const bool fresh = slot == slotCount;
@@ -932,6 +997,8 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
         track.steps = action.track.steps;
         track.cycle = action.track.cycle;
         track.sound = action.track.sound;
+        track.grooveId = 0;
+        if (const unsigned id = action.track.grooveId) assignGroove(track, action.layer, id, grooves[id - 1]);
         track.followsKit = false;
         track.heldStep %= track.cycle;
         track.origin = step_;
@@ -982,6 +1049,7 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
             track.cycle = 16;
             track.heldStep %= track.cycle;
             track.pattern = pattern;
+            track.grooveId = 0;
             track.origin = step_;
             return true;
         default:
@@ -1006,27 +1074,36 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
     return true;
 }
 
+bool Terminal::readGrooveFamily(Input& input, unsigned& family) {
+    for (unsigned value = Techno; value <= Subculture; ++value) {
+        if (!input.word(patternNames[value])) continue;
+        family = value;
+        return true;
+    }
+    return false;
+}
+
+bool Terminal::readVariation(Input& input, unsigned& variation) {
+    for (unsigned value = Straight; value <= Broken; ++value) {
+        if (!input.word(variationNames[value])) continue;
+        variation = value;
+        return true;
+    }
+    return false;
+}
+
 bool Terminal::parseGroove(Input& input, Action& action) {
     if (!input.take("(")) return false;
     bool family = false, variation = false, seed = false;
     do {
         if (input.word("variation")) {
-            if (variation || !input.take("=")) return false;
-            if (input.word("straight")) action.second = Straight;
-            else if (input.word("rolling")) action.second = Rolling;
-            else if (input.word("broken")) action.second = Broken;
-            else return false;
+            if (variation || !input.take("=") || !readVariation(input, action.second)) return false;
             variation = true;
         } else if (input.word("seed")) {
             if (seed || !input.take("=") || !input.number(action.targets, 999999999)) return false;
             seed = true;
         } else {
-            if (family || (input.word("family") && !input.take("="))) return false;
-            const char* const families[] = {"techno", "house", "garage", "psytrance", "subculture"};
-            unsigned index = 0;
-            while (index < sizeof(families) / sizeof(*families) && !input.word(families[index])) ++index;
-            if (index == sizeof(families) / sizeof(*families)) return false;
-            action.first = Techno + index;
+            if (family || (input.word("family") && !input.take("=")) || !readGrooveFamily(input, action.first)) return false;
             family = true;
         }
     } while (input.take(","));
@@ -1124,6 +1201,123 @@ void Terminal::chooseDroneKey(DroneSettings& settings) const {
     }
 }
 
+static bool readDroneOptions(Input& input, DroneSettings& settings, bool& detected, bool legacy) {
+    bool chosenTuning = false;
+    if (legacy ? input.take(")") : input.end()) return input.end();
+    struct Field { const char* name; unsigned DroneSettings::*value; unsigned minimum, maximum; };
+    constexpr Field fields[] = {
+        {"seed", &DroneSettings::seed, 0, 999999999}, {"root", &DroneSettings::root, 28, 220},
+        {"voices", &DroneSettings::voices, 1, 6}, {"air", &DroneSettings::air, 0, 100},
+        {"drift", &DroneSettings::drift, 0, 100}, {"time", &DroneSettings::time, 0, 100},
+        {"bloom", &DroneSettings::bloom, 0, 100}, {"space", &DroneSettings::space, 0, 100},
+        {"sub", &DroneSettings::sub, 0, 100}, {"volume", &DroneSettings::volume, 0, 100},
+        {"journey", &DroneSettings::journey, 1, 60}, {"evolve", &DroneSettings::evolve, 0, 600},
+    };
+    constexpr unsigned fieldCount = sizeof(fields) / sizeof(*fields);
+    unsigned seen = 0;
+    do {
+        unsigned field = 0;
+        while (field < fieldCount && !input.word(fields[field].name)) ++field;
+        if (field < fieldCount) {
+            const auto& spec = fields[field];
+            auto& value = settings.*spec.value;
+            if ((seen & (1u << field)) || (legacy && !input.take("="))) return false;
+            if (spec.value == &DroneSettings::root && input.namedNote(settings.midiRoot)) {
+                if (settings.midiRoot < 21 || settings.midiRoot > 57) return false;
+            } else if (!input.number(value, spec.maximum) || value < spec.minimum) return false;
+        } else {
+            if (legacy && input.word("mood")) field = fieldCount;
+            else if (input.word("scale")) field = fieldCount + 1;
+            else if (input.word("tuning")) field = fieldCount + 2;
+            else if (input.word("safe")) field = fieldCount + 3;
+            else if (input.word("key")) field = fieldCount + 4;
+            else return false;
+            if ((seen & (1u << field)) || (legacy && !input.take("="))) return false;
+            if (field == fieldCount + 4) {
+                if (!input.word("detected")) return false;
+                detected = true;
+            } else if (field == fieldCount + 3) {
+                if (input.word("on")) settings.safe = true;
+                else if (input.word("off")) settings.safe = false;
+                else return false;
+            } else {
+                const auto name = field == fieldCount ? droneMoodName : field == fieldCount + 1 ? droneScaleName : droneTuningName;
+                unsigned value = 0;
+                while (*name(value) && !input.word(name(value))) ++value;
+                if (!*name(value)) return false;
+                if (field == fieldCount) settings.mood = static_cast<DroneMood>(value);
+                else if (field == fieldCount + 1) settings.scale = static_cast<DroneScale>(value);
+                else {
+                    settings.tuning = static_cast<DroneTuning>(value);
+                    chosenTuning = true;
+                }
+            }
+        }
+        seen |= 1u << field;
+    } while (legacy ? input.take(",") : !input.end());
+    if (legacy && !input.take(")")) return false;
+    if (!input.end() || (detected && (settings.root || settings.midiRoot < 128))) return false;
+    if (detected && !chosenTuning) settings.tuning = Equal;
+    return true;
+}
+
+void Terminal::launchNumberedDrone(bool extra, const DroneSettings& settings) {
+    auto& engine = extra ? extraDrone_ : drone_;
+    auto& stored = extra ? extraDroneSettings_ : parkedDrone_;
+    auto& configured = extra ? extraDroneConfigured_ : numberedDrone_;
+    auto& parked = extra ? extraDroneParked_ : droneParked_;
+    auto& transport = extra ? extraDroneTransport_ : droneTransport_;
+    auto& level = extra ? extraDroneLevel_ : numberedDroneLevel_;
+    if (!configured) {
+        level = 1;
+        transport = Active;
+    }
+    configured = true;
+    droneWaiting_[extra] = false;
+    if (transport == Parked || stopped_) {
+        stored = settings;
+        parked = transport != Parked;
+    } else engine.start(settings);
+}
+
+Reply Terminal::configureDrone(DroneSettings& settings, bool detected, bool numbered, bool extra) {
+    if (detected) {
+        const auto key = keyAnalysis_.status();
+        if (running_ || key.note == 128) {
+            if (!numbered && drone_.active()) return Reply::DroneArguments;
+            if (!key.listening) keyAnalysis_.start();
+            droneWaiting_[extra] = true;
+            pendingNumberedDrone_[extra] = numbered;
+            pendingDrone_[extra] = settings;
+            return Reply::DroneListening;
+        }
+        chooseDroneKey(settings);
+    }
+    if (numbered) launchNumberedDrone(extra, settings);
+    else launchDrone(settings);
+    return Reply::DroneStarted;
+}
+
+Reply Terminal::editDroneScene(bool extra, bool numbered, bool mutate, bool save, unsigned value) {
+    auto& engine = extra ? extraDrone_ : drone_;
+    if (mutate || save) {
+        if (!engine.active() && (mutate || !numbered)) return Reply::DroneArguments;
+        if (mutate) engine.mutate(value);
+        else {
+            const auto& stored = extra ? extraDroneSettings_ : parkedDrone_;
+            droneSlots_[extra][value] = numbered
+                ? (engine.active() ? engine.sceneSettings() : stored)
+                : engine.settings();
+            savedDroneSlots_[extra] |= 1u << value;
+        }
+        return Reply::Updated;
+    }
+    if (!(savedDroneSlots_[extra] & (1u << value))) return Reply::DroneSlotEmpty;
+    if (numbered) launchNumberedDrone(extra, droneSlots_[extra][value]);
+    else launchDrone(droneSlots_[extra][value]);
+    return Reply::DroneStarted;
+}
+
 Reply Terminal::submitNumberedDrone(Input& input, bool extra) {
     auto& engine = extra ? extraDrone_ : drone_;
     auto& stored = extra ? extraDroneSettings_ : parkedDrone_;
@@ -1133,27 +1327,39 @@ Reply Terminal::submitNumberedDrone(Input& input, bool extra) {
     auto& transport = extra ? extraDroneTransport_ : droneTransport_;
     auto& level = extra ? extraDroneLevel_ : numberedDroneLevel_;
     if (input.word("additive")) {
+        DroneSettings settings;
+        bool found = false;
         for (const auto& scene : numberedDroneScenes) {
             if (!input.word(scene.name)) continue;
-            if (!input.end()) return Reply::DroneArguments;
-            DroneSettings settings;
             settings.mood = Cosmic;
             settings.seed = scene.seed;
-            if (!configured) {
-                level = 1;
-                transport = Active;
-            }
-            configured = true;
-            if (!extra) droneWaiting_ = false;
-            if (transport == Parked || stopped_) {
-                stored = settings;
-                parked = transport != Parked;
-            } else engine.start(settings);
-            return Reply::DroneStarted;
+            found = true;
+            break;
         }
-        return Reply::DroneArguments;
+        for (unsigned mood = 0; !found && *droneMoodName(mood); ++mood) {
+            if (!input.word(droneMoodName(mood))) continue;
+            settings.mood = static_cast<DroneMood>(mood);
+            found = true;
+        }
+        bool detected = false;
+        if (!found || !readDroneOptions(input, settings, detected, false)) return Reply::DroneArguments;
+        return configureDrone(settings, detected, true, extra);
     }
-    if (!configured) return Reply::TrackRequired;
+    const bool mutate = input.word("mutate");
+    const bool save = !mutate && input.word("save");
+    if (mutate || save || input.word("load")) {
+        unsigned value;
+        if (!input.number(value, mutate ? 100 : 9) || !input.end()) return Reply::DroneArguments;
+        if ((mutate || save) && !configured) return Reply::TrackRequired;
+        return editDroneScene(extra, true, mutate, save, value);
+    }
+    if (!configured) {
+        if (droneWaiting_[extra] && (input.word("stop") || input.word("del")) && input.end()) {
+            droneWaiting_[extra] = false;
+            return Reply::Updated;
+        }
+        return Reply::TrackRequired;
+    }
     if (input.word("level")) {
         unsigned amount;
         if (!input.number(amount, 100) || !input.end()) return Reply::DroneArguments;
@@ -1175,7 +1381,8 @@ Reply Terminal::submitNumberedDrone(Input& input, bool extra) {
         case TrackOp::Unmute: muted = false; break;
         case TrackOp::Pause: if (transport == Active) transport = Held; break;
         case TrackOp::Stop:
-            if (engine.active()) stored = engine.settings();
+            droneWaiting_[extra] = false;
+            if (engine.active()) stored = engine.sceneSettings();
             engine.silence();
             parked = false;
             transport = Parked;
@@ -1190,7 +1397,7 @@ Reply Terminal::submitNumberedDrone(Input& input, bool extra) {
         case TrackOp::Delete:
             engine.silence();
             configured = parked = muted = false;
-            if (!extra) droneWaiting_ = false;
+            droneWaiting_[extra] = false;
             level = 1;
             transport = Active;
             break;
@@ -1223,83 +1430,15 @@ Reply Terminal::submitDrone(Input& input) {
         }
         if (!bare && !input.take("(")) return Reply::DroneArguments;
         DroneSettings settings;
-        bool detected = false, chosenTuning = false;
-        if (!bare && !input.take(")")) {
-            struct Field { const char* name; unsigned DroneSettings::*value; unsigned minimum, maximum; };
-            constexpr Field fields[] = {
-                {"seed", &DroneSettings::seed, 0, 999999999}, {"root", &DroneSettings::root, 28, 220},
-                {"voices", &DroneSettings::voices, 1, 6}, {"air", &DroneSettings::air, 0, 100},
-                {"drift", &DroneSettings::drift, 0, 100}, {"time", &DroneSettings::time, 0, 100},
-                {"bloom", &DroneSettings::bloom, 0, 100}, {"space", &DroneSettings::space, 0, 100},
-                {"sub", &DroneSettings::sub, 0, 100}, {"volume", &DroneSettings::volume, 0, 100},
-                {"journey", &DroneSettings::journey, 1, 60}, {"evolve", &DroneSettings::evolve, 0, 600},
-            };
-            constexpr unsigned fieldCount = sizeof(fields) / sizeof(*fields);
-            unsigned seen = 0;
-            do {
-                unsigned field = 0;
-                while (field < fieldCount && !input.word(fields[field].name)) ++field;
-                if (field < fieldCount) {
-                    const auto& spec = fields[field];
-                    auto& value = settings.*spec.value;
-                    if ((seen & (1u << field)) || !input.take("=")) return Reply::DroneArguments;
-                    if (spec.value == &DroneSettings::root && input.namedNote(settings.midiRoot)) {
-                        if (settings.midiRoot < 21 || settings.midiRoot > 57) return Reply::DroneArguments;
-                    } else if (!input.number(value, spec.maximum) || value < spec.minimum) return Reply::DroneArguments;
-                } else {
-                    if (input.word("mood")) field = fieldCount;
-                    else if (input.word("scale")) field = fieldCount + 1;
-                    else if (input.word("tuning")) field = fieldCount + 2;
-                    else if (input.word("safe")) field = fieldCount + 3;
-                    else if (input.word("key")) field = fieldCount + 4;
-                    else return Reply::DroneArguments;
-                    if ((seen & (1u << field)) || !input.take("=")) return Reply::DroneArguments;
-                    if (field == fieldCount + 4) {
-                        if (!input.word("detected")) return Reply::DroneArguments;
-                        detected = true;
-                    } else if (field == fieldCount + 3) {
-                        if (input.word("on")) settings.safe = true;
-                        else if (input.word("off")) settings.safe = false;
-                        else return Reply::DroneArguments;
-                    } else {
-                        const auto name = field == fieldCount ? droneMoodName : field == fieldCount + 1 ? droneScaleName : droneTuningName;
-                        unsigned value = 0;
-                        while (*name(value) && !input.word(name(value))) ++value;
-                        if (!*name(value)) return Reply::DroneArguments;
-                        if (field == fieldCount) settings.mood = static_cast<DroneMood>(value);
-                        else if (field == fieldCount + 1) settings.scale = static_cast<DroneScale>(value);
-                        else {
-                            settings.tuning = static_cast<DroneTuning>(value);
-                            chosenTuning = true;
-                        }
-                    }
-                }
-                seen |= 1u << field;
-            } while (input.take(","));
-            if (!input.take(")")) return Reply::DroneArguments;
-        }
-        if (!input.end()) return Reply::DroneArguments;
-        if (detected) {
-            if (settings.root || settings.midiRoot < 128) return Reply::DroneArguments;
-            if (!chosenTuning) settings.tuning = Equal;
-            const auto key = keyAnalysis_.status();
-            if (running_ || key.note == 128) {
-                if (drone_.active()) return Reply::DroneArguments;
-                if (!key.listening) keyAnalysis_.start();
-                droneWaiting_ = true;
-                pendingDrone_ = settings;
-                return Reply::DroneListening;
-            }
-            chooseDroneKey(settings);
-        }
-        launchDrone(settings);
-        return Reply::DroneStarted;
+        bool detected = false;
+        if (!readDroneOptions(input, settings, detected, true)) return Reply::DroneArguments;
+        return configureDrone(settings, detected, false, false);
     }
 
     if (input.word("drone_stop")) {
         if (!input.noArguments()) return Reply::DroneArguments;
-        if (droneWaiting_) keyAnalysis_.freeze();
-        droneWaiting_ = false;
+        if (droneWaiting_[0] && !droneWaiting_[1]) keyAnalysis_.freeze();
+        droneWaiting_[0] = false;
         droneParked_ = false;
         drone_.stop();
         if (stopped_) drone_.silence();
@@ -1311,18 +1450,7 @@ Reply Terminal::submitDrone(Input& input) {
     unsigned value;
     if (!input.take("(") || (input.word(mutate ? "amount" : "slot") && !input.take("=")) ||
         !input.number(value, mutate ? 100 : 9) || !input.take(")") || !input.end()) return Reply::DroneArguments;
-    if (mutate || save) {
-        if (!drone_.active()) return Reply::DroneArguments;
-        if (mutate) drone_.mutate(value);
-        else {
-            droneSlots_[value] = drone_.settings();
-            savedDroneSlots_ |= 1u << value;
-        }
-        return Reply::Updated;
-    }
-    if (!(savedDroneSlots_ & (1u << value))) return Reply::DroneSlotEmpty;
-    launchDrone(droneSlots_[value]);
-    return Reply::DroneStarted;
+    return editDroneScene(false, false, mutate, save, value);
 }
 
 bool Terminal::parseKey(Input& input, Action& action) {
@@ -1359,6 +1487,10 @@ Reply Terminal::submit(const char* line) {
 
     Input input(line);
     if (input.end()) return Reply::Empty;
+    if (!defaultGroove_.defined) {
+        defaultGroove_ = makeGroove({});
+        grooves_[0] = defaultGroove_;
+    }
     Input shell(input);
     const bool named = shell.word("littleseed");
     if (shell.helpFlag()) return Reply::Help;
@@ -1369,6 +1501,7 @@ Reply Terminal::submit(const char* line) {
         return input.end() || (input.take("(") && input.take(")") && input.end()) ? Reply::Help : Reply::Syntax;
     }
     if (input.word("tracks") || input.word("mix")) return input.end() ? Reply::Tracks : Reply::Syntax;
+    if (input.word("grooves")) return input.end() ? Reply::Grooves : Reply::Syntax;
     if (input.word("pause")) {
         if (!input.noArguments()) return Reply::Syntax;
         if (!running_ && !drone_.active() && !extraDrone_.active()) return Reply::Stopped;
@@ -1398,12 +1531,12 @@ Reply Terminal::submit(const char* line) {
         return Reply::Stopped;
     }
     if (input.word("analyze")) {
-        if (!input.take("(")) return Reply::AnalysisArguments;
+        const bool legacy = input.take("(");
         const bool freeze = input.word("stop");
-        if (!input.take(")") || !input.end()) return Reply::AnalysisArguments;
+        if ((legacy && !input.take(")")) || !input.end()) return Reply::AnalysisArguments;
         if (freeze) {
             keyAnalysis_.freeze();
-            droneWaiting_ = false;
+            droneWaiting_[0] = droneWaiting_[1] = false;
             return Reply::AnalysisFrozen;
         }
         keyAnalysis_.start();
@@ -1423,6 +1556,22 @@ Reply Terminal::submit(const char* line) {
     do {
         if (count == queueCapacity) return Reply::QueueFull;
         auto& action = actions[count++];
+        if (const unsigned id = readGrooveId(input)) {
+            action.trackId = id;
+            if (input.word("del")) {
+                action.kind = Kind::GrooveDelete;
+                if (id == 1) action.recipe = defaultGroove_;
+            } else {
+                if (!input.word("set") || !readGrooveFamily(input, action.first)) return Reply::GrooveArguments;
+                readVariation(input, action.second);
+                if (input.word("seed") && !input.number(action.targets, 999999999)) return Reply::GrooveArguments;
+                action.kind = Kind::Groove;
+                action.recipe = makeGroove({static_cast<Pattern>(action.first), static_cast<Variation>(action.second), action.targets});
+            }
+            if (!input.atCommandEnd()) return Reply::GrooveArguments;
+            atBar = true;
+            continue;
+        }
         Input numbered(input);
         bool hasNumberedId = false;
         for (unsigned role = 0; role < LayerCount; ++role) {
@@ -1484,6 +1633,8 @@ Reply Terminal::submit(const char* line) {
         } else if (input.word("groove")) {
             action.kind = Kind::Groove;
             if (!parseGroove(input, action)) return Reply::GrooveArguments;
+            action.trackId = 1;
+            action.recipe = makeGroove({static_cast<Pattern>(action.first), static_cast<Variation>(action.second), action.targets});
             atBar = true;
         } else if (input.word("key")) {
             action.kind = Kind::Key;
@@ -1546,21 +1697,33 @@ Reply Terminal::submit(const char* line) {
 
     Track staged[slotCount];
     for (unsigned layer = 0; layer < slotCount; ++layer) staged[layer] = tracks_[layer];
-    auto groove = groove_;
+    GrooveRecipe stagedGrooves[grooveCount];
+    for (unsigned i = 0; i < grooveCount; ++i) stagedGrooves[i] = grooves_[i];
     Pattern sessionPattern = sessionPattern_;
     bool needsKick = false;
     for (unsigned i = 0; i < queued_ + count; ++i) {
         const auto& action = i < queued_ ? queue_[i] : actions[i - queued_];
-        if (action.kind == Kind::Groove) changeGroove(groove, staged, action, step_);
+        if (action.kind == Kind::Groove || action.kind == Kind::GrooveDelete) {
+            if (action.kind == Kind::GrooveDelete && !stagedGrooves[action.trackId - 1].defined) return Reply::GrooveUnavailable;
+            if (!changeGroove(stagedGrooves, staged, action, false)) return Reply::GroovePartUnavailable;
+        }
         if (action.kind == Kind::SessionPattern) {
             sessionPattern = static_cast<Pattern>(action.first);
             useSessionPattern(staged, sessionPattern, step_);
         }
-        if (action.kind == Kind::Numbered && !editNumbered(staged, action, sessionPattern, false)) {
-            return action.trackOp == TrackOp::Launch ? Reply::ChannelUnavailable : Reply::TrackRequired;
+        if (action.kind == Kind::Numbered) {
+            if (const unsigned id = action.track.grooveId) {
+                const auto& recipe = stagedGrooves[id - 1];
+                if (!recipe.defined) return Reply::GrooveUnavailable;
+                if (!recipe.steps[action.layer]) return Reply::GroovePartUnavailable;
+            }
+            if (!editNumbered(staged, action, sessionPattern, stagedGrooves, false)) {
+                return action.trackOp == TrackOp::Launch ? Reply::ChannelUnavailable : Reply::TrackRequired;
+            }
         }
         if (action.kind == Kind::Track) {
-            if (!editTrack(staged, action, step_, groove)) return Reply::ChannelUnavailable;
+            if (action.track.pattern == Groove && !stagedGrooves[0].steps[action.layer]) return Reply::GroovePartUnavailable;
+            if (!editTrack(staged, action, step_, stagedGrooves[0])) return Reply::ChannelUnavailable;
             const auto& track = staged[action.layer];
             if (track.cycle < 64 && track.steps >> track.cycle) return Reply::LayerArguments;
         }
@@ -1575,7 +1738,7 @@ Reply Terminal::submit(const char* line) {
 
     if (count == 1 && running_ && actions[0].kind == Kind::Numbered && !atBar &&
         numberedSlot(tracks_, actions[0]) != slotCount && actions[0].trackOp != TrackOp::Delete) {
-        editNumbered(tracks_, actions[0], sessionPattern_, true);
+        editNumbered(tracks_, actions[0], sessionPattern_, grooves_, true);
         return Reply::Updated;
     }
     for (unsigned i = 0; i < count; ++i) queue_[queued_++] = actions[i];
@@ -1595,7 +1758,7 @@ void Terminal::applyQueued() {
         const auto& action = queue_[i];
         switch (action.kind) {
             case Kind::Numbered:
-                editNumbered(tracks_, action, sessionPattern_, true);
+                editNumbered(tracks_, action, sessionPattern_, grooves_, true);
                 break;
             case Kind::SessionPattern:
                 sessionPattern_ = static_cast<Pattern>(action.first);
@@ -1603,7 +1766,7 @@ void Terminal::applyQueued() {
                 break;
             case Kind::Track: {
                 const unsigned previousChannel = tracks_[action.layer].channel;
-                editTrack(tracks_, action, step_, groove_);
+                editTrack(tracks_, action, step_, grooves_[0]);
                 if (!tracks_[action.layer].enabled) {
                     voices_[action.layer].envelope = 0;
                     performance_[action.layer] = Performance{};
@@ -1634,10 +1797,8 @@ void Terminal::applyQueued() {
                 }
                 break;
             case Kind::Groove:
-                changeGroove(groove_, tracks_, action, step_);
-                for (unsigned layer = 0; layer < slotCount; ++layer) {
-                    if (tracks_[layer].pattern == Groove) onsetDelay_[layer] = 0;
-                }
+            case Kind::GrooveDelete:
+                changeGroove(grooves_, tracks_, action, true);
                 break;
             case Kind::Mixer:
             case Kind::Master:
@@ -1781,8 +1942,8 @@ void Terminal::triggerTrack(unsigned slot) {
     if (roleFor(slot, track) == Bass && track.pattern == Shifted) {
         delayDivisor = local == 2 ? 12 : 6;
     }
-    if (track.pattern == Groove && groove_.variation != Straight && (local & 1)) {
-        delayDivisor = (scramble(groove_.seed ^ (local + 1)) & 1) ? 8 : 6;
+    if (track.pattern == Groove && track.groove.variation != Straight && (local & 1)) {
+        delayDivisor = (scramble(track.groove.seed ^ (local + 1)) & 1) ? 8 : 6;
     }
     const unsigned delay = delayDivisor ? stepPeriod_ / (bpm_ * 4 * delayDivisor) : 0;
     if (delay) {
@@ -1842,9 +2003,9 @@ void Terminal::trigger(unsigned layer, unsigned step) {
             for (const auto& event : subcultureBass) if (event.step == step) note = event.midi;
         }
         if (track.pattern == Groove) {
-            const unsigned root = sessionRoot(groove_.family == Subculture ? 42 : 33);
+            const unsigned root = sessionRoot(track.groove.family == Subculture ? 42 : 33);
             constexpr unsigned intervals[] = {0, 0, 7, 12};
-            const unsigned pick = scramble(groove_.seed ^ (step + 1) * 0x9e3779b9u) & 3;
+            const unsigned pick = scramble(track.groove.seed ^ (step + 1) * 0x9e3779b9u) & 3;
             note = root + (step % 4 == 1 ? 0 : intervals[pick]);
         }
         addNote(note);
@@ -1868,7 +2029,7 @@ void Terminal::trigger(unsigned layer, unsigned step) {
 }
 
 void Terminal::launchDrone(const DroneSettings& settings) {
-    droneWaiting_ = droneMuted_ = false;
+    droneWaiting_[0] = droneMuted_ = false;
     if (stopped_) {
         parkedDrone_ = settings;
         droneParked_ = true;
@@ -1903,15 +2064,15 @@ void Terminal::stop() {
     paused_ = false;
     stopped_ = true;
     keyAnalysis_.freeze();
-    droneWaiting_ = false;
+    droneWaiting_[0] = droneWaiting_[1] = false;
     if (drone_.active()) {
-        parkedDrone_ = drone_.settings();
+        parkedDrone_ = numberedDrone_ ? drone_.sceneSettings() : drone_.settings();
         droneParked_ = true;
         drone_.silence();
     }
     droneGain_ = droneMuted_ ? 0 : 1;
     if (extraDrone_.active()) {
-        extraDroneSettings_ = extraDrone_.settings();
+        extraDroneSettings_ = extraDrone_.sceneSettings();
         extraDroneParked_ = true;
         extraDrone_.silence();
     }
@@ -1985,7 +2146,19 @@ float Terminal::layerSample(unsigned layer) {
     float tone = 0;
     for (unsigned i = 0; i < voice.notes; ++i) {
         const float phase = voice.phase[i];
-        tone += voice.sound == Acid303 ? 2 * phase - 1 : sine(phase);
+        float oscillator = sine(phase);
+        if (voice.sound == Acid303) oscillator = 2 * phase - 1;
+        else if (voice.sound == Triangle) oscillator = phase < 0.5f ? phase * 4 - 1 : 3 - phase * 4;
+        else if (voice.sound == Pulse) {
+            // Add odd harmonics below Nyquist for a rounded square wave.
+            oscillator *= 0.75f;
+            for (unsigned harmonic = 3; harmonic <= 7 && harmonic * voice.increment[i] < 0.5f; harmonic += 2) {
+                const float partial = phase * harmonic;
+                const float gain = (harmonic % 4 == 1 ? 0.75f : -0.75f) / harmonic;
+                oscillator += gain * sine(partial - static_cast<unsigned>(partial));
+            }
+        }
+        tone += oscillator;
         voice.phase[i] += voice.increment[i];
         if (voice.phase[i] >= 1) voice.phase[i] -= 1;
     }
@@ -2043,13 +2216,18 @@ float Terminal::sample() {
         inputs[layer] = processEffects(voice, layerSample(voice), pulse);
     }
     const float output = mix(inputs, audibleDrone);
-    if (droneWaiting_) {
+    if (droneWaiting()) {
         const auto key = keyAnalysis_.status();
         const unsigned windows = keyAnalysis_.windows();
         if (key.note != 128 && ((key.mode != Uncertain && windows >= 3) || windows >= 6)) {
-            chooseDroneKey(pendingDrone_);
             keyAnalysis_.freeze();
-            launchDrone(pendingDrone_);
+            for (unsigned slot = 0; slot < 2; ++slot) {
+                if (!droneWaiting_[slot]) continue;
+                auto& settings = pendingDrone_[slot];
+                chooseDroneKey(settings);
+                if (pendingNumberedDrone_[slot]) launchNumberedDrone(slot != 0, settings);
+                else launchDrone(settings);
+            }
         }
     }
     return output;
@@ -2129,6 +2307,36 @@ Status Terminal::status() const {
             extraDroneTransport_ == Parked ? 3u : extraDroneMuted_ ? 4u : 1u};
 }
 
+GrooveList Terminal::grooveList() const {
+    GrooveList list;
+    for (unsigned i = 0; i < grooveCount; ++i) {
+        auto* row = list.rows[i];
+        const auto append = [&](const char* text) {
+            while (*text) *row++ = *text++;
+        };
+        append(grooveNames[i]);
+        *row++ = ' ';
+        const auto& recipe = grooves_[i];
+        if (!recipe.defined) {
+            append("Empty");
+            continue;
+        }
+        append(patternName(recipe.settings.family));
+        *row++ = ' ';
+        append(variationNames[recipe.settings.variation]);
+        *row++ = ' ';
+        unsigned value = recipe.settings.seed;
+        char digits[9];
+        unsigned count = 0;
+        do {
+            digits[count++] = '0' + value % 10;
+            value /= 10;
+        } while (value);
+        while (count) *row++ = digits[--count];
+    }
+    return list;
+}
+
 MixerStatus Terminal::mixerStatus() const {
     const auto percent = [](float value) { return static_cast<unsigned>(limited(value) * 100 + 0.5f); };
     MixerStatus result{{}, percent(masterLevel_), percent(sendLevel_), percent(masterPeak_), percent(sendPeak_)};
@@ -2138,9 +2346,14 @@ MixerStatus Terminal::mixerStatus() const {
         if (!channel) continue;
         const auto& strip = channels_[channel - 1];
         const auto& cue = performance_[layer];
+        unsigned pattern = track.pattern;
+        if (track.pattern == Groove) {
+            if (!track.grooveId) pattern = grooveDisplay + grooveCount;
+            else if (track.id) pattern = grooveDisplay + track.grooveId - 1;
+        }
         result.channels[channel - 1] = {roleFor(layer, track) + 1u, percent(strip.level), percent(strip.send),
                                        percent(strip.peak), percent(sidechains_[layer].monitor),
-                                       track.pattern, trackSound(layer), track.cycle,
+                                       pattern, trackSound(layer), track.cycle,
                                        (track.transport == Active ? (step_ - track.origin) % track.cycle : track.heldStep) + 1,
                                        static_cast<unsigned>(track.steps), static_cast<unsigned>(track.steps >> 32),
                                        percent(cue.gain), percent(cue.target), cue.remaining != 0, track.id, track.transport};

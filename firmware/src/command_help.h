@@ -20,8 +20,8 @@ inline constexpr HelpPage commandHelp[] = {
     }},
     {"Pitched tracks", {
         {"bass1 303 house5", "Bass supports 303 and 808."},
-        {"lead1 synth techno1", "Lead plays melody and pad plays chords."},
-        {"pad1 synth techno1", "Use a second ID, such as pad2, to add another layer."},
+        {"lead1 pulse techno1", "Lead plays melody. Lead and pad support sine, triangle and pulse."},
+        {"pad1 triangle techno1", "Pad plays chords. Use pad2 to add another layer."},
         {"bass1 808 techno1", "Change a track's engine and pattern using its existing ID."},
     }},
     {"Drones", {
@@ -31,10 +31,16 @@ inline constexpr HelpPage commandHelp[] = {
         {"drone2 pause / drone2 play", "Use the same pause, play, stop, mute, unmute and del actions as sequenced tracks."},
     }},
     {"Session and kits", {
-        {"pause / play / stop", "Pause, resume, or rewind the session. Stop keeps track settings."},
+        {"pause / play / stop", "Pause, resume, or rewind. Stop keeps tracks. Legacy stop() clears them."},
         {"tempo 140", "Set the tempo from 40 to 240 BPM."},
         {"kit house2 / kick1 follow", "Choose a shared pattern and opt individual tracks into it."},
         {"mix / clear", "Inspect track IDs, engines, patterns and levels, or return to the mixer."},
+    }},
+    {"Numbered grooves", {
+        {"groove1 set house rolling seed 42", "Set a recipe. Four groove IDs are available for the session."},
+        {"bass1 303 groove1", "Attach a track to the recipe. Bound parts change together at the next bar."},
+        {"grooves", "List the four recipe slots and their committed settings."},
+        {"groove2 del", "Remove a recipe. Its tracks keep playing the last generated part."},
     }},
     {"Mixer and master", {
         {"kick2 level 35 / kick2 send 20", "Set a track level or its send to the shared delay from 0 to 100."},
@@ -66,11 +72,17 @@ inline constexpr HelpPage commandHelp[] = {
         {"sidechain(source=kick,targets=bass)", "Use amount=0 to clear. send=0 silences the trigger and send=100 keeps it audible."},
         {"fade_out(kick) / fade_in(kick)", "Fade or restore the previous performance gain. Use seconds=1-300 to set the duration."},
     }},
-    {"Advanced drone scenes", {
-        {"analyze() / analyze(stop)", "Analyze the running pitched mix or freeze the last result."},
-        {"drone(key=detected)", "Start a drone when a usable pitch is found."},
-        {"drone(root=a2,voices=4)", "Set the drone root and number of voices. Use drone_mutate(amount=35) to vary it."},
-        {"drone_save(0) / drone_load(0)", "Store or recall a scene in a session slot from 0 to 9."},
+    {"Drone scenes and tuning", {
+        {"drone2 additive dark seed 42", "Use classic, dark, bright, sacred, cosmic, minimal, industrial or nature on either slot."},
+        {"drone2 additive dark key detected", "Wait for a usable pitch from bass, lead and pad. Use analyze stop to cancel detection."},
+        {"drone1 additive nature root a0", "Use an A0–A3 note or whole Hz from 28 to 220. The note a0 uses 27.5 Hz."},
+        {"drone2 additive dark tuning drift", "Choose just, equal or drift. Default is just, or equal with key detected."},
+    }},
+    {"Drone shaping and recall", {
+        {"drone1 additive dark air 60", "Air, drift, time, bloom, space, sub and volume accept values from 0 to 100."},
+        {"drone2 additive sacred evolve 60", "Set evolution in seconds or journey in minutes. Use safe on to cap the scene's gain."},
+        {"drone2 mutate 35", "Vary the running drone's pitch movement and timbre."},
+        {"drone2 save 0 / drone2 load 0", "Store or recall a scene in one of ten session slots per drone."},
     }},
 };
 

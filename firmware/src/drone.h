@@ -37,6 +37,7 @@ public:
     bool active() const { return active_; }
     DroneStatus status() const;
     const DroneSettings& settings() const { return settings_; }
+    const DroneSettings& sceneSettings() const { return pending_ ? nextSettings_ : settings_; }
 
 private:
     struct Voice {

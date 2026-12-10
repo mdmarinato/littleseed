@@ -7,6 +7,7 @@ namespace seed {
 
 constexpr unsigned lineCapacity = 256;
 constexpr unsigned mixerChannels = 8;
+constexpr unsigned grooveCount = 4;
 
 enum class Reply {
     Empty, Started, Queued, QueuedBar, Stopped, Help, Syntax, KickArguments,
@@ -15,7 +16,8 @@ enum class Reply {
     PerformanceArguments, DroneStarted, DroneStopped, DroneArguments, DroneSlotEmpty,
     Analyzing, AnalysisFrozen, AnalysisArguments, DroneListening, QueueFull, LineTooLong,
     KeyArguments, TransposeArguments, StartRequired, StartHelp, SessionReady, Cleared,
-    Paused, Resumed, TrackMuted, TrackUnmuted, TrackRequired, Tracks
+    Paused, Resumed, TrackMuted, TrackUnmuted, TrackRequired, Tracks, Grooves,
+    GrooveUnavailable, GroovePartUnavailable
 };
 
 const char* message(Reply reply);
@@ -70,6 +72,8 @@ struct MixerStatus {
     unsigned masterLevel, sendLevel, masterPeak, sendPeak;
 };
 
+struct GrooveList { char rows[grooveCount][42]{}; };
+
 const char* instrumentName(unsigned instrument);
 const char* patternName(unsigned pattern);
 const char* soundName(unsigned sound);
@@ -79,29 +83,36 @@ class Terminal {
 public:
     constexpr explicit Terminal(unsigned sampleRate)
         : rate_(sampleRate), stepPeriod_(sampleRate * 60), drone_(sampleRate), extraDrone_(sampleRate), keyAnalysis_(sampleRate),
-          attackSamples_(sampleRate / 500),
-          pitchDecay_(1 - 55.0f / sampleRate),
+          attackSamples_(sampleRate / 500), pitchDecay_(1 - 55.0f / sampleRate),
           amplitudeDecay_(1 - 16.0f / sampleRate) {}
     Reply submit(const char* line);
     float sample();
     Status status() const;
     MixerStatus mixerStatus() const;
-    DroneStatus droneStatus() const { return drone_.status(); }
+    GrooveList grooveList() const;
+    DroneStatus droneStatus(bool extra = false) const { return (extra ? extraDrone_ : drone_).status(); }
     KeyStatus keyStatus() const { return keyAnalysis_.status(); }
-    bool droneWaiting() const { return droneWaiting_; }
+    bool droneWaiting() const { return droneWaiting_[0] || droneWaiting_[1]; }
 
 private:
     enum Layer { Kick, Clap, Snare, ClosedHat, OpenHat, Shaker, Percussion, Bass, Lead, Pad, LayerCount };
     enum class Kind { Track, Tempo, Kit, Filter, Effects, Groove, Mixer, Master, SendMaster, Send, Sidechain,
-                      Mute, Fade, FadeOut, FadeIn, Return, Key, Transpose, Numbered, SessionPattern };
+                      Mute, Fade, FadeOut, FadeIn, Return, Key, Transpose, Numbered, SessionPattern, GrooveDelete };
     enum class TrackOp { Launch, Level, Mute, Unmute, Pause, Stop, Play, Delete, Follow, Send, Cutoff, Drive, Tremolo };
     enum TrackTransport { Active, Held, Parked };
     static constexpr unsigned slotCount = LayerCount + mixerChannels;
     enum FilterMode { Unchanged, Off, Lowpass, Highpass };
     enum Pattern : unsigned { Default, Techno, House, Garage, Psytrance, Subculture, SubcultureAlt, Quantized, Shifted, ThreeAgainstFour, Groove, Manual, FirstNumbered };
     enum Variation { Straight, Rolling, Broken };
-    enum Sound { Inherit, Sub, Drum808, Acid303 };
+    enum Sound { Inherit, Sub, Drum808, Acid303, Sine, Triangle, Pulse };
     enum class SessionScale { Off, Major, Minor };
+    struct GrooveSettings { Pattern family = House; Variation variation = Straight; unsigned seed = 0; };
+    struct GrooveRecipe {
+        GrooveSettings settings;
+        uint16_t steps[LayerCount]{};
+        uint8_t cycles[LayerCount]{};
+        bool defined = false;
+    };
     struct Notes { unsigned count = 0; uint8_t values[64]{}; };
     struct Track {
         uint64_t steps = 0;
@@ -114,6 +125,8 @@ private:
         bool followsKit = false;
         Pattern pattern = Default;
         Sound sound = Inherit;
+        unsigned grooveId = 0;
+        GrooveSettings groove;
         int note = -1;
         Notes notes;
         bool enabled = false;
@@ -136,12 +149,12 @@ private:
         unsigned trackId = 0;
         unsigned first = 0, second = 0, targets = 0;
         Track track;
+        GrooveRecipe recipe;
         EffectEdit effects;
         int level = -1, send = -1, feedback = -1, semitones = 0;
         unsigned attack = 0, release = 0, delay = 0;
         bool changesPattern = false, changesCycle = false, changesNotes = false, legacyBeat = false;
     };
-    struct GrooveSettings { Pattern family = House; Variation variation = Straight; unsigned seed = 0; };
     struct Channel { float level = 1, send = 0, peak = 0; };
     struct Performance {
         float gain = 1, target = 1, increment = 0, saved = 1;
@@ -162,13 +175,16 @@ private:
     static constexpr unsigned delayCapacity = 16384;
     static Track preset(Layer layer, Pattern pattern);
     static Track generate(Layer layer, GrooveSettings groove);
-    static bool editTrack(Track (&tracks)[slotCount], const Action& action, unsigned step, GrooveSettings groove);
-    static void changeGroove(GrooveSettings& groove, Track (&tracks)[slotCount], const Action& action, unsigned step);
+    static GrooveRecipe makeGroove(GrooveSettings settings);
+    static void assignGroove(Track& track, Layer role, unsigned id, const GrooveRecipe& recipe);
+    static bool editTrack(Track (&tracks)[slotCount], const Action& action, unsigned step, const GrooveRecipe& groove);
+    bool changeGroove(GrooveRecipe (&grooves)[grooveCount], Track (&tracks)[slotCount], const Action& action, bool apply);
     static bool parseNumbered(class Input& input, Action& action);
     static Pattern readNumberedPattern(class Input& input);
     static unsigned numberedSlot(const Track (&tracks)[slotCount], const Action& action);
     static void useSessionPattern(Track (&tracks)[slotCount], Pattern pattern, unsigned step);
-    bool editNumbered(Track (&tracks)[slotCount], const Action& action, Pattern pattern, bool apply);
+    bool editNumbered(Track (&tracks)[slotCount], const Action& action, Pattern pattern,
+                      const GrooveRecipe (&grooves)[grooveCount], bool apply);
     static Layer roleFor(unsigned slot, const Track& track);
     static unsigned readLayer(class Input& input);
     static unsigned readTargets(class Input& input);
@@ -179,12 +195,17 @@ private:
     static bool parseTrackShortcut(class Input& input, Action& action);
     static Sound readTrackSound(class Input& input, Layer layer);
     static bool parseGroove(class Input& input, Action& action);
+    static bool readGrooveFamily(class Input& input, unsigned& family);
+    static bool readVariation(class Input& input, unsigned& variation);
     static bool parseKey(class Input& input, Action& action);
     static bool parseRouting(class Input& input, Action& action);
     static bool parsePerformance(class Input& input, Action& action);
     Reply submitDrone(class Input& input);
     Reply submitNumberedDrone(class Input& input, bool extra);
     void launchDrone(const DroneSettings& settings);
+    void launchNumberedDrone(bool extra, const DroneSettings& settings);
+    Reply configureDrone(DroneSettings& settings, bool detected, bool numbered, bool extra);
+    Reply editDroneScene(bool extra, bool numbered, bool mutate, bool save, unsigned value);
     void chooseDroneKey(DroneSettings& settings) const;
     void applyRouting(const Action& action);
     void applyPerformance(const Action& action);
@@ -205,11 +226,12 @@ private:
     unsigned rate_, stepPeriod_;
     Drone drone_, extraDrone_;
     KeyAnalysis keyAnalysis_;
-    DroneSettings droneSlots_[10]{};
-    DroneSettings pendingDrone_, parkedDrone_;
+    DroneSettings droneSlots_[2][10]{};
+    DroneSettings pendingDrone_[2], parkedDrone_;
     float droneGain_ = 1;
-    unsigned savedDroneSlots_ = 0;
-    bool droneWaiting_ = false, droneMuted_ = false, droneParked_ = false;
+    unsigned savedDroneSlots_[2]{};
+    bool droneWaiting_[2]{}, pendingNumberedDrone_[2]{};
+    bool droneMuted_ = false, droneParked_ = false;
     bool numberedDrone_ = false;
     TrackTransport droneTransport_ = Active;
     float numberedDroneLevel_ = 1;
@@ -222,7 +244,8 @@ private:
     Track tracks_[slotCount]{};
     Voice voices_[slotCount]{};
     Effects effects_[slotCount]{{40, 40, 0, 40, 0, 0, 0, 0, Lowpass}};
-    GrooveSettings groove_;
+    GrooveRecipe defaultGroove_;
+    GrooveRecipe grooves_[grooveCount]{{{}, {}, {}, true}};
     Pattern sessionPattern_ = FirstNumbered;
     unsigned tonic_ = 0;
     SessionScale scale_ = SessionScale::Off;
