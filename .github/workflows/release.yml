@@ -45,5 +45,6 @@ jobs:
           (cd build/offline && sha256sum -c simulator.sha256)
           mkdir -p build/release
           cp build/firmware/littleseed.bin build/offline/simulator.html build/release/
-          (cd build/release && sha256sum littleseed.bin simulator.html > SHA256SUMS.txt)
+          (cd build/firmware && zip ../release/flash-profile.zip flash-profile/bootloader.bin flash-profile/partitions.bin)
+          (cd build/release && sha256sum littleseed.bin simulator.html flash-profile.zip > SHA256SUMS.txt)
           gh release upload "$RELEASE_TAG" build/release/* --clobber

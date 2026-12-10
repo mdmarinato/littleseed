@@ -20,7 +20,7 @@ Use Arduino CLI 1.4.1, Espressif Arduino core 3.3.10, M5GFX 0.2.21, M5Unified 0.
 make firmware
 ```
 
-The application is `build/littleseed.bin`. Use it for Launcher OTA. The merged image and its profile are in `build/flash-profile/`, with a 4 MiB DIO layout on the 8 MiB Cardputer ADV. CI includes both outputs in `cardputer-adv-firmware`.
+The application is `build/littleseed.bin`. Use it for Launcher OTA. The matching bootloader and partition table are in `build/flash-profile/` and describe a 4 MiB DIO layout on the 8 MiB Cardputer ADV. CI includes both outputs in `cardputer-adv-firmware`. Downloads from the release include the profile in `flash-profile.zip`.
 
 ### Test with ADV-emu
 
@@ -31,7 +31,7 @@ python3 -m server.run --qemu ./qemu-cardputer-linux-x86-64/bin/qemu-system-xtens
   --cardputer --console usb-serial-jtag --profile /path/to/littleseed/build/flash-profile
 ```
 
-Open the runner at `http://127.0.0.1:3003/`. Load the application, or choose **Full flash** for a merged image. Press **Enter** using the virtual **ok** key, then submit `kick1 808 techno4; kick2 sub techno4` under **Serial command**. Try `kick2 pause` and `kick2 play`, then press **G0** to stop. USB Serial/JTAG carries commands and 22.05 kHz mono PCM. For stock QEMU, launch without `--cardputer` and use `--console uart0`. [Archived Windows walkthrough](https://github.com/mdmarinato/littleseed/blob/v0.0.3-beta/PROJECT.md#windows-setup-for-adv-emu)
+For a release download, extract `flash-profile.zip` and pass the extracted `flash-profile/` directory to `--profile`. Open the runner at `http://127.0.0.1:3003/` and load `littleseed.bin` as **Application**. Press **Enter** using the virtual **ok** key, then submit `kick1 808 techno4; kick2 sub techno4` under **Serial command**. Try `kick2 pause` and `kick2 play`, then press **G0** to stop. USB Serial/JTAG carries commands and 22.05 kHz mono PCM. For stock QEMU, launch without `--cardputer` and use `--console uart0`. [Archived Windows walkthrough](https://github.com/mdmarinato/littleseed/blob/v0.0.3-beta/PROJECT.md#windows-setup-for-adv-emu)
 
 From the littleseed checkout, run `python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.3` to verify startup, PCM and stop on both console paths.
 
@@ -59,4 +59,4 @@ Download `littleseed-simulator` from a passing CI run and verify it with `sha256
 
 ## Release package
 
-The release workflow takes an existing draft tag and a passing CI run for the tagged commit. It verifies the firmware and simulator checksums from that run and uploads `littleseed.bin`, `simulator.html` and `SHA256SUMS.txt` to the draft. [Release workflow](../.github/workflows/release.yml)
+The release workflow takes an existing draft tag and a passing CI run for the tagged commit. It verifies the firmware and simulator checksums from that run and uploads `littleseed.bin`, `simulator.html`, `flash-profile.zip` and `SHA256SUMS.txt` to the draft. [Release workflow](../.github/workflows/release.yml)
