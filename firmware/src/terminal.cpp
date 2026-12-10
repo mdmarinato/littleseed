@@ -438,7 +438,7 @@ bool completeCommand(char (&line)[lineCapacity]) {
         for (i = 0; (completion[i] = candidate[i]) != 0; ++i) {}
     };
     if (!fields && start == 0) {
-        constexpr const char* commands[] = {"play", "pause", "stop", "mix", "kit", "help", "vol", "clip", "bind", "binds", "tempo", "clear"};
+        constexpr const char* commands[] = {"play", "pause", "stop", "mix", "kit", "help", "vol", "clip", "bind", "binds", "tempo", "clear", "analyze"};
         for (const char* command : commands) offer(command);
         for (const char* name : instrumentNames) {
             char candidate[20]{};
@@ -1457,9 +1457,9 @@ Reply Terminal::submit(const char* line) {
         return Reply::Stopped;
     }
     if (input.word("analyze")) {
-        if (!input.take("(")) return Reply::AnalysisArguments;
+        const bool legacy = input.take("(");
         const bool freeze = input.word("stop");
-        if (!input.take(")") || !input.end()) return Reply::AnalysisArguments;
+        if ((legacy && !input.take(")")) || !input.end()) return Reply::AnalysisArguments;
         if (freeze) {
             keyAnalysis_.freeze();
             droneWaiting_[0] = droneWaiting_[1] = false;

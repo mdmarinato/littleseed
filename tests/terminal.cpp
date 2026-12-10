@@ -331,6 +331,9 @@ void numberedDroneScenes() {
     assert(!detection.droneWaiting());
     assert(detection.droneStatus().seed == 11 && detection.droneStatus(true).seed == 22);
     assert(detection.droneStatus().root == 110 && detection.droneStatus(true).root == 110);
+    assert(detection.submit("analyze") == Reply::Analyzing);
+    assert(detection.submit("drone2 additive classic key detected") == Reply::DroneListening);
+    assert(detection.submit("analyze stop") == Reply::AnalysisFrozen && !detection.droneWaiting());
 }
 
 void trackEffects() {

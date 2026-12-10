@@ -61,7 +61,7 @@ drone1 load 0
 | Mood | `classic`, `dark`, `bright`, `sacred`, `cosmic`, `minimal`, `industrial`, `nature` |
 | `seed` | 0–999999999. `cosmic1` through `cosmic5` default to seeds 1–5. |
 | `root` | 28–220 Hz or a note between A0 and A3, for example `a2` |
-| `key detected` | Wait for bass, lead or pad audio to establish a pitch. Leave out `root` when using detection. Use `analyze(stop)` to cancel pending detection. |
+| `key detected` | Wait for bass, lead or pad audio to establish a pitch. Leave out `root` when using detection. |
 | `voices` | 1–6 |
 | `scale` | `open`, `suspended`, `minor`, `major`, `stack`, `dark` |
 | `tuning` | `just`, `equal`, `drift`. Detection defaults to `equal`. |
@@ -70,6 +70,8 @@ drone1 load 0
 | `safe` | `on` or `off`. Safe mode caps the scene's gain at 50%. |
 
 `mutate` takes a value from 0 to 100 for a running scene. Each drone can save and load scene settings in slots 0–9 for the current session. Use `level` for the track fader. The `volume` option sets gain inside the scene.
+
+Use `analyze` to inspect the pitch of the sequenced mix. `analyze stop` freezes the last reading and cancels pending detection on both drones.
 
 ## Mixer and hotkeys
 

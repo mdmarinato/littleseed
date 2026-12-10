@@ -68,7 +68,7 @@ inline constexpr HelpPage commandHelp[] = {
     }},
     {"Drone scenes and tuning", {
         {"drone2 additive dark seed 42", "Use classic, dark, bright, sacred, cosmic, minimal, industrial or nature on either slot."},
-        {"drone2 additive dark key detected", "Wait for a usable pitch from bass, lead and pad. Use analyze(stop) to cancel detection."},
+        {"drone2 additive dark key detected", "Wait for a usable pitch from bass, lead and pad. Use analyze stop to cancel detection."},
         {"drone1 additive nature root a2", "Set the root with a note or 28 to 220 Hz. Add voices 1 through 6 to choose the voice count."},
         {"drone2 additive dark tuning drift", "Choose just, equal or drift tuning. Use scale to override the scene's intervals."},
     }},
