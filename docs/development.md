@@ -37,6 +37,28 @@ From the littleseed checkout, run `python3 tools/check-adv-emu.py /path/to/adv-e
 
 To use the public ADV-emu interface, add `--allow-pages` to the local runner command above. In the hosted interface, select **ESP32-S3 binary**, click **Connect to local ADV-emu**, and allow local network access if the browser asks. [Hosted ADV-emu](https://mdmarinato.github.io/adv-emu/)
 
+### Verify audio under full load on Cardputer ADV
+
+Flash the source build under test and open a fresh session. Enter these commands one line at a time. Eight three-note pulse pads exercise the sequencer at full channel count. Both drones run six voices with reverb.
+
+```text
+vol 30
+clip soft
+tempo 240
+pad1 pulse house2
+pad2 pulse house2
+pad3 pulse house2
+pad4 pulse house2
+pad5 pulse house2
+pad6 pulse house2
+pad7 pulse house2
+pad8 pulse house2
+drone1 additive cosmic1 voices 6 space 100 bloom 100 journey 1
+drone2 additive cosmic2 voices 6 space 100 bloom 100 journey 1
+```
+
+Use `mix` to confirm eight active pads across both pages. Use `clear` to return to the mixer and confirm both drones are playing. Keep the full mix running for one hour and check the speaker and headphones for dropouts or stutter. Record the firmware revision, output used, and any audible interruptions. The hardware pass requires uninterrupted audio with all eight channels and both drones running.
+
 ## Offline simulator
 
 Use Node.js 22 and Zig 0.15.2. Set `CHROMIUM_PATH` to the Chromium executable if the browser test cannot find it.

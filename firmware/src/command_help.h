@@ -31,7 +31,7 @@ inline constexpr HelpPage commandHelp[] = {
         {"drone2 pause / drone2 play", "Use the same pause, play, stop, mute, unmute and del actions as sequenced tracks."},
     }},
     {"Session and kits", {
-        {"pause / play / stop", "Pause, resume, or rewind the session. Stop keeps track settings."},
+        {"pause / play / stop", "Pause, resume, or rewind. Stop keeps tracks. Legacy stop() clears them."},
         {"tempo 140", "Set the tempo from 40 to 240 BPM."},
         {"kit house2 / kick1 follow", "Choose a shared pattern and opt individual tracks into it."},
         {"mix / clear", "Inspect track IDs, engines, patterns and levels, or return to the mixer."},
@@ -69,8 +69,8 @@ inline constexpr HelpPage commandHelp[] = {
     {"Drone scenes and tuning", {
         {"drone2 additive dark seed 42", "Use classic, dark, bright, sacred, cosmic, minimal, industrial or nature on either slot."},
         {"drone2 additive dark key detected", "Wait for a usable pitch from bass, lead and pad. Use analyze stop to cancel detection."},
-        {"drone1 additive nature root a2", "Set the root with a note or 28 to 220 Hz. Add voices 1 through 6 to choose the voice count."},
-        {"drone2 additive dark tuning drift", "Choose just, equal or drift tuning. Use scale to override the scene's intervals."},
+        {"drone1 additive nature root a0", "Use an A0–A3 note or whole Hz from 28 to 220. The note a0 uses 27.5 Hz."},
+        {"drone2 additive dark tuning drift", "Choose just, equal or drift. Default is just, or equal with key detected."},
     }},
     {"Drone shaping and recall", {
         {"drone1 additive dark air 60", "Air, drift, time, bloom, space, sub and volume accept values from 0 to 100."},

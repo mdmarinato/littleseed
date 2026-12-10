@@ -26,7 +26,7 @@ Give each layer its own ID. Each sequenced instrument accepts IDs 1–8, with ei
 | `kick2 pause` / `kick2 play` | Hold or resume the track. |
 | `kick2 stop` | Stop and rewind the track. Use `kick2 play` to start it again. |
 | `kick2 del` | Delete the track and its settings, and free the channel. |
-| `pause` / `play` / `stop` | Pause, resume, or rewind the session. Session stop keeps configured tracks. Session play respects individual track pause and stop states. |
+| `pause` / `play` / `stop` | Pause, resume, or rewind the session. `stop` keeps configured tracks. **`stop()` (with parentheses) clears the tracks.** Session play respects individual track pause and stop states. |
 
 Both drones support the same track controls from `level` through `del`. Use **G0** on the Cardputer ADV for session stop.
 
@@ -42,7 +42,7 @@ Both drones support the same track controls from `level` through `del`. Use **G0
 
 Each sequenced instrument has its own part in each numbered pattern. Pattern variations and drone scenes are deterministic. Use `kit house2` to set the session pattern and `kick1 follow` to opt a track into that pattern. Launching an ID with an explicit pattern gives it its own pattern again. Launches and kit changes queue for the next bar during playback.
 
-Lead plays melody and pad plays chords. Try `lead1 pulse techno4` for a rounded square wave and `pad1 triangle techno4` for a softer harmonic sound. `synth` remains an alias for `sine`. The drum `808` sounds and the bass `303` and `808` sounds are circuit-inspired models. [Sound and calibration](references.md#sound-and-calibration)
+Lead plays melody and pad plays chords. Try `lead1 pulse techno4` for a rounded square wave with a fixed 50% duty cycle, and `pad1 triangle techno4` for a softer harmonic sound. `synth` is an alias for `sine`. The drum `808` sounds and the bass `303` and `808` sounds are circuit-inspired models. [Sound and calibration](references.md#sound-and-calibration)
 
 ## Drone scenes
 
@@ -60,18 +60,18 @@ drone1 load 0
 | --- | --- |
 | Mood | `classic`, `dark`, `bright`, `sacred`, `cosmic`, `minimal`, `industrial`, `nature` |
 | `seed` | 0–999999999. `cosmic1` through `cosmic5` default to seeds 1–5. |
-| `root` | 28–220 Hz or a note between A0 and A3, for example `a2` |
+| `root` | 28–220 Hz in whole numbers, or a note between A0 and A3. `root a0` uses 27.5 Hz. |
 | `key detected` | Wait for bass, lead or pad audio to establish a pitch. Leave out `root` when using detection. |
 | `voices` | 1–6 |
 | `scale` | `open`, `suspended`, `minor`, `major`, `stack`, `dark` |
-| `tuning` | `just`, `equal`, `drift`. Detection defaults to `equal`. |
+| `tuning` | `just`, `equal`, `drift`. The default is `just`, or `equal` with `key detected`. |
 | `air`, `drift`, `time`, `bloom`, `space`, `sub`, `volume` | 0–100 |
 | `journey`, `evolve` | 1–60 minutes and 0–600 seconds, respectively |
-| `safe` | `on` or `off`. Safe mode caps the scene's gain at 50%. |
+| `safe` | `on` or `off`. With `safe on`, scene `volume` values of 0–50 keep their normal gain, and higher values are capped at 50%. |
 
 `mutate` takes a value from 0 to 100 for a running scene. Each drone can save and load scene settings in slots 0–9 for the current session. Use `level` for the track fader. The `volume` option sets gain inside the scene.
 
-Use `analyze` to inspect the pitch of the sequenced mix. `analyze stop` freezes the last reading and cancels pending detection on both drones.
+`key detected` starts analysis as needed and uses one result to set the new scene's root. If there is no usable pitch from bass, lead or pad, the request waits and a scene that is already playing continues. With the sequencer idle, it can use a previously detected pitch. Use `analyze` to inspect the pitch of the sequenced mix. `analyze stop` freezes the last reading and cancels pending detection on both drones.
 
 ## Mixer and hotkeys
 

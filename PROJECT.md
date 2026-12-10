@@ -10,7 +10,7 @@
 | Priority | Work | Completion check |
 | --- | --- | --- |
 | Next | Validate the numbered build on Cardputer ADV | Verify Launcher install, fixed prompt, help paging, shortcuts, stacked tracks and both drones. Test pause, play, stop, delete and restart. |
-| Next | Measure audio on the device | Check speaker and headphones for headroom and timing. Measure peaks and underruns over an hour with a full mix. |
+| Next | Measure audio on the device | Check speaker and headphones for headroom and timing. Verify one hour of uninterrupted audio with eight sequencer channels and two six-voice drones with reverb. [Full-load procedure](docs/development.md#verify-audio-under-full-load-on-cardputer-adv) |
 | Next | Test direct flashing and recovery | Verify the merged flash image on hardware and record the Launcher recovery steps. |
 | After hardware validation | Submit to LauncherHub | Use the verified `littleseed.bin` with the catalog name `littleseed`, author `mdmarinato`, MIT license and Cardputer ADV support. [LauncherHub precedent](https://github.com/bmorcelli/Launcher/issues/485) |
 | Later | Extend sequencing and persistence | Add multi-bar chord progressions, seeded pitched variations and per-step velocity and timing. Save and restore custom shortcuts and drone scenes on device. Evaluate adaptive voice limits and stereo using the hardware measurements. |
