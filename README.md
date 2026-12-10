@@ -8,7 +8,7 @@ Command-driven drum machine, sequencer and drone synth for M5Stack Cardputer ADV
 
 The browser simulator runs the numbered-track audio engine and the ADV-emu virtual panel without installation. Use the ADV-emu firmware runner to boot the actual ESP32-S3 image with local QEMU. [Firmware emulation setup](docs/development.md#test-with-adv-emu)
 
-- **v0.2.0 preview** includes numbered tracks, two drone slots and the matching offline simulator. This guide covers the preview. [v0.2.0 release](https://github.com/mdmarinato/littleseed/releases/tag/v0.2.0)
+- **v0.2.0 preview** includes numbered tracks, two drone slots and the matching offline simulator. [v0.2.0 release](https://github.com/mdmarinato/littleseed/releases/tag/v0.2.0) · [Preview command guide](https://github.com/mdmarinato/littleseed/blob/v0.2.0/docs/commands.md)
 - **Stable v0.1.1** uses the original command syntax. [v0.1.1 release](https://github.com/mdmarinato/littleseed/releases/tag/v0.1.1) · [Stable guide](https://github.com/mdmarinato/littleseed/blob/v0.1.1/README.md)
 
 On the Cardputer ADV, open **WUI** in M5Launcher, then choose **Menu → OTA** in its browser interface. Upload the release application `.bin`. For offline playback, download `simulator.html` from the same release and open it in Chrome or Chromium. [M5Launcher 3.0.0](https://github.com/bmorcelli/Launcher/tree/3.0.0)

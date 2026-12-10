@@ -1,5 +1,7 @@
 # Command guide
 
+This guide covers the current source build, including custom scenes on both drone slots and the named lead and pad waveforms. [v0.2.0 preview command guide](https://github.com/mdmarinato/littleseed/blob/v0.2.0/docs/commands.md)
+
 ## Start playing
 
 Press **Enter** at `> littleseed start`. Launch tracks with `track_id engine pattern`. The terminal supplies the `> ` prompt.
