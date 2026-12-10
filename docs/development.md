@@ -61,7 +61,9 @@ Use `mix` to confirm eight active pads across both pages. Use `clear` to return 
 
 During the run, page through `mix` and return with `clear`. Submit `drone1 mutate 35` and `drone2 mutate 35`. Run `analyze` while the pads and both drones play, then start a replacement scene with `drone2 additive cosmic2 voices 6 space 100 bloom 100 journey 1 key detected`. Confirm the existing scene continues while detection is pending. Run `analyze` again after the new scene starts to exercise ongoing analysis. Record when these actions occur alongside any audio interruption.
 
-For a measured hardware pass, collect serial summaries from a diagnostic build. Record speaker underruns after the queue is primed, the worst audio block service time against its 11.61 ms budget (256 samples at 22,050 Hz), and minimum free internal heap in bytes. The timing goals are zero underruns and a worst block service time below 11.61 ms. Measure heap on the device before setting a memory floor. The current firmware build has no counters for these metrics.
+Open the Cardputer USB Serial/JTAG port to capture the `littleseed audio` summaries. The firmware reports active block count, mean and maximum service time in microseconds, whether the speaker queue reached two blocks, queue underruns after it was primed, rejected submissions, and minimum free internal heap in bytes. Service time includes command processing, PCM rendering, speaker submission and publishing the UI snapshot. Reports run outside the audio task. The counters cover the current boot.
+
+A 256-sample block at 22,050 Hz lasts about 11.61 ms. Target a worst service time below **8.707 ms**, about 75% of the interval. Record the mean and minimum heap with the test result. The software underrun counter measures the producer queue running empty after priming. Keep the one-hour check for uninterrupted audio at the actual output and require zero queue underruns and rejected submissions. The heap baseline and hardware result are pending.
 
 ## Offline simulator
 

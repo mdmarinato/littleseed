@@ -12,6 +12,7 @@ seed::KeyStatus key;
 seed::Hotkeys hotkeys;
 seed::StartupPrompt startup;
 bool hotkeyExecute;
+char grooveText[seed::grooveCount * sizeof(seed::GrooveList::rows[0]) + 1];
 static_assert(sizeof(seed::ChannelStatus) == 16 * sizeof(unsigned));
 static_assert(sizeof(seed::MixerStatus) == 132 * sizeof(unsigned));
 static_assert(sizeof(seed::DroneStatus) == 10 * sizeof(unsigned));
@@ -42,7 +43,16 @@ EXPORTED(seed_startup_ready) bool seed_startup_ready() { return startup.ready();
 
 EXPORTED(seed_submit) const char* seed_submit() {
     input[seed::lineCapacity - 1] = '\0';
-    return seed::message(terminal.submit(input));
+    const auto reply = terminal.submit(input);
+    if (reply != seed::Reply::Grooves) return seed::message(reply);
+    char* out = grooveText;
+    const auto list = terminal.grooveList();
+    for (const auto& row : list.rows) {
+        if (out != grooveText) *out++ = '\n';
+        for (const char* text = row; *text; ++text) *out++ = *text;
+    }
+    *out = '\0';
+    return grooveText;
 }
 
 EXPORTED(seed_render) float* seed_render() {

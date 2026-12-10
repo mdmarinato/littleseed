@@ -123,6 +123,12 @@ void writeEmulatorAudio(const int16_t (&samples)[emulatorBlockSize]) {
     audio(usbConsole, samples);
 }
 
+void writeHardwareReport(const char* text, unsigned length) {
+    if (usbConsole && usbConsole.availableForWrite() >= static_cast<int>(length)) {
+        usbConsole.write(text, length);
+    }
+}
+
 void runEmulator(Terminal& terminal) {
     SerialLine line;
     StartupPrompt startup;
@@ -140,6 +146,10 @@ void runEmulator(Terminal& terminal) {
             }
             const bool stopped = !terminal.status().running;
             reply = line.tooLong ? Reply::LineTooLong : terminal.submit(line.text);
+            if (reply == Reply::Grooves) {
+                const auto recipes = terminal.grooveList();
+                for (const auto& row : recipes.rows) Serial0.println(row);
+            }
             if (stopped) nextBlock = micros();
             screen(terminal, reply);
         }

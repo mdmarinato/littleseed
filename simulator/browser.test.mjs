@@ -209,6 +209,16 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await submit('stop()');
   await feedback('Stopped');
 
+  await submit('groove2 set techno broken seed 19; pad2 triangle groove2');
+  await feedback('Playing on beat 1');
+  await page.waitForFunction(() => document.querySelector('#mixer-channels').textContent.includes('pad2 · triangle · groove2'));
+  await submit('grooves');
+  await page.waitForFunction(() => document.querySelector('#feedback').textContent.includes('groove2 techno broken 19'));
+  await submit('groove2 del');
+  await page.waitForFunction(() => document.querySelector('#mixer-channels').textContent.includes('pad2 · triangle · frozen'));
+  await submit('stop()');
+  await feedback('Stopped');
+
   const virtualKey = name => page.locator(`#keypad [data-key="${name}"]`);
   await submit('kick(808)');
   await feedback('Playing on beat 1');

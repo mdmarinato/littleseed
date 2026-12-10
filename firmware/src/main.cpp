@@ -2,7 +2,10 @@
 #include <M5Cardputer.h>
 #include <utility/Keyboard/KeyboardReader/TCA8418.h>
 #include <freertos/queue.h>
+#include <esp_heap_caps.h>
+#include <cstdio>
 #include <cstring>
+#include "audio_stats.h"
 #include "terminal.h"
 #include "emulator.h"
 #include "pitch.h"
@@ -14,6 +17,7 @@ namespace {
 constexpr unsigned sampleRate = 22050;
 constexpr unsigned blockSize = seed::emulatorBlockSize;
 constexpr unsigned blockMicros = blockSize * 1000000 / sampleRate;
+constexpr unsigned serviceGoalMicros = blockSize * 750000 / sampleRate;
 constexpr unsigned speakerChannel = 0;
 constexpr unsigned columns = 36;
 constexpr unsigned promptY = 8;
@@ -27,6 +31,7 @@ struct ScreenState {
     seed::MixerStatus mixer;
     seed::DroneStatus drone;
     seed::KeyStatus key;
+    seed::GrooveList grooves{};
 };
 
 seed::Terminal terminal(sampleRate);
@@ -34,6 +39,7 @@ seed::StartupPrompt startup;
 seed::Hotkeys hotkeys;
 QueueHandle_t commands;
 QueueHandle_t screenStates;
+QueueHandle_t audioReports;
 M5Canvas canvas(&M5Cardputer.Display);
 seed::NativePanel nativePanel;
 bool emulated = false;
@@ -71,19 +77,25 @@ void play(void*) {
     unsigned revision = 0;
     auto reply = seed::Reply::Empty;
     uint32_t nextBlock = micros();
+    seed::GrooveList recipes;
+    seed::AudioStats stats;
 
     for (;;) {
-        if (!emulated && M5Cardputer.Speaker.isPlaying(speakerChannel) >= 2) {
+        const auto depthBefore = emulated ? 0u : M5Cardputer.Speaker.isPlaying(speakerChannel);
+        stats.observeDepth(depthBefore);
+        if (depthBefore >= 2) {
             vTaskDelay(1);
             continue;
         }
+        const uint32_t serviceStart = micros();
         Command command;
         while (xQueueReceive(commands, &command, 0) == pdTRUE) {
             reply = terminal.submit(command.line);
+            if (reply == seed::Reply::Grooves) recipes = terminal.grooveList();
             ++revision;
         }
         if (emulated && !terminal.status().running) {
-            ScreenState state{terminal.status(), reply, revision, terminal.mixerStatus(), terminal.droneStatus(), terminal.keyStatus()};
+            ScreenState state{terminal.status(), reply, revision, terminal.mixerStatus(), terminal.droneStatus(), terminal.keyStatus(), recipes};
             xQueueOverwrite(screenStates, &state);
             nextBlock = micros();
             vTaskDelay(1);
@@ -105,16 +117,44 @@ void play(void*) {
             reply = seed::Reply::DroneStarted;
             ++revision;
         }
+        unsigned depthAfter = 0;
+        bool accepted = true;
         if (emulated) {
             seed::writeEmulatorAudio(block);
-        } else if (M5Cardputer.Speaker.playRaw(block, blockSize, sampleRate, false, 1, speakerChannel)) {
-            slot = (slot + 1) % 3;
         } else {
-            vTaskDelay(1);
+            depthAfter = M5Cardputer.Speaker.isPlaying(speakerChannel);
+            accepted = M5Cardputer.Speaker.playRaw(block, blockSize, sampleRate, false, 1, speakerChannel);
+            if (accepted) slot = (slot + 1) % 3;
         }
-        ScreenState state{terminal.status(), reply, revision, terminal.mixerStatus(), terminal.droneStatus(), terminal.keyStatus()};
+        ScreenState state{terminal.status(), reply, revision, terminal.mixerStatus(), terminal.droneStatus(), terminal.keyStatus(), recipes};
         xQueueOverwrite(screenStates, &state);
+        if (!emulated) {
+            const bool stopped = stats.playing && !state.status.running;
+            const unsigned previousUnderruns = stats.queueUnderruns;
+            stats.record(state.status.running, depthBefore, depthAfter, accepted, micros() - serviceStart);
+            if (stopped || (stats.playing && (stats.blocks % 32 == 1 || stats.queueUnderruns != previousUnderruns))) {
+                xQueueOverwrite(audioReports, &stats);
+            }
+            if (!accepted) vTaskDelay(1);
+        }
     }
+}
+
+void reportAudio() {
+    static unsigned lastReport = 0, lastBlocks = 0;
+    const unsigned now = millis();
+    if (now - lastReport < 5000) return;
+    lastReport = now;
+    seed::AudioStats stats;
+    if (xQueuePeek(audioReports, &stats, 0) != pdTRUE || stats.blocks == lastBlocks) return;
+    lastBlocks = stats.blocks;
+    char text[200];
+    const auto heap = static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    const int length = std::snprintf(text, sizeof(text),
+        "littleseed audio blocks=%u mean_us=%u max_us=%u goal_us=%u block_us=%u primed=%u queue_underruns=%u rejected=%u min_internal_heap_bytes=%u\n",
+        stats.blocks, static_cast<unsigned>(stats.serviceTotal / stats.blocks), stats.serviceMax, serviceGoalMicros,
+        blockMicros, static_cast<unsigned>(stats.everPrimed), stats.queueUnderruns, stats.rejectedBlocks, heap);
+    if (length > 0 && static_cast<unsigned>(length) < sizeof(text)) seed::writeHardwareReport(text, length);
 }
 
 bool queue(const char* text) {
@@ -184,6 +224,12 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
                 canvas.print(channel.transport == 1 ? "Paused" : channel.transport == 2 ? "Stopped" :
                              channel.performanceTarget ? "Playing" : "Muted");
             }
+        }
+    } else if (state.reply == seed::Reply::Grooves && !hotkeys.isListing(padFeedback)) {
+        canvas.print("Groove recipes");
+        for (unsigned row = 0; row < seed::grooveCount; ++row) {
+            canvas.setCursor(8, 84 + row * 11);
+            canvas.print(state.grooves.rows[row]);
         }
     } else if (hotkeys.isListing(padFeedback)) {
         canvas.print("Hotkeys  Fn+; / Fn+.");
@@ -279,7 +325,8 @@ void setup() {
     canvas.createSprite(240, 135);
     commands = xQueueCreate(8, sizeof(Command));
     screenStates = xQueueCreate(1, sizeof(ScreenState));
-    if (!commands || !screenStates || (!emulated && !M5Cardputer.Speaker.begin()) ||
+    if (!emulated) audioReports = xQueueCreate(1, sizeof(seed::AudioStats));
+    if (!commands || !screenStates || (!emulated && (!audioReports || !M5Cardputer.Speaker.begin())) ||
         xTaskCreatePinnedToCore(play, "Audio", 12288, nullptr, 3, nullptr, 1) != pdPASS) {
         if (emulated) nativePanel.println("Audio initialization failed");
         else M5Cardputer.Display.println("Audio initialization failed");
@@ -409,10 +456,12 @@ void loop() {
     if ((redraw || live || displayedLive) && millis() - lastDraw >= 33) {
         lastDraw = millis();
         auto displayState = screen;
-        if (!visible && screen.reply != seed::Reply::Help && screen.reply != seed::Reply::Tracks) displayState.reply = seed::Reply::Empty;
+        if (!visible && screen.reply != seed::Reply::Help && screen.reply != seed::Reply::Tracks &&
+            screen.reply != seed::Reply::Grooves) displayState.reply = seed::Reply::Empty;
         draw(displayState, queueBusy && visible, visible ? padFeedback : nullptr, helpPage);
         redraw = false;
         displayedLive = live;
     }
+    if (!emulated) reportAudio();
     delay(2);
 }

@@ -36,6 +36,12 @@ inline constexpr HelpPage commandHelp[] = {
         {"kit house2 / kick1 follow", "Choose a shared pattern and opt individual tracks into it."},
         {"mix / clear", "Inspect track IDs, engines, patterns and levels, or return to the mixer."},
     }},
+    {"Numbered grooves", {
+        {"groove1 set house rolling seed 42", "Set a recipe. Four groove IDs are available for the session."},
+        {"bass1 303 groove1", "Attach a track to the recipe. Bound parts change together at the next bar."},
+        {"grooves", "List the four recipe slots and their committed settings."},
+        {"groove2 del", "Remove a recipe. Its tracks keep playing the last generated part."},
+    }},
     {"Mixer and master", {
         {"kick2 level 35 / kick2 send 20", "Set a track level or its send to the shared delay from 0 to 100."},
         {"kick2 mute / kick2 unmute", "Silence or restore a track while its pattern advances. Add 2s for a sequencer fade."},

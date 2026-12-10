@@ -1,4 +1,5 @@
 #include "../firmware/src/terminal.h"
+#include "../firmware/src/audio_stats.h"
 
 #include <cassert>
 #include <cmath>
@@ -589,6 +590,77 @@ void sessionHarmony() {
     assert(!live.status().queued);
 }
 
+void numberedGrooves() {
+    Terminal session(rate);
+    assert(session.submit("grooves") == Reply::Grooves);
+    assert(std::string(session.grooveList().rows[0]) == "groove1 house straight 0");
+    assert(std::string(session.grooveList().rows[1]) == "groove2 Empty");
+    assert(session.submit("pad1 triangle groove2") == Reply::GrooveUnavailable);
+    assert(session.submit("groove4 set subculture straight seed 999999999") == Reply::Updated);
+    assert(std::string(session.grooveList().rows[3]) == "groove4 subculture straight 999999999");
+    assert(session.submit("groove4 del") == Reply::Updated);
+    assert(session.submit("tempo 240; groove1 set house rolling seed 42; groove2 set garage straight seed 19; "
+                          "kick1 808 groove1; bass1 303 groove1; pad1 triangle groove2; clap1 808 house2") == Reply::Started);
+    auto before = session.mixerStatus();
+    assert(std::string(seed::patternName(before.channels[0].pattern)) == "groove1");
+    assert(std::string(seed::patternName(before.channels[2].pattern)) == "groove2");
+    assert(!(before.channels[0].stepsLow & before.channels[1].stepsLow));
+    assert(session.submit("groove1 set house broken seed 42") == Reply::QueuedBar);
+    render(session, rate - 1);
+    const auto waiting = session.mixerStatus();
+    assert(waiting.channels[0].stepsLow == before.channels[0].stepsLow &&
+           waiting.channels[1].stepsLow == before.channels[1].stepsLow);
+    render(session, 4);
+    const auto after = session.mixerStatus();
+    assert(!session.status().queued);
+    assert(after.channels[0].stepsLow != before.channels[0].stepsLow &&
+           after.channels[1].stepsLow != before.channels[1].stepsLow);
+    assert(!(after.channels[0].stepsLow & after.channels[1].stepsLow));
+    for (unsigned i = 2; i < 4; ++i) assert(after.channels[i].stepsLow == before.channels[i].stepsLow);
+    assert(session.submit("groove1 del; groove1 set techno rolling seed 91") == Reply::QueuedBar);
+    render(session, rate);
+    const auto frozen = session.mixerStatus();
+    assert(std::string(seed::patternName(frozen.channels[0].pattern)) == "frozen");
+    assert(frozen.channels[0].stepsLow == after.channels[0].stepsLow);
+    assert(frozen.channels[1].stepsLow == after.channels[1].stepsLow);
+    assert(session.submit("stop()") == Reply::Stopped);
+    assert(std::string(session.grooveList().rows[0]) == "groove1 techno rolling 91");
+    assert(session.submit("groove2 del; pad1 triangle groove2") == Reply::GrooveUnavailable);
+    assert(std::string(session.grooveList().rows[1]) == "groove2 garage straight 19");
+    assert(session.submit("groove1 del") == Reply::Updated);
+    assert(std::string(session.grooveList().rows[0]) == "groove1 house straight 0");
+
+    Terminal legacy(rate), numbered(rate);
+    assert(legacy.submit("groove(house,variation=rolling,seed=42) && kick(groove,808) && bass(groove,303)") == Reply::Started);
+    assert(numbered.submit("groove1 set house rolling seed 42; kick1 808 groove1; bass1 303 groove1") == Reply::Started);
+    for (unsigned i = 0; i < rate; ++i) assert(legacy.sample() == numbered.sample());
+
+    Terminal full(rate);
+    assert(full.submit("pad1 pulse groove1; pad2 pulse groove1; pad3 pulse groove1; pad4 pulse groove1; "
+                       "pad5 pulse groove1; pad6 pulse groove1; pad7 pulse groove1; pad8 pulse groove1") == Reply::Started);
+    assert(full.submit("groove1 set house rolling seed 42; pad1 level 30; pad2 level 30; pad3 level 30; "
+                       "pad4 level 30; pad5 level 30; pad6 level 30; pad7 level 30") == Reply::QueuedBar);
+    assert(full.submit("groove2 set techno broken") == Reply::QueueFull);
+}
+
+void audioStats() {
+    seed::AudioStats stats;
+    stats.record(false, 0, 0, true, 1000);
+    stats.record(true, 0, 0, true, 2000);
+    stats.observeDepth(2);
+    stats.record(true, 1, 0, false, 5000);
+    stats.record(true, 0, 0, true, 6000);
+    assert(stats.blocks == 3 && stats.serviceTotal == 13000 && stats.serviceMax == 6000);
+    assert(stats.queueUnderruns == 1 && stats.rejectedBlocks == 1);
+    stats.observeDepth(2);
+    stats.record(false, 1, 0, true, 10000);
+    stats.record(true, 0, 0, true, 1000);
+    assert(stats.queueUnderruns == 1 && stats.serviceMax == 6000);
+    stats.observeDepth(2);
+    stats.record(true, 0, 0, true, 1000);
+    assert(stats.queueUnderruns == 2);
+}
+
 int main() {
     parser();
     startupPrompt();
@@ -601,6 +673,8 @@ int main() {
     independentTracks();
     trackEffects();
     mixerAndGroove();
+    numberedGrooves();
+    audioStats();
     performanceCues();
     dronesAndPads();
     liveKeyDetection();

@@ -1,6 +1,6 @@
 # Command guide
 
-This guide covers the current source build, including custom scenes on both drone slots and the named lead and pad waveforms. [v0.2.0 preview command guide](https://github.com/mdmarinato/littleseed/blob/v0.2.0/docs/commands.md)
+This guide covers the v0.3.0 preview, including numbered groove recipes and custom scenes on both drone slots. [v0.2.0 command guide](https://github.com/mdmarinato/littleseed/blob/v0.2.0/docs/commands.md)
 
 ## Start playing
 
@@ -44,9 +44,28 @@ Both drones support the same track controls from `level` through `del`. Use **G0
 
 Each sequenced instrument has its own part in each numbered pattern. Pattern variations and drone scenes are deterministic. Use `kit house2` to set the session pattern and `kick1 follow` to opt a track into that pattern. Launching an ID with an explicit pattern gives it its own pattern again. Launches and kit changes queue for the next bar during playback.
 
-The numbered `kit house2` selects a sequence. For legacy calls, `kit(303)` selects default sounds. In the fixed bank, clap and snare share a rhythm. House uses identical steps for both hats, and techno's open hat steps are a subset of its closed hat steps. The voices sound together on shared steps. Print the exact one-based steps with `python3 tools/generate-patterns.py --markdown`.
+The numbered `kit house2` selects a sequence. For legacy calls, `kit(303)` selects default sounds. The fixed bank intentionally retains overlapping layers. Clap and snare share a rhythm, house uses identical steps for both hats, and techno's open hat steps are a subset of its closed hat steps. Each voice plays its own envelope on shared steps. Print the exact one-based steps with `python3 tools/generate-patterns.py --markdown`.
 
 Lead plays melody and pad plays chords. Try `lead1 pulse techno4` for a rounded square wave with a fixed 50% duty cycle, and `pad1 triangle techno4` for a softer harmonic sound. `synth` is an alias for `sine`. The drum `808` sounds and the bass `303` and `808` sounds are circuit-inspired models. [Sound and calibration](references.md#sound-and-calibration)
+
+## Numbered grooves
+
+A groove recipe generates a part for each sequenced instrument. Use a groove ID in the pattern position of a numbered track.
+
+```text
+groove1 set house rolling seed 42
+groove2 set techno broken seed 19
+kick1 808 groove1; bass1 303 groove1
+closed_hat1 808 groove2
+pad1 triangle house2
+grooves
+```
+
+There are four recipe slots. `grooves` lists their committed settings. Families are `house`, `techno`, `garage`, `psytrance`, and `subculture`. Variations are `straight`, `rolling`, and `broken`. The seed takes whole numbers from 0 to 999999999. With only a family specified, the recipe uses `straight` and seed 0. Slot 1 starts with `house straight seed 0`.
+
+Each recipe edit occupies one action in the eight-action queue, regardless of how many tracks use it. During playback, `groove1 set house broken seed 42` replaces every bound part together at the next bar. The terminal prepares the new steps when it accepts the command. Tracks using another recipe or a fixed pattern keep their parts. The generated bass avoids its recipe's kick steps. A kick playing another pattern can still overlap. A different seed can leave some parts unchanged.
+
+`groove2 del` detaches its tracks and keeps their current steps, cycle, swing and pitches. The mixer labels those parts `frozen`. Recreating a recipe leaves frozen tracks detached. Deleting `groove1` restores its default recipe for future launches. Other deleted slots become empty. Launching a track on an empty slot or with an empty generated part reports an error. Recipe settings last for the session. `stop()` clears the tracks and keeps the recipe settings. [Legacy groove compatibility](legacy-commands.md#generated-patterns)
 
 ## Drone scenes
 

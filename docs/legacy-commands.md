@@ -54,4 +54,6 @@ Up to 12 terminal pads last for the session. Use one alphanumeric key with modif
 
 `groove(family=house,variation=rolling,seed=42)` generates a shared arrangement for instruments set to `pattern=groove`. Families are `house`, `techno`, `garage`, `psytrance` and `subculture`. Variations are `straight`, `rolling` and `broken`. Manual layers can play alongside generated layers.
 
+The legacy `groove(...)` call edits `groove1`, and `pattern=groove` attaches the original slot for that instrument to `groove1`. Both forms can share the same recipe with numbered tracks. [Numbered groove commands](commands.md#numbered-grooves)
+
 Built-in patterns such as `house` are fixed. With a generated pattern, reuse the family, variation and seed to reproduce the rhythm. Changing the seed can leave a part unchanged. For example, `straight` and `rolling` use the base kick rhythm with any seed, and `broken` changes its hits. The generated bass avoids the recipe's kick steps. A manually selected kick or a kick on a fixed pattern can still overlap the bass.
