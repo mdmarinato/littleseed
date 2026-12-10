@@ -14,7 +14,7 @@ body { margin: 0; color: var(--text); background: var(--background); }
 .workbench {
   display: grid;
   grid-template-columns: minmax(0, 720px) minmax(330px, 432px);
-  align-items: center;
+  align-items: start;
   gap: clamp(18px, 3vw, 44px);
   max-width: 1248px;
   margin-inline: auto;
@@ -27,21 +27,25 @@ body { margin: 0; color: var(--text); background: var(--background); }
 #keypad .key[aria-pressed="true"] { outline: 2px solid var(--accent); }
 .terminal { background: var(--panel); border: 1px solid var(--line); padding: clamp(16px, 3vw, 28px); }
 .transport { color: var(--accent); }
-.status:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--muted); margin-bottom: 12px; font-size: 13px; }
+.status:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--muted); margin-top: 12px; font-size: 13px; }
 #prompt {
   display: flex;
   align-items: center;
   border: 1px solid var(--line);
   background: #0e150e;
   min-width: 0;
+  gap: 1ch;
 }
 #prompt:focus-within { border-color: var(--accent); }
 label { color: var(--accent); padding-left: 12px; }
 input { font: inherit; flex: 1; min-width: 0; padding: 12px 8px 12px 0; border: 0; outline: 0; color: var(--text); background: transparent; }
-#feedback { padding-top: 12px; color: var(--muted); font-size: 13px; }
-#help code { display: block; color: var(--accent); margin-top: 5px; }
-#help code.inline-command { display: inline; }
-#help p { margin: 12px 0; }
+#feedback { white-space: pre-wrap; overflow-wrap: anywhere; padding-top: 12px; color: var(--muted); font-size: 13px; }
+#help code { color: var(--accent); overflow-wrap: anywhere; }
+#help a { color: var(--accent); text-underline-offset: .2em; }
+#help h3 { margin: 16px 0 6px; }
+#help dl { margin: 0; }
+#help dt { border-top: 1px solid var(--line); padding-top: 6px; }
+#help dd { margin: 3px 0 8px; line-height: 1.45; }
 #mixer-feedback { margin-top: 10px; font-size: 12px; }
 #mixer-channels { margin: 0 0 6px; padding-left: 21px; }
 #mixer-channels li { padding-right: 6px; line-height: 1.55; }

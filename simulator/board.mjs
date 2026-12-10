@@ -35,9 +35,10 @@ export function mountBoard(sendKey, stop, pressPad) {
             else if (key === 'opt') opt = !opt;
             else if (!consumed) {
                 const modifiers = (fn ? 1 : 0) | (ctrl ? 2 : 0) | (shift ? 4 : 0) | (alt ? 8 : 0) | (opt ? 16 : 0);
-                const held = keyboard.pressedKeys().filter(value => /^[a-z0-9]$/.test(value));
-                if (/^[a-z0-9]$/.test(key) && held.length <= 2 && pressPad(modifiers, ...held)) consumed = true;
+                const held = keyboard.pressedKeys().filter(value => /^[a-z0-9=-]$/.test(value));
+                if (/^[a-z0-9=-]$/.test(key) && held.length <= 2 && pressPad(modifiers, ...held)) consumed = true;
                 else if (key === 'enter') sendKey('Enter');
+                else if (key === 'tab') sendKey('Tab');
                 else if (key === 'del') sendKey('Backspace');
                 else if (key === 'space') sendKey(' ');
                 else if (fn && key === ';') sendKey('ArrowUp');
@@ -66,27 +67,42 @@ export function mountBoard(sendKey, stop, pressPad) {
                 display.setTextColor(color);
                 display.print(text);
             };
-            if (status.drone) {
-                const drone = status.drone;
-                print(8, 8, `${drone.root} Hz   ${drone.mood}   ${drone.phase}`);
-                print(8, 24, `SEED ${drone.seed}   ${drone.voices} VOICES`);
-            } else if (status.running) {
-                print(8, 8, `${status.bpm} BPM   ${status.bar}.${status.beat}   ${status.queued ? 'QUEUED' : 'PLAYING'}`);
-                if (status.ramping) print(8, 24, `CUTOFF ${status.cutoff} > ${status.target}`);
-            }
-            const promptY = status.running ? 45 : 8;
+            const promptY = 8;
+            const inputX = 18;
             print(8, promptY, '>', 0xbfed);
-            const columns = 37;
+            const columns = 36;
             const cursorRow = Math.floor(cursor / columns);
             const firstRow = Math.max(0, cursorRow - 2);
             for (let row = firstRow; row < firstRow + 3 && row * columns < line.length; ++row) {
                 const offset = row * columns;
-                print(13, promptY + 11 * (row - firstRow), line.slice(offset, offset + columns), 0xffff);
+                print(inputX, promptY + 11 * (row - firstRow), line.slice(offset, offset + columns), 0xffff);
             }
-            const caret = 13 + (cursor % columns) * 5;
+            const caret = inputX + (cursor % columns) * 5;
             const caretY = promptY + 9 + 11 * (cursorRow - firstRow);
             display.drawLine(caret, caretY, caret + 4, caretY, 0xbfed);
             if (feedback) print(8, promptY + 38, feedback.slice(0, 37), 0xad75);
+            const tracks = status.mixer?.channels ?? [];
+            if (status.mixer) {
+                print(8, 72, `${status.bpm} BPM  Master ${status.mixer.masterLevel}%  ${status.softClip ? 'Soft clip' : 'Hard clip'}`);
+            }
+            if (status.running || status.paused) {
+                tracks.forEach((track, index) => print(8 + (index % 2) * 116, 86 + Math.floor(index / 2) * 10,
+                    `${track.name}${track.trackId || ''}${track.transport === 1 ? ' Paused' : track.transport === 2 ? ' Stopped' : track.performanceTarget === 0 ? ' Muted' : ''}`));
+                let row = tracks.length;
+                if (status.drone || status.droneTrack) {
+                    print(8 + (row % 2) * 116, 86 + Math.floor(row / 2) * 10,
+                        `${status.droneTrack ? 'drone1' : 'Drone'} ${status.droneTransport === 1 ? 'Paused' :
+                            status.droneTransport === 2 ? 'Stopped' : status.droneMuted ? 'Muted' : 'Playing'}`);
+                    ++row;
+                }
+                if (status.extraDroneState) {
+                    print(8 + (row % 2) * 116, 86 + Math.floor(row / 2) * 10,
+                        `drone2 ${['', 'Playing', 'Paused', 'Stopped', 'Muted'][status.extraDroneState]}`);
+                    ++row;
+                }
+                if (row < 10) print(row === 9 ? 120 : 8, 126,
+                    status.paused ? 'Paused' : `Bar ${status.bar} Beat ${status.beat}`);
+            }
         }
     };
 }

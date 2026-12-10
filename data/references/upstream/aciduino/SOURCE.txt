@@ -1,3 +1,4 @@
 Repository: https://github.com/midilab/aciduino
 Revision: 9f5f972529ee3ea69038b421a2a653397776828e
-Files: upstream README.md and LICENSE
+Archived file: upstream LICENSE
+See the pinned revision for the upstream README.

@@ -7,6 +7,7 @@
 #include "emulator.h"
 #include "pitch.h"
 #include "native_panel.h"
+#include "command_help.h"
 
 namespace {
 
@@ -14,7 +15,9 @@ constexpr unsigned sampleRate = 22050;
 constexpr unsigned blockSize = seed::emulatorBlockSize;
 constexpr unsigned blockMicros = blockSize * 1000000 / sampleRate;
 constexpr unsigned speakerChannel = 0;
-constexpr unsigned columns = 37;
+constexpr unsigned columns = 36;
+constexpr unsigned promptY = 8;
+constexpr unsigned inputX = 20;
 
 struct Command { char line[seed::lineCapacity]; };
 struct ScreenState {
@@ -134,36 +137,9 @@ void erase() {
     --length;
 }
 
-void draw(const ScreenState& state, bool busy, const char* padFeedback) {
+void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned helpPage) {
     canvas.fillScreen(0x0861);
     canvas.setTextSize(1);
-    canvas.setTextColor(0xbfed);
-    canvas.setTextColor(0xdedb);
-    canvas.setCursor(8, 8);
-    const auto& status = state.status;
-    if (state.drone.active) {
-        canvas.printf("%u Hz   %s   %s", state.drone.root, seed::droneMoodName(state.drone.mood), seed::dronePhaseName(state.drone.phase));
-    } else if (status.running) {
-        canvas.printf("%u BPM   %02u.%u   PLAYING", status.bpm, status.bar, status.beat);
-    }
-    canvas.setCursor(8, 24);
-    if (state.drone.active) canvas.printf("SEED %u   %u VOICES", state.drone.seed, state.drone.voices);
-    else if (status.ramping) canvas.printf("CUTOFF %u > %u", status.cutoff, status.target);
-    else if (state.key.listening) {
-        if (state.key.mode) canvas.printf("KEY %s %s", seed::pitchName(state.key.tonic), state.key.mode == seed::KeyMajor ? "major" : "minor");
-        else if (state.key.note < 128) canvas.printf("NOTE %s%u   SCALE UNCLEAR", seed::pitchName(state.key.note % 12), state.key.note / 12 - 1);
-        else canvas.print("LISTENING FOR KEY");
-    }
-    else if (status.running) {
-        for (unsigned i = 0; i < seed::mixerChannels; ++i) {
-            if (state.mixer.channels[i].instrument) {
-                canvas.printf("%u:%c ", i + 1, *seed::instrumentName(state.mixer.channels[i].instrument));
-            }
-        }
-    }
-    if (status.queued) canvas.print("   [QUEUED]");
-
-    const unsigned promptY = status.running || state.key.listening ? 45 : 8;
     canvas.setTextColor(0xbfed);
     canvas.setCursor(8, promptY);
     canvas.print(">");
@@ -172,22 +148,90 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback) {
     const unsigned firstRow = cursorRow > 2 ? cursorRow - 2 : 0;
     const unsigned first = firstRow * columns;
     for (unsigned i = first; i < length && i < first + 3 * columns; ++i) {
-        canvas.setCursor(14 + 6 * (i % columns), promptY + 11 * (i / columns - firstRow));
+        canvas.setCursor(inputX + 6 * (i % columns), promptY + 11 * (i / columns - firstRow));
         canvas.write(line[i]);
     }
-    canvas.drawFastHLine(14 + 6 * (cursor % columns), promptY + 9 + 11 * (cursorRow - firstRow), 5, 0xbfed);
+    canvas.drawFastHLine(inputX + 6 * (cursor % columns), promptY + 9 + 11 * (cursorRow - firstRow), 5, 0xbfed);
 
     canvas.setTextColor(0xad75);
     canvas.setCursor(8, promptY + 38);
     if (busy) canvas.print("Audio queue busy. Try again.");
-    else if (padFeedback) canvas.print(padFeedback);
-    else if (state.reply == seed::Reply::Help) canvas.print("kit(808)  kick(techno,808)");
+    else if (padFeedback && !hotkeys.isListing(padFeedback)) canvas.print(padFeedback);
     else if (state.revision && state.reply != seed::Reply::Stopped) canvas.print(seed::message(state.reply));
-    if (state.reply == seed::Reply::Help && !padFeedback) {
-        canvas.setCursor(8, promptY + 51);
-        canvas.print("bass(303)  clap()  stop()");
-        canvas.setCursor(8, promptY + 64);
-        canvas.print("ENTER run   FN+; recall   G0 stop");
+    canvas.setCursor(8, 72);
+    canvas.setTextColor(0xdedb);
+    if (state.reply == seed::Reply::Help && !hotkeys.isListing(padFeedback)) {
+        const auto& page = seed::commandHelp[helpPage];
+        canvas.printf("%u/%u  %s", helpPage + 1, seed::helpPageCount, page.title);
+        for (unsigned i = 0; i < 4; ++i) {
+            canvas.setCursor(8, 84 + i * 10);
+            canvas.print(page.entries[i].example);
+        }
+        canvas.setCursor(8, 125);
+        canvas.setTextColor(0xad75);
+        canvas.print("Fn+; / Fn+.  Browse help");
+    } else if (state.reply == seed::Reply::Tracks && !hotkeys.isListing(padFeedback)) {
+        canvas.print("Tracks  Fn+; / Fn+.");
+        for (unsigned i = 0; i < 4; ++i) {
+            const auto& channel = state.mixer.channels[(helpPage % 2) * 4 + i];
+            if (!channel.instrument) continue;
+            canvas.setCursor(8, 84 + i * 11);
+            canvas.printf("%s", seed::instrumentName(channel.instrument));
+            if (channel.trackId) canvas.printf("%u", channel.trackId);
+            canvas.printf(" %s %s %u%%", seed::soundName(channel.sound), seed::patternName(channel.pattern), channel.level);
+            if (channel.trackId) {
+                canvas.setCursor(191, 84 + i * 11);
+                canvas.print(channel.transport == 1 ? "Paused" : channel.transport == 2 ? "Stopped" :
+                             channel.performanceTarget ? "Playing" : "Muted");
+            }
+        }
+    } else if (hotkeys.isListing(padFeedback)) {
+        canvas.print("Hotkeys  Fn+; / Fn+.");
+        const char* row = padFeedback;
+        for (unsigned i = 0; i < helpPage * 4 && *row; ++i) {
+            while (*row && *row++ != '\n') {}
+        }
+        for (unsigned i = 0; i < 4 && *row; ++i) {
+            canvas.setCursor(8, 84 + 11 * i);
+            for (unsigned column = 0; *row && *row != '\n'; ++column, ++row) {
+                if (column < 37) canvas.write(*row);
+            }
+            if (*row == '\n') ++row;
+        }
+    } else {
+        const auto& status = state.status;
+        if (startup.ready()) {
+            canvas.printf("%u BPM  Master %u%%  %s", status.bpm, state.mixer.masterLevel,
+                          status.softClip ? "Soft clip" : "Hard clip");
+        }
+        unsigned row = 0;
+        if (status.running || status.paused) {
+            for (const auto& channel : state.mixer.channels) {
+                if (!channel.instrument) continue;
+                canvas.setCursor(8 + (row % 2) * 116, 86 + (row / 2) * 10);
+                canvas.print(seed::instrumentName(channel.instrument));
+                if (channel.trackId) canvas.printf("%u", channel.trackId);
+                canvas.print(channel.transport == 1 ? " Paused" : channel.transport == 2 ? " Stopped" :
+                             channel.performanceTarget ? "" : " Muted");
+                ++row;
+            }
+            const auto drawDrone = [&](const char* name, unsigned transport) {
+                canvas.setCursor(8 + (row % 2) * 116, 86 + (row / 2) * 10);
+                canvas.printf("%s %s", name, transport == 2 ? "Paused" : transport == 3 ? "Stopped" :
+                              transport == 4 ? "Muted" : "Playing");
+                ++row;
+            };
+            if (state.drone.active || status.droneTrack) {
+                drawDrone(status.droneTrack ? "drone1" : "Drone", status.droneTransport == 1 ? 2u :
+                          status.droneTransport == 2 ? 3u : status.droneMuted ? 4u : 1u);
+            }
+            if (status.extraDroneState) drawDrone("drone2", status.extraDroneState);
+        }
+        if (row < 10) {
+            canvas.setCursor(row == 9 ? 120 : 8, 126);
+            if (status.paused) canvas.print("Paused");
+            else if (status.running) canvas.printf("Bar %u Beat %u", status.bar, status.beat);
+        }
     }
     auto* display = emulated ? static_cast<lgfx::LGFX_Device*>(&nativePanel) : &M5Cardputer.Display;
     canvas.pushSprite(display, 0, 0);
@@ -236,7 +280,7 @@ void setup() {
     commands = xQueueCreate(8, sizeof(Command));
     screenStates = xQueueCreate(1, sizeof(ScreenState));
     if (!commands || !screenStates || (!emulated && !M5Cardputer.Speaker.begin()) ||
-        xTaskCreatePinnedToCore(play, "Audio", 6144, nullptr, 3, nullptr, 1) != pdPASS) {
+        xTaskCreatePinnedToCore(play, "Audio", 12288, nullptr, 3, nullptr, 1) != pdPASS) {
         if (emulated) nativePanel.println("Audio initialization failed");
         else M5Cardputer.Display.println("Audio initialization failed");
         while (true) delay(1000);
@@ -245,11 +289,12 @@ void setup() {
 
 void loop() {
     static char previousWord[seed::lineCapacity]{};
-    static bool previousEnter = false, previousBackspace = false;
+    static bool previousEnter = false, previousBackspace = false, previousTab = false;
     static bool previousUp = false, previousDown = false, previousLeft = false, previousRight = false;
     static bool queueBusy = false;
     static bool padHeld = false;
     static bool redraw = true, displayedLive = false;
+    static unsigned helpPage = 0, feedbackSince = 0;
     static const char* padFeedback = nullptr;
     static ScreenState screen{{130, 1, 1, 40, 40, false, false, false, 0}, seed::Reply::Empty, 0, {}, {}, {}};
 
@@ -273,7 +318,7 @@ void loop() {
         stopPressed = M5Cardputer.BtnA.wasPressed();
     }
     if (stopPressed && startup.ready()) {
-        queueBusy = !queue("stop()");
+        queueBusy = !queue("stop");
         redraw = true;
     }
     const auto& keys = M5Cardputer.Keyboard.keysState();
@@ -286,7 +331,7 @@ void loop() {
         unsigned keyCount = 0;
         for (const auto& position : M5Cardputer.Keyboard.keyList()) {
             const char raw = M5Cardputer.Keyboard.getKeyValue(position).value_first;
-            if ((raw >= 'a' && raw <= 'z') || (raw >= '0' && raw <= '9')) {
+            if ((raw >= 'a' && raw <= 'z') || (raw >= '0' && raw <= '9') || (keys.fn && (raw == '=' || raw == '-'))) {
                 if (keyCount < 2) chord[keyCount] = raw;
                 ++keyCount;
             }
@@ -294,8 +339,13 @@ void loop() {
         const auto match = startup.ready() && keyCount <= 2 ? hotkeys.match(modifiers, chord[0], chord[1]) : seed::Hotkeys::Match{nullptr, false};
         const bool triggerPad = match.command && !padHeld;
         if (triggerPad) {
-            setLine(match.command);
-            padFeedback = "Hotkey loaded";
+            if (match.execute && keyCount == 1 && (chord[0] == '=' || chord[0] == '-')) {
+                queueBusy = !queue(match.command);
+                padFeedback = nullptr;
+            } else {
+                setLine(match.command);
+                padFeedback = "Hotkey loaded";
+            }
             padHeld = true;
         } else if (!padHeld) {
             for (char character : keys.word) {
@@ -308,12 +358,34 @@ void loop() {
         previousWord[count] = '\0';
 
         if (keys.backspace && !previousBackspace) erase();
-        if (keys.up && !previousUp) recall(true);
-        if (keys.down && !previousDown) recall(false);
+        if (keys.tab && !previousTab && startup.ready() && cursor == length && seed::completeCommand(line)) {
+            length = cursor = std::strlen(line);
+        }
+        previousTab = keys.tab;
+        if (keys.up && !previousUp) {
+            if (!length && hotkeys.isListing(padFeedback)) {
+                helpPage = (helpPage + 2) % 3;
+            } else if (!length && screen.reply == seed::Reply::Tracks) {
+                helpPage = (helpPage + 1) % 2;
+            } else if (!length && screen.reply == seed::Reply::Help) {
+                helpPage = (helpPage + seed::helpPageCount - 1) % seed::helpPageCount;
+            } else recall(true);
+        }
+        if (keys.down && !previousDown) {
+            if (!length && hotkeys.isListing(padFeedback)) {
+                helpPage = (helpPage + 1) % 3;
+            } else if (!length && screen.reply == seed::Reply::Tracks) {
+                helpPage = (helpPage + 1) % 2;
+            } else if (!length && screen.reply == seed::Reply::Help) {
+                helpPage = (helpPage + 1) % seed::helpPageCount;
+            } else recall(false);
+        }
         if (keys.left && !previousLeft && cursor) --cursor;
         if (keys.right && !previousRight && cursor < length) ++cursor;
-        if (((keys.enter && !previousEnter) || (triggerPad && match.execute)) && length) {
+        if (((keys.enter && !previousEnter) || (triggerPad && match.execute && chord[0] != '=' && chord[0] != '-')) && length) {
             submitLine(line, queueBusy, padFeedback);
+            feedbackSince = millis();
+            if (hotkeys.isListing(padFeedback)) helpPage = 0;
         }
         previousEnter = keys.enter;
         previousBackspace = keys.backspace;
@@ -325,12 +397,20 @@ void loop() {
 
     const unsigned previousRevision = screen.revision;
     xQueuePeek(screenStates, &screen, 0);
-    redraw |= screen.revision != previousRevision;
+    if (screen.revision != previousRevision && (screen.reply == seed::Reply::Help || screen.reply == seed::Reply::Tracks)) helpPage = 0;
+    if (screen.revision != previousRevision) feedbackSince = millis();
+    const bool feedbackExpired = millis() - feedbackSince >= 2800;
+    const bool visible = !feedbackExpired || hotkeys.isListing(padFeedback);
+    static bool lastFeedbackVisible = false;
+    redraw |= screen.revision != previousRevision || visible != lastFeedbackVisible;
+    lastFeedbackVisible = visible;
     const bool live = screen.status.running || screen.key.listening;
     static unsigned lastDraw = 0;
     if ((redraw || live || displayedLive) && millis() - lastDraw >= 33) {
         lastDraw = millis();
-        draw(screen, queueBusy, padFeedback);
+        auto displayState = screen;
+        if (!visible && screen.reply != seed::Reply::Help && screen.reply != seed::Reply::Tracks) displayState.reply = seed::Reply::Empty;
+        draw(displayState, queueBusy && visible, visible ? padFeedback : nullptr, helpPage);
         redraw = false;
         displayedLive = live;
     }

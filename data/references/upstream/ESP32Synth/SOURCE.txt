@@ -1,3 +1,4 @@
 Repository: https://github.com/danilogcrf2-oss/ESP32Synth
 Revision: e9df78308008922310b09f0c308d986884ee1021
-Files: upstream README.md and LICENSE
+Archived file: upstream LICENSE
+See the pinned revision for the upstream README.

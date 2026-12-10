@@ -1,28 +1,29 @@
 # littleseed
 
-Command-line drum machine, sequencer and drone synth for M5Stack Cardputer ADV.
+Command-driven drum machine, sequencer and drone synth for M5Stack Cardputer ADV.
 
-[Play numbered tracks online](https://mdmarinato.github.io/adv-emu/littleseed/) · [Install on Cardputer ADV](#quick-start) · [Download the stable offline simulator](https://github.com/mdmarinato/littleseed/releases/latest/download/simulator.html) · [ADV-emu firmware runner](https://mdmarinato.github.io/adv-emu/)
+## Play or download
+
+[Play in the browser](https://mdmarinato.github.io/adv-emu/littleseed/) · [ADV-emu firmware runner](https://mdmarinato.github.io/adv-emu/)
+
+The browser simulator runs the numbered-track audio engine and the ADV-emu virtual panel without installation. Use the ADV-emu firmware runner to boot the actual ESP32-S3 image with local QEMU. [Firmware emulation setup](docs/development.md#test-with-adv-emu)
+
+- **v0.2.0 preview** includes numbered tracks, two drone slots and the matching offline simulator. This guide covers the preview. [v0.2.0 release](https://github.com/mdmarinato/littleseed/releases/tag/v0.2.0)
+- **Stable v0.1.1** uses the original command syntax. [v0.1.1 release](https://github.com/mdmarinato/littleseed/releases/tag/v0.1.1) · [Stable guide](https://github.com/mdmarinato/littleseed/blob/v0.1.1/README.md)
+
+On the Cardputer ADV, open **WUI** in M5Launcher, then choose **Menu → OTA** in its browser interface. Upload the release application `.bin`. For offline playback, download `simulator.html` from the same release and open it in Chrome or Chromium. [M5Launcher 3.0.0](https://github.com/bmorcelli/Launcher/tree/3.0.0)
 
 ## Quick start
 
-1. Download the compiled application for **M5Stack Cardputer ADV** to your phone or computer. [little-seed-cardputer-adv.bin](https://github.com/mdmarinato/littleseed/releases/latest/download/little-seed-cardputer-adv.bin)
-2. On the Cardputer, open **WUI** in **M5Launcher 3.0.0** by **bmorcelli (Pirata)**. Connect to the same Wi-Fi network or join the board's access point. Open the address shown on the Cardputer in your browser and sign in. [Launcher 3.0.0](https://github.com/bmorcelli/Launcher/tree/3.0.0)
-3. In the WebUI, choose **Menu → OTA**, select the downloaded `little-seed-cardputer-adv.bin` and choose **Start Update**. Keep the board powered through completion.
-4. Open littleseed. The screen shows `>littleseed start` with the command already filled in. Press **Enter**, then type a pattern. The terminal supplies the `>` prompt.
+Press **Enter** at `> littleseed start`. Enter one command per line. Each new track takes an ID, an engine and a pattern.
 
-   ```text
-   tempo(140) && kit(808) && kick(house) && clap(house) && bass(303, shifted)
-   ```
+```text
+kick1 808 techno4
+kick2 sub techno4
+kick2 level 35
+drone1 additive cosmic1
+```
 
-For offline playback with the stable commands shown above, download `simulator.html` and open the saved file in Chrome or Chromium. Use **Esc** to stop and `--help` for commands. [Offline simulator](https://github.com/mdmarinato/littleseed/releases/latest/download/simulator.html)
+Use `pause`, `play` and `stop` for session transport. Type `mix` for track details, `help` for commands or press **Tab** to complete a unique prefix. [Command guide](docs/commands.md)
 
-## Verify and contribute
-
-Run `make test` for the native engine. The project guide covers firmware compilation, browser checks, WAV rendering and the ADV-emu flash profile. The build and simulator are verified. Installation, keypad and speaker checks on a physical Cardputer ADV are pending. [Build and verify](PROJECT.md#build-and-verify-littleseed) · [Open work](PROJECT.md#open-work) · [Command reference](PROJECT.md#littleseed-command-reference)
-
-## Attribution and use
-
-littleseed is by mdmarinato and distributed under the MIT license. M5Launcher by bmorcelli (Pirata) provides the firmware installation WebUI. [M5Launcher upstream](https://github.com/bmorcelli/Launcher)
-
-The project guide identifies third-party reference material and its upstream licenses. [License](LICENSE) · [Credits](PROJECT.md#license-and-credits)
+[Build and test](docs/development.md) · [Status and roadmap](PROJECT.md) · [References and credits](docs/references.md)

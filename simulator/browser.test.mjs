@@ -6,7 +6,7 @@ import test from 'node:test';
 import { chromium } from 'playwright-core';
 
 test('the standalone simulator plays and edits a terminal sequence', async t => {
-  const html = await readFile(new URL('../docs/simulator.html', import.meta.url));
+  const html = await readFile(new URL('../build/simulator.html', import.meta.url));
   const server = createServer((request, response) => {
     if (request.url !== '/simulator.html') {
       response.writeHead(404).end();
@@ -88,12 +88,63 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   assert.equal(await page.locator('.status').isVisible(), false);
 
   await submit('--help');
-  await feedback('tempo / kit / instruments / stop');
+  await feedback('Command help');
   assert.equal(await page.locator('#help').isVisible(), true);
+  assert.equal(await page.getByRole('heading', { name: 'Start playing' }).count(), 1);
+  assert.equal(await page.getByRole('heading', { name: 'Drums and sounds' }).count(), 1);
+  assert.equal(await page.locator('#help code').filter({ hasText: /^kick1 808 techno4$/ }).count(), 1);
+  const promptTop = (await field.boundingBox()).y;
+
+  await field.fill('kick1 808 techno4; kick2 sub techno4');
+  await field.press('Enter');
+  await feedback('Playing on beat 1');
+  await page.waitForFunction(() => window.readPeak?.() > 0.04);
+  assert.equal((await field.boundingBox()).y, promptTop);
+  assert.match(await page.locator('#mixer-channels').textContent(), /kick1.*kick2/);
+  await field.fill('kick2 pau');
+  await field.press('Tab');
+  assert.equal(await field.inputValue(), 'kick2 pause ');
+  await field.press('Enter');
+  await page.waitForFunction(() => document.querySelector('#mixer-channels').textContent.includes('paused'));
+  await submit('kick2 play');
+  await page.waitForFunction(() => !document.querySelector('#mixer-channels').textContent.includes('paused'));
+  await submit('drone1 additive cosmic1');
+  await page.waitForFunction(() => document.querySelector('#drone-details').textContent.includes('drone1'));
+  await submit('drone2 additive cosmic2');
+  await page.waitForFunction(() => document.querySelector('#extra-drone').textContent.includes('playing'));
+  await submit('drone2 stop');
+  await page.waitForFunction(() => document.querySelector('#extra-drone').textContent.includes('stopped'));
+  await submit('drone2 del');
+  await page.waitForFunction(() => document.querySelector('#extra-drone').hidden);
+  await submit('drone1 del');
+  await page.waitForFunction(() => document.querySelector('#drone-session').hidden);
+  await submit('binds');
+  await page.waitForFunction(() => document.querySelector('#feedback').textContent.includes('fn+minus  master(delta=-5)'));
+  await page.locator('[data-key="fn"]').click();
+  await page.locator('[data-key="-"]').click();
+  await page.waitForFunction(() => document.querySelector('#master-setting').textContent.includes('95%'));
+  await submit('bind fn + vol up 3');
+  await feedback('Hotkey saved');
+  await page.locator('[data-key="fn"]').click();
+  await page.locator('[data-key="="]').click();
+  await page.waitForFunction(() => document.querySelector('#master-setting').textContent.includes('98%'));
+  await submit('master(level=100,clip=hard)');
+  await page.waitForFunction(() => document.querySelector('#master-setting').textContent.includes('100%'));
+  await submit('pause');
+  await feedback('Paused');
+  await submit('play');
+  await feedback('Playing');
+  await submit('stop');
+  await feedback('Stopped');
+  await submit('play');
+  await feedback('Playing');
+  await submit('stop()');
+  await feedback('Stopped');
 
   const line = 'kick(techno,130,sub) && kick.cutoff(10-40,20s)';
   await submit(line);
   await feedback('Playing on beat 1');
+  assert.equal((await field.boundingBox()).y, promptTop);
   await page.waitForFunction(() => window.readPeak?.() > 0.04);
   await page.waitForFunction(() => {
     const text = document.querySelector('#cutoff').textContent;
@@ -119,7 +170,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await submit('cls');
   await feedback('');
   assert.match(await page.locator('#position').textContent(), /140 BPM/);
-  await field.press('Escape');
+  await submit('stop()');
   await feedback('Stopped');
   assert.equal(await page.locator('#feedback').isVisible(), false);
   await page.waitForFunction(() => window.readPeak?.() === 0);
@@ -134,7 +185,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await page.waitForFunction(() => document.querySelector('#cutoff').textContent === 'Cutoff 33');
   await submit('open_hat ( house )');
   await feedback('Queued for next bar');
-  await field.press('Escape');
+  await submit('stop()');
   await feedback('Stopped');
   assert.equal(await page.locator('#mixer-feedback').isVisible(), false);
 
@@ -143,7 +194,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await page.waitForFunction(() => window.readPeak?.() > 0.04);
   await submit('transpose(-12)');
   await feedback('Queued for next bar');
-  await field.press('Escape');
+  await submit('stop()');
   await feedback('Stopped');
   await submit('key(off) && transpose(0)');
   await feedback('Session updated');
@@ -152,7 +203,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await feedback('Playing on beat 1');
   assert.match(await page.locator('#mixer-channels li[value="4"]').textContent(), /kick · 808 · groove · sidechain only/);
   assert.match(await page.locator('#mixer-channels li[value="1"]').textContent(), /bass · 303 · groove/);
-  await field.press('Escape');
+  await submit('stop()');
   await feedback('Stopped');
 
   const virtualKey = name => page.locator(`#keypad [data-key="${name}"]`);
@@ -162,7 +213,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await page.waitForFunction(() => document.querySelector('#mixer-channels').textContent.includes('muted'));
   await submit('return(kick, seconds=1)');
   await page.waitForFunction(() => document.querySelector('#mixer-channels').textContent.includes('fading to 100%'));
-  await field.press('Escape');
+  await submit('stop()');
   await feedback('Stopped');
 
   const drone = 'drone(seed=42, mood=dark, voices=4)';
@@ -176,10 +227,10 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await virtualKey('ctrl').click();
   await virtualKey('fn').click();
   await virtualKey('4').click();
-  await feedback('Drone session started');
+  await feedback('Drone started');
   await page.waitForFunction(() => window.readPeak?.() > 0.015);
   assert.match(await page.locator('#drone-details').textContent(), /42 · .*dark.*4 voices/);
-  await field.press('Escape');
+  await submit('stop()');
   await feedback('Stopped');
   await page.waitForFunction(() => document.querySelector('#drone-session').hidden);
 
@@ -192,7 +243,12 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await submit('pad(steps=(1),cycle=4)');
   await page.waitForFunction(() => document.querySelector('#drone-details').textContent.includes('110 Hz'));
   assert.match(await page.locator('#drone-details').textContent(), /major · equal/);
-  await field.press('Escape');
+  assert.equal(await page.locator('#mixer-feedback').isVisible(), true);
+  await submit('drone_stop()');
+  await feedback('Drone stopped');
+  await page.waitForFunction(() => document.querySelector('#drone-session').hidden);
+  assert.equal(await page.locator('#mixer-feedback').isVisible(), true);
+  await submit('stop()');
   await feedback('Stopped');
   await page.waitForFunction(() => document.querySelector('#drone-session').hidden);
 

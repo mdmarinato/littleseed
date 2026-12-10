@@ -25,8 +25,26 @@ let ready = false;
 let audio;
 let padEngine;
 const wasm = WebAssembly.compile(Uint8Array.from(atob(SEED_WASM), char => char.charCodeAt(0)));
-const hotkeys = wasm.then(module => { padEngine = new WebAssembly.Instance(module).exports; });
-const board = mountBoard(key, () => submit('stop()'), pressPad);
+const hotkeys = wasm.then(module => {
+    padEngine = new WebAssembly.Instance(module).exports;
+    const sections = document.querySelector('#help-categories');
+    for (let page = 0; page < padEngine.seed_help_count(); ++page) {
+        const title = document.createElement('h3');
+        title.textContent = readPad(padEngine.seed_help_title(page));
+        const list = document.createElement('dl');
+        for (let row = 0; row < 4; ++row) {
+            const term = document.createElement('dt');
+            const command = document.createElement('code');
+            command.textContent = readPad(padEngine.seed_help_entry(page, row, false));
+            term.append(command);
+            const details = document.createElement('dd');
+            details.textContent = readPad(padEngine.seed_help_entry(page, row, true));
+            list.append(term, details);
+        }
+        sections.append(title, list);
+    }
+});
+const board = mountBoard(key, () => submit('stop'), pressPad);
 
 function readPad(address) {
     const bytes = new Uint8Array(padEngine.memory.buffer);
@@ -39,7 +57,12 @@ function pressPad(modifiers, first, second = '') {
     if (!padEngine || !first) return false;
     const address = padEngine.seed_hotkey_match(modifiers, first.charCodeAt(0), second ? second.charCodeAt(0) : 0);
     if (!address) return false;
-    field.value = readPad(address);
+    const command = readPad(address);
+    if ((first === '=' || first === '-') && padEngine.seed_hotkey_execute()) {
+        submit(command);
+        return true;
+    }
+    field.value = command;
     field.focus();
     field.setSelectionRange(field.value.length, field.value.length);
     if (padEngine.seed_hotkey_execute()) runLine();
@@ -52,7 +75,7 @@ function pressPad(modifiers, first, second = '') {
 
 function displayMixer(status) {
     if (!status) return;
-    mixer.hidden = status.channels.length === 0;
+    mixer.hidden = !state.running && !state.paused && feedback.textContent !== 'Track settings';
     const active = new Set(status.channels.map(track => track.channel));
     for (const [channel, row] of mixerRows) {
         if (!active.has(channel)) {
@@ -73,9 +96,9 @@ function displayMixer(status) {
             mixerChannels.insertBefore(row, later ?? null);
             mixerRows.set(track.channel, row);
         }
-        const name = track.name.replaceAll('_', ' ');
+        const name = track.trackId ? track.name + track.trackId : track.name.replaceAll('_', ' ');
         const pattern = track.pattern.replaceAll('_', ' ');
-        const cue = track.fading ? ` · fading to ${track.performanceTarget}%` : track.performanceGain === 0 ? ' · muted' : '';
+        const cue = track.transport === 1 ? ' · paused' : track.transport === 2 ? ' · stopped' : track.fading ? ` · fading to ${track.performanceTarget}%` : track.performanceGain === 0 ? ' · muted' : '';
         const label = `${name} · ${track.sound} · ${pattern}${track.monitor === 0 ? ' · sidechain only' : ''}${cue}`;
         if (row.firstChild.textContent !== label) row.firstChild.textContent = label;
         row.lastChild.value = track.peak;
@@ -89,17 +112,29 @@ function displayMixer(status) {
 }
 
 function display() {
-    transportStatus.hidden = !state.running;
+    transportStatus.hidden = !state.mixer;
     feedback.hidden = !feedback.textContent || (!state.running && feedback.textContent === 'Stopped');
-    transport.textContent = state.queued ? 'Queued' : 'Playing';
-    position.textContent = state.drone ? 'Drone session' : `${state.bpm} BPM · ${state.bar}.${state.beat}`;
-    cutoff.hidden = !!state.drone;
+    transport.textContent = state.paused ? 'Paused' : state.running ? 'Playing' : 'Stopped';
+    const hasTracks = !!state.mixer?.channels.length;
+    position.textContent = state.drone && !hasTracks ? 'Drone' : `${state.bpm} BPM · ${state.bar}.${state.beat}`;
+    cutoff.hidden = !state.ramping;
     cutoff.textContent = `Cutoff ${state.cutoff}${state.ramping ? ` → ${state.target}` : ''}`;
-    droneSession.hidden = !state.drone;
+    document.querySelector('#master-setting').textContent = state.mixer ? `Master ${state.mixer.masterLevel}% · ${state.softClip ? 'Soft clip' : 'Hard clip'}` : '';
+    droneSession.hidden = !state.drone && !state.droneTrack && !state.extraDroneState;
+    droneDetails.hidden = !state.drone && !state.droneTrack;
+    document.querySelector('#drone-meter-label').hidden = droneDetails.hidden;
+    const extraDrone = document.querySelector('#extra-drone');
+    extraDrone.hidden = !state.extraDroneState;
+    extraDrone.textContent = state.extraDroneState
+        ? `drone2 · ${['', 'playing', 'paused', 'stopped', 'muted'][state.extraDroneState]}` : '';
+    if (!state.drone && state.droneTrack) {
+        droneDetails.textContent = 'drone1 · stopped';
+        droneMeter.value = 0;
+    }
     if (state.drone) {
         const { seed, root, mood, scale, tuning, voices, phase, peak } = state.drone;
-        droneDetails.textContent = `${seed} · ${root} Hz · ${mood} · ${scale} · ${tuning} · ${voices} voices · ${phase}`;
-        droneMeter.value = peak;
+        droneDetails.textContent = `${state.droneTrack ? 'drone1 · ' : ''}${seed} · ${root} Hz · ${mood} · ${scale} · ${tuning} · ${voices} voices · ${state.droneTransport === 1 ? 'Paused' : state.droneMuted ? 'Muted' : phase}`;
+        droneMeter.value = state.droneMuted ? 0 : peak;
     }
     const tone = state.key;
     keyAnalysis.hidden = !tone || (!tone.listening && (!state.running || tone.note === 128));
@@ -128,12 +163,12 @@ async function startAudio() {
             numberOfInputs: 0, outputChannelCount: [1], processorOptions: { module },
         });
         node.port.onmessage = ({ data }) => {
-            const handedOff = state.droneWaiting && data.status?.drone;
+            const detectedDrone = state.droneWaiting && data.status?.drone;
             if (data.status) state = data.status;
             if (data.feedback !== undefined) {
                 feedback.textContent = data.feedback;
-                help.hidden = data.feedback !== "tempo / kit / instruments / stop";
-            } else if (handedOff) feedback.textContent = 'Drone session started';
+                help.hidden = data.feedback !== 'Command help';
+            } else if (detectedDrone) feedback.textContent = 'Drone started';
             display();
         };
         node.addEventListener('processorerror', () => {
@@ -155,7 +190,7 @@ async function startAudio() {
 async function submit(text) {
     if (!ready || !text.trim()) return;
     try {
-        if (/^\s*hotkey\s*\(/.test(text)) {
+        if (/^\s*(?:hotkey\s*\(|hotkeys\s*$|bind\s|binds\s*$)/.test(text)) {
             await hotkeys;
             const bytes = new TextEncoder().encode(text + '\0');
             if (bytes.length > padEngine.seed_input_capacity()) feedback.textContent = 'Command is too long';
@@ -206,8 +241,9 @@ async function runLine() {
 function key(value) {
     field.focus();
     const { selectionStart: start, selectionEnd: end } = field;
-    if (value === 'Enter') runLine();
-    else if (value === 'Escape') submit('stop()');
+    if (value === 'Tab') completeLine();
+    else if (value === 'Enter') runLine();
+    else if (value === 'Escape') submit('stop');
     else if (value === 'ArrowUp' || value === 'ArrowDown') {
         if (ready) {
             const next = historyIndex + (value === 'ArrowUp' ? -1 : 1);
@@ -233,10 +269,24 @@ document.querySelector('#prompt').addEventListener('submit', event => {
     runLine();
     field.focus();
 });
+function completeLine() {
+    if (!ready || !padEngine || field.selectionEnd !== field.value.length) return false;
+    const bytes = new TextEncoder().encode(field.value + '\0');
+    if (bytes.length > padEngine.seed_input_capacity()) return false;
+    const address = padEngine.seed_input();
+    new Uint8Array(padEngine.memory.buffer).set(bytes, address);
+    if (!padEngine.seed_complete()) return false;
+    field.value = readPad(address);
+    field.setSelectionRange(field.value.length, field.value.length);
+    display();
+    return true;
+}
+
 field.addEventListener('input', display);
 field.addEventListener('select', display);
 field.addEventListener('keyup', display);
 field.addEventListener('keydown', event => {
+    if (event.key === 'Tab' && !event.shiftKey && completeLine()) event.preventDefault();
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'Escape') {
         event.preventDefault();
         key(event.key);
@@ -248,7 +298,7 @@ document.querySelector('#screen').addEventListener('keydown', event => {
     key(event.key);
 });
 const down = new Set();
-const letter = code => /^(?:Key([A-Z])|Digit(\d))$/.exec(code)?.slice(1).find(Boolean)?.toLowerCase();
+const letter = code => ({Equal:'=', Minus:'-'})[code] ?? /^(?:Key([A-Z])|Digit(\d))$/.exec(code)?.slice(1).find(Boolean)?.toLowerCase();
 window.addEventListener('keydown', event => {
     const input = letter(event.code);
     if (!input || (event.target !== field && event.target?.id !== 'screen' && event.target !== document.body)) return;

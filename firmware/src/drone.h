@@ -31,6 +31,7 @@ public:
     constexpr explicit Drone(unsigned rate) : rate_(rate) {}
     void start(const DroneSettings& settings);
     void stop();
+    void silence();
     void mutate(unsigned amount);
     float sample();
     bool active() const { return active_; }

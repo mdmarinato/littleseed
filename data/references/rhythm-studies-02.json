@@ -95,7 +95,7 @@
       "visible_bars": [1],
       "grid": "1/16",
       "steps_per_bar": 16,
-      "corroborates": {"file": "anexos_rhythm_studies.json", "study": "psytrance_full_drop"},
+      "corroborates": {"file": "rhythm-studies-01.json", "study": "psytrance_full_drop"},
       "open_questions": ["These frames show bar 1 again. Bar 2 remains unobserved."]
     }
   ],

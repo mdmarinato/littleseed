@@ -1,18 +1,19 @@
 #include "../firmware/src/terminal.h"
+#include "../firmware/src/command_help.h"
 
 namespace {
 seed::Terminal terminal(48000);
 char input[seed::lineCapacity];
 float output[128];
-unsigned snapshot[9];
+unsigned snapshot[16];
 seed::MixerStatus mixer;
 seed::DroneStatus drone;
 seed::KeyStatus key;
 seed::Hotkeys hotkeys;
 seed::StartupPrompt startup;
 bool hotkeyExecute;
-static_assert(sizeof(seed::ChannelStatus) == 14 * sizeof(unsigned));
-static_assert(sizeof(seed::MixerStatus) == 116 * sizeof(unsigned));
+static_assert(sizeof(seed::ChannelStatus) == 16 * sizeof(unsigned));
+static_assert(sizeof(seed::MixerStatus) == 132 * sizeof(unsigned));
 static_assert(sizeof(seed::DroneStatus) == 10 * sizeof(unsigned));
 static_assert(sizeof(seed::KeyStatus) == 5 * sizeof(unsigned));
 }
@@ -22,6 +23,15 @@ static_assert(sizeof(seed::KeyStatus) == 5 * sizeof(unsigned));
 EXPORTED(seed_init) void seed_init(unsigned rate) { terminal = seed::Terminal(rate); }
 EXPORTED(seed_input) char* seed_input() { return input; }
 EXPORTED(seed_input_capacity) unsigned seed_input_capacity() { return seed::lineCapacity; }
+EXPORTED(seed_help_count) unsigned seed_help_count() { return seed::helpPageCount; }
+EXPORTED(seed_help_title) const char* seed_help_title(unsigned page) {
+    return page < seed::helpPageCount ? seed::commandHelp[page].title : "";
+}
+EXPORTED(seed_help_entry) const char* seed_help_entry(unsigned page, unsigned row, bool description) {
+    if (page >= seed::helpPageCount || row >= 4) return "";
+    const auto& entry = seed::commandHelp[page].entries[row];
+    return description ? entry.description : entry.example;
+}
 
 EXPORTED(seed_startup_submit) const char* seed_startup_submit() {
     input[seed::lineCapacity - 1] = '\0';
@@ -51,6 +61,13 @@ EXPORTED(seed_status) unsigned* seed_status() {
     snapshot[6] = s.ramping;
     snapshot[7] = s.queued;
     snapshot[8] = s.hits;
+    snapshot[9] = s.paused;
+    snapshot[10] = s.stopped;
+    snapshot[11] = s.softClip;
+    snapshot[12] = s.droneMuted;
+    snapshot[13] = s.droneTrack;
+    snapshot[14] = s.droneTransport;
+    snapshot[15] = s.extraDroneState;
     return snapshot;
 }
 
@@ -92,3 +109,5 @@ EXPORTED(seed_hotkey_match) const char* seed_hotkey_match(unsigned modifiers, in
 }
 
 EXPORTED(seed_hotkey_execute) unsigned seed_hotkey_execute() { return hotkeyExecute; }
+
+EXPORTED(seed_complete) bool seed_complete() { return seed::completeCommand(input); }
