@@ -13,10 +13,10 @@ Type one command per line. The terminal supplies the `>` prompt.
 | `kick2 pause` / `kick2 play` | Hold or resume the track's step position on the session clock. |
 | `kick2 stop` | Park the track at step one. Use `kick2 play` to start it again. |
 | `kick2 del` | Delete its session settings and free the channel. Recreating the ID starts with defaults. |
-| `drone1 additive cosmic1` | Launch the drone. It supports level, mute, unmute, pause, stop, play and del. |
+| `drone1 additive cosmic1` | Launch a drone. Use `drone2 additive cosmic2` to add an independent layer. Both support level, mute, unmute, pause, stop, play and del. |
 | `pause` / `play` / `stop` | Control the session. Session play preserves individual pause and stop states. |
 
-Use the full track ID, including its number. The mixer has eight sequencer channels, with one separate drone. Changes made during playback can be queued. Use `;` to submit sequencer commands as a group, for example `kick1 808 techno4; kick2 sub techno4`. Submit drone commands separately. Old parenthesized and dotted calls remain available for existing scripts. The legacy `stop()` clears tracks.
+Use the full track ID, including its number. The mixer has eight sequencer channels, and two separate drone slots, `drone1` and `drone2`. Changes made during playback can be queued. Use `;` to submit sequencer commands as a group, for example `kick1 808 techno4; kick2 sub techno4`. Submit drone commands separately. Old parenthesized and dotted calls remain available for existing scripts. The legacy `stop()` clears tracks.
 
 ### Patterns and engines
 

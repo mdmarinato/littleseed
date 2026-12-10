@@ -54,7 +54,7 @@ struct Status {
     bool running, ramping, queued;
     unsigned hits;
     bool paused = false, stopped = false, softClip = false, droneMuted = false;
-    unsigned droneTrack = 0, droneTransport = 0;
+    unsigned droneTrack = 0, droneTransport = 0, extraDroneState = 0;
 };
 
 struct ChannelStatus {
@@ -78,7 +78,7 @@ bool completeCommand(char (&line)[lineCapacity]);
 class Terminal {
 public:
     constexpr explicit Terminal(unsigned sampleRate)
-        : rate_(sampleRate), stepPeriod_(sampleRate * 60), drone_(sampleRate), keyAnalysis_(sampleRate),
+        : rate_(sampleRate), stepPeriod_(sampleRate * 60), drone_(sampleRate), extraDrone_(sampleRate), keyAnalysis_(sampleRate),
           attackSamples_(sampleRate / 500),
           pitchDecay_(1 - 55.0f / sampleRate),
           amplitudeDecay_(1 - 16.0f / sampleRate) {}
@@ -98,7 +98,7 @@ private:
     enum TrackTransport { Active, Held, Parked };
     static constexpr unsigned slotCount = LayerCount + mixerChannels;
     enum FilterMode { Unchanged, Off, Lowpass, Highpass };
-    enum Pattern { Default, Techno, House, Garage, Psytrance, Subculture, SubcultureAlt, Quantized, Shifted, ThreeAgainstFour, Groove, Manual, FirstNumbered };
+    enum Pattern : unsigned { Default, Techno, House, Garage, Psytrance, Subculture, SubcultureAlt, Quantized, Shifted, ThreeAgainstFour, Groove, Manual, FirstNumbered };
     enum Variation { Straight, Rolling, Broken };
     enum Sound { Inherit, Sub, Drum808, Acid303 };
     enum class SessionScale { Off, Major, Minor };
@@ -183,7 +183,7 @@ private:
     static bool parseRouting(class Input& input, Action& action);
     static bool parsePerformance(class Input& input, Action& action);
     Reply submitDrone(class Input& input);
-    Reply submitNumberedDrone(class Input& input);
+    Reply submitNumberedDrone(class Input& input, bool extra);
     void launchDrone(const DroneSettings& settings);
     void chooseDroneKey(DroneSettings& settings) const;
     void applyRouting(const Action& action);
@@ -203,7 +203,7 @@ private:
     float mix(const float (&inputs)[slotCount], float droneSignal);
 
     unsigned rate_, stepPeriod_;
-    Drone drone_;
+    Drone drone_, extraDrone_;
     KeyAnalysis keyAnalysis_;
     DroneSettings droneSlots_[10]{};
     DroneSettings pendingDrone_, parkedDrone_;
@@ -213,6 +213,10 @@ private:
     bool numberedDrone_ = false;
     TrackTransport droneTransport_ = Active;
     float numberedDroneLevel_ = 1;
+    DroneSettings extraDroneSettings_;
+    bool extraDroneConfigured_ = false, extraDroneMuted_ = false, extraDroneParked_ = false;
+    float extraDroneLevel_ = 1, extraDroneGain_ = 1;
+    TrackTransport extraDroneTransport_ = Active;
     unsigned bpm_ = 130, stepPhase_ = 0, step_ = 0, hits_ = 0;
     bool running_ = false, queueAtBar_ = false, paused_ = false, stopped_ = false, softClip_ = false;
     Track tracks_[slotCount]{};

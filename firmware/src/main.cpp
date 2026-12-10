@@ -18,7 +18,6 @@ constexpr unsigned speakerChannel = 0;
 constexpr unsigned columns = 36;
 constexpr unsigned promptY = 8;
 constexpr unsigned inputX = 20;
-constexpr unsigned dividerY = 66;
 
 struct Command { char line[seed::lineCapacity]; };
 struct ScreenState {
@@ -159,7 +158,6 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
     if (busy) canvas.print("Audio queue busy. Try again.");
     else if (padFeedback && !hotkeys.isListing(padFeedback)) canvas.print(padFeedback);
     else if (state.revision && state.reply != seed::Reply::Stopped) canvas.print(seed::message(state.reply));
-    canvas.drawFastHLine(8, dividerY, 224, 0x4208);
     canvas.setCursor(8, 72);
     canvas.setTextColor(0xdedb);
     if (state.reply == seed::Reply::Help && !hotkeys.isListing(padFeedback)) {
@@ -217,23 +215,23 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
                              channel.performanceTarget ? "" : " Muted");
                 ++row;
             }
-            if ((state.drone.active || status.droneTrack) && row < 8) {
+            const auto drawDrone = [&](const char* name, unsigned transport) {
                 canvas.setCursor(8 + (row % 2) * 116, 86 + (row / 2) * 10);
-                if (status.droneTrack) {
-                    canvas.print(status.droneTransport == 1 ? "drone1 Paused" : status.droneTransport == 2 ? "drone1 Stopped" :
-                                 status.droneMuted ? "drone1 Muted" : "drone1 Playing");
-                } else if (status.droneMuted) canvas.print("Drone Muted");
-                else canvas.printf("Drone %u Hz", state.drone.root);
+                canvas.printf("%s %s", name, transport == 2 ? "Paused" : transport == 3 ? "Stopped" :
+                              transport == 4 ? "Muted" : "Playing");
+                ++row;
+            };
+            if (state.drone.active || status.droneTrack) {
+                drawDrone(status.droneTrack ? "drone1" : "Drone", status.droneTransport == 1 ? 2u :
+                          status.droneTransport == 2 ? 3u : status.droneMuted ? 4u : 1u);
             }
+            if (status.extraDroneState) drawDrone("drone2", status.extraDroneState);
         }
-        canvas.setCursor(8, 126);
-        if ((status.running || status.paused) && state.drone.active && row == 8) {
-            if (status.droneMuted) canvas.print("Drone Muted");
-            else canvas.printf("Drone %u Hz", state.drone.root);
-            canvas.setCursor(120, 126);
+        if (row < 10) {
+            canvas.setCursor(row == 9 ? 120 : 8, 126);
+            if (status.paused) canvas.print("Paused");
+            else if (status.running) canvas.printf("Bar %u Beat %u", status.bar, status.beat);
         }
-        if (status.paused) canvas.print("Paused");
-        else if (status.running) canvas.printf("Bar %u Beat %u", status.bar, status.beat);
     }
     auto* display = emulated ? static_cast<lgfx::LGFX_Device*>(&nativePanel) : &M5Cardputer.Display;
     canvas.pushSprite(display, 0, 0);
@@ -282,7 +280,7 @@ void setup() {
     commands = xQueueCreate(8, sizeof(Command));
     screenStates = xQueueCreate(1, sizeof(ScreenState));
     if (!commands || !screenStates || (!emulated && !M5Cardputer.Speaker.begin()) ||
-        xTaskCreatePinnedToCore(play, "Audio", 6144, nullptr, 3, nullptr, 1) != pdPASS) {
+        xTaskCreatePinnedToCore(play, "Audio", 12288, nullptr, 3, nullptr, 1) != pdPASS) {
         if (emulated) nativePanel.println("Audio initialization failed");
         else M5Cardputer.Display.println("Audio initialization failed");
         while (true) delay(1000);

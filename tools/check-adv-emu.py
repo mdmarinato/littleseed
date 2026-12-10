@@ -69,6 +69,8 @@ def main():
                 prompt = wait_for(lambda: startup_screen(session), "No startup text on the LCD")
                 session.monitor(lambda directory: native_key(directory, "ret"))
                 wait_for(lambda: not editor_has_text(session.monitor(lcd)), "Enter did not clear the startup text")
+                session.input(b"littleseed start\n")
+                time.sleep(0.25)
             else:
                 wait_for(lambda: session.state()["lcd"] == ["> littleseed start", "", ""],
                          "Missing UART0 startup prompt")

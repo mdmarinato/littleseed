@@ -447,7 +447,7 @@ bool completeCommand(char (&line)[lineCapacity]) {
             candidate[i] = prefix > i && line[i] >= '1' && line[i] <= '8' ? line[i] : '1';
             offer(candidate);
         }
-        offer("drone1");
+        offer(prefix > 5 && line[5] == '2' ? "drone2" : "drone1");
     } else if (fields == 1) {
         constexpr const char* commands[] = {"level", "mute", "unmute", "pause", "stop", "play", "del", "follow",
                                              "send", "cutoff", "drive", "tremolo", "808", "303", "sub", "synth", "additive"};
@@ -1124,7 +1124,14 @@ void Terminal::chooseDroneKey(DroneSettings& settings) const {
     }
 }
 
-Reply Terminal::submitNumberedDrone(Input& input) {
+Reply Terminal::submitNumberedDrone(Input& input, bool extra) {
+    auto& engine = extra ? extraDrone_ : drone_;
+    auto& stored = extra ? extraDroneSettings_ : parkedDrone_;
+    auto& configured = extra ? extraDroneConfigured_ : numberedDrone_;
+    auto& parked = extra ? extraDroneParked_ : droneParked_;
+    auto& muted = extra ? extraDroneMuted_ : droneMuted_;
+    auto& transport = extra ? extraDroneTransport_ : droneTransport_;
+    auto& level = extra ? extraDroneLevel_ : numberedDroneLevel_;
     if (input.word("additive")) {
         for (const auto& scene : numberedDroneScenes) {
             if (!input.word(scene.name)) continue;
@@ -1132,24 +1139,25 @@ Reply Terminal::submitNumberedDrone(Input& input) {
             DroneSettings settings;
             settings.mood = Cosmic;
             settings.seed = scene.seed;
-            if (!numberedDrone_) {
-                numberedDroneLevel_ = 1;
-                droneTransport_ = Active;
+            if (!configured) {
+                level = 1;
+                transport = Active;
             }
-            numberedDrone_ = true;
-            const bool muted = droneMuted_;
-            if (droneTransport_ == Parked) parkedDrone_ = settings;
-            else launchDrone(settings);
-            droneMuted_ = muted;
+            configured = true;
+            if (!extra) droneWaiting_ = false;
+            if (transport == Parked || stopped_) {
+                stored = settings;
+                parked = transport != Parked;
+            } else engine.start(settings);
             return Reply::DroneStarted;
         }
         return Reply::DroneArguments;
     }
-    if (!numberedDrone_) return Reply::TrackRequired;
+    if (!configured) return Reply::TrackRequired;
     if (input.word("level")) {
-        unsigned level;
-        if (!input.number(level, 100) || !input.end()) return Reply::DroneArguments;
-        numberedDroneLevel_ = level * 0.01f;
+        unsigned amount;
+        if (!input.number(amount, 100) || !input.end()) return Reply::DroneArguments;
+        level = amount * 0.01f;
         return Reply::Updated;
     }
     TrackOp op;
@@ -1163,27 +1171,28 @@ Reply Terminal::submitNumberedDrone(Input& input) {
     if (!input.end()) return Reply::DroneArguments;
 
     switch (op) {
-        case TrackOp::Mute: droneMuted_ = true; break;
-        case TrackOp::Unmute: droneMuted_ = false; break;
-        case TrackOp::Pause: if (droneTransport_ == Active) droneTransport_ = Held; break;
+        case TrackOp::Mute: muted = true; break;
+        case TrackOp::Unmute: muted = false; break;
+        case TrackOp::Pause: if (transport == Active) transport = Held; break;
         case TrackOp::Stop:
-            if (drone_.active()) parkedDrone_ = drone_.settings();
-            drone_.silence();
-            droneParked_ = false;
-            droneTransport_ = Parked;
+            if (engine.active()) stored = engine.settings();
+            engine.silence();
+            parked = false;
+            transport = Parked;
             break;
         case TrackOp::Play:
-            if (droneTransport_ == Parked) {
-                if (stopped_) droneParked_ = true;
-                else drone_.start(parkedDrone_);
+            if (transport == Parked) {
+                if (stopped_) parked = true;
+                else engine.start(stored);
             }
-            droneTransport_ = Active;
+            transport = Active;
             break;
         case TrackOp::Delete:
-            drone_.silence();
-            numberedDrone_ = droneParked_ = droneWaiting_ = droneMuted_ = false;
-            numberedDroneLevel_ = 1;
-            droneTransport_ = Active;
+            engine.silence();
+            configured = parked = muted = false;
+            if (!extra) droneWaiting_ = false;
+            level = 1;
+            transport = Active;
             break;
         default: break;
     }
@@ -1362,7 +1371,7 @@ Reply Terminal::submit(const char* line) {
     if (input.word("tracks") || input.word("mix")) return input.end() ? Reply::Tracks : Reply::Syntax;
     if (input.word("pause")) {
         if (!input.noArguments()) return Reply::Syntax;
-        if (!running_ && !drone_.active()) return Reply::Stopped;
+        if (!running_ && !drone_.active() && !extraDrone_.active()) return Reply::Stopped;
         paused_ = true;
         return Reply::Paused;
     }
@@ -1380,6 +1389,9 @@ Reply Terminal::submit(const char* line) {
             for (auto& cue : performance_) cue = Performance{};
             drone_.silence();
             numberedDrone_ = false;
+            extraDrone_.silence();
+            extraDroneConfigured_ = extraDroneMuted_ = extraDroneParked_ = false;
+            extraDroneTransport_ = Active;
             droneTransport_ = Active;
             droneMuted_ = droneParked_ = stopped_ = false;
         }
@@ -1397,7 +1409,8 @@ Reply Terminal::submit(const char* line) {
         keyAnalysis_.start();
         return Reply::Analyzing;
     }
-    if (input.word("drone1")) return submitNumberedDrone(input);
+    if (input.word("drone1")) return submitNumberedDrone(input, false);
+    if (input.word("drone2")) return submitNumberedDrone(input, true);
     Input inspect = input;
     if (readLayer(inspect) < LayerCount && inspect.end()) return Reply::TrackRequired;
     Input droneInput = input;
@@ -1875,10 +1888,14 @@ Reply Terminal::play() {
             if (droneTransport_ != Parked) drone_.start(parkedDrone_);
             droneParked_ = false;
         }
+        if (extraDroneParked_) {
+            if (extraDroneTransport_ != Parked) extraDrone_.start(extraDroneSettings_);
+            extraDroneParked_ = false;
+        }
         for (const auto& track : tracks_) running_ |= track.enabled;
         if (running_) triggerStep();
     }
-    return running_ || drone_.active() ? Reply::Resumed : Reply::TrackRequired;
+    return running_ || drone_.active() || extraDrone_.active() ? Reply::Resumed : Reply::TrackRequired;
 }
 
 void Terminal::stop() {
@@ -1893,6 +1910,12 @@ void Terminal::stop() {
         drone_.silence();
     }
     droneGain_ = droneMuted_ ? 0 : 1;
+    if (extraDrone_.active()) {
+        extraDroneSettings_ = extraDrone_.settings();
+        extraDroneParked_ = true;
+        extraDrone_.silence();
+    }
+    extraDroneGain_ = extraDroneMuted_ ? 0 : 1;
     running_ = false;
     queued_ = 0;
     queueAtBar_ = false;
@@ -1982,16 +2005,20 @@ float Terminal::layerSample(unsigned layer) {
 
 float Terminal::sample() {
     if (paused_ || stopped_) return 0;
-    const float droneSignal = drone_.active() && droneTransport_ == Active ? drone_.sample() : 0;
     const float increment = 200.0f / rate_;
-    if (!droneMuted_) droneGain_ = limited(droneGain_ + increment);
-    else if (droneGain_ > 0) {
-        droneGain_ -= increment;
-        if (droneGain_ < 0) droneGain_ = 0;
-    }
-    const float audibleDrone = droneSignal * droneGain_ * (numberedDrone_ ? numberedDroneLevel_ : 1);
+    const auto renderDrone = [&](Drone& engine, bool muted, TrackTransport transport, float level, float& gain) {
+        if (transport != Active || !engine.active()) return 0.0f;
+        if (!muted) gain = limited(gain + increment);
+        else if (gain > 0) {
+            gain -= increment;
+            if (gain < 0) gain = 0;
+        }
+        return engine.sample() * gain * level;
+    };
+    const float audibleDrone = renderDrone(drone_, droneMuted_, droneTransport_, numberedDrone_ ? numberedDroneLevel_ : 1, droneGain_)
+        + renderDrone(extraDrone_, extraDroneMuted_, extraDroneTransport_, extraDroneLevel_, extraDroneGain_);
     if (!running_) {
-        if (!drone_.active()) return 0;
+        if (!drone_.active() && !extraDrone_.active()) return 0;
         const float silence[slotCount]{};
         return mix(silence, audibleDrone);
     }
@@ -2096,8 +2123,10 @@ float Terminal::mix(const float (&inputs)[slotCount], float droneSignal) {
 Status Terminal::status() const {
     const auto& kick = effects_[Kick];
     return {bpm_, step_ / 16 + 1, step_ / 4 % 4 + 1, static_cast<unsigned>(kick.cutoff + 0.5f),
-            kick.target, !paused_ && !stopped_ && (running_ || drone_.active()),
-            kick.elapsed < kick.length, queued_ != 0, hits_, paused_, stopped_, softClip_, droneMuted_, numberedDrone_ ? 1u : 0u, droneTransport_};
+            kick.target, !paused_ && !stopped_ && (running_ || drone_.active() || extraDrone_.active()),
+            kick.elapsed < kick.length, queued_ != 0, hits_, paused_, stopped_, softClip_, droneMuted_, numberedDrone_ ? 1u : 0u, droneTransport_,
+            !extraDroneConfigured_ ? 0u : extraDroneTransport_ == Held ? 2u :
+            extraDroneTransport_ == Parked ? 3u : extraDroneMuted_ ? 4u : 1u};
 }
 
 MixerStatus Terminal::mixerStatus() const {

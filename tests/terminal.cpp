@@ -186,6 +186,19 @@ void independentTracks() {
     assert(engine.submit("drone1 play") == Reply::Updated && engine.droneStatus().active);
     assert(engine.submit("drone1 del") == Reply::Updated && !engine.status().droneTrack);
 
+    Terminal drones(rate);
+    assert(drones.submit("drone1 additive cosmic1") == Reply::DroneStarted);
+    assert(drones.submit("drone2 additive cosmic2") == Reply::DroneStarted);
+    assert(drones.status().droneTrack && drones.status().extraDroneState == 1);
+    assert(drones.submit("drone1 mute") == Reply::Updated);
+    assert(render(drones, rate) > 0);
+    assert(drones.submit("drone2 stop") == Reply::Updated && drones.status().extraDroneState == 3);
+    assert(drones.submit("stop") == Reply::Stopped && drones.submit("play") == Reply::Resumed);
+    assert(drones.status().extraDroneState == 3);
+    assert(drones.submit("drone2 play") == Reply::Updated && drones.status().extraDroneState == 1);
+    assert(drones.submit("drone2 del") == Reply::Updated && !drones.status().extraDroneState);
+    assert(drones.status().droneTrack);
+
     char line[seed::lineCapacity] = "kick2 lev";
     assert(seed::completeCommand(line) && std::string(line) == "kick2 level ");
     seed::Hotkeys pads;

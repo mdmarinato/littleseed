@@ -49,7 +49,7 @@ inline constexpr HelpPage commandHelp[] = {
         {"fade_in(kick) / return(kick)", "Restore the previous audible performance gain."},
     }},
     {"Drone and key analysis", {
-        {"drone1 additive cosmic1", "Launch a sustained scene. Address the drone with drone1 mute or drone1 unmute."},
+        {"drone1 additive cosmic1", "Launch a sustained scene. Use drone2 additive cosmic2 to layer a second drone."},
         {"analyze() / drone(key=detected)", "Listen to pitched tracks. Start a drone when a usable pitch is found. analyze(stop) freezes analysis."},
         {"drone(root=a2,voices=4)", "Set the drone root and number of voices. Use drone_mutate(amount=35) to vary it."},
         {"drone_save(0) / drone_load(0)", "Store or recall a scene in a session slot from 0 to 9."},

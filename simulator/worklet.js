@@ -29,8 +29,8 @@ class SeedProcessor extends AudioWorkletProcessor {
     }
 
     report(feedback) {
-        const state = new Uint32Array(this.engine.memory.buffer, this.engine.seed_status(), 15);
-        const [bpm, bar, beat, cutoff, target, running, ramping, queued, hits, paused, stopped, softClip, droneMuted, droneTrack, droneTransport] = state;
+        const state = new Uint32Array(this.engine.memory.buffer, this.engine.seed_status(), 16);
+        const [bpm, bar, beat, cutoff, target, running, ramping, queued, hits, paused, stopped, softClip, droneMuted, droneTrack, droneTransport, extraDroneState] = state;
         const mixer = new Uint32Array(this.engine.memory.buffer, this.engine.seed_mixer(), 132);
         const channels = [];
         for (let i = 0; i < 8; ++i) {
@@ -53,7 +53,7 @@ class SeedProcessor extends AudioWorkletProcessor {
         } : null;
         const [listening, note, tonic, mode, confidence] =
             new Uint32Array(this.engine.memory.buffer, this.engine.seed_key(), 5);
-        this.port.postMessage({ status: { bpm, bar, beat, cutoff, target, running, ramping, queued, hits, paused, stopped, softClip, droneMuted, droneTrack, droneTransport,
+        this.port.postMessage({ status: { bpm, bar, beat, cutoff, target, running, ramping, queued, hits, paused, stopped, softClip, droneMuted, droneTrack, droneTransport, extraDroneState,
             mixer: { channels, masterLevel, sendLevel, masterPeak, sendPeak }, drone,
             key: { listening, note, tonic, mode, confidence }, droneWaiting: this.engine.seed_drone_waiting() }, feedback });
     }
