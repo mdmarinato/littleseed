@@ -92,13 +92,22 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   assert.equal(await page.locator('#help').isVisible(), true);
   assert.equal(await page.getByRole('heading', { name: 'Start playing' }).count(), 1);
   assert.equal(await page.getByRole('heading', { name: 'Drums and sounds' }).count(), 1);
-  assert.equal(await page.locator('#help code').filter({ hasText: /^kick\.808\.techno1$/ }).count(), 1);
+  assert.equal(await page.locator('#help code').filter({ hasText: /^kick1 808 techno4$/ }).count(), 1);
   const promptTop = (await field.boundingBox()).y;
 
-  await submit('kick.808.techno1');
+  await field.fill('kick1 808 techno4; kick2 sub techno4');
+  await field.press('Enter');
   await feedback('Playing on beat 1');
   await page.waitForFunction(() => window.readPeak?.() > 0.04);
   assert.equal((await field.boundingBox()).y, promptTop);
+  assert.match(await page.locator('#mixer-channels').textContent(), /kick1.*kick2/);
+  await field.fill('kick2 pau');
+  await field.press('Tab');
+  assert.equal(await field.inputValue(), 'kick2 pause ');
+  await field.press('Enter');
+  await page.waitForFunction(() => document.querySelector('#mixer-channels').textContent.includes('paused'));
+  await submit('kick2 play');
+  await feedback('Session updated');
   await submit('hotkeys');
   await page.waitForFunction(() => document.querySelector('#feedback').textContent.includes('fn+minus  master(delta=-5)'));
   await page.locator('[data-key="fn"]').click();

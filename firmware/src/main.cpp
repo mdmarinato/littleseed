@@ -178,8 +178,14 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
             const auto& channel = state.mixer.channels[(helpPage % 2) * 4 + i];
             if (!channel.instrument) continue;
             canvas.setCursor(8, 84 + i * 11);
-            canvas.printf("%s.%s.%s %u%%", seed::instrumentName(channel.instrument),
-                          seed::soundName(channel.sound), seed::patternName(channel.pattern), channel.level);
+            canvas.printf("%s", seed::instrumentName(channel.instrument));
+            if (channel.trackId) canvas.printf("%u", channel.trackId);
+            canvas.printf(" %s %s %u%%", seed::soundName(channel.sound), seed::patternName(channel.pattern), channel.level);
+            if (channel.trackId) {
+                canvas.setCursor(191, 84 + i * 11);
+                canvas.print(channel.transport == 1 ? "Paused" : channel.transport == 2 ? "Stopped" :
+                             channel.performanceTarget ? "Playing" : "Muted");
+            }
         }
     } else if (hotkeys.isListing(padFeedback)) {
         canvas.print("Hotkeys  Fn+; / Fn+.");
@@ -205,13 +211,18 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
             for (const auto& channel : state.mixer.channels) {
                 if (!channel.instrument) continue;
                 canvas.setCursor(8 + (row % 2) * 116, 86 + (row / 2) * 10);
-                canvas.printf("%s %s", seed::instrumentName(channel.instrument),
-                              channel.performanceTarget ? "" : "Muted");
+                canvas.print(seed::instrumentName(channel.instrument));
+                if (channel.trackId) canvas.printf("%u", channel.trackId);
+                canvas.print(channel.transport == 1 ? " Paused" : channel.transport == 2 ? " Stopped" :
+                             channel.performanceTarget ? "" : " Muted");
                 ++row;
             }
-            if (state.drone.active && row < 8) {
+            if ((state.drone.active || status.droneTrack) && row < 8) {
                 canvas.setCursor(8 + (row % 2) * 116, 86 + (row / 2) * 10);
-                if (status.droneMuted) canvas.print("Drone Muted");
+                if (status.droneTrack) {
+                    canvas.print(status.droneTransport == 1 ? "drone1 Paused" : status.droneTransport == 2 ? "drone1 Stopped" :
+                                 status.droneMuted ? "drone1 Muted" : "drone1 Playing");
+                } else if (status.droneMuted) canvas.print("Drone Muted");
                 else canvas.printf("Drone %u Hz", state.drone.root);
             }
         }
@@ -280,7 +291,7 @@ void setup() {
 
 void loop() {
     static char previousWord[seed::lineCapacity]{};
-    static bool previousEnter = false, previousBackspace = false;
+    static bool previousEnter = false, previousBackspace = false, previousTab = false;
     static bool previousUp = false, previousDown = false, previousLeft = false, previousRight = false;
     static bool queueBusy = false;
     static bool padHeld = false;
@@ -349,6 +360,10 @@ void loop() {
         previousWord[count] = '\0';
 
         if (keys.backspace && !previousBackspace) erase();
+        if (keys.tab && !previousTab && startup.ready() && cursor == length && seed::completeCommand(line)) {
+            length = cursor = std::strlen(line);
+        }
+        previousTab = keys.tab;
         if (keys.up && !previousUp) {
             if (!length && hotkeys.isListing(padFeedback)) {
                 helpPage = (helpPage + 2) % 3;

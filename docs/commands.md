@@ -6,16 +6,17 @@ Type one command per line. The terminal supplies the `>` prompt.
 
 | Command | What it does |
 | --- | --- |
-| `kick.808.techno1` | Launch Kick with the 808 engine and the kick part of Techno 1. |
-| `clap.808.techno1` | Launch Clap with the clap part of the same pattern. |
-| `bass.303.house5` | Launch Bass with the 303 engine. |
-| `lead.synth.house5` | Launch the lead part. Use `pad.synth.house5` for chords. |
-| `drone.additive.cosmic1` | Launch a continuous drone scene alongside the sequencer. |
-| `kick` or `drone` | Mute or unmute the configured sound. |
-| `pause` / `play` | Hold or resume the session at the same position. |
-| `stop` | Return to bar one and keep the session for the next `play`. |
+| `kick1 808 techno4` | Create and launch Kick 1. Repeat with a new engine or pattern to update the same track. |
+| `kick2 sub techno4` | Add a second kick on a separate channel. |
+| `kick2 level 35` | Adjust only Kick 2. |
+| `kick2 mute` / `kick2 unmute` | Silence or restore its output while its pattern advances. Add `2s` for a two-second fade. |
+| `kick2 pause` / `kick2 play` | Hold or resume the track's step position on the session clock. |
+| `kick2 stop` | Park the track at step one. Use `kick2 play` to start it again. |
+| `kick2 del` | Delete its session settings and free the channel. Recreating the ID starts with defaults. |
+| `drone1 additive cosmic1` | Launch the drone. It supports level, mute, unmute, pause, stop, play and del. |
+| `pause` / `play` / `stop` | Control the session. Session play preserves individual pause and stop states. |
 
-The first selected track starts playback. During playback, sequencer changes take effect at the next bar. Use the full command when selecting a different engine or pattern. Previously stored calls such as `kick(house,808)` still work. The legacy `stop()` clears tracks.
+Use the full track ID, including its number. The mixer has eight sequencer channels, with one separate drone. Changes made during playback can be queued. Use `;` to submit sequencer commands as a group, for example `kick1 808 techno4; kick2 sub techno4`. Submit drone commands separately. Old parenthesized and dotted calls remain available for existing scripts. The legacy `stop()` clears tracks.
 
 ### Patterns and engines
 
@@ -29,12 +30,14 @@ The first selected track starts playback. During playback, sequencer changes tak
 | Lead, pad | `synth` |
 | Drone | `additive` |
 
+`kit house2` chooses a numbered pattern for tracks explicitly set to follow the kit with `kick1 follow`. Creating or editing a track with an explicit pattern gives that track its own pattern.
+
 ### Mixer and hotkeys
 
-- `tracks` shows each configured sequencer track, its engine, pattern and level. Use `kick(level=70)` to change one track and `tempo(140)` to set BPM. On the ADV, use the same navigation as help to see the other channels and `clear` to return to the mixer.
-- `master(level=80,clip=soft)` sets the master level and soft clipping. Use `clip=hard` for the original hard limit or `master(delta=-5)` for a relative change.
+- `mix` shows each configured sequencer track, its engine, pattern and level. Use `kick1 level 70` to change one track and `tempo 140` to set BPM. On the ADV, use the same navigation as help to see the other channels and `clear` to return to the mixer.
+- `vol 80` sets the master level. Use `vol up 3` or `vol down 5` for relative changes, and choose `clip hard` or `clip soft`.
 - **Fn + =** and **Fn + -** raise or lower master volume by five points. The simulator uses **Alt** in place of **Fn**.
-- `hotkeys` lists the current bindings. Use `hotkey(fn+plus,master(delta=3))` to rebind volume up and `hotkey(fn+minus,clear)` to remove volume down. Changes last for the current session.
+- `binds` lists the current bindings. Use `bind fn + vol up 3` to rebind volume up and `bind fn - none` to remove volume down. Bind a track action with `bind fn + kick2 play`. Changes last for the current session.
 
 ## Command reference
 
@@ -50,9 +53,9 @@ The first selected track starts playback. During playback, sequencer changes tak
 | Drone and analysis | `analyze()`, `drone(key=detected,seed=42,mood=cosmic)`, `drone_stop`, `drone_mutate(amount=35)`, `drone_save(slot=0)`, `drone_load(slot=0)` |
 | Hotkeys | `hotkey(fn+4,return(kick))`, `hotkey(fn+4,clear)` |
 
-Press **Enter** at `> littleseed start`. **Up** and **Down** browse the last eight commands. When the command guide is open, those keys browse its categories instead. `clear` clears feedback during playback. On Cardputer, use **Shift + 9**, **Shift + 0** and **Shift + 7** for `(`, `)` and `&`.
+Press **Enter** at `> littleseed start`. **Tab** completes a unique prefix in the current input. **Up** and **Down** browse the last eight commands. When the command guide is open, those keys browse its categories instead. `clear` clears feedback during playback. On Cardputer, use **Shift + 9**, **Shift + 0** and **Shift + 7** for `(`, `)` and `&`.
 
-Use lowercase commands and values. Put options inside parentheses and separate them with commas. Use `kick.808.techno1 && clap.808.techno1` to launch both tracks in one line. The terminal validates the whole chain before applying it. Enter `stop` and `help` on their own.
+Use lowercase commands and values. Put options inside parentheses and separate them with commas. Use `kick1 808 techno4; clap1 808 techno4` to launch both tracks in one line. The terminal validates the whole chain before applying it. Enter `stop` and `help` on their own.
 
 ### Track options
 

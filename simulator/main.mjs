@@ -96,9 +96,9 @@ function displayMixer(status) {
             mixerChannels.insertBefore(row, later ?? null);
             mixerRows.set(track.channel, row);
         }
-        const name = track.name.replaceAll('_', ' ');
+        const name = track.trackId ? track.name + track.trackId : track.name.replaceAll('_', ' ');
         const pattern = track.pattern.replaceAll('_', ' ');
-        const cue = track.fading ? ` · fading to ${track.performanceTarget}%` : track.performanceGain === 0 ? ' · muted' : '';
+        const cue = track.transport === 1 ? ' · paused' : track.transport === 2 ? ' · stopped' : track.fading ? ` · fading to ${track.performanceTarget}%` : track.performanceGain === 0 ? ' · muted' : '';
         const label = `${name} · ${track.sound} · ${pattern}${track.monitor === 0 ? ' · sidechain only' : ''}${cue}`;
         if (row.firstChild.textContent !== label) row.firstChild.textContent = label;
         row.lastChild.value = track.peak;
@@ -120,10 +120,14 @@ function display() {
     cutoff.hidden = !state.ramping;
     cutoff.textContent = `Cutoff ${state.cutoff}${state.ramping ? ` → ${state.target}` : ''}`;
     document.querySelector('#master-setting').textContent = state.mixer ? `Master ${state.mixer.masterLevel}% · ${state.softClip ? 'Soft clip' : 'Hard clip'}` : '';
-    droneSession.hidden = !state.drone;
+    droneSession.hidden = !state.drone && !state.droneTrack;
+    if (!state.drone && state.droneTrack) {
+        droneDetails.textContent = 'drone1 · stopped';
+        droneMeter.value = 0;
+    }
     if (state.drone) {
         const { seed, root, mood, scale, tuning, voices, phase, peak } = state.drone;
-        droneDetails.textContent = `${seed} · ${root} Hz · ${mood} · ${scale} · ${tuning} · ${voices} voices · ${state.droneMuted ? 'Muted' : phase}`;
+        droneDetails.textContent = `${seed} · ${root} Hz · ${mood} · ${scale} · ${tuning} · ${voices} voices · ${state.droneTransport === 1 ? 'Paused' : state.droneMuted ? 'Muted' : phase}`;
         droneMeter.value = state.droneMuted ? 0 : peak;
     }
     const tone = state.key;
@@ -180,7 +184,7 @@ async function startAudio() {
 async function submit(text) {
     if (!ready || !text.trim()) return;
     try {
-        if (/^\s*(?:hotkey\s*\(|hotkeys\s*$)/.test(text)) {
+        if (/^\s*(?:hotkey\s*\(|hotkeys\s*$|bind\s|binds\s*$)/.test(text)) {
             await hotkeys;
             const bytes = new TextEncoder().encode(text + '\0');
             if (bytes.length > padEngine.seed_input_capacity()) feedback.textContent = 'Command is too long';
@@ -231,7 +235,8 @@ async function runLine() {
 function key(value) {
     field.focus();
     const { selectionStart: start, selectionEnd: end } = field;
-    if (value === 'Enter') runLine();
+    if (value === 'Tab') completeLine();
+    else if (value === 'Enter') runLine();
     else if (value === 'Escape') submit('stop');
     else if (value === 'ArrowUp' || value === 'ArrowDown') {
         if (ready) {
@@ -258,10 +263,24 @@ document.querySelector('#prompt').addEventListener('submit', event => {
     runLine();
     field.focus();
 });
+function completeLine() {
+    if (!ready || !padEngine || field.selectionEnd !== field.value.length) return false;
+    const bytes = new TextEncoder().encode(field.value + '\0');
+    if (bytes.length > padEngine.seed_input_capacity()) return false;
+    const address = padEngine.seed_input();
+    new Uint8Array(padEngine.memory.buffer).set(bytes, address);
+    if (!padEngine.seed_complete()) return false;
+    field.value = readPad(address);
+    field.setSelectionRange(field.value.length, field.value.length);
+    display();
+    return true;
+}
+
 field.addEventListener('input', display);
 field.addEventListener('select', display);
 field.addEventListener('keyup', display);
 field.addEventListener('keydown', event => {
+    if (event.key === 'Tab' && !event.shiftKey && completeLine()) event.preventDefault();
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'Escape') {
         event.preventDefault();
         key(event.key);

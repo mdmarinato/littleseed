@@ -75,7 +75,7 @@ def main():
                 session.input(b"littleseed start\n")
                 wait_for(lambda: session.state()["lcd"] == [">", "", ""], "UART0 session did not open")
 
-            session.input(b"kick.808.techno1 && clap.808.house5\n")
+            session.input(b"kick1 808 techno1; kick2 sub house5\n")
             wait_for(lambda: has_audio(session.state(0)), "Kick produced no nonzero PCM")
             if native:
                 active = session.monitor(lcd)
@@ -83,12 +83,12 @@ def main():
                 assert prompt_cell(active) == prompt_cell(prompt), "Playback moved the native prompt"
             else:
                 wait_for(lambda: session.state()["lcd"][0] == ">", "Playback moved the UART0 prompt")
-            session.input(b"drone.additive.cosmic1\n")
+            session.input(b"drone1 additive cosmic1\n")
             if not native:
                 wait_for(lambda: any("DRONE " in row for row in session.state()["lcd"]),
                          "Drone status was not displayed")
                 assert "1:k" in session.state()["lcd"][1], "The drone stopped the sequencer"
-            session.input(b"drone_stop\n")
+            session.input(b"drone1 stop\n")
             if native:
                 session.monitor(lambda directory: native_key(directory, "f1"))
             else:

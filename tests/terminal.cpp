@@ -113,18 +113,18 @@ void automation() {
 
 void sessionTransport() {
     Terminal player(rate), reference(rate);
-    assert(player.submit("kick.808.techno1") == Reply::Started);
-    assert(reference.submit("kick.808.techno1") == Reply::Started);
+    assert(player.submit("kick1 808 techno1") == Reply::Started);
+    assert(reference.submit("kick1 808 techno1") == Reply::Started);
     for (unsigned i = 0; i < 5000; ++i) assert(player.sample() == reference.sample());
     assert(player.submit("pause") == Reply::Paused);
     assert(!player.status().running && player.status().paused);
     assert(render(player, 1000) == 0);
     assert(player.submit("play") == Reply::Resumed);
     for (unsigned i = 0; i < 1000; ++i) assert(player.sample() == reference.sample());
-    assert(player.submit("kick") == Reply::TrackMuted);
+    assert(player.submit("kick1 mute") == Reply::Updated);
     render(player, 1000);
     assert(player.mixerStatus().channels[0].performanceGain == 0);
-    assert(player.submit("kick") == Reply::TrackUnmuted);
+    assert(player.submit("kick1 unmute") == Reply::Updated);
     assert(player.submit("stop") == Reply::Stopped && !player.status().running);
     assert(player.status().bar == 1 && player.status().beat == 1);
     assert(player.submit("master(level=80,clip=soft)") == Reply::Updated);
@@ -146,6 +146,51 @@ void sessionTransport() {
     assert(std::string(pads.configure("hotkey(fn+plus,master(delta=3))")) == "Hotkey saved");
     assert(std::string(pads.configure("hotkeys")).find("fn+plus  master(delta=3)") != std::string::npos);
     assert(std::string(pads.configure("hotkey(fn+4,kick.808.techno1)")) == "Hotkey saved");
+}
+
+void independentTracks() {
+    Terminal engine(rate);
+    assert(engine.submit("kick") == Reply::TrackRequired);
+    assert(engine.submit("kick1") == Reply::LayerArguments);
+    assert(engine.submit("kick1 808 techno4; kick2 sub techno4; bogus") == Reply::Syntax);
+    assert(!engine.status().running);
+    assert(engine.submit("tempo 240; kick1 808 techno4; kick2 sub house5; kick2 level 35") == Reply::Started);
+    assert(engine.mixerStatus().channels[0].trackId == 1);
+    assert(engine.mixerStatus().channels[1].trackId == 2);
+    assert(engine.mixerStatus().channels[1].level == 35);
+    render(engine, rate / 3);
+    assert(engine.submit("kick2 pause") == Reply::Updated);
+    const auto held = engine.mixerStatus().channels[1].step;
+    const auto hits = engine.status().hits;
+    render(engine, rate);
+    assert(engine.mixerStatus().channels[1].step == held && engine.mixerStatus().channels[1].transport == 1);
+    assert(engine.status().hits > hits);
+    assert(engine.submit("kick2 play") == Reply::Updated);
+    assert(engine.mixerStatus().channels[1].step == held);
+    assert(engine.submit("kick2 stop") == Reply::Updated);
+    assert(engine.mixerStatus().channels[1].step == 1 && engine.mixerStatus().channels[1].transport == 2);
+    assert(engine.submit("stop") == Reply::Stopped);
+    assert(engine.submit("play") == Reply::Resumed);
+    assert(engine.mixerStatus().channels[1].transport == 2);
+    assert(engine.submit("stop") == Reply::Stopped);
+    assert(engine.submit("kick2 del") == Reply::Updated);
+    assert(!engine.mixerStatus().channels[1].instrument);
+    assert(engine.submit("kick2 sub techno4; kick2 follow; kit house2") == Reply::Updated);
+    assert(engine.mixerStatus().channels[1].level == 100);
+    assert(std::string(seed::patternName(engine.mixerStatus().channels[0].pattern)) == "techno4");
+    assert(std::string(seed::patternName(engine.mixerStatus().channels[1].pattern)) == "house2");
+    assert(engine.submit("drone1 additive cosmic2") == Reply::DroneStarted);
+    assert(engine.submit("play") == Reply::Resumed && engine.droneStatus().active);
+    assert(engine.submit("drone1 pause") == Reply::Updated && engine.status().droneTransport == 1);
+    assert(engine.submit("drone1 stop") == Reply::Updated && !engine.droneStatus().active);
+    assert(engine.submit("drone1 play") == Reply::Updated && engine.droneStatus().active);
+    assert(engine.submit("drone1 del") == Reply::Updated && !engine.status().droneTrack);
+
+    char line[seed::lineCapacity] = "kick2 lev";
+    assert(seed::completeCommand(line) && std::string(line) == "kick2 level ");
+    seed::Hotkeys pads;
+    assert(std::string(pads.configure("bind fn + kick2 play")) == "Hotkey saved");
+    assert(std::string(pads.match(seed::Hotkeys::Function, '=').command) == "kick2 play");
 }
 
 void instruments() {
@@ -479,6 +524,7 @@ int main() {
     automation();
     instruments();
     sessionTransport();
+    independentTracks();
     trackEffects();
     mixerAndGroove();
     performanceCues();

@@ -54,6 +54,7 @@ struct Status {
     bool running, ramping, queued;
     unsigned hits;
     bool paused = false, stopped = false, softClip = false, droneMuted = false;
+    unsigned droneTrack = 0, droneTransport = 0;
 };
 
 struct ChannelStatus {
@@ -61,6 +62,7 @@ struct ChannelStatus {
     unsigned pattern, sound, cycle, step;
     unsigned stepsLow, stepsHigh;
     unsigned performanceGain, performanceTarget, fading;
+    unsigned trackId, transport;
 };
 
 struct MixerStatus {
@@ -71,6 +73,7 @@ struct MixerStatus {
 const char* instrumentName(unsigned instrument);
 const char* patternName(unsigned pattern);
 const char* soundName(unsigned sound);
+bool completeCommand(char (&line)[lineCapacity]);
 
 class Terminal {
 public:
@@ -90,7 +93,10 @@ public:
 private:
     enum Layer { Kick, Clap, Snare, ClosedHat, OpenHat, Shaker, Percussion, Bass, Lead, Pad, LayerCount };
     enum class Kind { Track, Tempo, Kit, Filter, Effects, Groove, Mixer, Master, SendMaster, Send, Sidechain,
-                      Mute, Fade, FadeOut, FadeIn, Return, Key, Transpose };
+                      Mute, Fade, FadeOut, FadeIn, Return, Key, Transpose, Numbered, SessionPattern };
+    enum class TrackOp { Launch, Level, Mute, Unmute, Pause, Stop, Play, Delete, Follow, Send, Cutoff, Drive, Tremolo };
+    enum TrackTransport { Active, Held, Parked };
+    static constexpr unsigned slotCount = LayerCount + mixerChannels;
     enum FilterMode { Unchanged, Off, Lowpass, Highpass };
     enum Pattern { Default, Techno, House, Garage, Psytrance, Subculture, SubcultureAlt, Quantized, Shifted, ThreeAgainstFour, Groove, Manual, FirstNumbered };
     enum Variation { Straight, Rolling, Broken };
@@ -102,6 +108,10 @@ private:
         unsigned origin = 0;
         unsigned cycle = 16;
         unsigned channel = 0;
+        unsigned id = 0, heldStep = 0;
+        Layer role = Kick;
+        TrackTransport transport = Active;
+        bool followsKit = false;
         Pattern pattern = Default;
         Sound sound = Inherit;
         int note = -1;
@@ -122,6 +132,8 @@ private:
     struct Action {
         Kind kind = Kind::Track;
         Layer layer = Kick;
+        TrackOp trackOp = TrackOp::Launch;
+        unsigned trackId = 0;
         unsigned first = 0, second = 0, targets = 0;
         Track track;
         EffectEdit effects;
@@ -150,8 +162,14 @@ private:
     static constexpr unsigned delayCapacity = 16384;
     static Track preset(Layer layer, Pattern pattern);
     static Track generate(Layer layer, GrooveSettings groove);
-    static bool editTrack(Track (&tracks)[LayerCount], const Action& action, unsigned step, GrooveSettings groove);
-    static void changeGroove(GrooveSettings& groove, Track (&tracks)[LayerCount], const Action& action, unsigned step);
+    static bool editTrack(Track (&tracks)[slotCount], const Action& action, unsigned step, GrooveSettings groove);
+    static void changeGroove(GrooveSettings& groove, Track (&tracks)[slotCount], const Action& action, unsigned step);
+    static bool parseNumbered(class Input& input, Action& action);
+    static Pattern readNumberedPattern(class Input& input);
+    static unsigned numberedSlot(const Track (&tracks)[slotCount], const Action& action);
+    static void useSessionPattern(Track (&tracks)[slotCount], Pattern pattern, unsigned step);
+    bool editNumbered(Track (&tracks)[slotCount], const Action& action, Pattern pattern, bool apply);
+    static Layer roleFor(unsigned slot, const Track& track);
     static unsigned readLayer(class Input& input);
     static unsigned readTargets(class Input& input);
     static bool readEffectValue(class Input& input, int& field);
@@ -165,22 +183,24 @@ private:
     static bool parseRouting(class Input& input, Action& action);
     static bool parsePerformance(class Input& input, Action& action);
     Reply submitDrone(class Input& input);
+    Reply submitNumberedDrone(class Input& input);
     void launchDrone(const DroneSettings& settings);
     void chooseDroneKey(DroneSettings& settings) const;
     void applyRouting(const Action& action);
     void applyPerformance(const Action& action);
-    void editEffects(Layer layer, const EffectEdit& edit);
-    float processEffects(Layer layer, float dry, float pulse);
+    void editEffects(unsigned layer, const EffectEdit& edit);
+    float processEffects(unsigned layer, float dry, float pulse);
     void applyQueued();
     void triggerStep();
-    void trigger(Layer layer, unsigned step);
+    void triggerTrack(unsigned slot);
+    void trigger(unsigned layer, unsigned step);
     unsigned sessionRoot(unsigned reference) const;
-    Sound trackSound(Layer layer) const;
+    Sound trackSound(unsigned layer) const;
     void stop();
     Reply play();
-    float layerSample(Layer layer);
+    float layerSample(unsigned layer);
     float noiseSample();
-    float mix(const float (&inputs)[LayerCount], float droneSignal);
+    float mix(const float (&inputs)[slotCount], float droneSignal);
 
     unsigned rate_, stepPeriod_;
     Drone drone_;
@@ -190,25 +210,29 @@ private:
     float droneGain_ = 1;
     unsigned savedDroneSlots_ = 0;
     bool droneWaiting_ = false, droneMuted_ = false, droneParked_ = false;
+    bool numberedDrone_ = false;
+    TrackTransport droneTransport_ = Active;
+    float numberedDroneLevel_ = 1;
     unsigned bpm_ = 130, stepPhase_ = 0, step_ = 0, hits_ = 0;
     bool running_ = false, queueAtBar_ = false, paused_ = false, stopped_ = false, softClip_ = false;
-    Track tracks_[LayerCount]{};
-    Voice voices_[LayerCount]{};
-    Effects effects_[LayerCount]{{40, 40, 0, 40, 0, 0, 0, 0, Lowpass}};
+    Track tracks_[slotCount]{};
+    Voice voices_[slotCount]{};
+    Effects effects_[slotCount]{{40, 40, 0, 40, 0, 0, 0, 0, Lowpass}};
     GrooveSettings groove_;
+    Pattern sessionPattern_ = FirstNumbered;
     unsigned tonic_ = 0;
     SessionScale scale_ = SessionScale::Off;
     int transpose_ = 0;
     Channel channels_[mixerChannels]{};
-    Performance performance_[LayerCount]{};
-    Sidechain sidechains_[LayerCount]{};
+    Performance performance_[slotCount]{};
+    Sidechain sidechains_[slotCount]{};
     int16_t delayLine_[delayCapacity]{};
     unsigned delayWrite_ = 0, delayFilled_ = 0, delayMilliseconds_ = 120;
     float masterLevel_ = 1, sendLevel_ = 0.75f, delayFeedback_ = 0.25f;
     float masterPeak_ = 0, sendPeak_ = 0;
     Action queue_[queueCapacity]{};
     unsigned queued_ = 0;
-    unsigned onsetDelay_[LayerCount]{}, delayedStep_[LayerCount]{};
+    unsigned onsetDelay_[slotCount]{}, delayedStep_[slotCount]{};
     Sound kit_ = Inherit;
     uint32_t noise_ = 1;
     unsigned attackSamples_;

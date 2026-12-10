@@ -38,6 +38,7 @@ export function mountBoard(sendKey, stop, pressPad) {
                 const held = keyboard.pressedKeys().filter(value => /^[a-z0-9=-]$/.test(value));
                 if (/^[a-z0-9=-]$/.test(key) && held.length <= 2 && pressPad(modifiers, ...held)) consumed = true;
                 else if (key === 'enter') sendKey('Enter');
+                else if (key === 'tab') sendKey('Tab');
                 else if (key === 'del') sendKey('Backspace');
                 else if (key === 'space') sendKey(' ');
                 else if (fn && key === ';') sendKey('ArrowUp');
@@ -87,7 +88,7 @@ export function mountBoard(sendKey, stop, pressPad) {
             }
             if (status.running || status.paused) {
                 tracks.forEach((track, index) => print(8 + (index % 2) * 116, 86 + Math.floor(index / 2) * 10,
-                    `${track.name}${track.performanceTarget === 0 ? ' Muted' : ''}`));
+                    `${track.name}${track.trackId || ''}${track.transport === 1 ? ' Paused' : track.transport === 2 ? ' Stopped' : track.performanceTarget === 0 ? ' Muted' : ''}`));
                 if (status.drone) {
                     const i = tracks.length;
                     print(8 + (i % 2) * 116, 86 + Math.floor(i / 2) * 10,

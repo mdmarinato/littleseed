@@ -5,15 +5,15 @@ namespace {
 seed::Terminal terminal(48000);
 char input[seed::lineCapacity];
 float output[128];
-unsigned snapshot[13];
+unsigned snapshot[15];
 seed::MixerStatus mixer;
 seed::DroneStatus drone;
 seed::KeyStatus key;
 seed::Hotkeys hotkeys;
 seed::StartupPrompt startup;
 bool hotkeyExecute;
-static_assert(sizeof(seed::ChannelStatus) == 14 * sizeof(unsigned));
-static_assert(sizeof(seed::MixerStatus) == 116 * sizeof(unsigned));
+static_assert(sizeof(seed::ChannelStatus) == 16 * sizeof(unsigned));
+static_assert(sizeof(seed::MixerStatus) == 132 * sizeof(unsigned));
 static_assert(sizeof(seed::DroneStatus) == 10 * sizeof(unsigned));
 static_assert(sizeof(seed::KeyStatus) == 5 * sizeof(unsigned));
 }
@@ -65,6 +65,8 @@ EXPORTED(seed_status) unsigned* seed_status() {
     snapshot[10] = s.stopped;
     snapshot[11] = s.softClip;
     snapshot[12] = s.droneMuted;
+    snapshot[13] = s.droneTrack;
+    snapshot[14] = s.droneTransport;
     return snapshot;
 }
 
@@ -106,3 +108,5 @@ EXPORTED(seed_hotkey_match) const char* seed_hotkey_match(unsigned modifiers, in
 }
 
 EXPORTED(seed_hotkey_execute) unsigned seed_hotkey_execute() { return hotkeyExecute; }
+
+EXPORTED(seed_complete) bool seed_complete() { return seed::completeCommand(input); }
