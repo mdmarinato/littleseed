@@ -24,7 +24,7 @@ The application is `build/littleseed.bin`. Use it for Launcher OTA. The merged i
 
 ### Test with ADV-emu
 
-Extract the ADV-emu v0.5.2 runner and patched QEMU for Debian 13 x86-64. Run from the extracted runner directory. [ADV-emu setup](https://github.com/mdmarinato/adv-emu/blob/v0.5.2/README.md)
+Extract the ADV-emu runner and patched QEMU for Debian 13 x86-64. Run from the extracted runner directory. [ADV-emu v0.5.3](https://github.com/mdmarinato/adv-emu/releases/tag/v0.5.3)
 
 ```sh
 python3 -m server.run --qemu ./qemu-cardputer-linux-x86-64/bin/qemu-system-xtensa \
@@ -33,7 +33,7 @@ python3 -m server.run --qemu ./qemu-cardputer-linux-x86-64/bin/qemu-system-xtens
 
 Open the runner at `http://127.0.0.1:3003/`. Load the application, or choose **Full flash** for a merged image. Press **Enter** using the virtual **ok** key, then submit `kick1 808 techno4; kick2 sub techno4` under **Serial command**. Try `kick2 pause` and `kick2 play`, then press **G0** to stop. USB Serial/JTAG carries commands and 22.05 kHz mono PCM. For stock QEMU, launch without `--cardputer` and use `--console uart0`. [Archived Windows walkthrough](https://github.com/mdmarinato/littleseed/blob/v0.0.3-beta/PROJECT.md#windows-setup-for-adv-emu)
 
-From the littleseed checkout, run `python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.2` to verify startup, PCM and stop on both console paths.
+From the littleseed checkout, run `python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.3` to verify startup, PCM and stop on both console paths.
 
 To use the public ADV-emu interface, add `--allow-pages` to the local runner command above. In the hosted interface, select **ESP32-S3 binary**, click **Connect to local ADV-emu**, and allow local network access if the browser asks. [Hosted ADV-emu](https://mdmarinato.github.io/adv-emu/)
 
