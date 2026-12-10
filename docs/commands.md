@@ -35,10 +35,39 @@ Both drones support the same track controls from `level` through `del`. Use **G0
 | `kick1`–`kick8` | `808`, `sub` | `house1`–`house5`, `techno1`–`techno5` |
 | `clap`, `snare`, `closed_hat`, `open_hat`, `shaker`, `percussion` + ID number | `808` | Same numbered house and techno patterns |
 | `bass` + ID number | `303`, `808` | Same numbered house and techno patterns |
-| `lead`, `pad` + ID number | `synth` | Same numbered house and techno patterns |
-| `drone1`, `drone2` | `additive` | `cosmic1`–`cosmic5` |
+| `lead`, `pad` + ID number | `sine`, `triangle`, `pulse` | Same numbered house and techno patterns |
+| `drone1`, `drone2` | `additive` | Eight moods and five numbered cosmic scenes |
 
 Each sequenced instrument has its own part in each numbered pattern. Pattern variations and drone scenes are deterministic. Use `kit house2` to set the session pattern and `kick1 follow` to opt a track into that pattern. Launching an ID with an explicit pattern gives it its own pattern again. Launches and kit changes queue for the next bar during playback.
+
+Lead plays melody and pad plays chords. Try `lead1 pulse techno4` for a rounded square wave and `pad1 triangle techno4` for a softer harmonic sound. `synth` remains an alias for `sine`. The drum `808` sounds and the bass `303` and `808` sounds are circuit-inspired models. [Sound and calibration](references.md#sound-and-calibration)
+
+## Drone scenes
+
+Both drone tracks accept the same settings. Use the mood or a numbered cosmic scene in the third position. Append option and value pairs to customize it.
+
+```text
+drone1 additive dark seed 42 root a2 voices 4 tuning just
+drone2 additive nature seed 19 key detected space 60
+drone1 mutate 35
+drone1 save 0
+drone1 load 0
+```
+
+| Setting | Values |
+| --- | --- |
+| Mood | `classic`, `dark`, `bright`, `sacred`, `cosmic`, `minimal`, `industrial`, `nature` |
+| `seed` | 0–999999999. `cosmic1` through `cosmic5` default to seeds 1–5. |
+| `root` | 28–220 Hz or a note between A0 and A3, for example `a2` |
+| `key detected` | Wait for bass, lead or pad audio to establish a pitch. Leave out `root` when using detection. Use `analyze(stop)` to cancel pending detection. |
+| `voices` | 1–6 |
+| `scale` | `open`, `suspended`, `minor`, `major`, `stack`, `dark` |
+| `tuning` | `just`, `equal`, `drift`. Detection defaults to `equal`. |
+| `air`, `drift`, `time`, `bloom`, `space`, `sub`, `volume` | 0–100 |
+| `journey`, `evolve` | 1–60 minutes and 0–600 seconds, respectively |
+| `safe` | `on` or `off`. Safe mode caps the scene's gain at 50%. |
+
+`mutate` takes a value from 0 to 100 for a running scene. Each drone can save and load scene settings in slots 0–9 for the current session. Use `level` for the track fader. The `volume` option sets gain inside the scene.
 
 ## Mixer and hotkeys
 

@@ -80,8 +80,8 @@ EXPORTED(seed_instrument_name) const char* seed_instrument_name(unsigned id) { r
 EXPORTED(seed_pattern_name) const char* seed_pattern_name(unsigned id) { return seed::patternName(id); }
 EXPORTED(seed_sound_name) const char* seed_sound_name(unsigned id) { return seed::soundName(id); }
 
-EXPORTED(seed_drone) const seed::DroneStatus* seed_drone() {
-    drone = terminal.droneStatus();
+EXPORTED(seed_drone) const seed::DroneStatus* seed_drone(unsigned slot) {
+    drone = terminal.droneStatus(slot == 1);
     return &drone;
 }
 

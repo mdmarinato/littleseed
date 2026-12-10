@@ -20,8 +20,8 @@ inline constexpr HelpPage commandHelp[] = {
     }},
     {"Pitched tracks", {
         {"bass1 303 house5", "Bass supports 303 and 808."},
-        {"lead1 synth techno1", "Lead plays melody and pad plays chords."},
-        {"pad1 synth techno1", "Use a second ID, such as pad2, to add another layer."},
+        {"lead1 pulse techno1", "Lead plays melody. Lead and pad support sine, triangle and pulse."},
+        {"pad1 triangle techno1", "Pad plays chords. Use pad2 to add another layer."},
         {"bass1 808 techno1", "Change a track's engine and pattern using its existing ID."},
     }},
     {"Drones", {
@@ -66,11 +66,17 @@ inline constexpr HelpPage commandHelp[] = {
         {"sidechain(source=kick,targets=bass)", "Use amount=0 to clear. send=0 silences the trigger and send=100 keeps it audible."},
         {"fade_out(kick) / fade_in(kick)", "Fade or restore the previous performance gain. Use seconds=1-300 to set the duration."},
     }},
-    {"Advanced drone scenes", {
-        {"analyze() / analyze(stop)", "Analyze the running pitched mix or freeze the last result."},
-        {"drone(key=detected)", "Start a drone when a usable pitch is found."},
-        {"drone(root=a2,voices=4)", "Set the drone root and number of voices. Use drone_mutate(amount=35) to vary it."},
-        {"drone_save(0) / drone_load(0)", "Store or recall a scene in a session slot from 0 to 9."},
+    {"Drone scenes and tuning", {
+        {"drone2 additive dark seed 42", "Use classic, dark, bright, sacred, cosmic, minimal, industrial or nature on either slot."},
+        {"drone2 additive dark key detected", "Wait for a usable pitch from bass, lead and pad. Use analyze(stop) to cancel detection."},
+        {"drone1 additive nature root a2", "Set the root with a note or 28 to 220 Hz. Add voices 1 through 6 to choose the voice count."},
+        {"drone2 additive dark tuning drift", "Choose just, equal or drift tuning. Use scale to override the scene's intervals."},
+    }},
+    {"Drone shaping and recall", {
+        {"drone1 additive dark air 60", "Air, drift, time, bloom, space, sub and volume accept values from 0 to 100."},
+        {"drone2 additive sacred evolve 60", "Set evolution in seconds or journey in minutes. Use safe on to cap the scene's gain."},
+        {"drone2 mutate 35", "Vary the running drone's pitch movement and timbre."},
+        {"drone2 save 0 / drone2 load 0", "Store or recall a scene in one of ten session slots per drone."},
     }},
 };
 

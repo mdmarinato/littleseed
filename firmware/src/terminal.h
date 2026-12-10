@@ -86,9 +86,9 @@ public:
     float sample();
     Status status() const;
     MixerStatus mixerStatus() const;
-    DroneStatus droneStatus() const { return drone_.status(); }
+    DroneStatus droneStatus(bool extra = false) const { return (extra ? extraDrone_ : drone_).status(); }
     KeyStatus keyStatus() const { return keyAnalysis_.status(); }
-    bool droneWaiting() const { return droneWaiting_; }
+    bool droneWaiting() const { return droneWaiting_[0] || droneWaiting_[1]; }
 
 private:
     enum Layer { Kick, Clap, Snare, ClosedHat, OpenHat, Shaker, Percussion, Bass, Lead, Pad, LayerCount };
@@ -100,7 +100,7 @@ private:
     enum FilterMode { Unchanged, Off, Lowpass, Highpass };
     enum Pattern : unsigned { Default, Techno, House, Garage, Psytrance, Subculture, SubcultureAlt, Quantized, Shifted, ThreeAgainstFour, Groove, Manual, FirstNumbered };
     enum Variation { Straight, Rolling, Broken };
-    enum Sound { Inherit, Sub, Drum808, Acid303 };
+    enum Sound { Inherit, Sub, Drum808, Acid303, Sine, Triangle, Pulse };
     enum class SessionScale { Off, Major, Minor };
     struct Notes { unsigned count = 0; uint8_t values[64]{}; };
     struct Track {
@@ -185,6 +185,9 @@ private:
     Reply submitDrone(class Input& input);
     Reply submitNumberedDrone(class Input& input, bool extra);
     void launchDrone(const DroneSettings& settings);
+    void launchNumberedDrone(bool extra, const DroneSettings& settings);
+    Reply configureDrone(DroneSettings& settings, bool detected, bool numbered, bool extra);
+    Reply editDroneScene(bool extra, bool numbered, bool mutate, bool save, unsigned value);
     void chooseDroneKey(DroneSettings& settings) const;
     void applyRouting(const Action& action);
     void applyPerformance(const Action& action);
@@ -205,11 +208,12 @@ private:
     unsigned rate_, stepPeriod_;
     Drone drone_, extraDrone_;
     KeyAnalysis keyAnalysis_;
-    DroneSettings droneSlots_[10]{};
-    DroneSettings pendingDrone_, parkedDrone_;
+    DroneSettings droneSlots_[2][10]{};
+    DroneSettings pendingDrone_[2], parkedDrone_;
     float droneGain_ = 1;
-    unsigned savedDroneSlots_ = 0;
-    bool droneWaiting_ = false, droneMuted_ = false, droneParked_ = false;
+    unsigned savedDroneSlots_[2]{};
+    bool droneWaiting_[2]{}, pendingNumberedDrone_[2]{};
+    bool droneMuted_ = false, droneParked_ = false;
     bool numberedDrone_ = false;
     TrackTransport droneTransport_ = Active;
     float numberedDroneLevel_ = 1;

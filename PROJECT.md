@@ -14,5 +14,6 @@
 | Next | Test direct flashing and recovery | Verify the merged flash image on hardware and record the Launcher recovery steps. |
 | After hardware validation | Submit to LauncherHub | Use the verified `littleseed.bin` with the catalog name `littleseed`, author `mdmarinato`, MIT license and Cardputer ADV support. [LauncherHub precedent](https://github.com/bmorcelli/Launcher/issues/485) |
 | Later | Extend sequencing and persistence | Add multi-bar chord progressions, seeded pitched variations and per-step velocity and timing. Save and restore custom shortcuts and drone scenes on device. Evaluate adaptive voice limits and stereo using the hardware measurements. |
+| Later | Calibrate the drum and bass engines | Compare envelopes, tuning and transients with TR-808 recordings. Compare TB-303 filter, accent and slide behavior with reference recordings. Evaluate a separate acid percussion voice driven by short pitch and filter envelopes. |
 | Later | Verify Windows emulation | Check stock QEMU and UART0 on Windows. [ADV-emu setup](https://github.com/mdmarinato/adv-emu/blob/v0.5.3/README.md) |
 | As evidence becomes available | Complete reference transcriptions | Record swing offsets, velocities and three obscured lead events. Keep unknown values as `null`. [References](docs/references.md) |

@@ -415,7 +415,7 @@ const char* patternName(unsigned pattern) {
 }
 
 const char* soundName(unsigned sound) {
-    const char* const sounds[] = {"synth", "sub", "808", "303"};
+    const char* const sounds[] = {"sine", "sub", "808", "303", "sine", "triangle", "pulse"};
     return sound < sizeof(sounds) / sizeof(*sounds) ? sounds[sound] : "";
 }
 
@@ -450,11 +450,16 @@ bool completeCommand(char (&line)[lineCapacity]) {
         offer(prefix > 5 && line[5] == '2' ? "drone2" : "drone1");
     } else if (fields == 1) {
         constexpr const char* commands[] = {"level", "mute", "unmute", "pause", "stop", "play", "del", "follow",
-                                             "send", "cutoff", "drive", "tremolo", "808", "303", "sub", "synth", "additive"};
+                                             "send", "cutoff", "drive", "tremolo", "808", "303", "sub",
+                                             "sine", "triangle", "pulse", "synth", "additive", "mutate", "save", "load"};
         for (const char* command : commands) offer(command);
     } else {
         for (const auto& pattern : numberedPatterns) offer(pattern.name);
         for (const auto& scene : numberedDroneScenes) offer(scene.name);
+        Input target(line);
+        if (fields == 2 && (target.word("drone1") || target.word("drone2")) && target.word("additive")) {
+            for (unsigned mood = 0; *droneMoodName(mood); ++mood) offer(droneMoodName(mood));
+        }
     }
     if (matches != 1) return false;
     unsigned i = prefix;
@@ -818,13 +823,17 @@ Terminal::Sound Terminal::readTrackSound(Input& input, Layer layer) {
     if (layer == Kick && input.word("sub")) return Sub;
     if (layer <= Bass && input.word("808")) return Drum808;
     if (layer == Bass && input.word("303")) return Acid303;
+    if (layer >= Lead) {
+        if (input.word("sine") || input.word("synth")) return Sine;
+        if (input.word("triangle")) return Triangle;
+        if (input.word("pulse")) return Pulse;
+    }
     return Inherit;
 }
 
 bool Terminal::parseTrackShortcut(Input& input, Action& action) {
-    const bool pitchedSynth = action.layer >= Lead && input.word("synth");
-    const Sound sound = pitchedSynth ? Inherit : readTrackSound(input, action.layer);
-    if ((!pitchedSynth && sound == Inherit) || !input.take(".")) return false;
+    const Sound sound = readTrackSound(input, action.layer);
+    if (sound == Inherit || !input.take(".")) return false;
     for (unsigned index = 0; index < sizeof numberedPatterns / sizeof *numberedPatterns; ++index) {
         if (!input.word(numberedPatterns[index].name)) continue;
         action.track = preset(action.layer, static_cast<Pattern>(FirstNumbered + index));
@@ -871,10 +880,9 @@ bool Terminal::parseNumbered(Input& input, Action& action) {
         }
         return input.atCommandEnd();
     }
-    const bool synth = action.layer >= Lead && input.word("synth");
-    const Sound sound = synth ? Inherit : readTrackSound(input, action.layer);
+    const Sound sound = readTrackSound(input, action.layer);
     const Pattern pattern = readNumberedPattern(input);
-    if ((!synth && sound == Inherit) || pattern == Default || !input.atCommandEnd()) return false;
+    if (sound == Inherit || pattern == Default || !input.atCommandEnd()) return false;
     action.track = preset(action.layer, pattern);
     action.track.sound = sound;
     return true;
@@ -1124,6 +1132,123 @@ void Terminal::chooseDroneKey(DroneSettings& settings) const {
     }
 }
 
+static bool readDroneOptions(Input& input, DroneSettings& settings, bool& detected, bool legacy) {
+    bool chosenTuning = false;
+    if (legacy ? input.take(")") : input.end()) return input.end();
+    struct Field { const char* name; unsigned DroneSettings::*value; unsigned minimum, maximum; };
+    constexpr Field fields[] = {
+        {"seed", &DroneSettings::seed, 0, 999999999}, {"root", &DroneSettings::root, 28, 220},
+        {"voices", &DroneSettings::voices, 1, 6}, {"air", &DroneSettings::air, 0, 100},
+        {"drift", &DroneSettings::drift, 0, 100}, {"time", &DroneSettings::time, 0, 100},
+        {"bloom", &DroneSettings::bloom, 0, 100}, {"space", &DroneSettings::space, 0, 100},
+        {"sub", &DroneSettings::sub, 0, 100}, {"volume", &DroneSettings::volume, 0, 100},
+        {"journey", &DroneSettings::journey, 1, 60}, {"evolve", &DroneSettings::evolve, 0, 600},
+    };
+    constexpr unsigned fieldCount = sizeof(fields) / sizeof(*fields);
+    unsigned seen = 0;
+    do {
+        unsigned field = 0;
+        while (field < fieldCount && !input.word(fields[field].name)) ++field;
+        if (field < fieldCount) {
+            const auto& spec = fields[field];
+            auto& value = settings.*spec.value;
+            if ((seen & (1u << field)) || (legacy && !input.take("="))) return false;
+            if (spec.value == &DroneSettings::root && input.namedNote(settings.midiRoot)) {
+                if (settings.midiRoot < 21 || settings.midiRoot > 57) return false;
+            } else if (!input.number(value, spec.maximum) || value < spec.minimum) return false;
+        } else {
+            if (legacy && input.word("mood")) field = fieldCount;
+            else if (input.word("scale")) field = fieldCount + 1;
+            else if (input.word("tuning")) field = fieldCount + 2;
+            else if (input.word("safe")) field = fieldCount + 3;
+            else if (input.word("key")) field = fieldCount + 4;
+            else return false;
+            if ((seen & (1u << field)) || (legacy && !input.take("="))) return false;
+            if (field == fieldCount + 4) {
+                if (!input.word("detected")) return false;
+                detected = true;
+            } else if (field == fieldCount + 3) {
+                if (input.word("on")) settings.safe = true;
+                else if (input.word("off")) settings.safe = false;
+                else return false;
+            } else {
+                const auto name = field == fieldCount ? droneMoodName : field == fieldCount + 1 ? droneScaleName : droneTuningName;
+                unsigned value = 0;
+                while (*name(value) && !input.word(name(value))) ++value;
+                if (!*name(value)) return false;
+                if (field == fieldCount) settings.mood = static_cast<DroneMood>(value);
+                else if (field == fieldCount + 1) settings.scale = static_cast<DroneScale>(value);
+                else {
+                    settings.tuning = static_cast<DroneTuning>(value);
+                    chosenTuning = true;
+                }
+            }
+        }
+        seen |= 1u << field;
+    } while (legacy ? input.take(",") : !input.end());
+    if (legacy && !input.take(")")) return false;
+    if (!input.end() || (detected && (settings.root || settings.midiRoot < 128))) return false;
+    if (detected && !chosenTuning) settings.tuning = Equal;
+    return true;
+}
+
+void Terminal::launchNumberedDrone(bool extra, const DroneSettings& settings) {
+    auto& engine = extra ? extraDrone_ : drone_;
+    auto& stored = extra ? extraDroneSettings_ : parkedDrone_;
+    auto& configured = extra ? extraDroneConfigured_ : numberedDrone_;
+    auto& parked = extra ? extraDroneParked_ : droneParked_;
+    auto& transport = extra ? extraDroneTransport_ : droneTransport_;
+    auto& level = extra ? extraDroneLevel_ : numberedDroneLevel_;
+    if (!configured) {
+        level = 1;
+        transport = Active;
+    }
+    configured = true;
+    droneWaiting_[extra] = false;
+    if (transport == Parked || stopped_) {
+        stored = settings;
+        parked = transport != Parked;
+    } else engine.start(settings);
+}
+
+Reply Terminal::configureDrone(DroneSettings& settings, bool detected, bool numbered, bool extra) {
+    if (detected) {
+        const auto key = keyAnalysis_.status();
+        if (running_ || key.note == 128) {
+            if (!numbered && drone_.active()) return Reply::DroneArguments;
+            if (!key.listening) keyAnalysis_.start();
+            droneWaiting_[extra] = true;
+            pendingNumberedDrone_[extra] = numbered;
+            pendingDrone_[extra] = settings;
+            return Reply::DroneListening;
+        }
+        chooseDroneKey(settings);
+    }
+    if (numbered) launchNumberedDrone(extra, settings);
+    else launchDrone(settings);
+    return Reply::DroneStarted;
+}
+
+Reply Terminal::editDroneScene(bool extra, bool numbered, bool mutate, bool save, unsigned value) {
+    auto& engine = extra ? extraDrone_ : drone_;
+    if (mutate || save) {
+        if (!engine.active() && (mutate || !numbered)) return Reply::DroneArguments;
+        if (mutate) engine.mutate(value);
+        else {
+            const auto& stored = extra ? extraDroneSettings_ : parkedDrone_;
+            droneSlots_[extra][value] = numbered
+                ? (engine.active() ? engine.sceneSettings() : stored)
+                : engine.settings();
+            savedDroneSlots_[extra] |= 1u << value;
+        }
+        return Reply::Updated;
+    }
+    if (!(savedDroneSlots_[extra] & (1u << value))) return Reply::DroneSlotEmpty;
+    if (numbered) launchNumberedDrone(extra, droneSlots_[extra][value]);
+    else launchDrone(droneSlots_[extra][value]);
+    return Reply::DroneStarted;
+}
+
 Reply Terminal::submitNumberedDrone(Input& input, bool extra) {
     auto& engine = extra ? extraDrone_ : drone_;
     auto& stored = extra ? extraDroneSettings_ : parkedDrone_;
@@ -1133,27 +1258,39 @@ Reply Terminal::submitNumberedDrone(Input& input, bool extra) {
     auto& transport = extra ? extraDroneTransport_ : droneTransport_;
     auto& level = extra ? extraDroneLevel_ : numberedDroneLevel_;
     if (input.word("additive")) {
+        DroneSettings settings;
+        bool found = false;
         for (const auto& scene : numberedDroneScenes) {
             if (!input.word(scene.name)) continue;
-            if (!input.end()) return Reply::DroneArguments;
-            DroneSettings settings;
             settings.mood = Cosmic;
             settings.seed = scene.seed;
-            if (!configured) {
-                level = 1;
-                transport = Active;
-            }
-            configured = true;
-            if (!extra) droneWaiting_ = false;
-            if (transport == Parked || stopped_) {
-                stored = settings;
-                parked = transport != Parked;
-            } else engine.start(settings);
-            return Reply::DroneStarted;
+            found = true;
+            break;
         }
-        return Reply::DroneArguments;
+        for (unsigned mood = 0; !found && *droneMoodName(mood); ++mood) {
+            if (!input.word(droneMoodName(mood))) continue;
+            settings.mood = static_cast<DroneMood>(mood);
+            found = true;
+        }
+        bool detected = false;
+        if (!found || !readDroneOptions(input, settings, detected, false)) return Reply::DroneArguments;
+        return configureDrone(settings, detected, true, extra);
     }
-    if (!configured) return Reply::TrackRequired;
+    const bool mutate = input.word("mutate");
+    const bool save = !mutate && input.word("save");
+    if (mutate || save || input.word("load")) {
+        unsigned value;
+        if (!input.number(value, mutate ? 100 : 9) || !input.end()) return Reply::DroneArguments;
+        if ((mutate || save) && !configured) return Reply::TrackRequired;
+        return editDroneScene(extra, true, mutate, save, value);
+    }
+    if (!configured) {
+        if (droneWaiting_[extra] && (input.word("stop") || input.word("del")) && input.end()) {
+            droneWaiting_[extra] = false;
+            return Reply::Updated;
+        }
+        return Reply::TrackRequired;
+    }
     if (input.word("level")) {
         unsigned amount;
         if (!input.number(amount, 100) || !input.end()) return Reply::DroneArguments;
@@ -1175,7 +1312,8 @@ Reply Terminal::submitNumberedDrone(Input& input, bool extra) {
         case TrackOp::Unmute: muted = false; break;
         case TrackOp::Pause: if (transport == Active) transport = Held; break;
         case TrackOp::Stop:
-            if (engine.active()) stored = engine.settings();
+            droneWaiting_[extra] = false;
+            if (engine.active()) stored = engine.sceneSettings();
             engine.silence();
             parked = false;
             transport = Parked;
@@ -1190,7 +1328,7 @@ Reply Terminal::submitNumberedDrone(Input& input, bool extra) {
         case TrackOp::Delete:
             engine.silence();
             configured = parked = muted = false;
-            if (!extra) droneWaiting_ = false;
+            droneWaiting_[extra] = false;
             level = 1;
             transport = Active;
             break;
@@ -1223,83 +1361,15 @@ Reply Terminal::submitDrone(Input& input) {
         }
         if (!bare && !input.take("(")) return Reply::DroneArguments;
         DroneSettings settings;
-        bool detected = false, chosenTuning = false;
-        if (!bare && !input.take(")")) {
-            struct Field { const char* name; unsigned DroneSettings::*value; unsigned minimum, maximum; };
-            constexpr Field fields[] = {
-                {"seed", &DroneSettings::seed, 0, 999999999}, {"root", &DroneSettings::root, 28, 220},
-                {"voices", &DroneSettings::voices, 1, 6}, {"air", &DroneSettings::air, 0, 100},
-                {"drift", &DroneSettings::drift, 0, 100}, {"time", &DroneSettings::time, 0, 100},
-                {"bloom", &DroneSettings::bloom, 0, 100}, {"space", &DroneSettings::space, 0, 100},
-                {"sub", &DroneSettings::sub, 0, 100}, {"volume", &DroneSettings::volume, 0, 100},
-                {"journey", &DroneSettings::journey, 1, 60}, {"evolve", &DroneSettings::evolve, 0, 600},
-            };
-            constexpr unsigned fieldCount = sizeof(fields) / sizeof(*fields);
-            unsigned seen = 0;
-            do {
-                unsigned field = 0;
-                while (field < fieldCount && !input.word(fields[field].name)) ++field;
-                if (field < fieldCount) {
-                    const auto& spec = fields[field];
-                    auto& value = settings.*spec.value;
-                    if ((seen & (1u << field)) || !input.take("=")) return Reply::DroneArguments;
-                    if (spec.value == &DroneSettings::root && input.namedNote(settings.midiRoot)) {
-                        if (settings.midiRoot < 21 || settings.midiRoot > 57) return Reply::DroneArguments;
-                    } else if (!input.number(value, spec.maximum) || value < spec.minimum) return Reply::DroneArguments;
-                } else {
-                    if (input.word("mood")) field = fieldCount;
-                    else if (input.word("scale")) field = fieldCount + 1;
-                    else if (input.word("tuning")) field = fieldCount + 2;
-                    else if (input.word("safe")) field = fieldCount + 3;
-                    else if (input.word("key")) field = fieldCount + 4;
-                    else return Reply::DroneArguments;
-                    if ((seen & (1u << field)) || !input.take("=")) return Reply::DroneArguments;
-                    if (field == fieldCount + 4) {
-                        if (!input.word("detected")) return Reply::DroneArguments;
-                        detected = true;
-                    } else if (field == fieldCount + 3) {
-                        if (input.word("on")) settings.safe = true;
-                        else if (input.word("off")) settings.safe = false;
-                        else return Reply::DroneArguments;
-                    } else {
-                        const auto name = field == fieldCount ? droneMoodName : field == fieldCount + 1 ? droneScaleName : droneTuningName;
-                        unsigned value = 0;
-                        while (*name(value) && !input.word(name(value))) ++value;
-                        if (!*name(value)) return Reply::DroneArguments;
-                        if (field == fieldCount) settings.mood = static_cast<DroneMood>(value);
-                        else if (field == fieldCount + 1) settings.scale = static_cast<DroneScale>(value);
-                        else {
-                            settings.tuning = static_cast<DroneTuning>(value);
-                            chosenTuning = true;
-                        }
-                    }
-                }
-                seen |= 1u << field;
-            } while (input.take(","));
-            if (!input.take(")")) return Reply::DroneArguments;
-        }
-        if (!input.end()) return Reply::DroneArguments;
-        if (detected) {
-            if (settings.root || settings.midiRoot < 128) return Reply::DroneArguments;
-            if (!chosenTuning) settings.tuning = Equal;
-            const auto key = keyAnalysis_.status();
-            if (running_ || key.note == 128) {
-                if (drone_.active()) return Reply::DroneArguments;
-                if (!key.listening) keyAnalysis_.start();
-                droneWaiting_ = true;
-                pendingDrone_ = settings;
-                return Reply::DroneListening;
-            }
-            chooseDroneKey(settings);
-        }
-        launchDrone(settings);
-        return Reply::DroneStarted;
+        bool detected = false;
+        if (!readDroneOptions(input, settings, detected, true)) return Reply::DroneArguments;
+        return configureDrone(settings, detected, false, false);
     }
 
     if (input.word("drone_stop")) {
         if (!input.noArguments()) return Reply::DroneArguments;
-        if (droneWaiting_) keyAnalysis_.freeze();
-        droneWaiting_ = false;
+        if (droneWaiting_[0] && !droneWaiting_[1]) keyAnalysis_.freeze();
+        droneWaiting_[0] = false;
         droneParked_ = false;
         drone_.stop();
         if (stopped_) drone_.silence();
@@ -1311,18 +1381,7 @@ Reply Terminal::submitDrone(Input& input) {
     unsigned value;
     if (!input.take("(") || (input.word(mutate ? "amount" : "slot") && !input.take("=")) ||
         !input.number(value, mutate ? 100 : 9) || !input.take(")") || !input.end()) return Reply::DroneArguments;
-    if (mutate || save) {
-        if (!drone_.active()) return Reply::DroneArguments;
-        if (mutate) drone_.mutate(value);
-        else {
-            droneSlots_[value] = drone_.settings();
-            savedDroneSlots_ |= 1u << value;
-        }
-        return Reply::Updated;
-    }
-    if (!(savedDroneSlots_ & (1u << value))) return Reply::DroneSlotEmpty;
-    launchDrone(droneSlots_[value]);
-    return Reply::DroneStarted;
+    return editDroneScene(false, false, mutate, save, value);
 }
 
 bool Terminal::parseKey(Input& input, Action& action) {
@@ -1403,7 +1462,7 @@ Reply Terminal::submit(const char* line) {
         if (!input.take(")") || !input.end()) return Reply::AnalysisArguments;
         if (freeze) {
             keyAnalysis_.freeze();
-            droneWaiting_ = false;
+            droneWaiting_[0] = droneWaiting_[1] = false;
             return Reply::AnalysisFrozen;
         }
         keyAnalysis_.start();
@@ -1868,7 +1927,7 @@ void Terminal::trigger(unsigned layer, unsigned step) {
 }
 
 void Terminal::launchDrone(const DroneSettings& settings) {
-    droneWaiting_ = droneMuted_ = false;
+    droneWaiting_[0] = droneMuted_ = false;
     if (stopped_) {
         parkedDrone_ = settings;
         droneParked_ = true;
@@ -1903,15 +1962,15 @@ void Terminal::stop() {
     paused_ = false;
     stopped_ = true;
     keyAnalysis_.freeze();
-    droneWaiting_ = false;
+    droneWaiting_[0] = droneWaiting_[1] = false;
     if (drone_.active()) {
-        parkedDrone_ = drone_.settings();
+        parkedDrone_ = numberedDrone_ ? drone_.sceneSettings() : drone_.settings();
         droneParked_ = true;
         drone_.silence();
     }
     droneGain_ = droneMuted_ ? 0 : 1;
     if (extraDrone_.active()) {
-        extraDroneSettings_ = extraDrone_.settings();
+        extraDroneSettings_ = extraDrone_.sceneSettings();
         extraDroneParked_ = true;
         extraDrone_.silence();
     }
@@ -1985,7 +2044,19 @@ float Terminal::layerSample(unsigned layer) {
     float tone = 0;
     for (unsigned i = 0; i < voice.notes; ++i) {
         const float phase = voice.phase[i];
-        tone += voice.sound == Acid303 ? 2 * phase - 1 : sine(phase);
+        float oscillator = sine(phase);
+        if (voice.sound == Acid303) oscillator = 2 * phase - 1;
+        else if (voice.sound == Triangle) oscillator = phase < 0.5f ? phase * 4 - 1 : 3 - phase * 4;
+        else if (voice.sound == Pulse) {
+            // Add odd harmonics below Nyquist for a rounded square wave.
+            oscillator *= 0.75f;
+            for (unsigned harmonic = 3; harmonic <= 7 && harmonic * voice.increment[i] < 0.5f; harmonic += 2) {
+                const float partial = phase * harmonic;
+                const float gain = (harmonic % 4 == 1 ? 0.75f : -0.75f) / harmonic;
+                oscillator += gain * sine(partial - static_cast<unsigned>(partial));
+            }
+        }
+        tone += oscillator;
         voice.phase[i] += voice.increment[i];
         if (voice.phase[i] >= 1) voice.phase[i] -= 1;
     }
@@ -2043,13 +2114,18 @@ float Terminal::sample() {
         inputs[layer] = processEffects(voice, layerSample(voice), pulse);
     }
     const float output = mix(inputs, audibleDrone);
-    if (droneWaiting_) {
+    if (droneWaiting()) {
         const auto key = keyAnalysis_.status();
         const unsigned windows = keyAnalysis_.windows();
         if (key.note != 128 && ((key.mode != Uncertain && windows >= 3) || windows >= 6)) {
-            chooseDroneKey(pendingDrone_);
             keyAnalysis_.freeze();
-            launchDrone(pendingDrone_);
+            for (unsigned slot = 0; slot < 2; ++slot) {
+                if (!droneWaiting_[slot]) continue;
+                auto& settings = pendingDrone_[slot];
+                chooseDroneKey(settings);
+                if (pendingNumberedDrone_[slot]) launchNumberedDrone(slot != 0, settings);
+                else launchDrone(settings);
+            }
         }
     }
     return output;

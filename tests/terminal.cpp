@@ -277,6 +277,62 @@ void instruments() {
     assert(cycles.status().hits == 5 && cycles.status().bar == 4);
 }
 
+void pitchedEngines() {
+    Terminal sine(rate), alias(rate), pulse(rate), triangle(rate);
+    assert(sine.submit("lead1 sine house1") == Reply::Started);
+    assert(alias.submit("lead1 synth house1") == Reply::Started);
+    assert(pulse.submit("lead1 pulse house1") == Reply::Started);
+    assert(triangle.submit("lead1 triangle house1") == Reply::Started);
+    assert(std::string(seed::soundName(pulse.mixerStatus().channels[0].sound)) == "pulse");
+    bool differentPulse = false, differentTriangle = false;
+    for (unsigned i = 0; i < rate; ++i) {
+        const float sample = sine.sample();
+        assert(sample == alias.sample());
+        differentPulse |= sample != pulse.sample();
+        differentTriangle |= sample != triangle.sample();
+    }
+    assert(differentPulse && differentTriangle);
+    assert(pulse.submit("pad2 triangle house2") == Reply::QueuedBar);
+    assert(pulse.submit("clap1 303 house1") == Reply::LayerArguments);
+}
+
+void numberedDroneScenes() {
+    Terminal engine(rate);
+    assert(engine.submit("drone1 additive cosmic4") == Reply::DroneStarted);
+    assert(engine.submit("drone2 additive dark seed 73 root a2 voices 5 scale minor tuning equal safe on "
+                         "journey 2 evolve 30 air 55 drift 30 time 20 bloom 10 space 25 sub 15 volume 50") == Reply::DroneStarted);
+    const auto status = engine.droneStatus(true);
+    assert(status.seed == 73 && status.root == 110 && status.voices == 5);
+    assert(status.mood == seed::Dark && status.scale == seed::Minor && status.tuning == seed::Equal);
+    assert(engine.submit("drone2 additive nature seed 1 seed 2") == Reply::DroneArguments);
+    assert(engine.submit("drone2 additive dark root a2 key detected") == Reply::DroneArguments);
+    assert(engine.submit("drone2 mutate 35") == Reply::Updated);
+    assert(engine.submit("drone2 stop") == Reply::Updated);
+    assert(engine.submit("drone2 save 0") == Reply::Updated);
+    assert(engine.submit("drone1 load 0") == Reply::DroneSlotEmpty);
+    assert(engine.submit("drone2 del") == Reply::Updated);
+    assert(engine.submit("drone2 load 0") == Reply::DroneStarted);
+    assert(engine.droneStatus(true).seed == 73 && engine.droneStatus().seed == 4);
+    assert(engine.submit("drone2 additive sacred seed 81") == Reply::DroneStarted);
+    assert(engine.submit("drone2 save 1") == Reply::Updated);
+    assert(engine.submit("drone2 del") == Reply::Updated);
+    assert(engine.submit("drone2 load 1") == Reply::DroneStarted);
+    assert(engine.droneStatus(true).seed == 81 && engine.droneStatus(true).mood == seed::Sacred);
+    char scene[seed::lineCapacity] = "drone2 additive na";
+    assert(seed::completeCommand(scene) && std::string(scene) == "drone2 additive nature ");
+
+    Terminal detection(rate);
+    assert(detection.submit("drone1 additive cosmic key detected seed 11") == Reply::DroneListening);
+    assert(detection.submit("drone2 additive bright key detected seed 22") == Reply::DroneListening);
+    assert(detection.submit("drone2 del") == Reply::Updated && detection.droneWaiting());
+    assert(detection.submit("drone2 additive bright key detected seed 22") == Reply::DroneListening);
+    assert(detection.submit("bass(303,note=33,steps=(1,5,9,13))") == Reply::Started);
+    render(detection, rate * 5);
+    assert(!detection.droneWaiting());
+    assert(detection.droneStatus().seed == 11 && detection.droneStatus(true).seed == 22);
+    assert(detection.droneStatus().root == 110 && detection.droneStatus(true).root == 110);
+}
+
 void trackEffects() {
     Terminal group(rate), separate(rate);
     assert(group.submit("filter ( targets = ( kick , bass ), cutoff = 32 ) && fx(all, drive=40, tremolo=30)") == Reply::Updated);
@@ -536,6 +592,8 @@ int main() {
     clock();
     automation();
     instruments();
+    pitchedEngines();
+    numberedDroneScenes();
     sessionTransport();
     independentTracks();
     trackEffects();

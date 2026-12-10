@@ -101,7 +101,7 @@ void play(void*) {
         auto& block = buffers[slot];
         const bool waiting = terminal.droneWaiting();
         for (auto& value : block) value = static_cast<int16_t>(terminal.sample() * 32767);
-        if (waiting && terminal.droneStatus().active) {
+        if (waiting && !terminal.droneWaiting()) {
             reply = seed::Reply::DroneStarted;
             ++revision;
         }

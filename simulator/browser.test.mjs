@@ -110,8 +110,11 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await page.waitForFunction(() => !document.querySelector('#mixer-channels').textContent.includes('paused'));
   await submit('drone1 additive cosmic1');
   await page.waitForFunction(() => document.querySelector('#drone-details').textContent.includes('drone1'));
-  await submit('drone2 additive cosmic2');
-  await page.waitForFunction(() => document.querySelector('#extra-drone').textContent.includes('playing'));
+  await submit('drone2 additive dark seed 73 root a2 voices 5');
+  await page.waitForFunction(() => document.querySelector('#extra-drone').textContent.includes('playing · 73 · 110 Hz · dark'));
+  assert.match(await page.locator('#extra-drone').textContent(), /5 voices/);
+  await submit('drone2 save 0');
+  await feedback('Session updated');
   await submit('drone2 stop');
   await page.waitForFunction(() => document.querySelector('#extra-drone').textContent.includes('stopped'));
   await submit('drone2 del');

@@ -150,7 +150,7 @@ void runEmulator(Terminal& terminal) {
             int16_t samples[blockSize];
             for (auto& value : samples) value = static_cast<int16_t>(terminal.sample() * 32767);
             audio(Serial0, samples);
-            if (waiting && terminal.droneStatus().active) reply = Reply::DroneStarted;
+            if (waiting && !terminal.droneWaiting()) reply = Reply::DroneStarted;
             nextBlock += blockMicros;
             if (++blocks % 8 == 0 || !terminal.status().running) screen(terminal, reply);
         }
