@@ -1,0 +1,62 @@
+# Build and test
+
+Run the commands from the repository root unless specified otherwise.
+
+## Native engine
+
+Use C++17 and Make. The demo target writes a sequenced mix and an additive drone to `build/littleseed.wav` and `build/littleseed-drone.wav`.
+
+```sh
+make test demo
+```
+
+Edit the rhythm data under `data/references/` and regenerate its tables with `python3 tools/generate-references.py`. Regenerate the numbered pattern and drone banks with `python3 tools/generate-patterns.py`. Both scripts support `--check`. Run `python3 .github/check-references.py` to verify local Markdown links. [Reference notes](references.md)
+
+## Cardputer ADV firmware
+
+Use Arduino CLI 1.4.1, Espressif Arduino core 3.3.10, M5GFX 0.2.21, M5Unified 0.2.11 and M5Cardputer 1.2.0. Use `./tools/build-arduino.sh --libraries /path/to/libraries` if the libraries are outside the Arduino sketchbook. [Installation commands](../.github/workflows/ci.yml)
+
+```sh
+make firmware
+```
+
+The application is `build/littleseed.bin`. Use it for Launcher OTA. The merged image and its profile are in `build/flash-profile/`, with a 4 MiB DIO layout on the 8 MiB Cardputer ADV. CI includes both outputs in `cardputer-adv-firmware`.
+
+### Test with ADV-emu
+
+Extract the ADV-emu v0.5.2 runner and patched QEMU for Debian 13 x86-64. Run from the extracted runner directory. [ADV-emu setup](https://github.com/mdmarinato/adv-emu/blob/v0.5.2/README.md)
+
+```sh
+python3 -m server.run --qemu ./qemu-cardputer-linux-x86-64/bin/qemu-system-xtensa \
+  --cardputer --console usb-serial-jtag --profile /path/to/littleseed/build/flash-profile
+```
+
+Open the runner at `http://127.0.0.1:3003/`. Load the application, or choose **Full flash** for a merged image. Press **Enter** using the virtual **ok** key, then submit `kick1 808 techno4; kick2 sub techno4` under **Serial command**. Try `kick2 pause` and `kick2 play`, then press **G0** to stop. USB Serial/JTAG carries commands and 22.05 kHz mono PCM. For stock QEMU, launch without `--cardputer` and use `--console uart0`. [Archived Windows walkthrough](https://github.com/mdmarinato/littleseed/blob/v0.0.3-beta/PROJECT.md#windows-setup-for-adv-emu)
+
+From the littleseed checkout, run `python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.2` to verify startup, PCM and stop on both console paths.
+
+To use the public ADV-emu interface, add `--allow-pages` to the local runner command above. In the hosted interface, select **ESP32-S3 binary**, click **Connect to local ADV-emu**, and allow local network access if the browser asks. [Hosted ADV-emu](https://mdmarinato.github.io/adv-emu/)
+
+## Offline simulator
+
+Use Node.js 22 and Zig 0.15.2. Set `CHROMIUM_PATH` to the Chromium executable if the browser test cannot find it.
+
+```sh
+python3 -m venv build/wasm
+build/wasm/bin/python -m pip install 'ziglang==0.15.2'
+export SEED_PYTHON="$PWD/build/wasm/bin/python"
+npm --prefix simulator ci
+npm --prefix simulator run build
+npm --prefix simulator test
+npm --prefix simulator run test:browser
+```
+
+Open `build/simulator.html` locally in Chrome or Chromium. Run `npm --prefix simulator run check` to compare it against a fresh build. CI uploads the tested HTML and its checksum as `littleseed-simulator`. [Panel snapshot and licenses](../simulator/vendor/adv-emu/) · [Pinned revision](../simulator/adv-emu.rev)
+
+## Hosted simulator
+
+Download `littleseed-simulator` from a passing CI run and verify it with `sha256sum -c simulator.sha256`. Use that HTML as `littleseed/index.html` in the ADV-emu repository. Its existing GitHub Pages site serves that file after the update lands. The online and offline downloads use the same tested bundle. [Live simulator](https://mdmarinato.github.io/adv-emu/littleseed/) · [ADV-emu repository](https://github.com/mdmarinato/adv-emu)
+
+## Release package
+
+The release workflow takes an existing draft tag and a passing CI run for the tagged commit. It verifies the firmware and simulator checksums from that run and uploads `littleseed.bin`, `simulator.html` and `SHA256SUMS.txt` to the draft. [Release workflow](../.github/workflows/release.yml)

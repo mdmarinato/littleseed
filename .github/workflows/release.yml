@@ -33,15 +33,17 @@ jobs:
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$RUN_ID" =~ ^[0-9]+$ ]]
           [[ "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" == true ]]
           [[ "$(gh run view "$RUN_ID" --json conclusion,headSha --jq '.conclusion + ":" + .headSha')" == "success:$(git rev-parse HEAD)" ]]
-      - name: Package verified firmware for Launcher
+      - name: Package verified firmware and simulator
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
           RUN_ID: ${{ inputs.run_id }}
         run: |
           gh run download "$RUN_ID" --name cardputer-adv-firmware --dir build/firmware
+          gh run download "$RUN_ID" --name littleseed-simulator --dir build/offline
           (cd build/firmware && sha256sum -c littleseed.sha256)
+          (cd build/offline && sha256sum -c simulator.sha256)
           mkdir -p build/release
-          cp build/firmware/littleseed.bin docs/simulator.html build/release/
+          cp build/firmware/littleseed.bin build/offline/simulator.html build/release/
           (cd build/release && sha256sum littleseed.bin simulator.html > SHA256SUMS.txt)
           gh release upload "$RELEASE_TAG" build/release/* --clobber

@@ -1,3 +1,4 @@
 Repository: https://github.com/copych/AcidBox
 Revision: 89dfa6d99a660d231430bdb27f33eaae33649be9
-Files: upstream README.md and LICENSE
+Archived file: upstream LICENSE
+See the pinned revision for the upstream README.

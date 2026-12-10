@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,13 +6,13 @@ import { build } from 'esbuild';
 import { compileWasm } from './compile-wasm.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const output = join(root, '..', 'docs', 'simulator.html');
+const output = join(root, '..', 'build', 'simulator.html');
 const revision = (await readFile(join(root, 'adv-emu.rev'), 'utf8')).trim();
 if (!/^[a-f\d]{40}$/.test(revision)) throw new Error('Invalid ADV-emu revision');
 
 const upstream = 'https://github.com/mdmarinato/adv-emu';
 const vendor = join(root, 'vendor', 'adv-emu');
-const work = await mkdtemp(join(tmpdir(), 'little-seed-wasm-'));
+const work = await mkdtemp(join(tmpdir(), 'littleseed-wasm-'));
 
 function escapeHtml(text) {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -69,12 +69,13 @@ try {
 
   if (process.argv.includes('--check')) {
     if (html !== await readFile(output, 'utf8')) {
-      throw new Error('docs/simulator.html is stale. Run npm --prefix simulator run build.');
+      throw new Error('build/simulator.html is stale. Run npm --prefix simulator run build.');
     }
     console.log('Standalone simulator matches its pinned sources.');
   } else {
+    await mkdir(dirname(output), { recursive: true });
     await writeFile(output, html);
-    console.log('Wrote docs/simulator.html');
+    console.log('Wrote build/simulator.html');
   }
 } finally {
   await rm(work, { recursive: true, force: true });

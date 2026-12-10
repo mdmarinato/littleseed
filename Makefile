@@ -7,8 +7,8 @@ test: build/terminal-test
 	./build/terminal-test
 
 demo: build/render
-	./build/render build/little-seed.wav 24 'tempo(140) && groove(house,variation=rolling,seed=42) && kit(808) && kick(groove) && clap(house) && closed_hat(house) && bass(groove,303,send=20) && sidechain(source=kick,targets=(bass),amount=68,send=100)'
-	./build/render build/little-seed-drone.wav 24 'drone(seed=42,mood=cosmic,root=a2,voices=4,space=45,air=48,journey=1)'
+	./build/render build/littleseed.wav 24 'tempo 140; kick1 808 house2; kick2 sub house2; kick2 level 35; clap1 808 house2; closed_hat1 808 house2; bass1 303 house2; clip soft'
+	./build/render build/littleseed-drone.wav 24 'drone1 additive cosmic1'
 
 build/terminal-test: tests/terminal.cpp $(CORE)
 	mkdir -p build

@@ -59,7 +59,7 @@ def note_table(name, notes):
 
 def render():
     studies = {}
-    for name in ("anexos_rhythm_studies.json", "anexos_1_rhythm_studies.json"):
+    for name in ("rhythm-studies-01.json", "rhythm-studies-02.json"):
         for study in load(name)["studies"]:
             studies[study["id"]] = study
     layers = load("casepeat_subculture_midi_database.json")["layers"]

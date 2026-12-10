@@ -1,3 +1,4 @@
 Repository: https://github.com/daisyaudio/DaisySP
 Revision: 2c72eaf9eac5fc0dca1919d65d606da907832618
-Files: upstream README.md and LICENSE
+Archived file: upstream LICENSE
+See the pinned revision for the upstream README.

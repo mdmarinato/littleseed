@@ -17,7 +17,7 @@ void writeLE(std::ofstream& file, uint32_t value, unsigned bytes) {
 
 int main(int argc, char** argv) {
     if (argc != 4) {
-        std::fputs("Usage: render OUTPUT.wav SECONDS 'kick(techno,130,sub) && kick.cutoff(10-40,20s)'\n", stderr);
+        std::fputs("Usage: render OUTPUT.wav SECONDS 'kick1 808 techno4; kick2 sub techno4'\n", stderr);
         return 1;
     }
     char* end;

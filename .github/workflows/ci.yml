@@ -31,17 +31,28 @@ jobs:
           build/wasm/bin/python -m pip install 'ziglang==0.15.2'
           npm --prefix simulator ci
           export SEED_PYTHON="$PWD/build/wasm/bin/python"
-          npm --prefix simulator run check
+          npm --prefix simulator run build
           npm --prefix simulator test
       - name: Test the standalone simulator in Chrome
         run: npm --prefix simulator run test:browser
+      - name: Write the simulator checksum
+        working-directory: build
+        run: sha256sum simulator.html > simulator.sha256
+      - name: Upload the offline simulator
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: littleseed-simulator
+          path: |
+            build/simulator.html
+            build/simulator.sha256
+          if-no-files-found: error
       - name: Upload the WAV demos
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: little-seed-wav-demo
+          name: littleseed-wav-demos
           path: |
-            build/little-seed.wav
-            build/little-seed-drone.wav
+            build/littleseed.wav
+            build/littleseed-drone.wav
           if-no-files-found: error
 
   firmware:

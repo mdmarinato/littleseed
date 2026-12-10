@@ -6,7 +6,7 @@ import test from 'node:test';
 import { chromium } from 'playwright-core';
 
 test('the standalone simulator plays and edits a terminal sequence', async t => {
-  const html = await readFile(new URL('../docs/simulator.html', import.meta.url));
+  const html = await readFile(new URL('../build/simulator.html', import.meta.url));
   const server = createServer((request, response) => {
     if (request.url !== '/simulator.html') {
       response.writeHead(404).end();
