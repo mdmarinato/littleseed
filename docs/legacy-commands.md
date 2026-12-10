@@ -16,7 +16,7 @@ These commands cover manual programming, synthesis and routing, and calls used b
 | Drone and analysis | `analyze()`, `drone(key=detected,seed=42,mood=cosmic)`, `drone_stop`, `drone_mutate(amount=35)`, `drone_save(slot=0)`, `drone_load(slot=0)` |
 | Hotkeys | `hotkey(fn+4,return(kick))`, `hotkey(fn+4,clear)` |
 
-Use lowercase commands and values. Separate call options with commas. Join sequencer calls with `&&` to apply them together. The terminal validates the whole chain first. On Cardputer, use **Shift + 9**, **Shift + 0** and **Shift + 7** for `(`, `)` and `&`.
+Use lowercase commands and values. Separate call options with commas. Both `;` and `&&` can join numbered actions and legacy sequencer calls in one batch. The terminal validates the whole batch first. On Cardputer, use **Shift + 9**, **Shift + 0** and **Shift + 7** for `(`, `)` and `&`.
 
 ### Track options
 
@@ -54,4 +54,4 @@ Up to 12 terminal pads last for the session. Use one alphanumeric key with modif
 
 `groove(family=house,variation=rolling,seed=42)` generates a shared arrangement for instruments set to `pattern=groove`. Families are `house`, `techno`, `garage`, `psytrance` and `subculture`. Variations are `straight`, `rolling` and `broken`. Manual layers can play alongside generated layers.
 
-Built-in patterns such as `house` are fixed. With a generated pattern, reuse the family, variation and seed to reproduce the rhythm.
+Built-in patterns such as `house` are fixed. With a generated pattern, reuse the family, variation and seed to reproduce the rhythm. Changing the seed can leave a part unchanged. For example, `straight` and `rolling` use the base kick rhythm with any seed, and `broken` changes its hits. The generated bass avoids the recipe's kick steps. A manually selected kick or a kick on a fixed pattern can still overlap the bass.

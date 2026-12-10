@@ -14,7 +14,9 @@ drone1 additive cosmic1
 drone2 additive cosmic2
 ```
 
-Give each layer its own ID. Each sequenced instrument accepts IDs 1–8, with eight mixer channels shared across all sequenced tracks. Drones have two dedicated slots. Submit one command per line, or group up to eight sequencer actions with `;` on one line. For example, `kick1 808 techno4; kick2 sub techno4` launches both tracks together. Submit drone commands on their own lines.
+Give each layer its own ID. Each sequenced instrument accepts IDs 1–8, with eight mixer channels shared across all sequenced tracks. Drones have two dedicated slots. Use `;` to group sequencer actions, as in `kick1 808 techno4; kick2 sub techno4`. Both `;` and `&&` work for numbered and legacy sequencer actions, including a mix of the two. Submit drone commands on their own lines.
+
+The queue holds eight actions, including those already pending. If a batch exceeds the space left, the terminal rejects the whole batch with `Queue full. Try after the next bar`. Previously queued actions stay in place.
 
 ## Tracks and transport
 
@@ -42,6 +44,8 @@ Both drones support the same track controls from `level` through `del`. Use **G0
 
 Each sequenced instrument has its own part in each numbered pattern. Pattern variations and drone scenes are deterministic. Use `kit house2` to set the session pattern and `kick1 follow` to opt a track into that pattern. Launching an ID with an explicit pattern gives it its own pattern again. Launches and kit changes queue for the next bar during playback.
 
+The numbered `kit house2` selects a sequence. For legacy calls, `kit(303)` selects default sounds. In the fixed bank, clap and snare share a rhythm. House uses identical steps for both hats, and techno's open hat steps are a subset of its closed hat steps. The voices sound together on shared steps. Print the exact one-based steps with `python3 tools/generate-patterns.py --markdown`.
+
 Lead plays melody and pad plays chords. Try `lead1 pulse techno4` for a rounded square wave with a fixed 50% duty cycle, and `pad1 triangle techno4` for a softer harmonic sound. `synth` is an alias for `sine`. The drum `808` sounds and the bass `303` and `808` sounds are circuit-inspired models. [Sound and calibration](references.md#sound-and-calibration)
 
 ## Drone scenes
@@ -60,7 +64,7 @@ drone1 load 0
 | --- | --- |
 | Mood | `classic`, `dark`, `bright`, `sacred`, `cosmic`, `minimal`, `industrial`, `nature` |
 | `seed` | 0–999999999. `cosmic1` through `cosmic5` default to seeds 1–5. |
-| `root` | 28–220 Hz in whole numbers, or a note between A0 and A3. `root a0` uses 27.5 Hz. |
+| `root` | 28–220 Hz in whole numbers, or a note between A0 and A3. `root a0` uses 27.5 Hz. A scene without `root` or `key detected` derives its root from the seed and mood. |
 | `key detected` | Wait for bass, lead or pad audio to establish a pitch. Leave out `root` when using detection. |
 | `voices` | 1–6 |
 | `scale` | `open`, `suspended`, `minor`, `major`, `stack`, `dark` |
@@ -72,6 +76,8 @@ drone1 load 0
 `mutate` takes a value from 0 to 100 for a running scene. Each drone can save and load scene settings in slots 0–9 for the current session. Use `level` for the track fader. The `volume` option sets gain inside the scene.
 
 `key detected` starts analysis as needed and uses one result to set the new scene's root. If there is no usable pitch from bass, lead or pad, the request waits and a scene that is already playing continues. With the sequencer idle, it can use a previously detected pitch. Use `analyze` to inspect the pitch of the sequenced mix. `analyze stop` freezes the last reading and cancels pending detection on both drones.
+
+A new drone stays silent while it waits for pitch. On the ADV, use `clear` to leave the paged `mix` view and check for `drone2 Playing` in the main mixer. In the browser, the drone's status and scene details appear below the prompt once it starts.
 
 ## Mixer and hotkeys
 
@@ -85,7 +91,7 @@ drone1 load 0
 | `kick1 cutoff 45` | Adjust the track's cutoff, from 0 to 100. |
 | `kick1 drive 20` / `kick1 tremolo 15` | Adjust the track's drive or tremolo, from 0 to 100. |
 | `binds` | List the current shortcuts. |
-| `bind fn + vol up 3` | Set the volume-up shortcut. Use `bind fn + kick2 play` to bind a track action. |
+| `bind fn + vol up 3` | Set the volume-up shortcut. The `+` selects the `=` key. Use `bind fn + kick2 play` to bind a track action. |
 | `bind fn - none` | Remove the volume-down shortcut. |
 | `clear` | Clear command feedback and return to the ADV mixer. |
 
