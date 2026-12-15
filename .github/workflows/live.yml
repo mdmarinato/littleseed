@@ -1,0 +1,31 @@
+name: Hosted simulator
+on:
+  schedule:
+    - cron: '37 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Compare public files with the recorded checksums
+        run: |
+          mkdir -p "$RUNNER_TEMP/assets"
+          curl -fsSL --retry 3 --max-time 45 'https://github.com/mdmarinato/littleseed/releases/download/v0.3.0/SHA256SUMS.txt' -o "$RUNNER_TEMP/manifest"
+          diff downloads/v0.3.0/SHA256SUMS.txt "$RUNNER_TEMP/manifest"
+          cd "$RUNNER_TEMP/assets"
+          for file in littleseed.bin simulator.html flash-profile.zip; do
+            curl -fsSL --retry 3 --max-time 45 "https://github.com/mdmarinato/littleseed/releases/download/v0.3.0/$file" -o "$file"
+          done
+          sha256sum -c "$RUNNER_TEMP/manifest"
+          curl -fsSL --retry 3 --max-time 45 'https://mdmarinato.github.io/adv-emu/littleseed/' -o hosted.html
+          cmp simulator.html hosted.html

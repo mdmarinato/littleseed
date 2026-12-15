@@ -1,0 +1,11 @@
+# littleseed documentation
+
+[Home](../README.md) · [Changelog](../CHANGELOG.md) · [Roadmap](../PROJECT.md#roadmap)
+
+| Task | Guide |
+| --- | --- |
+| Play online, verify downloads or install on Cardputer ADV | [Install and verify](install.md) |
+| Sequence tracks and control drones | [Commands](commands.md) · [Legacy commands](legacy-commands.md) |
+| Test the engine, simulator and firmware | [Build and test](development.md) |
+| Check sources and calibration | [References and credits](references.md) |
+| Submit changes or report a problem | [Contributing](../.github/CONTRIBUTING.md) · [Security](../.github/SECURITY.md) |

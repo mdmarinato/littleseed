@@ -1,6 +1,6 @@
 # Command guide
 
-This guide covers the v0.3.0 preview, including numbered groove recipes and custom scenes on both drone slots. [v0.2.0 command guide](https://github.com/mdmarinato/littleseed/blob/v0.2.0/docs/commands.md)
+This guide covers v0.3.0, including numbered groove recipes and custom scenes on both drone slots. [v0.2.0 command guide](https://github.com/mdmarinato/littleseed/blob/v0.2.0/docs/commands.md)
 
 ## Start playing
 

@@ -1,22 +1,18 @@
 # littleseed
 
-Command-driven drum machine, sequencer and drone synth for M5Stack Cardputer ADV.
+[![Build and tests](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml)
+[![Hosted simulator](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml)
 
-## Play or download
+Build a beat with numbered tracks, sequence bass and pads, and mix two drones on the M5Stack Cardputer ADV or in your browser.
 
-[Play in the browser](https://mdmarinato.github.io/adv-emu/littleseed/) · [ADV-emu firmware runner](https://mdmarinato.github.io/adv-emu/)
+**[Play littleseed](https://mdmarinato.github.io/adv-emu/littleseed/)** · **[Download littleseed 0.3.0](https://github.com/mdmarinato/littleseed/releases/download/v0.3.0/littleseed.bin)**
 
-The browser simulator runs the numbered-track audio engine and the ADV-emu virtual panel without installation. Use the ADV-emu firmware runner to boot the actual ESP32-S3 image with local QEMU. [Firmware emulation setup](docs/development.md#test-with-adv-emu)
-
-- **v0.3.0 preview** adds numbered groove recipes, full scene controls for both drones, named lead and pad waveforms, and Cardputer audio diagnostics. [v0.3.0 release](https://github.com/mdmarinato/littleseed/releases/tag/v0.3.0)
-- **v0.2.0 preview** includes the first numbered-track commands and dual drones. [v0.2.0 release](https://github.com/mdmarinato/littleseed/releases/tag/v0.2.0) · [v0.2.0 command guide](https://github.com/mdmarinato/littleseed/blob/v0.2.0/docs/commands.md)
-- **Stable v0.1.1** uses the original command syntax. [v0.1.1 release](https://github.com/mdmarinato/littleseed/releases/tag/v0.1.1) · [Stable guide](https://github.com/mdmarinato/littleseed/blob/v0.1.1/README.md)
-
-On the Cardputer ADV, open **WUI** in M5Launcher, then choose **Menu → OTA** in its browser interface. Upload the release application `.bin`. For offline playback, download `simulator.html` from the same release and open it in Chrome or Chromium. [M5Launcher 3.0.0](https://github.com/bmorcelli/Launcher/tree/3.0.0)
+[Install and verify](docs/install.md) · [Controls](docs/commands.md) · [Build and test](docs/development.md) · [Release notes](https://github.com/mdmarinato/littleseed/releases/tag/v0.3.0)
 
 ## Quick start
 
-Press **Enter** at `> littleseed start`. Enter one command per line. Each new track takes an ID, an engine and a pattern.
+1. Open the [browser simulator](https://mdmarinato.github.io/adv-emu/littleseed/) and press **Enter** at `> littleseed start`.
+2. Enter one line at a time to layer two kicks and a drone.
 
 ```text
 kick1 808 techno4
@@ -25,6 +21,20 @@ kick2 level 35
 drone1 additive cosmic1
 ```
 
-Use `pause`, `play` and `stop` for session transport. Type `mix` for track details, `help` for commands or press **Tab** to complete a unique prefix. [Command guide](docs/commands.md)
+3. Type `mix` to inspect the tracks. Try `pause`, `play` and `stop`. Use `help` or press **Tab** to complete a unique prefix.
 
-[Build and test](docs/development.md) · [Status and roadmap](PROJECT.md) · [References and credits](docs/references.md)
+[Offline simulator](https://github.com/mdmarinato/littleseed/releases/download/v0.3.0/simulator.html) · [Test firmware in ADV-emu](docs/development.md#test-with-adv-emu)
+
+## Verify and contribute
+
+[Changelog](CHANGELOG.md) · [Roadmap](PROJECT.md#roadmap) · [Contributing](.github/CONTRIBUTING.md)
+
+[Release files](downloads/v0.3.0/README.md) · [Checksums](downloads/v0.3.0/SHA256SUMS.txt)
+
+## Support
+
+[Report a bug](https://github.com/mdmarinato/littleseed/issues/new) · [Security and privacy](.github/SECURITY.md) · [Documentation](docs/README.md)
+
+## Attribution and use
+
+littleseed by [mdmarinato](https://github.com/mdmarinato) uses the [MIT license](LICENSE). [References and credits](docs/references.md) · [Simulator panel and notices](simulator/vendor/adv-emu/)
