@@ -1,9 +1,8 @@
 # Project status
 
-- **v0.3.0 preview** supports four groove recipes, eight sequencer channels and two additive drones with independent scene controls. The Cardputer reports audio service time and speaker queue health over USB. [Command guide](docs/commands.md) · [Preview release](https://github.com/mdmarinato/littleseed/releases/tag/v0.3.0)
-- **Stable** v0.1.1 includes the Launcher application and an offline simulator with the original commands. [Release](https://github.com/mdmarinato/littleseed/releases/tag/v0.1.1)
+- **v0.3.0** supports four groove recipes, eight sequencer channels and two additive drones with independent scene controls. The Cardputer reports audio service time and speaker queue health over USB. [Command guide](docs/commands.md) · [Release](https://github.com/mdmarinato/littleseed/releases/tag/v0.3.0)
 - **Browser** serves the tested WebAssembly artifact on GitHub Pages. ADV-emu also offers native firmware emulation through a local QEMU runner. [littleseed simulator](https://mdmarinato.github.io/adv-emu/littleseed/) · [ADV-emu](https://mdmarinato.github.io/adv-emu/)
-- **Verification** covers native audio and transport, Chromium, and the patched ADV-emu ST7789 display and TCA8418 keyboard. The numbered build was exercised through USB Serial/JTAG and the UART0 fallback. The hosted ADV-emu interface also uploaded and played the application through local QEMU. The previous application booted and played on physical hardware. Start the next session with the hardware pass for the preview. [Build and test](docs/development.md) · [Main CI](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml?query=branch%3Amain)
+- **Verification** covers native audio and transport, Chromium, and the patched ADV-emu ST7789 display and TCA8418 keyboard. The numbered build was exercised through USB Serial/JTAG and the UART0 fallback. The hosted ADV-emu interface also uploaded and played the application through local QEMU. The previous application booted and played on physical hardware. Hardware validation of 0.3.0 is pending. [Build and test](docs/development.md) · [Main CI](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml?query=branch%3Amain)
 
 ## Roadmap
 
