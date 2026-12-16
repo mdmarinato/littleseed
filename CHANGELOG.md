@@ -2,6 +2,13 @@
 
 [Install and verify](docs/install.md) · [Roadmap](PROJECT.md#roadmap)
 
+## 0.6.0
+
+- [Cardputer ADV](docs/cardputer-library.md) gains a keyboard library, one-shot chains, ORBIT and a scrolling Timeline. The C++ score compiler builds 60 genre presets, 32 study pads and 12 crossovers.
+- `rhythm`, `map` and `answer` edit cycles, repeated parameters, timing and response patterns. New native oscillators play grains or slices from a generated vowel or a short post-mixer capture. Captured audio stays in RAM.
+- [Studio](docs/studio.md) adds Genres, ORBIT and 12 pairs of listening exercises. The demo archive contains three portable banks with 96 sessions verified against the firmware. Both engines support per-step 808 glide.
+- [Verification and release files](downloads/v0.6.0/README.md) · [Checksums](downloads/v0.6.0/SHA256SUMS.txt) · [Source videos and observations](docs/rhythm-studies.md)
+
 ## 0.5.0
 
 - [Studio](docs/studio.md) adds five workspaces, a piano roll, velocity, gate, probability, swing, signed microtiming and 128 parameter locks per mix.
