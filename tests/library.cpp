@@ -1,0 +1,150 @@
+#include "../firmware/src/visuals.h"
+#include <cassert>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <set>
+#include <string>
+
+namespace {
+using namespace seed;
+constexpr unsigned rate = 22050;
+
+Session save(Terminal& engine) {
+    Session out;
+    Hotkeys keys;
+    out.packKeys(keys);
+    assert(out.save(engine));
+    return out;
+}
+void library() {
+    Terminal t(rate);
+    Player player;
+    std::set<unsigned> hashes;
+    std::ofstream records("build/library.bin",std::ios::binary);
+    for (const auto& bank : collections) for (unsigned i=0; i<bank.count; ++i) {
+        const unsigned id = bank.offset+i;
+        const auto& scene = scenes[id];
+        char launch[32];
+        std::snprintf(launch,sizeof launch,"%s %c%u",bank.command,'a'+i/8,i%8+1);
+        assert(player.submit(t,launch) == Reply::PresetStarted);
+        assert(player.current == id && t.status().running && scene.bpm == t.status().bpm);
+        auto slot = save(t);
+        assert(slot.size == scene.size && !std::memcmp(scene.data,slot.bytes,slot.size));
+        records.put(scene.size & 255).put(scene.size >> 8).put(scene.bars);
+        records.write(scene.data,scene.size);
+        unsigned hash = 2166136261u;
+        float peak = 0;
+        const unsigned frames = scene.bars * rate * 240 / scene.bpm;
+        for (unsigned j=0; j<frames; ++j) {
+            float sample = t.sample();
+            assert(std::isfinite(sample) && std::abs(sample) <= 1);
+            peak = std::max(peak,std::abs(sample));
+            hash = (hash ^ unsigned(32767 + sample*32767)) * 16777619u;
+        }
+        assert(peak > 0.02f);
+        if (i%2) assert(!hashes.count(hash));
+        else hashes.clear();
+        hashes.insert(hash);
+    }
+    assert(records);
+    std::puts("Library: 104 editable scenes, all 52 mono A/B renders differ.");
+}
+void transport() {
+    Terminal t(rate);
+    Player player;
+    assert(player.submit(t,"chain study A7 A8") == Reply::PresetStarted);
+    for (auto bad : {"genre H5","study d9","study E1","cross B5","chain study A1 X1","study","genre a1 a2"}) {
+        assert(player.submit(t,bad) == Reply::StudioArguments);
+        assert(player.current == 66);
+    }
+    int16_t block[256];
+    assert(player.submit(t,"pause") == Reply::Paused);
+    player.render(t,block);
+    for (auto s : block) assert(!s);
+    assert(player.submit(t,"play") == Reply::Resumed);
+    unsigned frames = 0;
+    while (player.current == 66 && frames < rate*8) {
+        player.render(t,block);
+        frames += 256;
+    }
+    assert(player.current == 67 && frames >= 4*240*rate/140 && frames < 4*240*rate/140+256);
+    while (t.status().running && frames < rate*16) {
+        player.render(t,block);
+        frames += 256;
+    }
+    assert(player.current == noScene && frames >= 8*240*rate/140 && frames < 8*240*rate/140+256);
+    assert(player.submit(t,"chain genre") == Reply::PresetStarted);
+    assert(player.submit(t,"stop") == Reply::Stopped && player.current == noScene);
+    assert(player.submit(t,"study a8") == Reply::PresetStarted);
+    auto mix = t.mixerStatus();
+    assert(rhythmLength(mix.channels[0]) == 4 && rhythmLength(mix.channels[5]) == 64);
+    assert(extendPeriod(extendPeriod(16,12),3) == 48);
+    Visuals ui;
+    assert(ui.open("study"));
+    auto press = [&](char key) { return ui.key(key,t.status(),mix); };
+    press('w');
+    assert(!std::strcmp(press('b'),"study D8"));
+    press('s'); press('3');
+    assert(!std::strcmp(press('a'),"cross A1"));
+    press('o'); press('1');
+    assert(ui.page == Visuals::Orbit && !std::strcmp(press('m'),"kick1 mute"));
+    press('t'); assert(ui.page == Visuals::Timeline);
+    press('q'); assert(ui.page == Visuals::Console);
+    std::puts("Library: pad addressing, chain timing, navigation, mute and live periods verified.");
+}
+void commands() {
+    Terminal t(rate);
+    Player player;
+    assert(t.submit("sample capture") == Reply::StudioArguments);
+    assert(player.submit(t,"study D2") == Reply::PresetStarted);
+    auto edit = [&](const char* text) { assert(t.submit(text) == Reply::Updated); };
+    edit("rhythm 5 64 1 4 7 11 64");
+    edit("map 5 ms 7 21");
+    edit("map 5 note c3 eb3");
+    edit("map 5 velocity 80 10");
+    edit("map 5 chance 45 100");
+    edit("map 5 position 9 41 off");
+    const auto& steps = t.studio().lanes[4].steps;
+    assert(steps[0].shift == 56 && steps[3].shift == 69 && steps[63].velocity == 80);
+    assert(steps[3].note == 51 && steps[63].note == 48 && steps[3].chance == 100);
+    edit("answer 5 2 2");
+    auto dest = t.mixerStatus().channels[1];
+    assert(dest.cycle == 64 && dest.stepsLow == 0x1126 && !dest.stepsHigh);
+    const auto before = save(t);
+    for (auto bad : {"rhythm 2 0 1","rhythm 5 4 1 9","answer 5 5 1","answer 5 2 64",
+                     "map 5 gate -1","map 5 note c3 zz","map 5 ms 99","map 5 position 20 101","map 5 chance",
+                     "map 5 velocity 1 2 3 4 5 6","patch 5 osc 8","sample capture junk"}) {
+        assert(t.submit(bad) == Reply::StudioArguments);
+        const auto after = save(t);
+        assert(before.size == after.size && !std::memcmp(before.bytes,after.bytes,before.size));
+    }
+    assert(player.submit(t,"study A1") == Reply::PresetStarted);
+    std::string pattern = "rhythm 2 64";
+    for (int n=1;n<=64;++n) pattern += " "+std::to_string(n);
+    edit(pattern.c_str());
+    edit("map 2 tune 25"); edit("map 2 cutoff 40");
+    assert(t.studio().count == 128);
+    assert(t.submit("map 2 pan 12 95") == Reply::LocksFull && t.studio().count == 128);
+    edit("map 2 tune off"); edit("map 2 pan 12 95");
+    assert(t.studio().count == 128);
+    edit("sample capture");
+    for (unsigned i=0;i<Sampler::size;++i) {
+        assert(t.sampler().recording());
+        t.sample();
+    }
+    assert(!t.sampler().recording() && t.sampler().usingTake());
+    float phase = 0, peak = 0;
+    for (int i = 0; i<10000; ++i) peak = std::max(peak,std::abs(t.sampler().play(false,0,phase,130.81278f/rate,rate)));
+    assert(peak > 0.02f);
+    edit("sample builtin");
+    assert(!t.sampler().usingTake());
+    assert(player.submit(t,"study D4") == Reply::PresetStarted);
+    edit("map 5 chance 0");
+    const auto last = t.pulse(4);
+    for (unsigned i=0; i<rate*2; ++i) t.sample();
+    assert(t.pulse(4) == last);
+    std::puts("Rhythm: reusable maps, overflow, 64-step rotations, pulse suppression and capture verified.");
+}
+}
+int main() { commands(); transport(); library(); }

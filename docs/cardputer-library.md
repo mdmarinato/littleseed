@@ -1,0 +1,107 @@
+# Cardputer ADV library and performance commands
+
+[Install](install.md) · [All commands](commands.md) · [Genre table and video sources](rhythm-studies.md) · [Studio](studio.md)
+
+The ESP32-S3 application runs these commands in C++. Studio has its own genre selector and ORBIT view. Use the actual application on a Cardputer or through [ADV-emu](development.md#test-with-adv-emu) for the extra firmware commands and sampling.
+
+## Play a scene
+
+Press **Enter** at the start prompt. Save your current work before launching a scene. Opening the library keeps your mix playing. Launching a pad immediately replaces it and restarts at bar one. Your four saved slots and keyboard bindings stay intact.
+
+| Bank | Address range | Contents |
+| --- | --- | --- |
+| `genre` | A1–H4 | 10 families, 30 styles, 60 variations in [table order](rhythm-studies.md#choose-a-mix) |
+| `study` | A1–D8 | 16 exercises, each with a base and a variation |
+| `cross` | A1–B4 | 6 combinations of production techniques |
+
+Press **Enter** with an empty prompt or type `bank`. Use **1**, **2** or **3** to choose a bank. **W/S** scrolls through pairs. **A** or **Enter** starts the first pad. **B** starts its variation. The odd pad number is A and the following even number is B. **O** shows ORBIT, **T** shows Timeline, **L** returns to the library and **Q** returns to the command line. **Space** pauses or resumes inside a view. **Fn+Space** also works at the prompt. **G0** stops playback.
+
+To skip the menus, enter one line at a time. Each line below is a separate example.
+
+```text
+genre A2
+study A8
+cross B4
+chain study A7 A8 C3 C4
+chain cross
+```
+
+A chain plays once in the given order. Supply 1–64 pads in one bank, or omit the pads to play that bank in full. Repeating an address repeats that scene. Each change loads the next session at a bar boundary, including its tempo and mixer settings. Effect tails reset. Individual scenes loop when launched without `chain`. Use `stop` to end a chain. A slot saves the current mix, excluding the chain, live audio and screen state.
+
+## Watch and edit
+
+Run `study A8`, then `orbit`. The kick anchors the center. Dots show the programmed rhythm and flashes follow actual triggers. Muted, paused and excluded tracks dim. **F** switches between the shortest repeating gate pattern and the full cycle. The period includes the 16-step bar. The 12-step part on C4 lines up every three bars. A matching rhythm can have different pitches or velocities.
+
+Run `timeline` to see each row scroll past a fixed playhead. Each colored block is a programmed gate. In either view, **1–8** highlights a channel, the same key clears focus, **M** toggles its mute and **P** toggles continuous motion. **Q** leaves the view without stopping playback. On the USB emulation console, `back` also restores the prompt. The UART0 fallback supports the music commands and text status. The graphical views require the board or the native panel.
+
+## Build your own variation
+
+Start with an existing mix, then use `tracks` to inspect the channels. In the genre bank, channel 1 is kick, 2 is clap or snare, 3 is closed hat, 4 is bass and 5 is lead. Study order varies. The numbers in editing commands refer to mixer channels. Numbered instrument commands like `bass1` refer to the first instance of that instrument.
+
+```text
+genre A1
+rhythm 4 16 3 6 7 11 14 15
+map 4 note d2 d2 a1
+map 4 gate 58 40
+map 4 velocity 93 45 73
+map 4 cutoff 26 48 71
+answer 4 5 2
+map 5 note d4 f4 a4
+map 5 chance 100 60
+save 1
+```
+
+| Operation | Rule |
+| --- | --- |
+| `rhythm 4 12 1 4 7 11` | Replace the gate pattern of channel 4. The second number is its cycle length from 1 to 64. List one-based steps within the cycle. Stored edits remain at their step numbers. |
+| `answer 4 5 2` | Copy channel 4's gates and cycle onto existing channel 5 and rotate by two steps, wrapping at the end. The destination keeps its sound, notes and edits. Offset ranges from zero to one less than the cycle. |
+| `map 3 velocity 90 38` | Alternate values over active hits in order, skipping rests. A shorter list repeats. Supply at most one value per hit. Velocity, gate and chance accept 0–100. Gate 0 leaves the natural tail. |
+| `map 4 note c2 39 g1` | Mix named notes with MIDI values 0–127. |
+| `map 4 shift -6 12` | Offset hits by −49 to +49 percent of a sixteenth. Negative values anticipate the beat. |
+| `map 4 ms 7 21` | Convert milliseconds to the nearest percent of a step at the current BPM. Later tempo changes scale the delay. Values beyond the shift range are rejected. |
+| `map 5 cutoff 25 57 83` | Write parameter locks on the active hits. Use a [lock parameter](studio.md#cardputer-and-terminal-reference) or `position` for sample start. A mix holds 128 locks. |
+| `map 5 cutoff off` | Remove these locks on active hits. Mix numbers and `off` for selective removal. Use `hit` and `lock` for individual steps, including rests. |
+
+### Try each of the sixteen techniques
+
+Load the indicated scene first. Run the edits individually. Swap in the channel and values from your own arrangement to reuse a technique.
+
+| Study | Technique | Try it |
+| --- | --- | --- |
+| A1 | Shaker dynamics | `map 2 velocity 87 45 68 13 93 76 35 99` |
+| A3 | Syncopated bass | `rhythm 2 16 2 4 7 8 11 14 16` |
+| A5 | Leave space for the kick | `rhythm 2 4 2 3 4` then `map 2 gate 63` |
+| A7 | Nested loops | `rhythm 5 32 7 12` then `rhythm 6 64 2 6 11 15` |
+| B1 | Late bass | `map 2 ms 7 21` |
+| B3 | Pumping bass | `patch 2 duck 84` |
+| B5 | Sparse acid replies | `rhythm 4 64 13 14 16 45 46 48` |
+| B7 | Ghost percussion | `percussion1 level 50` then `map 5 velocity 98 22 58 32` |
+| C1 | Detroit bounce and flam | `rhythm 1 16 1 4 7 11 14 16`, `snare1 level 37`, `map 3 shift 15` |
+| C3 | Three beats against four | `rhythm 4 12 1` then `rhythm 5 12 1 4 7 11` |
+| C5 | Three-step tom | `rhythm 4 3 1` |
+| C7 | House shuffle | `map 3 ms 0 25 25` on this hat pattern, which has three hits per beat |
+| D1 | Changing textures on C3 | `map 5 position 16 26 67 88 37 62 8 96` |
+| D3 | Slice a vowel into a melody | `map 5 position 6 44 17 81` then `map 5 gate 36 78` |
+| D5 | Build a groove in layers | `lead1 level 58`, `shaker1 level 39`, `timeline` |
+| D7 | Answer percussion with an organ | `answer 5 6 2` then `pad1 level 73` |
+
+## Sample the mix
+
+The built-in source is an original synthetic vowel. On bass, lead or pad, `patch 5 osc 6` plays two overlapping grains with triangular windows. `patch 5 osc 7` reads a single slice and fades its end. Set a default start with `patch 5 width 25`. Step locks from `map 5 position 10 74` take priority. Use `map 5 position off` to return to the default.
+
+1. Play `study D8`. Type `sample capture` during playback. Wait for **Sampler: captured mix**. A new capture replaces the previous take.
+2. Start `study D2` to hear grains from the take. Try `study D4` for the one-shot version. Vary the note or position.
+3. Type `sample builtin` to return to the synthetic source. Use this before comparing the factory examples.
+
+Capture records the next 8,192 post-mixer samples in mono at 22,050 Hz, about 372 ms at eight bits. C3 plays the capture at its recorded rate. The single shared RAM buffer survives changes of scene until replaced, cleared or powered off. It does not record the microphone or save captured audio in NVS. Slots containing oscillator 6 or 7 require the new firmware. Avoid overwriting an older slot until you have checked your mix.
+
+## Crossovers
+
+| Pads | Base | Variation |
+| --- | --- | --- |
+| A1 / A2 | Classic House at 125 BPM | Latin 3–2 clave |
+| A3 / A4 | UK Garage at 132 BPM | Hypnotic 12-step percussion |
+| A5 / A6 | Uplifting Trance at 138 BPM | Acid Techno filter sweep |
+| A7 / A8 | Melodic Trap at 140 BPM | Dubstep wobble |
+| B1 / B2 | Detroit Street at 96 BPM | Boom Bap hat delay |
+| B3 / B4 | Drum & Bass at 172 BPM | Half-time drums with an 86 BPM feel |

@@ -5,7 +5,8 @@ cd -- "$(dirname -- "$0")/.."
 working_dir=$PWD/build/arduino
 sketch=$working_dir/seed
 mkdir -p "$sketch"
-cp firmware/src/*.cpp firmware/src/*.h "$sketch/"
+make build/factory_data.h
+cp build/factory_data.h firmware/src/*.cpp firmware/src/*.h "$sketch/"
 touch "$sketch/seed.ino"
 
 "${ARDUINO_CLI:-arduino-cli}" compile \

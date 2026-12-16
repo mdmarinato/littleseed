@@ -1,10 +1,14 @@
-# littleseed Studio 0.5
+# littleseed Studio 0.6
 
 [Play online](https://mdmarinato.github.io/adv-emu/littleseed/) · [Install](install.md) · [Terminal](commands.md) · [Project status](../PROJECT.md)
 
+[Genre library, ORBIT and listening studies](rhythm-studies.md)
+
+The browser Cardputer tab uses WebAssembly. For the native C++ sampler, scene chains, Timeline and keyboard views, use the [board application](cardputer-library.md).
+
 ## First performance
 
-Press **Play** to start Acid Bloom. Switch between SEQ, SYNTH, MIXER, SONG and LIVE without interrupting playback. **Cardputer** opens the virtual keyboard and display on the same engine. Start in Cardputer before touching Studio if you want a blank terminal.
+Press **Play** to start Acid Bloom. Switch between SEQ, SYNTH, MIXER, SONG, LIVE and ORBIT without interrupting playback. **Cardputer** opens the virtual keyboard and display on the same engine. Start in Cardputer before touching Studio if you want a blank terminal.
 
 Try **SONG → Load demo → Play song** for *Night Garden*. The demo replaces your current bank after confirmation. Save a project first. It runs at 124 BPM across four editable patterns.
 

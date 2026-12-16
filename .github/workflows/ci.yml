@@ -45,6 +45,9 @@ jobs:
             build/night-garden.wav
             build/night-garden.mid
             build/night-garden.seed
+            build/genres.seed
+            build/studies.seed
+            build/crossovers.seed
           if-no-files-found: error
 
   firmware:

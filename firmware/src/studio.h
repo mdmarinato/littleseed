@@ -16,7 +16,12 @@ inline constexpr const char* parameterNames[] = {
     "tune", "attack", "decay", "tone", "resonance", "accent", "slide", "cutoff", "drive", "tremolo", "send", "level"
 };
 inline constexpr unsigned paramMax(unsigned p) {
-    return p == Osc ? 5 : p == Second ? 4 : p == Mode || p == Target ? 3 : 100;
+#ifdef __wasm__
+    if (p == Osc) return 5;
+#else
+    if (p == Osc) return 7;
+#endif
+    return p == Second ? 4 : p == Mode || p == Target ? 3 : 100;
 }
 enum BusParam : unsigned { Swing, Sync, Verb, Chorus, Flanger, Distort, Limit, BusCount };
 inline constexpr const char* busNames[] = {"swing", "sync", "verb", "chorus", "flanger", "distort", "limit"};

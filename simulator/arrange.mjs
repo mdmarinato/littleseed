@@ -1,3 +1,4 @@
+import { studyProject } from './studies.mjs';
 import { demoProject } from './example.mjs';
 import { banks, encode, decode, pack, download, render } from './project.mjs';
 
@@ -37,6 +38,10 @@ export function arrange({snapshot, transport, load, module, notify, command, ana
         refresh();
     }
     function refresh() {
+        const cue = $('orbit-cue');
+        cue.replaceChildren(new Option('Launch pad…', ''));
+        for (const key of banks) if (bank[key]) cue.add(new Option(key, key));
+        cue.hidden = cue.options.length === 1;
         $('address').textContent = address;
         $('bank-count').textContent = Object.keys(bank).length + ' / 64';
         banks.forEach((key,i) => {
@@ -71,6 +76,14 @@ export function arrange({snapshot, transport, load, module, notify, command, ana
         songIndex = -2;
     }
     refresh();
+    $('orbit-cue').onchange = event => {
+        launch(event.target.value);
+        event.target.value = '';
+    };
+    $('studies').onclick = () => protect(async () => {
+        if (!confirm('Load 12 A/B studies? This replaces the current mix and bank. Save your project first.')) return;
+        await load(studyProject(await module()),'studies · A8');
+    });
     $('demo').onclick = () => protect(async () => {
         if (!confirm('Load Night Garden? This replaces the current mix and pattern bank. Save your project first.')) return;
         await load(demoProject(await module()),'Night Garden');

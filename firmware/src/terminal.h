@@ -1,6 +1,9 @@
 #pragma once
 #include <stdint.h>
 #include "studio.h"
+#ifndef __wasm__
+#include "sampler.h"
+#endif
 #include "drone.h"
 #include "key_analysis.h"
 
@@ -112,6 +115,11 @@ public:
     NoteEvent events[64]{};
     unsigned eventCount = 0, frame = 0;
 #endif
+#ifndef __wasm__
+    uint8_t pulse(unsigned index) const { return pulses_[index]; }
+    float fraction() const { return float(stepPhase_) / stepPeriod_; }
+    const Sampler& sampler() const { return sampler_; }
+#endif
     Status status() const;
     MixerStatus mixerStatus() const;
     unsigned chordAt(unsigned i) const { return i < progression_.count ? progression_.chords[i] : 0; }
@@ -204,6 +212,9 @@ private:
         unsigned age = 0, notes = 0;
         float glide = 0, accent = 0, bright = 0, color = 0;
         Sound sound = Inherit;
+#ifndef __wasm__
+        float cursor[3]{};
+#endif
         float secondary[3]{}, velocity = 1, level = 1;
         unsigned gate = 0;
         uint8_t values[ParamCount]{};
@@ -255,6 +266,11 @@ private:
     void schedule(unsigned slot, bool anticipate);
     void syncControls(unsigned slot);
     void clearStudio();
+#ifndef __wasm__
+    Reply rhythmCommand(class Input& input, unsigned kind);
+    Sampler sampler_;
+    uint8_t pulses_[mixerChannels]{};
+#endif
     Reply studioCommand(class Input& input, unsigned kind);
     void triggerTrack(unsigned slot);
     unsigned pitches(unsigned layer, unsigned step, uint8_t* notes) const;

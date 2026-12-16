@@ -4,18 +4,25 @@
 namespace seed {
 
 struct Session::Cursor {
-    Session& slot;
+    const uint8_t* bytes;
+    unsigned size;
+    uint8_t* output;
     bool writing, apply;
     unsigned pos = 0;
     bool ok = true;
     unsigned version = 2;
 
+    Cursor(Session& slot, bool write, bool commit, unsigned start = 0)
+        : bytes(slot.bytes), size(slot.size), output(slot.bytes), writing(write), apply(commit), pos(start) {}
+    Cursor(const uint8_t* data, unsigned length, bool commit)
+        : bytes(data), size(length), output(nullptr), writing(false), apply(commit) {}
+
     unsigned number(unsigned value, unsigned high, unsigned low = 0) {
         if (!writing) value = 0;
         for (unsigned shift = 0; shift < 32 && (high >> shift); shift += 8) {
-            if (pos >= (writing ? capacity : slot.size)) { ok = false; return low; }
-            if (writing) slot.bytes[pos] = static_cast<uint8_t>(value >> shift);
-            else value |= static_cast<unsigned>(slot.bytes[pos]) << shift;
+            if (pos >= (writing ? capacity : size)) { ok = false; return low; }
+            if (writing) output[pos] = static_cast<uint8_t>(value >> shift);
+            else value |= static_cast<unsigned>(bytes[pos]) << shift;
             ++pos;
         }
         if (value < low || value > high) { ok = false; return low; }
@@ -228,15 +235,19 @@ bool Session::save(Terminal& t) {
 }
 
 bool Session::load(Terminal& t) {
-    if (size < 8 || size > capacity) return false;
-    Cursor check{*this, false, false};
+    return loadBytes(t, bytes, size);
+}
+
+bool Session::loadBytes(Terminal& t, const uint8_t* bytes, unsigned size) {
+    if (!bytes || size < 8 || size > capacity) return false;
+    Cursor check{bytes, size, false};
     bindings(check, nullptr);
     settings(check, t);
     if (check.number(0, 0xffffffffu) != checksum(bytes, size - 4) || !check.ok || check.pos != size) return false;
 
     // Only a complete, validated slot may replace the current mix.
     t.resetSession();
-    Cursor apply{*this, false, true};
+    Cursor apply{bytes, size, true};
     bindings(apply, nullptr);
     settings(apply, t);
     t.updateSolo();
