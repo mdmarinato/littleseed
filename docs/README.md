@@ -5,6 +5,7 @@
 | Task | Guide |
 | --- | --- |
 | Play online, verify downloads or install on Cardputer ADV | [Install and verify](install.md) |
+| Mix, design sounds and recall a session | [Studio](commands.md#studio) · [Presets](commands.md#presets-and-sessions) · [Synth](commands.md#sound-design-and-chords) |
 | Sequence tracks and control drones | [Commands](commands.md) · [Legacy commands](legacy-commands.md) |
 | Test the engine, simulator and firmware | [Build and test](development.md) |
 | Check sources and calibration | [References and credits](references.md) |

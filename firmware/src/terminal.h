@@ -17,7 +17,7 @@ enum class Reply {
     Analyzing, AnalysisFrozen, AnalysisArguments, DroneListening, QueueFull, LineTooLong,
     KeyArguments, TransposeArguments, StartRequired, StartHelp, SessionReady, Cleared,
     Paused, Resumed, TrackMuted, TrackUnmuted, TrackRequired, Tracks, Grooves,
-    GrooveUnavailable, GroovePartUnavailable
+    GrooveUnavailable, GroovePartUnavailable, ChordArguments, PresetArguments, PresetStarted
 };
 
 const char* message(Reply reply);
@@ -33,7 +33,9 @@ private:
     bool ready_ = false;
 };
 
+class Session;
 class Hotkeys {
+    friend class Session;
 public:
     enum Modifier { Function = 1, Control = 2, Shift = 4, Alternate = 8, Option = 16 };
     struct Match { const char* command; bool execute; };
@@ -57,6 +59,7 @@ struct Status {
     unsigned hits;
     bool paused = false, stopped = false, softClip = false, droneMuted = false;
     unsigned droneTrack = 0, droneTransport = 0, extraDroneState = 0;
+    unsigned chord = 0, chordIndex = 0, chordCount = 0;
 };
 
 struct ChannelStatus {
@@ -67,9 +70,18 @@ struct ChannelStatus {
     unsigned trackId, transport;
 };
 
+struct Controls {
+    unsigned tune = 50, attack = 0, decay = 50, tone = 50, resonance = 45, accent = 35, slide = 0, solo = 0;
+};
+struct ChannelControls {
+    Controls synth;
+    unsigned cutoff, drive, tremolo;
+};
+
 struct MixerStatus {
     ChannelStatus channels[mixerChannels];
-    unsigned masterLevel, sendLevel, masterPeak, sendPeak;
+    unsigned masterLevel, sendLevel, masterPeak, sendPeak, delayMs, feedback;
+    unsigned droneLevel, extraDroneLevel, extraDroneMuted;
 };
 
 struct GrooveList { char rows[grooveCount][42]{}; };
@@ -80,15 +92,17 @@ const char* soundName(unsigned sound);
 bool completeCommand(char (&line)[lineCapacity]);
 
 class Terminal {
+    friend class Session;
 public:
     constexpr explicit Terminal(unsigned sampleRate)
         : rate_(sampleRate), stepPeriod_(sampleRate * 60), drone_(sampleRate), extraDrone_(sampleRate), keyAnalysis_(sampleRate),
-          attackSamples_(sampleRate / 500), pitchDecay_(1 - 55.0f / sampleRate),
-          amplitudeDecay_(1 - 16.0f / sampleRate) {}
+          attackSamples_(sampleRate / 500), pitchDecay_(1 - 55.0f / sampleRate) {}
     Reply submit(const char* line);
     float sample();
     Status status() const;
     MixerStatus mixerStatus() const;
+    unsigned chordAt(unsigned i) const { return i < progression_.count ? progression_.chords[i] : 0; }
+    ChannelControls controls(unsigned channel) const;
     GrooveList grooveList() const;
     DroneStatus droneStatus(bool extra = false) const { return (extra ? extraDrone_ : drone_).status(); }
     KeyStatus keyStatus() const { return keyAnalysis_.status(); }
@@ -97,8 +111,8 @@ public:
 private:
     enum Layer { Kick, Clap, Snare, ClosedHat, OpenHat, Shaker, Percussion, Bass, Lead, Pad, LayerCount };
     enum class Kind { Track, Tempo, Kit, Filter, Effects, Groove, Mixer, Master, SendMaster, Send, Sidechain,
-                      Mute, Fade, FadeOut, FadeIn, Return, Key, Transpose, Numbered, SessionPattern, GrooveDelete };
-    enum class TrackOp { Launch, Level, Mute, Unmute, Pause, Stop, Play, Delete, Follow, Send, Cutoff, Drive, Tremolo };
+                      Mute, Fade, FadeOut, FadeIn, Return, Key, Transpose, Numbered, SessionPattern, GrooveDelete, Chords };
+    enum class TrackOp { Launch, Level, Mute, Unmute, Pause, Stop, Play, Delete, Follow, Send, Cutoff, Drive, Tremolo, Accent, Slide, Tune, Attack, Decay, Tone, Resonance, Solo, Unsolo, Step, Engine };
     enum TrackTransport { Active, Held, Parked };
     static constexpr unsigned slotCount = LayerCount + mixerChannels;
     enum FilterMode { Unchanged, Off, Lowpass, Highpass };
@@ -113,6 +127,10 @@ private:
         uint8_t cycles[LayerCount]{};
         bool defined = false;
     };
+    struct Progression {
+        uint8_t chords[8]{}; // 1-12 major, 13-24 minor
+        unsigned count = 0, firstBar = 0;
+    };
     struct Notes { unsigned count = 0; uint8_t values[64]{}; };
     struct Track {
         uint64_t steps = 0;
@@ -123,6 +141,7 @@ private:
         Layer role = Kick;
         TrackTransport transport = Active;
         bool followsKit = false;
+        Controls synth;
         Pattern pattern = Default;
         Sound sound = Inherit;
         unsigned grooveId = 0;
@@ -150,6 +169,7 @@ private:
         unsigned first = 0, second = 0, targets = 0;
         Track track;
         GrooveRecipe recipe;
+        Progression progression;
         EffectEdit effects;
         int level = -1, send = -1, feedback = -1, semitones = 0;
         unsigned attack = 0, release = 0, delay = 0;
@@ -169,6 +189,7 @@ private:
         float phase[3]{}, increment[3]{};
         float envelope = 0, filter = 0, resonance = 0, pitch = 1;
         unsigned age = 0, notes = 0;
+        float glide = 0, accent = 0, bright = 0, color = 0;
         Sound sound = Inherit;
     };
     static constexpr unsigned queueCapacity = 8;
@@ -210,11 +231,17 @@ private:
     void applyRouting(const Action& action);
     void applyPerformance(const Action& action);
     void editEffects(unsigned layer, const EffectEdit& edit);
+    void updateSolo();
     float processEffects(unsigned layer, float dry, float pulse);
     void applyQueued();
     void triggerStep();
     void triggerTrack(unsigned slot);
     void trigger(unsigned layer, unsigned step);
+    Reply submitLine(const char* line);
+    Reply startPreset(unsigned preset);
+    void resetSession();
+    unsigned chordIndex() const;
+    unsigned currentChord() const;
     unsigned sessionRoot(unsigned reference) const;
     Sound trackSound(unsigned layer) const;
     void stop();
@@ -247,6 +274,7 @@ private:
     GrooveRecipe defaultGroove_;
     GrooveRecipe grooves_[grooveCount]{{{}, {}, {}, true}};
     Pattern sessionPattern_ = FirstNumbered;
+    Progression progression_;
     unsigned tonic_ = 0;
     SessionScale scale_ = SessionScale::Off;
     int transpose_ = 0;
@@ -256,6 +284,8 @@ private:
     int16_t delayLine_[delayCapacity]{};
     unsigned delayWrite_ = 0, delayFilled_ = 0, delayMilliseconds_ = 120;
     float masterLevel_ = 1, sendLevel_ = 0.75f, delayFeedback_ = 0.25f;
+    unsigned soloMask_ = 0;
+    float soloGain_[slotCount]{};
     float masterPeak_ = 0, sendPeak_ = 0;
     Action queue_[queueCapacity]{};
     unsigned queued_ = 0;
@@ -263,7 +293,7 @@ private:
     Sound kit_ = Inherit;
     uint32_t noise_ = 1;
     unsigned attackSamples_;
-    float pitchDecay_, amplitudeDecay_;
+    float pitchDecay_;
 };
 
 } // namespace seed

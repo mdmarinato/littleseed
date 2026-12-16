@@ -1,4 +1,4 @@
-#include "../firmware/src/terminal.h"
+#include "../firmware/src/session.h"
 #include "../firmware/src/audio_stats.h"
 
 #include <cassert>
@@ -643,6 +643,119 @@ void numberedGrooves() {
     assert(full.submit("groove2 set techno broken") == Reply::QueueFull);
 }
 
+void fullLoadSession() {
+    // Exercise the Cardputer checklist without making hardware timing assumptions.
+    Terminal engine(rate);
+    assert(engine.submit("vol 30") == Reply::Updated);
+    assert(engine.submit("clip soft") == Reply::Updated);
+    assert(engine.submit("tempo 240") == Reply::Updated);
+    for (unsigned id = 1; id <= 8; ++id) {
+        const auto command = "pad" + std::to_string(id) + " pulse house2";
+        assert(engine.submit(command.c_str()) == (id == 1 ? Reply::Started : Reply::QueuedBar));
+    }
+    assert(engine.submit("drone1 additive cosmic1 voices 6 space 100 bloom 100 journey 1") == Reply::DroneStarted);
+    assert(engine.submit("drone2 additive cosmic2 voices 6 space 100 bloom 100 journey 1") == Reply::DroneStarted);
+    assert(render(engine, 2 * rate) > 0.01f);
+    const auto mixer = engine.mixerStatus();
+    assert(mixer.masterLevel == 30 && engine.status().softClip && engine.status().bpm == 240);
+    for (unsigned i = 0; i < 8; ++i) {
+        const auto& channel = mixer.channels[i];
+        assert(channel.trackId == i + 1 && channel.peak > 0);
+        assert(std::string(seed::instrumentName(channel.instrument)) == "pad");
+        assert(std::string(seed::soundName(channel.sound)) == "pulse");
+    }
+    assert(engine.droneStatus().voices == 6 && engine.droneStatus(true).voices == 6);
+    assert(engine.submit("drone1 mutate 35") == Reply::Updated);
+    assert(engine.submit("drone2 mutate 35") == Reply::Updated);
+    assert(engine.submit("analyze") == Reply::Analyzing);
+    assert(engine.submit("drone2 additive cosmic2 voices 6 space 100 bloom 100 journey 1 key detected")
+           == Reply::DroneListening);
+    assert(engine.droneWaiting() && engine.droneStatus(true).active);
+    assert(render(engine, 4 * rate) > 0.01f);
+    assert(!engine.droneWaiting() && engine.droneStatus(true).active && engine.droneStatus().active);
+    assert(engine.submit("analyze") == Reply::Analyzing);
+    assert(render(engine, rate) > 0.01f && engine.keyStatus().listening);
+    assert(engine.submit("pause") == Reply::Paused);
+    assert(render(engine, 256) == 0);
+    assert(engine.submit("play") == Reply::Resumed);
+    assert(render(engine, rate) > 0.01f);
+    assert(engine.submit("stop") == Reply::Stopped);
+    assert(render(engine, 256) == 0);
+}
+
+void studioSessions() {
+    Terminal engine(rate);
+    seed::Session slot;
+    seed::Hotkeys keys, recalled;
+    assert(std::string(keys.configure("bind fn + kick1 mute")) == "Hotkey saved");
+    assert(engine.submit("preset acid") == Reply::PresetStarted);
+    assert(engine.status().chordCount == 4 && engine.status().chord == 22);
+    assert(engine.status().bpm == 136 && engine.status().softClip);
+    assert(engine.controls(4).synth.accent == 85 && engine.controls(4).synth.slide == 64);
+    assert(engine.submit("preset bad") == Reply::PresetArguments && engine.status().running);
+    assert(engine.submit("chords am b c d e f g a b") == Reply::ChordArguments);
+    assert(engine.submit("chords am f c g") == Reply::QueuedBar);
+    slot.packKeys(keys);
+    assert(!slot.save(engine));
+    assert(render(engine, 2 * rate) > 0.1f);
+    assert(engine.status().chordIndex == 0 && !engine.status().queued);
+    render(engine, 2 * rate);
+    assert(engine.status().chordIndex == 1 && engine.status().chord == 6);
+    const unsigned steps = engine.mixerStatus().channels[3].stepsLow ^ 2;
+    for (auto command : {"bass1 step 2", "bass1 solo", "bass1 resonance 83", "bass1 tune 69",
+                         "bass1 level 74", "bass1 cutoff 50", "bass1 tone 45", "bass1 decay 60",
+                         "bass1 attack 12", "bass1 send 31", "bass1 sound 808", "bass1 sound 303",
+                         "kick1 mute", "send_master(delay=70,feedback=50,level=80)", "vol 46"}) {
+        assert(engine.submit(command) == Reply::Updated);
+    }
+    assert(engine.mixerStatus().channels[3].stepsLow == steps);
+    assert(engine.submit("bass1 step 17") == Reply::LayerArguments);
+    assert(render(engine, 2 * rate) > 0.01f);
+    assert(slot.save(engine));
+    const auto length = slot.size;
+    assert(engine.submit("preset house") == Reply::PresetStarted);
+    assert(engine.status().bpm == 124 && engine.mixerStatus().channels[5].instrument);
+    assert(render(engine, rate) > 0.1f);
+    slot.bytes[40] ^= 1;
+    assert(!slot.load(engine) && engine.status().bpm == 124 && engine.status().running);
+    slot.bytes[40] ^= 1;
+    --slot.size;
+    assert(!slot.load(engine) && engine.status().bpm == 124);
+    slot.size = length;
+    assert(slot.load(engine) && slot.restoreKeys(recalled));
+    assert(std::string(recalled.match(seed::Hotkeys::Function, '=').command) == "kick1 mute");
+    assert(!engine.status().running && render(engine, 256) == 0);
+    assert(engine.status().bpm == 136 && engine.chordAt(1) == 6);
+    const auto mixer = engine.mixerStatus();
+    assert(mixer.delayMs == 70 && mixer.feedback == 50 && mixer.sendLevel == 80);
+    assert(mixer.masterLevel == 46 && mixer.channels[0].performanceTarget == 0);
+    assert(mixer.channels[3].level == 74 && mixer.channels[3].send == 31);
+    assert(mixer.channels[3].stepsLow == steps && engine.controls(4).cutoff == 50);
+    const auto synth = engine.controls(4).synth;
+    assert(synth.solo && synth.resonance == 83 && synth.tune == 69 && synth.attack == 12);
+    assert(synth.tone == 45 && synth.decay == 60);
+    assert(engine.submit("play") == Reply::Resumed);
+    assert(engine.status().bar == 1 && engine.status().chord == 22);
+    assert(render(engine, rate) > 0.01f);
+    assert(engine.submit("bass1 mute") == Reply::Updated);
+    render(engine, 2 * rate);
+    assert(render(engine, rate / 2) < 0.001f);
+    assert(engine.submit("bass1 unsolo") == Reply::Updated);
+    assert(render(engine, rate) > 0.01f);
+
+    assert(engine.submit("preset dusk") == Reply::PresetStarted);
+    assert(engine.status().bpm == 92 && engine.mixerStatus().channels[2].instrument);
+    assert(engine.droneStatus().active && render(engine, rate) > 0.01f);
+    assert(engine.submit("drone1 save 2") == Reply::Updated);
+    slot.packKeys(keys);
+    assert(slot.save(engine));
+    assert(engine.submit("preset empty") == Reply::Updated && !engine.status().running);
+    assert(!engine.mixerStatus().channels[0].instrument && engine.status().chordCount == 0);
+    assert(slot.load(engine));
+    assert(engine.submit("play") == Reply::Resumed && engine.droneStatus().active);
+    assert(engine.submit("drone1 load 2") == Reply::DroneStarted);
+}
+
 void audioStats() {
     seed::AudioStats stats;
     stats.record(false, 0, 0, true, 1000);
@@ -674,6 +787,8 @@ int main() {
     trackEffects();
     mixerAndGroove();
     numberedGrooves();
+    fullLoadSession();
+    studioSessions();
     audioStats();
     performanceCues();
     dronesAndPads();

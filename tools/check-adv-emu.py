@@ -1,4 +1,4 @@
-"""Smoke-test the built littleseed firmware with the ADV-emu v0.5.2 local runner."""
+"""Check a local build or an extracted littleseed release with the ADV-emu runner."""
 
 import argparse
 from pathlib import Path
@@ -11,14 +11,16 @@ def wait_for(predicate, description, timeout=12):
     while time.monotonic() < deadline:
         if result := predicate():
             return result
-        time.sleep(0.05)
+        time.sleep(0.15)
     raise AssertionError(description)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("adv_emu", type=Path, help="Extracted ADV-emu v0.5.2 directory")
+    parser.add_argument("adv_emu", type=Path, help="ADV-emu checkout or extracted runner directory")
     parser.add_argument("--qemu", type=Path, help="Override the QEMU executable")
+    parser.add_argument("--build-dir", type=Path, default=Path(__file__).resolve().parents[1] / "build",
+                        help="Directory containing littleseed.bin and flash-profile/ (default: build/)")
     args = parser.parse_args()
     root = args.adv_emu.resolve()
     sys.path.insert(0, str(root))
@@ -28,14 +30,14 @@ def main():
     from server.run import Session
 
     qemu = args.qemu or root / "qemu-cardputer-linux-x86-64/bin/qemu-system-xtensa"
-    build = Path(__file__).resolve().parents[1] / "build"
+    build = args.build_dir
     profile = Profile.read(build / "flash-profile")
     app = (build / "littleseed.bin").read_bytes()
     full_flash = build_flash(app, "app", profile)
     assert build_flash(full_flash, "flash", None) == full_flash
 
     def native_key(directory, code):
-        qmp.command(directory, "send-key", keys=[{"type": "qcode", "data": code}], **{"hold-time": 150})
+        qmp.command(directory, "send-key", keys=[{"type": "qcode", "data": code}], **{"hold-time": 1000})
 
     def lcd(directory):
         frame = directory / "smoke.ppm"
@@ -49,11 +51,28 @@ def main():
 
     def startup_screen(session):
         pixels = session.monitor(lcd)
-        return pixels if editor_has_text(pixels) else None
+        return pixels if editor_has_text(pixels) and row_has_text(pixels, 8, 8, 14) else None
 
     def prompt_cell(pixels):
         stride = 240 * 3
         return b"".join(pixels[y * stride + 8 * 3:y * stride + 14 * 3] for y in range(8, 16))
+
+    def row_has_text(pixels, top, left=8, right=120):
+        # Compare each scanline with its left margin. The panel's top border is black.
+        for y in range(top, top + 8):
+            start = y * 240 * 3
+            if pixels[start + left * 3:start + right * 3] != pixels[start:start + 3] * (right - left):
+                return True
+        return False
+
+    def paused_screen(pixels):
+        # "Paused" replaces the longer bar and beat counter.
+        return row_has_text(pixels, 126) and not row_has_text(pixels, 126, 48)
+
+    def quiet_cursor(session):
+        cursor = session.state()["audioCursor"]
+        time.sleep(0.5)
+        return cursor if session.state()["audioCursor"] == cursor else None
 
     def has_audio(state):
         return any(any(abs(sample - 128) > 8 for sample in bytes.fromhex(block))
@@ -69,8 +88,6 @@ def main():
                 prompt = wait_for(lambda: startup_screen(session), "No startup text on the LCD")
                 session.monitor(lambda directory: native_key(directory, "ret"))
                 wait_for(lambda: not editor_has_text(session.monitor(lcd)), "Enter did not clear the startup text")
-                session.input(b"littleseed start\n")
-                time.sleep(0.25)
             else:
                 wait_for(lambda: session.state()["lcd"] == ["> littleseed start", "", ""],
                          "Missing UART0 startup prompt")
@@ -80,28 +97,53 @@ def main():
             session.input(b"kick1 808 techno1; kick2 sub house5\n")
             wait_for(lambda: has_audio(session.state(0)), "Kick produced no nonzero PCM")
             if native:
+                wait_for(lambda: row_has_text(session.monitor(lcd), 86, 124, 240), "Second kick missing")
                 active = session.monitor(lcd)
                 assert len(set(prompt_cell(prompt))) > 1, "The native prompt was not drawn"
                 assert prompt_cell(active) == prompt_cell(prompt), "Playback moved the native prompt"
             else:
                 wait_for(lambda: session.state()["lcd"][0] == ">", "Playback moved the UART0 prompt")
+            session.input(b"pause\n")
+            if native:
+                wait_for(lambda: paused_screen(session.monitor(lcd)), "Paused status missing")
+            else:
+                wait_for(lambda: session.state()["lcd"][2] == "Paused", "UART0 pause missing")
+            paused = wait_for(lambda: quiet_cursor(session), f"{transport} did not pause playback")
+            session.input(b"play\n")
+            wait_for(lambda: has_audio(session.state(paused)), f"{transport} did not resume PCM")
             session.input(b"drone1 additive cosmic1\n")
-            if not native:
+            if native:
+                wait_for(lambda: row_has_text(session.monitor(lcd), 96), "Drone missing from mixer")
+            else:
                 wait_for(lambda: any("DRONE " in row for row in session.state()["lcd"]),
                          "Drone status was not displayed")
                 assert "1:k" in session.state()["lcd"][1], "The drone stopped the sequencer"
             session.input(b"drone1 stop\n")
             if native:
                 session.monitor(lambda directory: native_key(directory, "f1"))
+                wait_for(lambda: not row_has_text(session.monitor(lcd), 86), "G0 did not clear the mixer")
             else:
                 session.input(b"stop\n")
-            time.sleep(0.75)
-            count = session.state()["audioCursor"]
-            time.sleep(0.25)
+                wait_for(lambda: session.state()["lcd"] == [">", "", ""], "UART0 stop missing")
+            wait_for(lambda: quiet_cursor(session), f"{transport} did not stop playback")
+            if native:
+                # The native console writes the session to the emulated ESP32 NVS.
+                # Wait for "Session saved" and "Loaded. Type play" beyond the
+                # right edge of the shorter pending messages.
+                session.input(b"save 1\n")
+                wait_for(lambda: row_has_text(session.monitor(lcd), 46, 72, 90), "Save did not finish")
+                session.input(b"preset empty\n")
+                wait_for(lambda: row_has_text(session.monitor(lcd), 46, 87, 98), "Reset did not finish")
+                session.input(b"load 1\n")
+                wait_for(lambda: row_has_text(session.monitor(lcd), 46, 99, 110), "Load did not finish")
+                cursor = session.state()["audioCursor"]
+                session.input(b"play\n")
+                wait_for(lambda: has_audio(session.state(cursor)), "Restored mix did not play")
+                wait_for(lambda: row_has_text(session.monitor(lcd), 86, 124, 240), "Saved track missing")
+                print("usb-serial-jtag: restored two tracks and PCM from NVS")
             state = session.state()
-            assert state["audioCursor"] == count, f"{transport} did not stop playback"
             assert state["running"] and state["romBoots"] == 1 and state["guestAssertions"] == 0
-            print(f"{transport}: fixed prompt, PCM and stop verified")
+            print(f"{transport}: fixed prompt, PCM, pause, resume and stop verified")
         except Exception:
             print(session.state()["serial"], file=sys.stderr)
             raise

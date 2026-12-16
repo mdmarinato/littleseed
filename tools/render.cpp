@@ -29,7 +29,7 @@ int main(int argc, char** argv) {
 
     seed::Terminal engine(rate);
     const auto reply = engine.submit(argv[3]);
-    if (reply != seed::Reply::Started && reply != seed::Reply::DroneStarted) {
+    if (reply != seed::Reply::Started && reply != seed::Reply::DroneStarted && reply != seed::Reply::PresetStarted) {
         std::fprintf(stderr, "Expected a playable command. %s\n", seed::message(reply));
         return 1;
     }

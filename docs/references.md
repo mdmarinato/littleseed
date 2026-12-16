@@ -8,7 +8,22 @@ Keep source screenshots and archives outside the repository. Record English sour
 
 The `sub` kick falls toward 49 Hz and the `808` toward 54 Hz. Ordinary bass defaults to A1. Generated Subculture uses F♯2, while the direct preset preserves the transcribed F♯4 and D4 events and pickup overlap. The default lead and pad can clash on C and C♯. Session harmony aligns generated parts. Direct Subculture pads move from A major to E major, and `lead(subculture)` and `lead(subculture_alt)` preserve the two transcriptions.
 
-The historical measurements below used 24-second mono renders at 22.05 kHz, hard clipping and FFmpeg `ebur128=peak=true`. These measurements describe the reference scenes listed here. The current CI demos use numbered patterns.
+The 0.4 kick combines a short pitch sweep, a noise transient and a saturated tail. Snare uses two body resonances. Clap uses three bursts and the hats combine metallic oscillators with noise. The 303 bass uses a saw with smoothed edges, a resonant filter sweep, accent and glide. These synthesis models still need comparison with instrument recordings.
+
+The following measurements use the native 22.05 kHz mono renderer, 24 seconds from bar one and each preset's default soft clipping. Reproduce them with `make demo`, then change the preset name as needed.
+
+```sh
+build/render build/acid.wav 24 'preset acid'
+ffmpeg -nostats -i build/acid.wav -filter_complex ebur128=peak=true -f null -
+```
+
+| Preset | Integrated loudness | True peak |
+| --- | --- | --- |
+| Acid Bloom | −18.9 LUFS | −1.6 dBTP |
+| House Lights | −19.1 LUFS | −1.4 dBTP |
+| Dusk Drift | −20.8 LUFS | −6.6 dBTP |
+
+The historical measurements below used 24-second mono renders at 22.05 kHz, hard clipping and FFmpeg `ebur128=peak=true`. These measurements describe the reference scenes listed here. The current CI demos render Acid Bloom and a cosmic drone.
 
 | Reference scene | Integrated loudness | True peak |
 | --- | --- | --- |

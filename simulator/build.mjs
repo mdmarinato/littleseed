@@ -43,7 +43,7 @@ try {
     format: 'esm',
     target: 'es2022',
     define: {
-      SEED_WORKLET: JSON.stringify(worklet),
+      SEED_WORKLET: JSON.stringify((await readFile(join(root, 'status.mjs'), 'utf8')).replace('export function', 'function') + worklet),
       SEED_WASM: JSON.stringify(wasm.toString('base64')),
     },
     legalComments: 'inline',
