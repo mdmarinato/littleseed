@@ -2,6 +2,14 @@
 
 [Install and verify](docs/install.md) · [Roadmap](PROJECT.md#roadmap)
 
+## 0.7.0
+
+- The shared C++ engine improves sine accuracy, blends retriggered notes, extends kick and bass tails and varies the metal response with hit velocity. The stereo room rolls off bass and damps the reflections. Existing mixes retain their settings and may sound different.
+- [Studio](docs/studio.md) unifies starters and genre styles in Library. The A/B buttons name each variation and history restores the mix title.
+- Live playback requests 48 kHz and displays the actual rate. Studio exports stereo 48 kHz WAV as dithered 24-bit PCM or 32-bit float. The demo pack includes both Night Garden renders.
+- [Cardputer ADV](docs/cardputer-library.md) records the post-mixer signal in 16 bits. The native output remains mono at 22.05 kHz.
+- [Verification and release files](downloads/v0.7.0/README.md) · [Checksums](downloads/v0.7.0/SHA256SUMS.txt) · [Audio measurements](docs/references.md#sound-and-calibration)
+
 ## 0.6.0
 
 - [Cardputer ADV](docs/cardputer-library.md) gains a keyboard library, one-shot chains, ORBIT and a scrolling Timeline. The C++ score compiler builds 60 genre presets, 32 study pads and 12 crossovers.
