@@ -684,6 +684,27 @@ void fullLoadSession() {
 }
 
 void audibleControls() {
+    // An 808 step lock glides to a second pitch. A previous 303 global
+    // setting alone must leave that same 808 phrase unchanged.
+    for (unsigned hz : {22050u, 44100u, 48000u}) {
+        Terminal base(hz), legacy(hz), locked(hz);
+        for (auto* engine : {&base,&legacy,&locked}) {
+            engine->submit("tempo(140);bass(sound=808,steps=(1,2),notes=(33,45))");
+            assert(engine->submit("bass1 decay 96") == Reply::Updated);
+        }
+        assert(legacy.submit("bass1 slide 96") == Reply::Updated);
+        assert(locked.submit("lock 1 2 slide 96") == Reply::Updated);
+        double energy = 0;
+        for (unsigned i=0; i<hz/4; ++i) {
+            const float sample = base.sample();
+            assert(legacy.sample()==sample);
+            const float diff = locked.sample()-sample;
+            if (i < hz/10) assert(diff == 0);
+            energy += diff*diff;
+        }
+        assert(energy > 0.01);
+    }
+
     // Compare the actual PCM with a synchronized, unedited mix. The two-second
     // window includes the interval jumps that exercise the glide on the 303.
     for (unsigned hz : {22050u, 44100u, 48000u}) {

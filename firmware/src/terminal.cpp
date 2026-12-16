@@ -2287,8 +2287,12 @@ void Terminal::trigger(unsigned layer, unsigned step) {
         emit(drums[role]);
     }
 #endif
-    const bool slide = role == Bass && voice.values[Slide] && voice.sound == Acid303 &&
-                       voice.notes && voice.envelope > 0.001f && trackSound(layer) == Acid303;
+    // A step lock opts into 808 portamento. A stored global 303 slide
+    // setting must not silently change older 808 patterns.
+    const bool glideEnabled = voice.sound == Acid303 ||
+                              (voice.sound == Drum808 && (voice.locked & (1u << Slide)));
+    const bool slide = role == Bass && glideEnabled && voice.values[Slide] &&
+                       voice.notes && voice.envelope > 0.001f && trackSound(layer) == voice.sound;
     const float previousPitch = voice.increment[0] + voice.glide;
     voice.glide = voice.bright = 0;
     voice.accent = (step % 4 == 0 || step % 8 == 6) ? voice.values[Accent] * 0.01f : 0;
@@ -2631,11 +2635,12 @@ float Terminal::layerSample(unsigned layer) {
         voice.phase[i] += increment;
         voice.phase[i] -= static_cast<unsigned>(voice.phase[i]);
     }
+    if (voice.glide != 0) {
+        const float scale = voice.sound == Drum808 ? 1200.0f : 4000.0f;
+        voice.glide *= 1 - scale / (rate_ * v[Slide] + scale);
+        if (voice.glide > -1e-8f && voice.glide < 1e-8f) voice.glide = 0;
+    }
     if (voice.sound == Acid303) {
-        if (voice.glide != 0) {
-            voice.glide *= 1 - 4000.0f / (rate_ * v[Slide] + 4000);
-            if (voice.glide > -1e-8f && voice.glide < 1e-8f) voice.glide = 0;
-        }
         const float sweep = voice.envelope * voice.envelope;
         const float corner = 820 + (6900 + 6500 * voice.accent) * sweep;
         const float coefficient = corner / (rate_ + corner);

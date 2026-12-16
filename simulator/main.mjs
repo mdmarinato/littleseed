@@ -1,3 +1,4 @@
+import { mountGenres } from './genres.mjs';
 import { unpack } from './project.mjs';
 import { arrange } from './arrange.mjs';
 import { readStatus } from './status.mjs';
@@ -78,6 +79,7 @@ const studio = mountStudio({
 });
 let padEngine;
 const wasm = WebAssembly.compile(Uint8Array.from(atob(SEED_WASM), char => char.charCodeAt(0)));
+mountGenres({module: () => wasm, transport, notify});
 const hotkeys = wasm.then(module => {
     padEngine = new WebAssembly.Instance(module).exports;
     // Render an exact, silent preview using the same compiled preset as playback.
@@ -260,6 +262,9 @@ async function startAudio() {
                     studio.refresh();
                 } catch { feedback.textContent = 'Storage unavailable. Session not saved.'; }
             }
+            if (data.genre) studio.preset('custom',data.genre);
+            if (['Edit undone','Edit restored','Pattern playing','Song playing'].includes(data.feedback))
+                studio.preset('custom');
             if (data.loaded) {
                 new Uint8Array(padEngine.memory.buffer).set(data.payload, padEngine.seed_buffer());
                 padEngine.seed_restore_keys(data.payload.length);

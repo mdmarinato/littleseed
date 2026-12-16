@@ -4,6 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { checkProjectCapacity, checkStereo } from '../tests/project.mjs';
+import { commonPeriod, rhythmLength } from './orbit.mjs';
+import { genres, genreMix } from './genres.mjs';
+import { SeedEngine } from './engine.mjs';
+import { createHash } from 'node:crypto';
+import { studyProject } from './studies.mjs';
+import { unpack } from './project.mjs';
 import { compileWasm } from './compile-wasm.mjs';
 
 test('WebAssembly renders the terminal transport and validates chains', async t => {
@@ -13,6 +19,41 @@ test('WebAssembly renders the terminal transport and validates chains', async t 
     const { instance, module } = await WebAssembly.instantiate(wasm);
     await t.test('64 patterns survive recall and invalid projects fail safely', () => checkProjectCapacity(module));
     await t.test('Stereo effects respect the limiter at four rates', () => checkStereo(module));
+    await t.test('Orbit folds repeated gates and preserves high step bits', () => {
+      assert.equal(rhythmLength({cycle:64,stepsLow:0x11111111,stepsHigh:0x11111111}),4);
+      assert.equal(rhythmLength({cycle:64,stepsLow:0,stepsHigh:0x80000000}),64);
+      assert.equal(rhythmLength({cycle:12,stepsLow:1}),12);
+      assert.equal(commonPeriod([3,4,16]),3);
+      assert.equal(commonPeriod([4,8,16,32,64]),4);
+      const project = unpack(studyProject(module),module);
+      assert.equal(project.song.length,24);
+      assert.equal(project.song.at(-1).key,'C8');
+    });
+    await t.test('All genre pairs reopen and produce 60 distinct two-bar renders', () => {
+      const renders = new Set();
+      const player = new SeedEngine(module,22050);
+      assert.equal(Object.keys(genres).length,10);
+      for (const [genre, styles] of Object.entries(genres)) {
+        assert.equal(styles.length,3);
+        for (const [index, item] of styles.entries()) for (const b of [false,true]) {
+          assert.ok(item.bpm >= item.low && item.bpm <= item.high);
+          const frames = player.start({bytes:genreMix(module,genre,index,b),bars:2});
+          assert.equal(player.bpm(),item.bpm);
+          const hash = createHash('sha256');
+          let peak = 0;
+          for (let i=0; i<frames; i+=128) {
+            player.render();
+            hash.update(player.left);
+            hash.update(player.right);
+            for (let j=0; j<128; ++j)
+              peak = Math.max(peak,Math.abs(player.left[j]),Math.abs(player.right[j]));
+          }
+          assert.ok(peak>0.01 && peak<=1,genre + ' ' + item.name);
+          renders.add(hash.digest('hex'));
+        }
+      }
+      assert.equal(renders.size,60);
+    });
     const core = instance.exports;
     core.seed_init(48000);
     const bytes = new Uint8Array(core.memory.buffer);

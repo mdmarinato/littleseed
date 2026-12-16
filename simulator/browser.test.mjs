@@ -118,6 +118,34 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.setViewportSize({ width: 1366, height: 654 });
 
+  // Orbit uses the live transport, including a three-beat track in 4/4.
+  await page.click('#pages [data-page=orbit]');
+  page.once('dialog', dialog => dialog.accept());
+  await page.click('#studies');
+  await page.waitForFunction(() => document.querySelector('#orbit-span').textContent === '4 bars');
+  await byName('Highlight Lead').click();
+  await pressed('Highlight Lead', true);
+  await page.selectOption('#orbit-cue','C4');
+  await page.waitForFunction(() => document.querySelector('#orbit-span').textContent === '3 bars');
+  await page.waitForFunction(() => window.readPeak?.() > 0.01);
+  await byName('Orbit mute Percussion').click();
+  await pressed('Orbit mute Percussion', true);
+  await page.click('#pages [data-page=seq]');
+  await pressed('Mute Percussion', true);
+  assert.equal(await page.textContent('#play'), 'Pause');
+  await page.click('#genres');
+  await page.selectOption('#genre-family','House');
+  await page.click('#genre-b');
+  await page.waitForFunction(() => document.querySelector('#tempo').value === '125');
+  assert.equal(await page.locator('#preset option:checked').textContent(),'House · Classic B');
+  assert.equal(await page.locator('#bank .occupied').count(),24);
+  assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await page.click('#undo');
+  await page.waitForFunction(() => document.querySelector('#tempo').value === '140');
+  await pressed('Mute Percussion', true);
+  await page.reload();
+  await pressed('Kick step 1', true);
+
   // Start from a real 0.4 slot, then build and exchange a two-part song.
   const previous = (await readFile(new URL('../tests/acid-v04.b64', import.meta.url), 'utf8')).trim();
   await page.evaluate(value => localStorage.setItem('littleseed.v1.mix.1',value), previous);

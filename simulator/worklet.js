@@ -56,6 +56,18 @@ class SeedProcessor extends AudioWorkletProcessor {
             this.report();
             return;
         }
+        if (data.operation === 'genre') {
+            const old = player.save();
+            if (!old) return this.report('Wait for pending edits before loading a genre');
+            if (!player.load(data.payload)) return this.report('Invalid genre mix');
+            this.endSong();
+            this.remember(old);
+            this.offset = 128;
+            player.command('play');
+            this.port.postMessage({ genre: data.title });
+            this.report(data.title);
+            return;
+        }
         if (data.operation === 'batch') {
             this.remember(player.save());
             for (const line of data.lines) player.command(line);
@@ -139,6 +151,14 @@ class SeedProcessor extends AudioWorkletProcessor {
     report(feedback) {
         this.framesUntilStatus = sampleRate / 20;
         const status = readStatus(this.engine, address => this.player.text(address));
+        // The live processor owns this engine. Offline MIDI uses its own instance.
+        // Send trigger channels, not an audio-rate message for every event.
+        const left = this.engine.seed_until_bar();
+        const phase = 16 - left * status.bpm / (15 * sampleRate);
+        status.fraction = left ? phase - Math.floor(phase) : 0;
+        const events = this.player.events();
+        status.fired = 0;
+        for (let i = 0; i < events.length; i += 6) status.fired |= 1 << (events[i + 1] - 1);
         status.songIndex = this.index;
         status.undo = this.history.length;
         status.redo = this.future.length;

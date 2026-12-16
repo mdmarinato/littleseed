@@ -18,14 +18,24 @@
     <label class="preset-label"><span>Preset</span>
       <select id="preset" aria-label="Preset"><option value="acid">Acid Bloom</option><option value="house">House Lights</option><option value="dusk">Dusk Drift</option><option value="empty">Empty session</option><option disabled value="custom">Custom mix</option></select>
     </label>
+    <button id="genres" aria-expanded="false" aria-controls="genre-tools">Genres</button>
     <div class="cluster"><button id="play" class="primary">Play</button><button id="stop" aria-label="Stop">■</button></div>
     <label class="tempo"><input id="tempo" aria-label="Tempo" type="number" min="40" max="240" value="136"> BPM</label>
     <span id="clock">01.1</span>
     <div class="cluster slots"><select id="slot" aria-label="Session slot"></select><button id="save">Save</button><button id="load">Load</button></div>
   </div>
+  <section class="rack" id="genre-tools" hidden aria-label="Genre library">
+    <div class="inline">
+      <label>Genre <select id="genre-family"></select></label>
+      <label>Style <select id="genre-style"></select></label>
+      <div class="cluster"><button id="genre-a">Play A</button><button id="genre-b">Play B</button></div>
+      <span id="genre-detail"></span>
+    </div>
+    <small>Replaces the current mix. Stored patterns stay in Song. Undo restores the previous mix.</small>
+  </section>
   <div class="studio-tools">
     <nav id="pages" aria-label="Studio tools">
-      <button data-page="seq" aria-pressed="true">SEQ</button><button data-page="synth">SYNTH</button><button data-page="mixer">MIXER</button><button data-page="song">SONG</button><button data-page="live">LIVE</button>
+      <button data-page="seq" aria-pressed="true">SEQ</button><button data-page="synth">SYNTH</button><button data-page="mixer">MIXER</button><button data-page="song">SONG</button><button data-page="live">LIVE</button><button data-page="orbit">ORBIT</button>
     </nav>
     <span id="notice" role="status"></span>
     <div class="cluster">
@@ -45,6 +55,24 @@
     </div>
   </section>
   <div class="desk">
+    <section id="orbit" aria-label="Rhythm orbits">
+      <div class="orbit-stage">
+        <canvas id="sky" aria-label="Track cycles around the kick. Each dot marks a programmed step."></canvas>
+        <div class="orbit-label">CYCLE VIEW <span id="orbit-count"></span></div>
+        <button id="orbit-motion" aria-pressed="true">Motion</button>
+        <span id="orbit-position"></span>
+      </div>
+      <div class="orbit-panel">
+        <div class="rack-title"><h2>Rhythm orbits</h2><button id="fold" aria-pressed="true">Fold repeats</button></div>
+        <p id="orbit-explainer">One turn per repeating rhythm. Tap a name to highlight it.</p>
+        <div id="orbit-list"></div>
+        <div id="orbit-key"><span>Common period</span><strong id="orbit-span"></strong></div>
+        <div class="inline"><button id="studies">Load studies</button>
+          <select id="orbit-cue" aria-label="Launch stored pattern" hidden></select>
+        </div>
+        <p id="orbit-note">Dots mark steps. Halos respond to triggers. M mutes audio.</p>
+      </div>
+    </section>
     <section class="rack sequence">
       <div class="rack-title"><h2>Sequencer</h2><div class="cluster"><button id="editor" aria-pressed="false">Piano roll</button><select id="new-track" aria-label="Instrument to add"></select><button id="add">+ Track</button></div></div>
       <div class="step-scroll"><div id="steps"></div></div>

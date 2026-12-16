@@ -2,6 +2,8 @@
 
 [Play online](https://mdmarinato.github.io/adv-emu/littleseed/) · [Install](install.md) · [Terminal](commands.md) · [Project status](../PROJECT.md)
 
+[Experimental genre library, ORBIT and listening studies](rhythm-studies.md)
+
 ## First performance
 
 Press **Play** to start Acid Bloom. Switch between SEQ, SYNTH, MIXER, SONG and LIVE without interrupting playback. **Cardputer** opens the virtual keyboard and display on the same engine. Start in Cardputer before touching Studio if you want a blank terminal.

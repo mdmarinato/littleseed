@@ -1,3 +1,4 @@
+import { mountOrbit } from './orbit.mjs';
 import { panels } from './panels.mjs';
 // The studio only sends terminal commands. All sources, transport and meters
 // come back from the same WASM engine used by the Cardputer view.
@@ -44,6 +45,7 @@ function reflect(input, value) {
 
 export function mountStudio({command, edit, slotKey, analyser, batch, notify, transport}) {
     const editor = panels({command,batch,notify,transport});
+    const orbit = mountOrbit({command, colors, label, id});
     let state, layout = '', voice = '', harmony = '', selection = 'bass1';
     let rows = [], dials = [];
     const selected = () => state.mixer.channels.find(t => id(t) === selection);
@@ -238,6 +240,7 @@ export function mountStudio({command, edit, slotKey, analyser, batch, notify, tr
     function update(next) {
         state = next;
         if ($('studio').hidden) return;
+        orbit.update(state);
         const tracks = state.mixer.channels;
         const signature = tracks.map(t => [t.channel, id(t), t.cycle].join(':')).join('/');
         if (layout !== signature || !$('steps').children.length) {
@@ -300,5 +303,9 @@ export function mountStudio({command, edit, slotKey, analyser, batch, notify, tr
             el.classList.toggle('active', !!state.chord && state.chordIndex === i));
         draw();
     }
-    return { update, refresh, preset: name => { $('preset').value = name; } };
+    function preset(name, title = 'Custom mix') {
+        $('preset').querySelector('[value=custom]').textContent = title;
+        $('preset').value = name;
+    }
+    return { update, refresh, preset };
 }
