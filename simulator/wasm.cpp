@@ -4,7 +4,8 @@
 namespace {
 seed::Terminal terminal(48000);
 char input[seed::lineCapacity];
-float output[128];
+float output[128], right[128];
+static_assert(sizeof(seed::Step) == 5 && sizeof(seed::Lane) == 340 && sizeof(seed::Lock) == 4);
 unsigned snapshot[19];
 seed::Session session;
 seed::ChannelControls controls;
@@ -59,7 +60,13 @@ EXPORTED(seed_submit) const char* seed_submit() {
 }
 
 EXPORTED(seed_render) float* seed_render() {
-    for (auto& sample : output) sample = terminal.sample();
+    for (unsigned i = 0; i < 128; ++i) {
+        terminal.frame = i;
+        const auto mono = terminal.sample();
+        output[i] = mono - terminal.side();
+        right[i] = mono + terminal.side();
+    }
+    terminal.frame = 0;
     return output;
 }
 
@@ -153,3 +160,24 @@ EXPORTED(seed_load) bool seed_load(unsigned size) {
 }
 
 EXPORTED(seed_chord) unsigned seed_chord(unsigned index) { return terminal.chordAt(index); }
+
+EXPORTED(seed_right) float* seed_right() { return right; }
+EXPORTED(seed_lane) const seed::Lane* seed_lane(unsigned channel) {
+    return channel && channel <= 8 ? &terminal.studio().lanes[channel - 1] : nullptr;
+}
+EXPORTED(seed_bus) const uint8_t* seed_bus() { return terminal.studio().bus; }
+EXPORTED(seed_locks) const seed::Lock* seed_locks() { return terminal.studio().locks; }
+EXPORTED(seed_lock_count) unsigned seed_lock_count() { return terminal.studio().count; }
+EXPORTED(seed_events) const seed::Terminal::NoteEvent* seed_events() { return terminal.events; }
+EXPORTED(seed_take_events) unsigned seed_take_events() {
+    const auto count = terminal.eventCount;
+    terminal.eventCount = 0;
+    return count;
+}
+EXPORTED(seed_until_bar) unsigned seed_until_bar() { return terminal.untilBar(); }
+
+EXPORTED(seed_piano) const uint8_t* seed_piano(unsigned channel) {
+    static uint8_t notes[192];
+    terminal.piano(channel, notes);
+    return notes;
+}

@@ -54,7 +54,7 @@ python3 -m server.run --qemu ./qemu-cardputer-linux-x86-64/bin/qemu-system-xtens
 
 For a release download, extract `flash-profile.zip` and pass the extracted `flash-profile/` directory to `--profile`. Open the runner at `http://127.0.0.1:3003/` and load `littleseed.bin` as **Application**. Press **Enter** using the virtual **ok** key, then submit `kick1 808 techno4; kick2 sub techno4` under **Serial command**. Try `kick2 pause` and `kick2 play`, then press **G0** to stop. USB Serial/JTAG carries commands and 22.05 kHz mono PCM. For stock QEMU, launch without `--cardputer` and use `--console uart0`. [Archived Windows walkthrough](https://github.com/mdmarinato/littleseed/blob/v0.0.3-beta/PROJECT.md#windows-setup-for-adv-emu)
 
-From the littleseed checkout, test the firmware over both USB Serial/JTAG and UART0. The check boots the application, starts two kicks, checks the prompt and PCM, pauses and resumes playback, adds a drone, and stops the mix. The USB Serial/JTAG test also writes two tracks to emulated NVS, clears the mix, reloads it and checks both the display and PCM. Both paths check for unexpected resets and guest assertions. Use `--qemu /path/to/qemu-system-xtensa` if the patched binary is outside the runner directory.
+From the littleseed checkout, test the firmware over both USB Serial/JTAG and UART0. The check boots the application, starts two kicks, checks the prompt and PCM, pauses and resumes playback, adds a drone, and stops the mix. The USB Serial/JTAG test also writes two tracks to emulated NVS, clears the mix, reloads it and checks both the display and PCM. Both paths also launch Acid Bloom, apply a step lock, confirm PCM and check for unexpected resets and guest assertions. Use `--qemu /path/to/qemu-system-xtensa` if the patched binary is outside the runner directory.
 
 ```sh
 python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.6
@@ -102,9 +102,15 @@ A 256-sample block at 22,050 Hz lasts about 11.61 ms. Target a worst service tim
 
 `make test` compares two synchronized Acid Bloom mixes for two seconds. It changes one control at a time and checks for a finite change in the output samples. The 14 edits cover eleven 303 knobs, two engine switches and a sequencer step at 22.05, 44.1 and 48 kHz. These 42 checks catch controls that update a display without affecting the signal. They measure signal changes only. [Preset loudness and model limits](references.md#sound-and-calibration)
 
+## Studio integration
+
+The native renderer and WebAssembly share the step scheduler, pitch resolver, oscillator and effects code. The device uses the mono mix. The browser combines the mid and side signals for stereo playback. `make check` builds the offline simulator, renders Night Garden and tests both views in Chromium. The integration test imports a slot captured with the published 0.4.0 browser bundle (`tests/acid-v04.b64`, Acid Bloom with resonance 84), edits notes and locks, exercises history, plays two sections, validates MIDI events and WAV length, and imports the downloaded project.
+
+Run `node simulator/demo.mjs` after `make simulator` to reproduce `build/night-garden.seed`, `build/night-garden.wav` and `build/night-garden.mid`. The release bundles these with the two native renders in `demos.zip`. [Studio manual](studio.md)
+
 ## Session storage
 
-The UI task owns flash and shortcuts. It passes a bounded slot buffer through a queue to the audio task for mix capture or restore. The browser passes the same versioned bytes through the worklet port and stores them as base64. A complete range and checksum pass precedes mix replacement. When extending the format, update the version, native round-trip tests and browser reload test together. Test physical NVS capacity and interruptions during a save on the board before reporting hardware results.
+The UI task owns flash and shortcuts. It passes a bounded slot buffer through a queue to the audio task for mix capture or restore. The browser passes the same versioned bytes through the worklet port and stores them as base64 inside the project JSON. Version 2 reads version 1 slots, encodes edited steps with sparse bitmaps and stores up to 128 parameter locks. The session buffer is bounded at 12 KiB. Actual NVS capacity depends on available flash pages. A complete range and checksum pass precedes mix replacement. When extending the format, update the version, native round-trip tests and browser reload test together. Test physical NVS capacity and interruptions during a save on the board before reporting hardware results.
 
 ## Offline simulator
 
@@ -123,4 +129,4 @@ Download `littleseed-simulator` from a passing CI run and verify it with `sha256
 
 ## Release package
 
-The release workflow takes an existing draft tag and a passing CI run for the tagged commit. It verifies the firmware and simulator checksums from that run and uploads `littleseed.bin`, `simulator.html`, `flash-profile.zip` and `SHA256SUMS.txt` to the draft. [Release workflow](../.github/workflows/release.yml)
+The release workflow takes an existing draft tag and a passing CI run for the tagged commit. It verifies the firmware and simulator checksums from that run and uploads `littleseed.bin`, `simulator.html`, `flash-profile.zip`, `demos.zip` and `SHA256SUMS.txt` to the draft. [Release workflow](../.github/workflows/release.yml)

@@ -1,10 +1,11 @@
+import { panels } from './panels.mjs';
 // The studio only sends terminal commands. All sources, transport and meters
 // come back from the same WASM engine used by the Cardputer view.
 const $ = id => document.getElementById(id);
 const colors = ['#ff9565', '#b799ff', '#f4cc73', '#61e2bb', '#7ebcfc', '#fda7c9', '#bbdf73', '#6fd7e9'];
 const instruments = {
-    kick: ['808', 'sub'], clap: ['808'], snare: ['808'], closed_hat: ['808'], open_hat: ['808'],
-    shaker: ['808'], percussion: ['808'], bass: ['303', '808'], lead: ['pulse', 'sine', 'triangle'],
+    kick: ['808', '909', 'sub'], clap: ['808', '909'], snare: ['808', '909'], closed_hat: ['808', '909'], open_hat: ['808', '909'],
+    shaker: ['808', '909'], percussion: ['808', '909'], bass: ['303', '808'], lead: ['pulse', 'sine', 'triangle'],
     pad: ['triangle', 'sine', 'pulse'],
 };
 const names = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -41,7 +42,8 @@ function reflect(input, value) {
     if (document.activeElement !== input || !input.matches(':active')) input.value = value;
 }
 
-export function mountStudio({command, edit, slotKey, analyser}) {
+export function mountStudio({command, edit, slotKey, analyser, batch, notify, transport}) {
+    const editor = panels({command,batch,notify,transport});
     let state, layout = '', voice = '', harmony = '', selection = 'bass1';
     let rows = [], dials = [];
     const selected = () => state.mixer.channels.find(t => id(t) === selection);
@@ -144,11 +146,20 @@ export function mountStudio({command, edit, slotKey, analyser}) {
         const key = button(row, 'track', name, 'Edit ' + name, () => select(track));
         const line = element(row, 'div', 'cells');
         const cells = Array.from({length: track.cycle}, (_, i) =>
-            button(line, 'step', '', name + ' step ' + (i+1), () => command(target + ' step ' + (i+1))));
+            button(line, 'step', '', name + ' step ' + (i+1), event => {
+                if (event.shiftKey || !$('piano').hidden) {
+                    select(track);
+                    if ($('piano').hidden) $('editor').click();
+                    editor.selectStep(i+1);
+                    if (event.shiftKey) return;
+                }
+                command(target + ' step ' + (i+1));
+            }));
         const selectStrip = button(strip, 'strip-name', name, 'Select ' + name, () => select(track));
         const gain = element(strip, 'div', 'gain');
         const level = slider(gain, name + ' level', v => command(target + ' level ' + v));
         const meter = element(gain, 'span', 'vu');
+        const db = element(strip, 'output', 'strip-db');
         const value = element(gain, 'output', '');
         const buttons = element(strip, 'div', 'switches');
         const toggle = (el, on, off) => command(target + ' ' + (el.getAttribute('aria-pressed') === 'true' ? off : on));
@@ -163,6 +174,7 @@ export function mountStudio({command, edit, slotKey, analyser}) {
             });
             reflect(level, data.level);
             value.value = level.value;
+            db.value = (data.peak ? (20*Math.log10(data.peak/100)).toFixed(1) : '−∞') + ' dBFS';
             meter.style.setProperty('--peak', Math.min(data.peak * 1.8, 100) + '%');
             pressed(mute, !data.performanceTarget);
             pressed(solo, data.solo);
@@ -259,10 +271,12 @@ export function mountStudio({command, edit, slotKey, analyser}) {
                 $('engine').value = track.sound;
                 const params = ['tune', 'attack', 'decay', 'tone', 'cutoff', 'drive', 'tremolo', 'send'];
                 if (track.sound === '303') params.push('resonance', 'accent', 'slide');
+                else if (['pad','bass','lead'].includes(track.name)) params.push('resonance');
                 dials = params.map(param => dial(track, param));
             }
         }
         dials.forEach(render => render(track));
+        editor.update(state,track);
         if ($('play').classList.contains('playing') !== !!state.running) $('play').textContent = state.running ? 'Pause' : 'Play';
         $('play').classList.toggle('playing', !!state.running);
         for (const [name, , property] of returns) {

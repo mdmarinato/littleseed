@@ -8,6 +8,8 @@ Keep source screenshots and archives outside the repository. Record English sour
 
 The `sub` kick falls toward 49 Hz and the `808` toward 54 Hz. Ordinary bass defaults to A1. Generated Subculture uses F♯2, while the direct preset preserves the transcribed F♯4 and D4 events and pickup overlap. The default lead and pad can clash on C and C♯. Session harmony aligns generated parts. Direct Subculture pads move from A major to E major, and `lead(subculture)` and `lead(subculture_alt)` preserve the two transcriptions.
 
+Studio 0.5 adds a 909-style kit, a two-oscillator voice, a state-variable filter and stereo effects. These are original synthesis models. The 12-bar [Night Garden example](../simulator/example.mjs) renders at 44.1 kHz in stereo. FFmpeg measured −17.8 LUFS integrated and −1.9 dBTP on its 23.22-second WAV. A rendered file cannot establish the level at the physical speaker.
+
 The 0.4 kick combines a short pitch sweep, a noise transient and a saturated tail. Snare uses two body resonances. Clap uses three bursts and the hats combine metallic oscillators with noise. The 303 bass uses a saw with smoothed edges, a resonant filter sweep, accent and glide. These synthesis models still need comparison with instrument recordings.
 
 The following measurements use the native 22.05 kHz mono renderer, 24 seconds from bar one and each preset's default soft clipping. Reproduce them with `make demo`, then change the preset name as needed.

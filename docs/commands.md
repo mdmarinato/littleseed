@@ -1,6 +1,6 @@
 # Command guide
 
-This guide covers the 0.4 Studio and the Cardputer ADV terminal. [Previous guide](https://github.com/mdmarinato/littleseed/blob/v0.3.0/docs/commands.md)
+This guide covers 0.5. [Piano roll, parameter locks, synthesis, mixer, song and live performance](studio.md) · [Previous guide](https://github.com/mdmarinato/littleseed/blob/v0.4.0/docs/commands.md)
 
 ## Studio
 
@@ -9,7 +9,7 @@ Press **Play** to hear Acid Bloom. The initial preview is silent. Both views use
 1. **Sequencer** · Click a cell to toggle a hit. Each group of four steps is a beat. The outline shows the current step. Scroll longer patterns horizontally. Choose an instrument and **+ Track** to add a part at the next bar during playback.
 2. **Synth** · Select a track name in the grid or mixer. Change engines in the selector. Drag a knob up or right to increase its value. Hold Shift for finer movement, use arrow keys or double-click to reset. The minus button deletes the selected track.
 3. **Mixer** · Each sequencer channel has a fader, peak meter, mute (**M**) and solo (**S**). Solo buttons combine. The shared delay uses each track's Send knob. The master panel sets delay time, feedback and return level.
-4. **Master** · Watch the mono waveform and adjust volume or clipping. **Drone 1** and **Drone 2** toggle independent additive layers. Choosing a mood starts a scene. Adjust its fader, mute or use **↻** to vary it.
+4. **Master** · Watch the output waveform and adjust volume or clipping. **Drone 1** and **Drone 2** toggle independent additive layers. Choosing a mood starts a scene. Adjust its fader, mute or use **↻** to vary it.
 5. **Commands** · Choose a help example to copy it into the prompt. **Edit** beside Chords fills in the current progression. Edit the line and press Enter.
 
 ## Presets and sessions
@@ -92,8 +92,8 @@ Both drones support the same track controls from `level` through `del`. Use **G0
 
 | Track IDs | Engines | Patterns |
 | --- | --- | --- |
-| `kick1`–`kick8` | `808`, `sub` | `house1`–`house5`, `techno1`–`techno5` |
-| `clap`, `snare`, `closed_hat`, `open_hat`, `shaker`, `percussion` + ID number | `808` | Same numbered house and techno patterns |
+| `kick1`–`kick8` | `808`, `909`, `sub` | `house1`–`house5`, `techno1`–`techno5` |
+| `clap`, `snare`, `closed_hat`, `open_hat`, `shaker`, `percussion` + ID number | `808`, `909` | Same numbered house and techno patterns |
 | `bass` + ID number | `303`, `808` | Same numbered house and techno patterns |
 | `lead`, `pad` + ID number | `sine`, `triangle`, `pulse` | Same numbered house and techno patterns |
 | `drone1`, `drone2` | `additive` | Eight moods and five numbered cosmic scenes |
@@ -102,7 +102,7 @@ Each sequenced instrument has its own part in each numbered pattern. Pattern var
 
 The numbered `kit house2` selects a sequence. For legacy calls, `kit(303)` selects default sounds. The fixed bank intentionally retains overlapping layers. Clap and snare share a rhythm, house uses identical steps for both hats, and techno's open hat steps are a subset of its closed hat steps. Each voice plays its own envelope on shared steps. Print the exact one-based steps with `python3 tools/generate-patterns.py --markdown`.
 
-Lead plays melody and pad plays chords. Try `lead1 pulse techno4` for a rounded square wave with a fixed 50% duty cycle, and `pad1 triangle techno4` for a softer harmonic sound. `synth` is an alias for `sine`. The drum `808` sounds and the bass `303` and `808` sounds are circuit-inspired models. [Sound and calibration](references.md#sound-and-calibration)
+Lead plays melody and pad plays chords. Try `lead1 pulse techno4` for a rounded square wave with a fixed 50% duty cycle, and `pad1 triangle techno4` for a softer harmonic sound. `synth` is an alias for `sine`. The drum `808` and `909` sounds and the bass `303` and `808` sounds are circuit-inspired models. [Sound and calibration](references.md#sound-and-calibration)
 
 ## Numbered grooves
 

@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "studio.h"
 #include "drone.h"
 #include "key_analysis.h"
 
@@ -17,7 +18,7 @@ enum class Reply {
     Analyzing, AnalysisFrozen, AnalysisArguments, DroneListening, QueueFull, LineTooLong,
     KeyArguments, TransposeArguments, StartRequired, StartHelp, SessionReady, Cleared,
     Paused, Resumed, TrackMuted, TrackUnmuted, TrackRequired, Tracks, Grooves,
-    GrooveUnavailable, GroovePartUnavailable, ChordArguments, PresetArguments, PresetStarted
+    GrooveUnavailable, GroovePartUnavailable, ChordArguments, PresetArguments, PresetStarted, StudioArguments, LocksFull
 };
 
 const char* message(Reply reply);
@@ -99,6 +100,18 @@ public:
           attackSamples_(sampleRate / 500), pitchDecay_(1 - 55.0f / sampleRate) {}
     Reply submit(const char* line);
     float sample();
+    unsigned untilBar() const {
+        if (paused_ || stopped_ || !running_) return 0;
+        return ((16 - step_ % 16) * stepPeriod_ - stepPhase_ + bpm_ * 4 - 1) / (bpm_ * 4);
+    }
+    void piano(unsigned channel, uint8_t* grid) const;
+    float side() const { return side_; }
+    const StudioData& studio() const { return studio_; }
+#ifdef __wasm__
+    struct NoteEvent { unsigned frame, channel, role, note, velocity, gate; };
+    NoteEvent events[64]{};
+    unsigned eventCount = 0, frame = 0;
+#endif
     Status status() const;
     MixerStatus mixerStatus() const;
     unsigned chordAt(unsigned i) const { return i < progression_.count ? progression_.chords[i] : 0; }
@@ -118,7 +131,7 @@ private:
     enum FilterMode { Unchanged, Off, Lowpass, Highpass };
     enum Pattern : unsigned { Default, Techno, House, Garage, Psytrance, Subculture, SubcultureAlt, Quantized, Shifted, ThreeAgainstFour, Groove, Manual, FirstNumbered };
     enum Variation { Straight, Rolling, Broken };
-    enum Sound { Inherit, Sub, Drum808, Acid303, Sine, Triangle, Pulse };
+    enum Sound { Inherit, Sub, Drum808, Acid303, Sine, Triangle, Pulse, Drum909 };
     enum class SessionScale { Off, Major, Minor };
     struct GrooveSettings { Pattern family = House; Variation variation = Straight; unsigned seed = 0; };
     struct GrooveRecipe {
@@ -191,6 +204,10 @@ private:
         unsigned age = 0, notes = 0;
         float glide = 0, accent = 0, bright = 0, color = 0;
         Sound sound = Inherit;
+        float secondary[3]{}, velocity = 1, level = 1;
+        unsigned gate = 0;
+        uint8_t values[ParamCount]{};
+        uint32_t locked = 0;
     };
     static constexpr unsigned queueCapacity = 8;
     static constexpr unsigned delayCapacity = 16384;
@@ -235,7 +252,12 @@ private:
     float processEffects(unsigned layer, float dry, float pulse);
     void applyQueued();
     void triggerStep();
+    void schedule(unsigned slot, bool anticipate);
+    void syncControls(unsigned slot);
+    void clearStudio();
+    Reply studioCommand(class Input& input, unsigned kind);
     void triggerTrack(unsigned slot);
+    unsigned pitches(unsigned layer, unsigned step, uint8_t* notes) const;
     void trigger(unsigned layer, unsigned step);
     Reply submitLine(const char* line);
     Reply startPreset(unsigned preset);
@@ -268,6 +290,13 @@ private:
     TrackTransport extraDroneTransport_ = Active;
     unsigned bpm_ = 130, stepPhase_ = 0, step_ = 0, hits_ = 0;
     bool running_ = false, queueAtBar_ = false, paused_ = false, stopped_ = false, softClip_ = false;
+    StudioData studio_;
+    ChannelDSP dsp_[mixerChannels]{};
+    BusDSP bus_;
+    float side_ = 0, kickFollower_ = 0;
+    bool anticipated_ = false;
+    unsigned delayClock_ = 0;
+    float heldEcho_ = 0;
     Track tracks_[slotCount]{};
     Voice voices_[slotCount]{};
     Effects effects_[slotCount]{{40, 40, 0, 40, 0, 0, 0, 0, Lowpass}};
@@ -289,6 +318,7 @@ private:
     float masterPeak_ = 0, sendPeak_ = 0;
     Action queue_[queueCapacity]{};
     unsigned queued_ = 0;
+    unsigned earlyDelay_[slotCount]{}, earlyStep_[slotCount]{};
     unsigned onsetDelay_[slotCount]{}, delayedStep_[slotCount]{};
     Sound kit_ = Inherit;
     uint32_t noise_ = 1;

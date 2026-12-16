@@ -43,7 +43,7 @@ try {
     format: 'esm',
     target: 'es2022',
     define: {
-      SEED_WORKLET: JSON.stringify((await readFile(join(root, 'status.mjs'), 'utf8')).replace('export function', 'function') + worklet),
+      SEED_WORKLET: JSON.stringify((await readFile(join(root, 'status.mjs'), 'utf8')).replace('export function', 'function') + (await readFile(join(root, 'engine.mjs'), 'utf8')).replace('export class', 'class') + '\n' + worklet),
       SEED_WASM: JSON.stringify(wasm.toString('base64')),
     },
     legalComments: 'inline',
@@ -75,6 +75,7 @@ try {
   } else {
     await mkdir(dirname(output), { recursive: true });
     await writeFile(output, html);
+    await writeFile(join(root, '..', 'build', 'terminal.wasm'), wasm);
     console.log('Wrote build/simulator.html');
   }
 } finally {

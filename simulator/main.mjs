@@ -1,3 +1,5 @@
+import { unpack } from './project.mjs';
+import { arrange } from './arrange.mjs';
 import { readStatus } from './status.mjs';
 import { mountStudio } from './studio.mjs';
 import { mountBoard } from './board.mjs';
@@ -6,7 +8,7 @@ const field = document.querySelector('#command');
 const feedback = document.querySelector('#feedback');
 const help = document.querySelector('#help');
 const transportStatus = document.querySelector('.status');
-const transport = document.querySelector('#transport');
+const transportLabel = document.querySelector('#transport');
 const position = document.querySelector('#position');
 const cutoff = document.querySelector('#cutoff');
 const mixer = document.querySelector('#mixer-feedback');
@@ -28,7 +30,48 @@ let audio;
 let preview;
 let analyser;
 const slotKey = slot => 'littleseed.v1.mix.' + slot;
+const requests = new Map();
+let sequence = 0;
+const notify = text => {
+    document.getElementById('notice').textContent = text;
+    feedback.textContent = text;
+    feedback.hidden = false;
+};
+function keys() {
+    const size = padEngine.seed_pack_keys();
+    return new Uint8Array(padEngine.memory.buffer, padEngine.seed_buffer(), size).slice();
+}
+let initialized = false;
+async function transport(data) {
+    if (!ready) {
+        ready = true;
+        if (field.value === field.defaultValue) field.value = '';
+    }
+    if (!state.mixer && !initialized && !['song','cue','load'].includes(data.operation)) studioCommand('pause');
+    initialized = true;
+    audio ??= startAudio();
+    const node = await audio;
+    node.port.postMessage(data);
+}
+async function snapshot() {
+    await hotkeys;
+    const request = ++sequence;
+    return new Promise((resolve,reject) => {
+        requests.set(request, {resolve,reject});
+        transport({operation:'snapshot',keys:keys(),request}).catch(error => {
+            requests.delete(request);
+            reject(error);
+        });
+    });
+}
+async function load(text, slot) {
+    const project = unpack(text, await wasm);
+    await transport({operation:'load',slot,payload:project.bytes});
+    arrangement.restore(project);
+}
+const arrangement = arrange({snapshot, transport, load, module: () => wasm, notify, command:studioCommand, analyser: () => analyser});
 const studio = mountStudio({
+    notify, transport, batch: lines => transport({operation:'batch',lines}),
     command: studioCommand,
     edit: editCommand,
     slotKey, analyser: () => analyser,
@@ -145,7 +188,7 @@ function displayMixer(status) {
 function display() {
     transportStatus.hidden = !state.mixer;
     feedback.hidden = !feedback.textContent || (!state.running && feedback.textContent === 'Stopped');
-    transport.textContent = state.paused ? 'Paused' : state.running ? 'Playing' : 'Stopped';
+    transportLabel.textContent = state.paused ? 'Paused' : state.running ? 'Playing' : 'Stopped';
     const hasTracks = !!state.mixer?.channels.length;
     position.textContent = (state.drone || state.secondDrone) && !hasTracks ? 'Drone' : `${state.bpm} BPM · ${state.bar}.${state.beat}`;
     cutoff.hidden = !state.ramping;
@@ -181,7 +224,11 @@ function display() {
         keyAnalysis.textContent = (state.droneWaiting ? 'Drone waiting · ' : '') + dominant + (tone.note === 128 ? '' : suggestion);
     }
     displayMixer(state.mixer);
-    if (state.mixer || preview) studio.update(state.mixer ? state : preview);
+    if (state.mixer || preview) {
+        const view = state.mixer ? state : preview;
+        studio.update(view);
+        arrangement.update(view);
+    }
     board.draw(field.value, field.selectionStart, state, feedback.hidden ? '' : feedback.textContent);
 }
 
@@ -195,12 +242,20 @@ async function startAudio() {
             context.resume(),
         ]);
         const node = new AudioWorkletNode(context, 'littleseed', {
-            numberOfInputs: 0, outputChannelCount: [1], processorOptions: { module },
+            numberOfInputs: 0, outputChannelCount: [2], processorOptions: { module },
         });
         node.port.onmessage = ({ data }) => {
+            if (data.arrangement) arrangement.restore(data.arrangement);
+            if (data.request) {
+                const pending = requests.get(data.request);
+                requests.delete(data.request);
+                if (data.bytes) pending?.resolve(data.bytes);
+                else pending?.reject(Error('Wait for queued changes before saving'));
+                return;
+            }
             if (data.saved) {
                 try {
-                    localStorage.setItem(slotKey(data.saved), btoa(String.fromCharCode(...data.payload)));
+                    localStorage.setItem(slotKey(data.saved), arrangement.save(data.payload));
                     feedback.textContent = 'Saved to slot ' + data.saved;
                     studio.refresh();
                 } catch { feedback.textContent = 'Storage unavailable. Session not saved.'; }
@@ -208,7 +263,7 @@ async function startAudio() {
             if (data.loaded) {
                 new Uint8Array(padEngine.memory.buffer).set(data.payload, padEngine.seed_buffer());
                 padEngine.seed_restore_keys(data.payload.length);
-                feedback.textContent = 'Loaded slot ' + data.loaded + '. Press Play.';
+                feedback.textContent = 'Loaded ' + (/^[1-4]$/.test(data.loaded) ? 'slot ' : '') + data.loaded + '. Press Play.';
                 studio.preset('custom');
             }
             const detectedDrone = state.droneWaiting && !data.status?.droneWaiting && (data.status?.drone || data.status?.secondDrone);
@@ -217,10 +272,15 @@ async function startAudio() {
                 feedback.textContent = data.feedback;
                 help.hidden = data.feedback !== 'Command help';
             } else if (detectedDrone) feedback.textContent = 'Drone started';
+            if (data.loaded || data.saved || data.feedback !== undefined)
+                document.getElementById('notice').textContent = feedback.textContent;
             display();
         };
         node.addEventListener('processorerror', () => {
             audio = undefined;
+            initialized = false;
+            for (const pending of requests.values()) pending.reject(Error('Audio engine stopped'));
+            requests.clear();
             feedback.textContent = 'Audio engine stopped. Submit a command to restart it.';
             context.close();
             display();
@@ -244,7 +304,8 @@ function studioCommand(text) {
         ready = true;
         if (field.value === field.defaultValue) field.value = '';
     }
-    if (!state.mixer && !/^(preset |load |help)/.test(text)) {
+    if (!state.mixer && !initialized && !/^(preset |load |help)/.test(text)) {
+        initialized = true;
         submit('preset acid');
         if (text === 'play') return;
         submit('pause');
@@ -264,26 +325,22 @@ async function submit(text) {
                 new Uint8Array(padEngine.memory.buffer).set(bytes, padEngine.seed_input());
                 feedback.textContent = readPad(padEngine.seed_hotkey_configure());
             }
+            notify(feedback.textContent);
             display();
             return;
         }
         const slotCommand = /^(save|load)\s+([1-4])$/.exec(text.trim());
         if (slotCommand) {
             const [, operation, slot] = slotCommand;
-            let payload;
             if (operation === 'save') {
-                const size = padEngine.seed_pack_keys();
-                payload = new Uint8Array(padEngine.memory.buffer, padEngine.seed_buffer(), size).slice();
+                await transport({slot,operation,payload:keys()});
             } else {
                 try {
                     const saved = localStorage.getItem(slotKey(slot));
-                    if (!saved) { feedback.textContent = 'Slot is empty'; display(); return; }
-                    if (saved.length > padEngine.seed_capacity() * 2) throw new Error();
-                    payload = Uint8Array.from(atob(saved), char => char.charCodeAt(0));
-                } catch { feedback.textContent = 'Cannot read this session'; display(); return; }
+                    if (!saved) { notify('Slot is empty'); return; }
+                    await load(saved, slot);
+                } catch { notify('Invalid session'); }
             }
-            audio ??= startAudio();
-            (await audio).port.postMessage({ slot, operation, payload });
             return;
         }
         if (/^(save|load)\b/.test(text.trim())) {
@@ -293,6 +350,7 @@ async function submit(text) {
         }
         audio ??= startAudio();
         const node = await audio;
+        initialized = true;
         const preset = /^preset\s+(acid|house|dusk|empty)$/.exec(text.trim());
         if (preset) studio.preset(preset[1]);
         else if (!state.mixer && document.querySelector('#studio').hidden) studio.preset('custom');
@@ -409,7 +467,7 @@ window.addEventListener('keydown', event => {
         return;
     }
     const input = letter(event.code);
-    if (!input || (event.target !== field && event.target?.id !== 'screen' && event.target !== document.body)) return;
+    if (!input || (!event.altKey && event.target !== field && event.target?.id !== 'screen' && event.target !== document.body)) return;
     down.add(input);
     const modifiers = (event.altKey ? 1 : 0) | (event.ctrlKey ? 2 : 0) | (event.shiftKey ? 4 : 0) | (event.metaKey ? 16 : 0);
     if (down.size <= 2 && !event.repeat && pressPad(modifiers, ...down)) {
