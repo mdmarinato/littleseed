@@ -1,4 +1,6 @@
 #include <Arduino.h>
+#include <Preferences.h>
+#include "session.h"
 #include <M5Cardputer.h>
 #include <utility/Keyboard/KeyboardReader/TCA8418.h>
 #include <freertos/queue.h>
@@ -12,6 +14,9 @@
 #include "native_panel.h"
 #include "command_help.h"
 
+// The UART runner parses full command batches on the Arduino loop task.
+SET_LOOP_TASK_STACK_SIZE(16384);
+
 namespace {
 
 constexpr unsigned sampleRate = 22050;
@@ -23,7 +28,12 @@ constexpr unsigned columns = 36;
 constexpr unsigned promptY = 8;
 constexpr unsigned inputX = 20;
 
-struct Command { char line[seed::lineCapacity]; };
+enum class Transfer { None, Save, Load };
+struct Command { char line[seed::lineCapacity]; Transfer transfer; };
+seed::Session sessionSlot;
+QueueHandle_t slotResults;
+Transfer pending = Transfer::None;
+char slotName[] = "mix1";
 struct ScreenState {
     seed::Status status;
     seed::Reply reply;
@@ -90,6 +100,13 @@ void play(void*) {
         const uint32_t serviceStart = micros();
         Command command;
         while (xQueueReceive(commands, &command, 0) == pdTRUE) {
+            if (command.transfer != Transfer::None) {
+                const bool success = command.transfer == Transfer::Save ? sessionSlot.save(terminal) : sessionSlot.load(terminal);
+                xQueueOverwrite(slotResults, &success);
+                reply = seed::Reply::Empty;
+                ++revision;
+                continue;
+            }
             reply = terminal.submit(command.line);
             if (reply == seed::Reply::Grooves) recipes = terminal.grooveList();
             ++revision;
@@ -161,10 +178,45 @@ void reportAudio() {
     if (length > 0 && static_cast<unsigned>(length) < sizeof(text)) seed::writeHardwareReport(text, length);
 }
 
-bool queue(const char* text) {
+bool queue(const char* text, Transfer transfer = Transfer::None) {
     Command command{};
+    command.transfer = transfer;
     std::strcpy(command.line, text);
     return xQueueSendToBack(commands, &command, 0) == pdTRUE;
+}
+
+// Flash operations run on the UI task. The two queues pass ownership of
+// the shared slot buffer to the renderer and back without copying it.
+const char* requestSlot(const char* text) {
+    if (pending != Transfer::None) return "Slot busy";
+    const bool save = std::strncmp(text, "save ", 5) == 0;
+    if (std::strlen(text) != 6 || text[5] < '1' || text[5] > '4') return "Use save 1-4 or load 1-4";
+    slotName[3] = text[5];
+    if (save) sessionSlot.packKeys(hotkeys);
+    else {
+        Preferences bank;
+        if (!bank.begin("littleseed", true)) return "Slot empty or unavailable";
+        const auto length = bank.getBytesLength(slotName);
+        sessionSlot.size = length <= sizeof sessionSlot.bytes && length ? bank.getBytes(slotName, sessionSlot.bytes, length) : 0;
+        bank.end();
+        if (!sessionSlot.size || sessionSlot.size != length) return "Slot empty or unavailable";
+    }
+    const Transfer op = save ? Transfer::Save : Transfer::Load;
+    if (!queue("", op)) return "Audio queue busy";
+    pending = op;
+    return save ? "Saving..." : "Loading...";
+}
+
+const char* finishSlot(bool success) {
+    const bool save = pending == Transfer::Save;
+    pending = Transfer::None;
+    if (!success) return save ? "Wait for queued changes" : "Invalid session";
+    if (!save) return sessionSlot.restoreKeys(hotkeys) ? "Loaded. Type play" : "Invalid bindings";
+    Preferences bank;
+    if (!bank.begin("littleseed", false)) return "Storage unavailable";
+    const auto count = bank.putBytes(slotName, sessionSlot.bytes, sessionSlot.size);
+    bank.end();
+    return count == sessionSlot.size ? "Session saved" : "Save failed. Check NVS space";
 }
 
 void put(char character) {
@@ -251,8 +303,14 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
     } else {
         const auto& status = state.status;
         if (startup.ready()) {
-            canvas.printf("%u BPM  Master %u%%  %s", status.bpm, state.mixer.masterLevel,
-                          status.softClip ? "Soft clip" : "Hard clip");
+            canvas.printf("%u BPM  Vol %u%%  %s", status.bpm, state.mixer.masterLevel,
+                          status.softClip ? "Soft" : "Hard");
+            if (status.chord) canvas.printf("  %s%s %u/%u", seed::pitchName((status.chord - 1) % 12),
+                                            status.chord > 12 ? "m" : "", status.chordIndex + 1, status.chordCount);
+        } else {
+            canvas.print("Enter to start");
+            canvas.setCursor(8, 87);
+            canvas.print("Try preset acid, house or dusk");
         }
         unsigned row = 0;
         if (status.running || status.paused) {
@@ -294,7 +352,9 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
         setLine(startup.ready() ? "" : seed::startCommand);
         return;
     }
-    feedback = hotkeys.configure(text);
+    if (!std::strncmp(text, "save ", 5) || !std::strncmp(text, "load ", 5)) {
+        feedback = requestSlot(text);
+    } else feedback = hotkeys.configure(text);
     busy = !feedback && !queue(text);
     if (busy) return;
     if (!historyCount || std::strcmp(text, history[(historyNext + historySize - 1) % historySize]) != 0) {
@@ -328,10 +388,11 @@ void setup() {
     canvas.setPsram(!emulated);
     canvas.createSprite(240, 135);
     commands = xQueueCreate(8, sizeof(Command));
+    slotResults = xQueueCreate(1, sizeof(bool));
     screenStates = xQueueCreate(1, sizeof(ScreenState));
     if (!emulated) audioReports = xQueueCreate(1, sizeof(seed::AudioStats));
-    if (!commands || !screenStates || (!emulated && (!audioReports || !M5Cardputer.Speaker.begin())) ||
-        xTaskCreatePinnedToCore(play, "Audio", 12288, nullptr, 3, nullptr, 1) != pdPASS) {
+    if (!slotResults || !commands || !screenStates || (!emulated && (!audioReports || !M5Cardputer.Speaker.begin())) ||
+        xTaskCreatePinnedToCore(play, "Audio", 16384, nullptr, 3, nullptr, 1) != pdPASS) {
         if (emulated) nativePanel.println("Audio initialization failed");
         else M5Cardputer.Display.println("Audio initialization failed");
         while (true) delay(1000);
@@ -349,6 +410,12 @@ void loop() {
     static const char* padFeedback = nullptr;
     static ScreenState screen{{130, 1, 1, 40, 40, false, false, false, 0}, seed::Reply::Empty, 0, {}, {}, {}};
 
+    bool result;
+    if (xQueueReceive(slotResults, &result, 0) == pdTRUE) {
+        padFeedback = finishSlot(result);
+        feedbackSince = millis();
+        redraw = true;
+    }
     bool stopPressed = false;
     if (emulated) {
         auto& keyboard = M5Cardputer.Keyboard;
@@ -361,7 +428,7 @@ void loop() {
         bool tooLong;
         if (const char* command = seed::readEmulatorCommand(tooLong)) {
             if (tooLong) padFeedback = seed::message(startup.ready() ? seed::Reply::LineTooLong : seed::Reply::StartRequired);
-            else if (*command) submitLine(command, queueBusy, padFeedback);
+            else if (*command) { submitLine(command, queueBusy, padFeedback); feedbackSince = millis(); }
             redraw = true;
         }
     } else {
@@ -389,6 +456,13 @@ void loop() {
         }
         const auto match = startup.ready() && keyCount <= 2 ? hotkeys.match(modifiers, chord[0], chord[1]) : seed::Hotkeys::Match{nullptr, false};
         const bool triggerPad = match.command && !padHeld;
+        static bool previousToggle = false;
+        const bool toggle = startup.ready() && keys.fn && keys.space;
+        if (toggle && !previousToggle) {
+            queueBusy = !queue(screen.status.running ? "pause" : "play");
+            padFeedback = nullptr;
+        }
+        previousToggle = toggle;
         if (triggerPad) {
             if (match.execute && keyCount == 1 && (chord[0] == '=' || chord[0] == '-')) {
                 queueBusy = !queue(match.command);
@@ -398,7 +472,7 @@ void loop() {
                 padFeedback = "Hotkey loaded";
             }
             padHeld = true;
-        } else if (!padHeld) {
+        } else if (!padHeld && !toggle) {
             for (char character : keys.word) {
                 if (character >= 32 && character <= 126 && !std::strchr(previousWord, character)) put(character);
             }

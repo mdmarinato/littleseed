@@ -54,7 +54,7 @@ python3 -m server.run --qemu ./qemu-cardputer-linux-x86-64/bin/qemu-system-xtens
 
 For a release download, extract `flash-profile.zip` and pass the extracted `flash-profile/` directory to `--profile`. Open the runner at `http://127.0.0.1:3003/` and load `littleseed.bin` as **Application**. Press **Enter** using the virtual **ok** key, then submit `kick1 808 techno4; kick2 sub techno4` under **Serial command**. Try `kick2 pause` and `kick2 play`, then press **G0** to stop. USB Serial/JTAG carries commands and 22.05 kHz mono PCM. For stock QEMU, launch without `--cardputer` and use `--console uart0`. [Archived Windows walkthrough](https://github.com/mdmarinato/littleseed/blob/v0.0.3-beta/PROJECT.md#windows-setup-for-adv-emu)
 
-From the littleseed checkout, test the firmware over both USB Serial/JTAG and UART0. The check boots the application, starts two kicks, checks the prompt and PCM, pauses and resumes playback, adds a drone, and stops the mix. It checks for unexpected resets and guest assertions. Use `--qemu /path/to/qemu-system-xtensa` if the patched binary is outside the runner directory.
+From the littleseed checkout, test the firmware over both USB Serial/JTAG and UART0. The check boots the application, starts two kicks, checks the prompt and PCM, pauses and resumes playback, adds a drone, and stops the mix. The USB Serial/JTAG test also writes two tracks to emulated NVS, clears the mix, reloads it and checks both the display and PCM. Both paths check for unexpected resets and guest assertions. Use `--qemu /path/to/qemu-system-xtensa` if the patched binary is outside the runner directory.
 
 ```sh
 python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.6
@@ -97,6 +97,10 @@ During the run, page through `mix` and return with `clear`. Submit `drone1 mutat
 Open the Cardputer USB Serial/JTAG port to capture the `littleseed audio` summaries. The firmware reports active block count, mean and maximum service time in microseconds, whether the speaker queue reached two blocks, queue underruns after it was primed, rejected submissions, and minimum free internal heap in bytes. Service time includes command processing, PCM rendering, speaker submission and publishing the UI snapshot. Reports run outside the audio task. The counters cover the current boot.
 
 A 256-sample block at 22,050 Hz lasts about 11.61 ms. Target a worst service time below **8.707 ms**, about 75% of the interval. Record the mean and minimum heap with the test result. The software underrun counter measures the producer queue running empty after priming. Keep the one-hour check for uninterrupted audio at the actual output and require zero queue underruns and rejected submissions. The heap baseline and hardware result are pending.
+
+## Session storage
+
+The UI task owns flash and shortcuts. It passes a bounded slot buffer through a queue to the audio task for mix capture or restore. The browser passes the same versioned bytes through the worklet port and stores them as base64. A complete range and checksum pass precedes mix replacement. When extending the format, update the version, native round-trip tests and browser reload test together. Test physical NVS capacity and interruptions during a save on the board before reporting hardware results.
 
 ## Offline simulator
 

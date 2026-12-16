@@ -12,6 +12,18 @@ inline constexpr HelpPage commandHelp[] = {
         {"kick2 pause / kick2 play", "Hold or resume only one track. The rest keeps playing."},
         {"kick2 stop / kick2 del", "Stop and rewind one track, or delete it and free the channel."},
     }},
+    {"Presets and sessions", {
+        {"preset acid / house / dusk", "Start a fresh mix. Save your current work first."},
+        {"save 1 / load 1", "Use slots 1 to 4. Load recalls settings and bindings, then play starts bar one."},
+        {"chords am f c g", "Loop up to eight bars. Use chords off to return to the session key."},
+        {"Fn+Space / Alt+Space", "Pause or resume on the board or browser respectively."},
+    }},
+    {"Synth and mixer", {
+        {"kick1 tune 46 / kick1 decay 70", "Tune, attack, decay and tone accept 0 to 100. Tune centers on 50."},
+        {"bass1 resonance 65", "Shape the filter of a 303 bass with resonance from 0 to 100."},
+        {"bass1 accent 85 / bass1 slide 60", "Adjust the 303 accent and pitch glide."},
+        {"kick1 solo / kick1 unsolo", "Isolate one or more tracks. Use kick1 step 5 to toggle a step."},
+    }},
     {"Drums and sounds", {
         {"kick1 sub techno2", "Kick supports 808 and sub. Numbered patterns are fixed."},
         {"clap1 808 house5", "Clap, snare, hats, shaker and percussion support 808."},

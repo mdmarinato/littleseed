@@ -1,10 +1,66 @@
 # Command guide
 
-This guide covers v0.3.0, including numbered groove recipes and custom scenes on both drone slots. [v0.2.0 command guide](https://github.com/mdmarinato/littleseed/blob/v0.2.0/docs/commands.md)
+This guide covers the 0.4 Studio and the Cardputer ADV terminal. [Previous guide](https://github.com/mdmarinato/littleseed/blob/v0.3.0/docs/commands.md)
+
+## Studio
+
+Press **Play** to hear Acid Bloom. The initial preview is silent. Both views use the same mix, so you can edit a track in Studio, switch to **Cardputer** and continue with commands. To start with a blank terminal, switch to Cardputer before starting Studio.
+
+1. **Sequencer** · Click a cell to toggle a hit. Each group of four steps is a beat. The outline shows the current step. Scroll longer patterns horizontally. Choose an instrument and **+ Track** to add a part at the next bar during playback.
+2. **Synth** · Select a track name in the grid or mixer. Change engines in the selector. Drag a knob up or right to increase its value. Hold Shift for finer movement, use arrow keys or double-click to reset. The minus button deletes the selected track.
+3. **Mixer** · Each sequencer channel has a fader, peak meter, mute (**M**) and solo (**S**). Solo buttons combine. The shared delay uses each track's Send knob. The master panel sets delay time, feedback and return level.
+4. **Master** · Watch the mono waveform and adjust volume or clipping. **Drone 1** and **Drone 2** toggle independent additive layers. Choosing a mood starts a scene. Adjust its fader, mute or use **↻** to vary it.
+5. **Commands** · Choose a help example to copy it into the prompt. **Edit** beside Chords fills in the current progression. Edit the line and press Enter.
+
+## Presets and sessions
+
+Save your work before changing presets. Each preset replaces the tracks, effects, chords and temporary drone scenes. The three musical presets start playing on selection. Use the command to restart a preset from scratch.
+
+| Preset | Command | Tempo | Arrangement |
+| --- | --- | --- | --- |
+| Acid Bloom | `preset acid` | 136 | Kick, closed hat, clap and 303 bass over Am, Am, F, G |
+| House Lights | `preset house` | 124 | Four drums, 808 bass and triangle pad over Dm, B♭, F, C |
+| Dusk Drift | `preset dusk` | 92 | Sine pad, triangle lead, shaker and a dark C2 drone over Cm, A♭, E♭, B♭ |
+| Empty session | `preset empty` | 130 | Clear the mix and start with an empty grid |
+
+Use **Save** or `save 1` through `save 4` to replace a slot. A dot marks occupied browser slots. Wait for pending bar changes and key detection to finish. Use **Load** or `load 1` through `load 4`, then **Play** to start at bar one. Loading replaces unsaved work. Invalid slots leave the current session intact.
+
+A slot keeps track patterns, sound and mix settings, chords, groove recipes, drone scenes and shortcut bindings. It omits transient audio, delay tails and playback position. The browser uses local storage for the current site. File URLs and private windows can restrict storage. Cardputer ADV uses local NVS flash when space is available. The UART0 fallback has no session storage. Slots do not sync across browsers or devices.
+
+## Sound design and chords
+
+Enter one command per line. Knob values range from 0 to 100. Select an engine without replacing the rhythm, then listen while adjusting the sound.
+
+```text
+preset acid
+bass1 solo
+bass1 tune 50
+bass1 attack 5
+bass1 decay 70
+bass1 tone 60
+bass1 resonance 65
+bass1 accent 90
+bass1 slide 72
+bass1 unsolo
+chords am f c g
+```
+
+| Command | Effect |
+| --- | --- |
+| `bass1 sound 808` / `bass1 sound 303` | Keep the steps and settings while switching the voice on subsequent triggers. |
+| `kick1 tune 50` | Center pitch. The full range spans one octave down to one octave up. |
+| `kick1 attack 12` / `kick1 decay 70` | Add up to 200 ms of attack or extend the envelope tail. |
+| `snare1 tone 65` | Darken below 50 or emphasize upper frequencies above 50. |
+| `bass1 resonance 55` / `bass1 accent 80` / `bass1 slide 60` | Shape the 303 filter, accented steps and glide between overlapping notes. |
+| `kick1 step 5` | Toggle one step within the track cycle. The edited rhythm becomes manual and stops following its kit or groove recipe. |
+| `bass1 solo` / `bass1 unsolo` | Isolate one or more channels. Mutes still apply. |
+| `send_master(delay=120,feedback=25,level=75)` | Set delay time (1–150 ms), feedback (0–85) and return level (0–100). |
+
+Use `chords am f c g` for a four-bar loop. Enter one to eight space-separated roots with optional `#` or `b` and a lowercase `m` for minor. The first chord enters at the next bar during playback. Each lasts one bar. Generated bass, lead and pad parts follow the harmony. Explicit notes and reference transcriptions keep their pitches. Use `chords off` to return to the session key.
 
 ## Start playing
 
-Press **Enter** at `> littleseed start`. Launch tracks with `track_id engine pattern`. The terminal supplies the `> ` prompt.
+On the Cardputer or in its simulator view, press **Enter** at `> littleseed start`. Launch tracks with `track_id engine pattern`. The terminal supplies the `> ` prompt.
 
 ```text
 kick1 808 techno4
@@ -114,13 +170,14 @@ A new drone stays silent while it waits for pitch. On the ADV, use `clear` to le
 | `bind fn - none` | Remove the volume-down shortcut. |
 | `clear` | Clear command feedback and return to the ADV mixer. |
 
-**Fn + =** and **Fn + -** adjust master volume by five points by default. The browser simulator uses **Alt** for **Fn**. Binding changes last for the current session.
+**Fn + =** and **Fn + -** adjust master volume by five points by default. The browser simulator uses **Alt** for **Fn**. Save the mix to recall bindings in a later session.
 
 ## Keyboard
 
 | Key or command | Result |
 | --- | --- |
 | **Enter** | Submit a command. |
+| **Fn + Space** / **Alt + Space** | Toggle pause and play on Cardputer / browser where available. |
 | **Tab** | Complete a unique prefix. |
 | **Up** / **Down** | Browse the last eight commands, or move through open help pages. On the ADV, use **Fn + ;** and **Fn + .**. |
 | `help` or `--help` | Open the command guide. |

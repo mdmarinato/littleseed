@@ -1,11 +1,14 @@
-#include "../firmware/src/terminal.h"
+#include "../firmware/src/session.h"
 #include "../firmware/src/command_help.h"
 
 namespace {
 seed::Terminal terminal(48000);
 char input[seed::lineCapacity];
 float output[128];
-unsigned snapshot[16];
+unsigned snapshot[19];
+seed::Session session;
+seed::ChannelControls controls;
+static_assert(sizeof controls == 11 * sizeof(unsigned));
 seed::MixerStatus mixer;
 seed::DroneStatus drone;
 seed::KeyStatus key;
@@ -14,7 +17,7 @@ seed::StartupPrompt startup;
 bool hotkeyExecute;
 char grooveText[seed::grooveCount * sizeof(seed::GrooveList::rows[0]) + 1];
 static_assert(sizeof(seed::ChannelStatus) == 16 * sizeof(unsigned));
-static_assert(sizeof(seed::MixerStatus) == 132 * sizeof(unsigned));
+static_assert(sizeof(seed::MixerStatus) == 137 * sizeof(unsigned));
 static_assert(sizeof(seed::DroneStatus) == 10 * sizeof(unsigned));
 static_assert(sizeof(seed::KeyStatus) == 5 * sizeof(unsigned));
 }
@@ -78,6 +81,9 @@ EXPORTED(seed_status) unsigned* seed_status() {
     snapshot[13] = s.droneTrack;
     snapshot[14] = s.droneTransport;
     snapshot[15] = s.extraDroneState;
+    snapshot[16] = s.chord;
+    snapshot[17] = s.chordIndex;
+    snapshot[18] = s.chordCount;
     return snapshot;
 }
 
@@ -121,3 +127,29 @@ EXPORTED(seed_hotkey_match) const char* seed_hotkey_match(unsigned modifiers, in
 EXPORTED(seed_hotkey_execute) unsigned seed_hotkey_execute() { return hotkeyExecute; }
 
 EXPORTED(seed_complete) bool seed_complete() { return seed::completeCommand(input); }
+
+EXPORTED(seed_controls) const seed::ChannelControls* seed_controls(unsigned channel) {
+    controls = terminal.controls(channel);
+    return &controls;
+}
+
+EXPORTED(seed_buffer) uint8_t* seed_buffer() { return session.bytes; }
+EXPORTED(seed_capacity) unsigned seed_capacity() { return session.capacity; }
+EXPORTED(seed_pack_keys) unsigned seed_pack_keys() {
+    session.packKeys(hotkeys);
+    return session.size;
+}
+EXPORTED(seed_restore_keys) bool seed_restore_keys(unsigned size) {
+    session.size = size;
+    return session.restoreKeys(hotkeys);
+}
+EXPORTED(seed_save) unsigned seed_save(unsigned size) {
+    session.size = size;
+    return session.save(terminal) ? session.size : 0;
+}
+EXPORTED(seed_load) bool seed_load(unsigned size) {
+    session.size = size;
+    return session.load(terminal);
+}
+
+EXPORTED(seed_chord) unsigned seed_chord(unsigned index) { return terminal.chordAt(index); }

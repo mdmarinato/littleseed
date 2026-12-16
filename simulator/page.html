@@ -8,14 +8,57 @@
 <style>/* SIMULATOR_STYLE */</style>
 </head>
 <body>
-<main class="workbench">
-  <section class="device" aria-label="Virtual Cardputer ADV">
+<header class="mast">
+  <h1><svg viewBox="0 0 38 36" aria-hidden="true"><path d="M19 32V18C8 18 3 13 3 3c10 0 16 5 16 15C19 9 25 6 35 6c0 10-6 15-16 15" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>littleseed<small>0.4</small></h1>
+  <nav aria-label="Workspace"><button id="studio-view" aria-pressed="true">Studio</button><button id="device-view" aria-pressed="false">Cardputer</button></nav>
+  <button id="guide">Commands <kbd>?</kbd></button>
+</header>
+<section id="studio" inert aria-label="Music studio">
+  <div class="rack transport-bar">
+    <label class="preset-label"><span>Preset</span>
+      <select id="preset" aria-label="Preset"><option value="acid">Acid Bloom</option><option value="house">House Lights</option><option value="dusk">Dusk Drift</option><option value="empty">Empty session</option><option disabled value="custom">Custom mix</option></select>
+    </label>
+    <div class="cluster"><button id="play" class="primary">Play</button><button id="stop" aria-label="Stop">■</button></div>
+    <label class="tempo"><input id="tempo" aria-label="Tempo" type="number" min="40" max="240" value="136"> BPM</label>
+    <span id="clock">01.1</span>
+    <div class="cluster slots"><select id="slot" aria-label="Session slot"></select><button id="save">Save</button><button id="load">Load</button></div>
+  </div>
+  <div class="desk">
+    <section class="rack sequence">
+      <div class="rack-title"><h2>Sequencer</h2><div class="cluster"><select id="new-track" aria-label="Instrument to add"></select><button id="add">+ Track</button></div></div>
+      <div class="step-scroll"><div id="steps"></div></div>
+      <div class="harmony"><span>Chords</span><div id="chords"></div><button id="edit-chords">Edit</button></div>
+    </section>
+    <section class="rack synth">
+      <div class="rack-title"><h2 id="voice-name">Synth</h2><select id="engine" aria-label="Sound engine"></select><button id="remove" title="Delete selected track" aria-label="Delete track">−</button></div>
+      <div id="knobs"></div>
+    </section>
+    <section class="rack console">
+      <div class="rack-title"><h2>Mixer</h2><small>Mono · 8 channels</small></div>
+      <div id="strips"></div>
+    </section>
+    <section class="rack output">
+      <div class="rack-title"><h2>Master</h2><button id="clip">Soft clip</button></div>
+      <canvas id="scope" width="640" height="114" aria-label="Master waveform"></canvas>
+      <label class="volume">Level <input type="range" id="volume" min="0" max="100"><output id="vol-value"></output></label>
+      <div class="returns">
+        <label>Delay <output id="time-value"></output><input id="time" type="range" min="1" max="150"></label>
+        <label>Feedback <output id="repeat-value"></output><input id="repeat" type="range" max="85"></label>
+        <label>Return <output id="return-value"></output><input id="return" type="range"></label>
+      </div>
+      <div id="drones" aria-label="Additive drones"></div>
+    </section>
+  </div>
+</section>
+<main class="workbench studio-mode">
+  <section hidden class="device" aria-label="Virtual Cardputer ADV">
     <!-- ADV_EMU_BOARD -->
   </section>
   <section class="terminal" aria-label="littleseed terminal">
     <form id="prompt">
       <label for="command" aria-label="Command">&gt;</label>
-      <input id="command" maxlength="255" value="littleseed start" type="text" enterkeyhint="go" spellcheck="false" autocapitalize="off" autocomplete="off" autofocus>
+      <input id="command" maxlength="255" value="littleseed start" type="text" enterkeyhint="go" spellcheck="false" autocapitalize="off" autocomplete="off">
+      <button id="run" type="submit">Run ↵</button>
     </form>
     <div id="feedback" role="status" hidden></div>
     <div class="status" hidden>

@@ -126,6 +126,21 @@ def main():
                 session.input(b"stop\n")
                 wait_for(lambda: session.state()["lcd"] == [">", "", ""], "UART0 stop missing")
             wait_for(lambda: quiet_cursor(session), f"{transport} did not stop playback")
+            if native:
+                # The native console writes the session to the emulated ESP32 NVS.
+                # Wait for "Session saved" and "Loaded. Type play" beyond the
+                # right edge of the shorter pending messages.
+                session.input(b"save 1\n")
+                wait_for(lambda: row_has_text(session.monitor(lcd), 46, 72, 90), "Save did not finish")
+                session.input(b"preset empty\n")
+                wait_for(lambda: row_has_text(session.monitor(lcd), 46, 87, 98), "Reset did not finish")
+                session.input(b"load 1\n")
+                wait_for(lambda: row_has_text(session.monitor(lcd), 46, 99, 110), "Load did not finish")
+                cursor = session.state()["audioCursor"]
+                session.input(b"play\n")
+                wait_for(lambda: has_audio(session.state(cursor)), "Restored mix did not play")
+                wait_for(lambda: row_has_text(session.monitor(lcd), 86, 124, 240), "Saved track missing")
+                print("usb-serial-jtag: restored two tracks and PCM from NVS")
             state = session.state()
             assert state["running"] and state["romBoots"] == 1 and state["guestAssertions"] == 0
             print(f"{transport}: fixed prompt, PCM, pause, resume and stop verified")
