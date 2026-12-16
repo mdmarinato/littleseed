@@ -20,21 +20,10 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
-      - name: Test native audio and transport
-        run: make test demo
-      - name: Check documentation and test the browser engine
-        run: |
-          python3 .github/check-references.py
-          python3 tools/generate-references.py --check
-          python3 tools/generate-patterns.py --check
-          python3 -m venv build/wasm
-          build/wasm/bin/python -m pip install 'ziglang==0.15.2'
-          npm --prefix simulator ci
-          export SEED_PYTHON="$PWD/build/wasm/bin/python"
-          npm --prefix simulator run build
-          npm --prefix simulator test
-      - name: Test the standalone simulator in Chrome
-        run: npm --prefix simulator run test:browser
+      - name: Install simulator dependencies
+        run: make setup
+      - name: Check sources, native audio, WebAssembly and browser playback
+        run: make check
       - name: Write the simulator checksum
         working-directory: build
         run: sha256sum simulator.html > simulator.sha256

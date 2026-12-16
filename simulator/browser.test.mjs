@@ -135,12 +135,16 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await page.waitForFunction(() => document.querySelector('#master-setting').textContent.includes('100%'));
   await submit('pause');
   await feedback('Paused');
+  await page.waitForFunction(() => window.readPeak?.() === 0);
   await submit('play');
   await feedback('Playing');
-  await submit('stop');
+  await page.waitForFunction(() => window.readPeak?.() > 0.04);
+  await page.getByRole('button', { name: 'G0 (stop)' }).click();
   await feedback('Stopped');
+  await page.waitForFunction(() => window.readPeak?.() === 0);
   await submit('play');
   await feedback('Playing');
+  await page.waitForFunction(() => window.readPeak?.() > 0.04);
   await submit('stop()');
   await feedback('Stopped');
 

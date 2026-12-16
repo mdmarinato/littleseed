@@ -2,6 +2,27 @@
 
 Run the commands from the repository root unless specified otherwise.
 
+## Development loop
+
+Use Make, a C++17 compiler, Python 3 with `venv`, Node.js 22 with npm, and Chrome or Chromium. Run the same checks as the native and browser job in [CI](../.github/workflows/ci.yml).
+
+```sh
+make setup
+make check
+```
+
+Run `make setup` once per checkout and again when the simulator dependencies change. It installs Zig 0.15.2 in `build/wasm/` and the locked npm packages in `simulator/node_modules/`. Subsequent checks reuse those dependencies. Make looks for Chrome or Chromium on your path. Set `CHROMIUM_PATH` to choose an executable.
+
+| While editing | Command | What to inspect |
+| --- | --- | --- |
+| Rhythm data or docs | `make check-sources` | Generated tables and local links |
+| Audio or commands | `make test demo` | Native tests and two WAV files under `build/` |
+| Browser UI | `make simulator` | Open `build/simulator.html` locally |
+| Browser audio or controls | `make check-simulator` | A fresh bundle, WebAssembly tests and playback in a headless browser |
+| Board support | `make firmware` | [Build the ESP32-S3 application](#cardputer-adv-firmware), then [boot it in ADV-emu](#test-with-adv-emu) |
+
+`make check` runs the first two checks and `make check-simulator`. The firmware toolchain, emulation and physical checks are separate.
+
 ## Native engine
 
 Use C++17 and Make. The demo target writes a sequenced mix and an additive drone to `build/littleseed.wav` and `build/littleseed-drone.wav`.
@@ -14,7 +35,7 @@ Edit the rhythm data under `data/references/` and regenerate its tables with `py
 
 ## Cardputer ADV firmware
 
-Use Arduino CLI 1.4.1, Espressif Arduino core 3.3.10, M5GFX 0.2.21, M5Unified 0.2.11 and M5Cardputer 1.2.0. Use `./tools/build-arduino.sh --libraries /path/to/libraries` if the libraries are outside the Arduino sketchbook. [Installation commands](../.github/workflows/ci.yml)
+Use Arduino CLI 1.4.1, Espressif Arduino core 3.3.10, M5GFX 0.2.21, M5Unified 0.2.11 and M5Cardputer 1.2.0. Set `ARDUINO_CLI` to the executable if it is outside your path. Use `./tools/build-arduino.sh --libraries /path/to/libraries` if the libraries are outside the Arduino sketchbook. [Installation commands](../.github/workflows/ci.yml)
 
 ```sh
 make firmware
@@ -24,7 +45,7 @@ The application is `build/littleseed.bin`. Use it for Launcher OTA. The matching
 
 ### Test with ADV-emu
 
-Extract the ADV-emu runner and patched QEMU for Debian 13 x86-64. Run from the extracted runner directory. [ADV-emu v0.5.3](https://github.com/mdmarinato/adv-emu/releases/tag/v0.5.3)
+Follow the [ADV-emu 0.5.6 installation guide](https://github.com/mdmarinato/adv-emu/blob/v0.5.6/docs/install.md#start-the-local-runner) to extract the runner and patched QEMU on Debian 13 x86-64. Run the following command from the extracted runner directory.
 
 ```sh
 python3 -m server.run --qemu ./qemu-cardputer-linux-x86-64/bin/qemu-system-xtensa \
@@ -33,11 +54,23 @@ python3 -m server.run --qemu ./qemu-cardputer-linux-x86-64/bin/qemu-system-xtens
 
 For a release download, extract `flash-profile.zip` and pass the extracted `flash-profile/` directory to `--profile`. Open the runner at `http://127.0.0.1:3003/` and load `littleseed.bin` as **Application**. Press **Enter** using the virtual **ok** key, then submit `kick1 808 techno4; kick2 sub techno4` under **Serial command**. Try `kick2 pause` and `kick2 play`, then press **G0** to stop. USB Serial/JTAG carries commands and 22.05 kHz mono PCM. For stock QEMU, launch without `--cardputer` and use `--console uart0`. [Archived Windows walkthrough](https://github.com/mdmarinato/littleseed/blob/v0.0.3-beta/PROJECT.md#windows-setup-for-adv-emu)
 
-From the littleseed checkout, run `python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.3` to verify startup, PCM and stop on both console paths.
+From the littleseed checkout, test the firmware over both USB Serial/JTAG and UART0. The check boots the application, starts two kicks, checks the prompt and PCM, pauses and resumes playback, adds a drone, and stops the mix. It checks for unexpected resets and guest assertions. Use `--qemu /path/to/qemu-system-xtensa` if the patched binary is outside the runner directory.
+
+```sh
+python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.6
+```
+
+To check a [verified release](install.md#verify-the-files) separately, place `littleseed.bin` and its extracted `flash-profile/` in the same directory. Pass that directory with `--build-dir` to keep the local build intact.
+
+```sh
+python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.6 --build-dir /path/to/release
+```
 
 To use the public ADV-emu interface, add `--allow-pages` to the local runner command above. In the hosted interface, select **ESP32-S3 binary**, click **Connect to local ADV-emu**, and allow local network access if the browser asks. [Hosted ADV-emu](https://mdmarinato.github.io/adv-emu/)
 
 ### Verify audio under full load on Cardputer ADV
+
+The native `make test` suite exercises this mix for a few seconds, including mutation, key detection, pause, resume and stop. It checks channel activity and sample bounds. Only the board can confirm the speaker queue, heap margin and uninterrupted output over an hour.
 
 Flash the source build under test and open a fresh session. Enter these commands one line at a time. Eight three-note pulse pads exercise the sequencer at full channel count. Both drones run six voices with reverb.
 
@@ -67,19 +100,14 @@ A 256-sample block at 22,050 Hz lasts about 11.61 ms. Target a worst service tim
 
 ## Offline simulator
 
-Use Node.js 22 and Zig 0.15.2. Set `CHROMIUM_PATH` to the Chromium executable if the browser test cannot find it.
+After [setup](#development-loop), rebuild and test the standalone simulator. The Make targets select the project Python automatically. For direct npm commands, set `SEED_PYTHON` to the Python executable with Zig 0.15.2.
 
 ```sh
-python3 -m venv build/wasm
-build/wasm/bin/python -m pip install 'ziglang==0.15.2'
-export SEED_PYTHON="$PWD/build/wasm/bin/python"
-npm --prefix simulator ci
-npm --prefix simulator run build
-npm --prefix simulator test
-npm --prefix simulator run test:browser
+make check-simulator
+SEED_PYTHON="$PWD/build/wasm/bin/python" npm --prefix simulator run check
 ```
 
-Open `build/simulator.html` locally in Chrome or Chromium. Run `npm --prefix simulator run check` to compare it against a fresh build. CI uploads the tested HTML and its checksum as `littleseed-simulator`. [Panel snapshot and licenses](../simulator/vendor/adv-emu/) · [Pinned revision](../simulator/adv-emu.rev)
+Open `build/simulator.html` locally in Chrome or Chromium. The second command compares that file against a fresh build. CI uploads the tested HTML and its checksum as `littleseed-simulator`. [Panel snapshot and licenses](../simulator/vendor/adv-emu/) · [Pinned revision](../simulator/adv-emu.rev)
 
 ## Hosted simulator
 

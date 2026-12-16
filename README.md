@@ -27,6 +27,8 @@ drone1 additive cosmic1
 
 ## Verify and contribute
 
+Run `make setup` once and `make check` after changes. [Development setup and focused tests](docs/development.md#development-loop)
+
 [Changelog](CHANGELOG.md) · [Roadmap](PROJECT.md#roadmap) · [Contributing](.github/CONTRIBUTING.md)
 
 [Release files](downloads/v0.3.0/README.md) · [Checksums](downloads/v0.3.0/SHA256SUMS.txt)

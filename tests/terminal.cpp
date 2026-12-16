@@ -643,6 +643,46 @@ void numberedGrooves() {
     assert(full.submit("groove2 set techno broken") == Reply::QueueFull);
 }
 
+void fullLoadSession() {
+    // Exercise the Cardputer checklist without making hardware timing assumptions.
+    Terminal engine(rate);
+    assert(engine.submit("vol 30") == Reply::Updated);
+    assert(engine.submit("clip soft") == Reply::Updated);
+    assert(engine.submit("tempo 240") == Reply::Updated);
+    for (unsigned id = 1; id <= 8; ++id) {
+        const auto command = "pad" + std::to_string(id) + " pulse house2";
+        assert(engine.submit(command.c_str()) == (id == 1 ? Reply::Started : Reply::QueuedBar));
+    }
+    assert(engine.submit("drone1 additive cosmic1 voices 6 space 100 bloom 100 journey 1") == Reply::DroneStarted);
+    assert(engine.submit("drone2 additive cosmic2 voices 6 space 100 bloom 100 journey 1") == Reply::DroneStarted);
+    assert(render(engine, 2 * rate) > 0.01f);
+    const auto mixer = engine.mixerStatus();
+    assert(mixer.masterLevel == 30 && engine.status().softClip && engine.status().bpm == 240);
+    for (unsigned i = 0; i < 8; ++i) {
+        const auto& channel = mixer.channels[i];
+        assert(channel.trackId == i + 1 && channel.peak > 0);
+        assert(std::string(seed::instrumentName(channel.instrument)) == "pad");
+        assert(std::string(seed::soundName(channel.sound)) == "pulse");
+    }
+    assert(engine.droneStatus().voices == 6 && engine.droneStatus(true).voices == 6);
+    assert(engine.submit("drone1 mutate 35") == Reply::Updated);
+    assert(engine.submit("drone2 mutate 35") == Reply::Updated);
+    assert(engine.submit("analyze") == Reply::Analyzing);
+    assert(engine.submit("drone2 additive cosmic2 voices 6 space 100 bloom 100 journey 1 key detected")
+           == Reply::DroneListening);
+    assert(engine.droneWaiting() && engine.droneStatus(true).active);
+    assert(render(engine, 4 * rate) > 0.01f);
+    assert(!engine.droneWaiting() && engine.droneStatus(true).active && engine.droneStatus().active);
+    assert(engine.submit("analyze") == Reply::Analyzing);
+    assert(render(engine, rate) > 0.01f && engine.keyStatus().listening);
+    assert(engine.submit("pause") == Reply::Paused);
+    assert(render(engine, 256) == 0);
+    assert(engine.submit("play") == Reply::Resumed);
+    assert(render(engine, rate) > 0.01f);
+    assert(engine.submit("stop") == Reply::Stopped);
+    assert(render(engine, 256) == 0);
+}
+
 void audioStats() {
     seed::AudioStats stats;
     stats.record(false, 0, 0, true, 1000);
@@ -674,6 +714,7 @@ int main() {
     trackEffects();
     mixerAndGroove();
     numberedGrooves();
+    fullLoadSession();
     audioStats();
     performanceCues();
     dronesAndPads();

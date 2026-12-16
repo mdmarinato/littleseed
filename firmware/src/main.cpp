@@ -128,7 +128,11 @@ void play(void*) {
         }
         ScreenState state{terminal.status(), reply, revision, terminal.mixerStatus(), terminal.droneStatus(), terminal.keyStatus(), recipes};
         xQueueOverwrite(screenStates, &state);
-        if (!emulated) {
+        if (emulated) {
+            // A slow QEMU host can miss every PCM deadline. Let the lower-priority
+            // keyboard and LCD loop run even when there is no time left to wait.
+            vTaskDelay(1);
+        } else {
             const bool stopped = stats.playing && !state.status.running;
             const unsigned previousUnderruns = stats.queueUnderruns;
             stats.record(state.status.running, depthBefore, depthAfter, accepted, micros() - serviceStart);

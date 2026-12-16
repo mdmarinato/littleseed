@@ -2,6 +2,11 @@
 
 [Install and verify](docs/install.md) · [Roadmap](PROJECT.md#roadmap)
 
+## Unreleased
+
+- The emulated Cardputer yields to the keyboard and display between PCM blocks when audio falls behind. The physical speaker path is unchanged.
+- [Development checks](docs/development.md#development-loop) now cover an eight-pad mix with both drones, browser audio after pause and G0, and pause and resume on both ADV-emu consoles. Use `make setup` once and `make check` for the native and browser checks.
+
 ## 0.3.0
 
 Four numbered groove recipes drive linked tracks. Both drones support scene controls. Lead and pad add sine, triangle and pulse. USB diagnostics report audio timing, queue underruns and heap use. The full-load test on a physical Cardputer ADV remains pending.
