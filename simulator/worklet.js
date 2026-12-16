@@ -1,72 +1,166 @@
 class SeedProcessor extends AudioWorkletProcessor {
     constructor({ processorOptions }) {
         super();
-        this.engine = new WebAssembly.Instance(processorOptions.module).exports;
-        this.engine.seed_init(sampleRate);
-        this.bytes = new Uint8Array(this.engine.memory.buffer);
-        this.input = this.engine.seed_input();
+        this.player = new SeedEngine(processorOptions.module, sampleRate);
+        this.engine = this.player.core;
         this.offset = 128;
-        // Preserve the selected preview track until the first command arrives.
         this.framesUntilStatus = Infinity;
-        this.port.onmessage = ({ data }) => {
-            if (data.slot) {
-                const { slot, operation, payload } = data;
-                const addr = this.engine.seed_buffer();
-                if (!payload || !payload.length || payload.length > this.engine.seed_capacity()) {
-                    this.report('Invalid session');
-                    return;
-                }
-                this.bytes.set(payload, addr);
-                if (operation === 'save') {
-                    const size = this.engine.seed_save(payload.length);
-                    if (!size) this.report('Wait for queued changes before saving');
-                    else this.port.postMessage({ saved: slot, payload: this.bytes.slice(addr, addr + size) });
-                } else if (this.engine.seed_load(payload.length)) {
-                    this.offset = 128;
-                    this.port.postMessage({ loaded: slot, payload });
-                    this.report();
-                } else this.report('Invalid session');
-                return;
-            }
-            if (data.length >= this.engine.seed_input_capacity()) {
-                this.port.postMessage({ feedback: 'Command is too long' });
-                return;
-            }
-            for (let i = 0; i < data.length; ++i) {
-                const code = data.charCodeAt(i);
-                this.bytes[this.input + i] = code > 0 && code < 128 ? code : 63;
-            }
-            this.bytes[this.input + data.length] = 0;
-            const address = this.engine.seed_submit();
-            this.report(this.readText(address));
-        };
+        this.history = [];
+        this.future = [];
+        this.index = -1;
+        this.remaining = Infinity;
+        this.port.onmessage = ({ data }) => this.receive(data);
     }
 
-    readText(address) {
-        let text = '';
-        for (let i = address; this.bytes[i]; ++i) text += String.fromCharCode(this.bytes[i]);
-        return text;
+    remember(bytes, key = '') {
+        if (!bytes) return;
+        if (!key || this.lastKey !== key || currentFrame - this.lastFrame > sampleRate / 2) {
+            this.history.push(bytes);
+            if (this.history.length > 32) this.history.shift();
+        }
+        this.lastKey = key;
+        this.lastFrame = currentFrame;
+        this.future.length = 0;
+    }
+
+    endSong() {
+        this.parts = this.cue = null;
+        this.index = -1;
+        this.remaining = Infinity;
+        this.paused = false;
+    }
+
+    nextPart() {
+        if (this.cue) {
+            this.parts = [this.cue];
+            this.cue = null;
+            this.index = -1;
+        }
+        const part = this.parts[++this.index];
+        this.offset = 128;
+        if (!part) {
+            this.endSong();
+            this.player.command('stop');
+            this.report('Song finished');
+            return;
+        }
+        this.remaining = this.player.start(part);
+        if (part.live || !this.remaining) this.endSong();
+        this.framesUntilStatus = 0;
+    }
+
+    receive(data) {
+        const player = this.player;
+        if (data.operation === 'arrange') {
+            this.remember(data.edit);
+            this.report();
+            return;
+        }
+        if (data.operation === 'batch') {
+            this.remember(player.save());
+            for (const line of data.lines) player.command(line);
+            this.report('Timbre recalled');
+            return;
+        }
+        if (data.operation === 'snapshot') {
+            this.port.postMessage({ request: data.request, bytes: player.save(data.keys) });
+            return;
+        }
+        if (data.operation === 'song' || data.operation === 'cue') {
+            if (data.operation === 'cue' && this.engine.seed_until_bar()) {
+                this.cue = data.parts[0];
+                this.remaining = this.engine.seed_until_bar();
+                this.report('Pattern queued for next bar');
+                return;
+            }
+            this.endSong();
+            this.parts = data.parts;
+            this.nextPart();
+            this.report(data.operation === 'song' ? 'Song playing' : 'Pattern playing');
+            return;
+        }
+        if (data.operation === 'undo' || data.operation === 'redo') {
+            const back = data.operation === 'undo';
+            const from = back ? this.history : this.future;
+            const to = back ? this.future : this.history;
+            if (from.at(-1)?.before) {
+                const edit = from.pop();
+                to.push(edit);
+                this.port.postMessage({ arrangement: back ? edit.before : edit.after });
+                this.lastKey = '';
+                this.report(back ? 'Edit undone' : 'Edit restored');
+                return;
+            }
+            const current = player.save();
+            if (!current || !from.length) return this.report('No available change. Check the queue.');
+            const playing = !!this.engine.seed_until_bar();
+            if (!player.load(from.at(-1))) return this.report('Invalid history entry');
+            from.pop();
+            to.push(current);
+            this.endSong();
+            this.lastKey = '';
+            this.offset = 128;
+            if (playing) player.command('play');
+            this.report(back ? 'Edit undone' : 'Edit restored');
+            return;
+        }
+        if (data.slot) {
+            const { slot, operation, payload } = data;
+            if (operation === 'save') {
+                const bytes = player.save(payload);
+                if (!bytes) this.report('Wait for queued changes before saving');
+                else this.port.postMessage({ saved: slot, payload: bytes });
+            } else if (player.load(payload)) {
+                this.endSong();
+                this.history.length = this.future.length = 0;
+                this.offset = 128;
+                this.port.postMessage({ loaded: slot, payload });
+                this.report();
+            } else this.report('Invalid session');
+            return;
+        }
+        const text = data.trim();
+        if (/^(preset |stop)/.test(text)) this.endSong();
+        if (text === 'pause' || text === 'play') this.paused = text === 'pause';
+        const edit = !/^(?:help|mix|play|pause|stop|clear|tracks|grooves|analyze)$/.test(text);
+        const old = edit && this.framesUntilStatus !== Infinity ? player.save() : null;
+        const feedback = player.command(text);
+        if (old) {
+            const after = player.save();
+            if (!after || old.length !== after.length || old.some((v,i) => after[i] !== v)) {
+                const key = /^(?:hit|lock|patch|bus|vol|\w+\d+ \w+) .*?-?\d+$/.test(text) && !text.includes(' step ')
+                    ? text.slice(0, text.lastIndexOf(' ')) : '';
+                this.remember(old, key);
+            }
+        }
+        this.report(feedback);
     }
 
     report(feedback) {
         this.framesUntilStatus = sampleRate / 20;
-        this.port.postMessage({ status: readStatus(this.engine, address => this.readText(address)), feedback });
+        const status = readStatus(this.engine, address => this.player.text(address));
+        status.songIndex = this.index;
+        status.undo = this.history.length;
+        status.redo = this.future.length;
+        this.port.postMessage({ status, feedback });
     }
 
     process(inputs, outputs) {
-        const channel = outputs[0][0];
-        if (!channel) return true;
-        for (let i = 0; i < channel.length; ++i) {
+        const [left, right] = outputs[0];
+        if (!left) return true;
+        for (let i = 0; i < left.length; ++i) {
+            if (this.remaining <= 0 && !this.paused) this.nextPart();
             if (this.offset === 128) {
-                this.block = new Float32Array(this.engine.memory.buffer, this.engine.seed_render(), 128);
+                this.player.render();
                 this.offset = 0;
             }
-            channel[i] = this.block[this.offset++];
+            left[i] = this.player.left[this.offset];
+            if (right) right[i] = this.player.right[this.offset];
+            ++this.offset;
+            if (!this.paused) --this.remaining;
         }
-        this.framesUntilStatus -= channel.length;
-        if (this.framesUntilStatus <= 0) {
-            this.report();
-        }
+        this.framesUntilStatus -= left.length;
+        if (this.framesUntilStatus <= 0) this.report();
         return true;
     }
 }

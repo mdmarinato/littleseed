@@ -9,7 +9,7 @@
 </head>
 <body>
 <header class="mast">
-  <h1><svg viewBox="0 0 38 36" aria-hidden="true"><path d="M19 32V18C8 18 3 13 3 3c10 0 16 5 16 15C19 9 25 6 35 6c0 10-6 15-16 15" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>littleseed<small>0.4</small></h1>
+  <h1><svg viewBox="0 0 38 36" aria-hidden="true"><path d="M19 32V18C8 18 3 13 3 3c10 0 16 5 16 15C19 9 25 6 35 6c0 10-6 15-16 15" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>littleseed<small>0.5</small></h1>
   <nav aria-label="Workspace"><button id="studio-view" aria-pressed="true">Studio</button><button id="device-view" aria-pressed="false">Cardputer</button></nav>
   <button id="guide">Commands <kbd>?</kbd></button>
 </header>
@@ -23,19 +23,59 @@
     <span id="clock">01.1</span>
     <div class="cluster slots"><select id="slot" aria-label="Session slot"></select><button id="save">Save</button><button id="load">Load</button></div>
   </div>
+  <div class="studio-tools">
+    <nav id="pages" aria-label="Studio tools">
+      <button data-page="seq" aria-pressed="true">SEQ</button><button data-page="synth">SYNTH</button><button data-page="mixer">MIXER</button><button data-page="song">SONG</button><button data-page="live">LIVE</button>
+    </nav>
+    <span id="notice" role="status"></span>
+    <div class="cluster">
+      <button id="undo" title="Undo (Ctrl+Z)" disabled>Undo</button><button id="redo" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
+      <button id="expand" aria-label="Fullscreen" title="Fullscreen">⛶</button>
+      <button id="files">Project</button>
+    </div>
+  </div>
+  <section id="file-tools" class="rack" hidden>
+    <div class="rack-title"><h2>Project &amp; export</h2><button id="close-files">Close</button></div>
+    <div class="inline">
+      <button id="save-project">Save project</button><button id="open-project">Open project</button>
+      <input hidden id="project-file" type="file" accept=".json,.seed,application/json">
+      <label>Source <select id="bounce"><option value="current">Current mix</option><option value="song">Song</option></select></label>
+      <label id="duration">Bars <input type="number" min="1" max="64" value="4" id="bars"></label>
+      <button id="wav">Export WAV</button><button id="midi">Export MIDI</button>
+    </div>
+  </section>
   <div class="desk">
     <section class="rack sequence">
-      <div class="rack-title"><h2>Sequencer</h2><div class="cluster"><select id="new-track" aria-label="Instrument to add"></select><button id="add">+ Track</button></div></div>
+      <div class="rack-title"><h2>Sequencer</h2><div class="cluster"><button id="editor" aria-pressed="false">Piano roll</button><select id="new-track" aria-label="Instrument to add"></select><button id="add">+ Track</button></div></div>
       <div class="step-scroll"><div id="steps"></div></div>
+      <section id="piano" hidden>
+        <div class="inline">
+          <strong id="part-name"></strong>
+          <label>Step <select id="hit"></select></label><label>Octave <select id="octave"></select></label>
+          <button id="note-off">Auto pitch</button><button id="clear-hit">Reset step</button>
+        </div>
+        <div class="roll-window"><div id="roll"></div></div>
+        <div id="timing" class="group"></div>
+        <div class="inline lockbar">
+          <label>Lock <select id="lock-param"></select></label><input id="lock-value" type="number" min="0" max="100" value="50" aria-label="Lock value">
+          <button id="set-lock">Apply</button><button id="unlock">Remove</button>
+        </div>
+        <div class="inline" id="locks"></div>
+      </section>
       <div class="harmony"><span>Chords</span><div id="chords"></div><button id="edit-chords">Edit</button></div>
     </section>
     <section class="rack synth">
       <div class="rack-title"><h2 id="voice-name">Synth</h2><select id="engine" aria-label="Sound engine"></select><button id="remove" title="Delete selected track" aria-label="Delete track">−</button></div>
       <div id="knobs"></div>
+      <div id="patch-controls" class="expanded">
+        <div class="inline"><label>Timbre <select id="patch-bank" aria-label="Timbre"></select></label><button id="save-patch">Store</button><button id="load-patch">Recall</button></div>
+        <div id="oscillators"></div>
+      </div>
     </section>
     <section class="rack console">
-      <div class="rack-title"><h2>Mixer</h2><small>Mono · 8 channels</small></div>
+      <div class="rack-title"><h2>Mixer</h2><small>Stereo · 8 channels</small></div>
       <div id="strips"></div>
+      <div id="mix-controls" class="expanded"></div>
     </section>
     <section class="rack output">
       <div class="rack-title"><h2>Master</h2><button id="clip">Soft clip</button></div>
@@ -47,6 +87,27 @@
         <label>Return <output id="return-value"></output><input id="return" type="range"></label>
       </div>
       <div id="drones" aria-label="Additive drones"></div>
+      <div id="bus-controls" class="expanded"></div>
+    </section>
+    <section id="arrange" class="rack">
+      <div class="rack-title"><h2>Pattern bank</h2><button id="demo">Load demo</button><span id="bank-count"></span></div>
+      <div id="bank"></div>
+      <div class="inline"><strong id="address">A1</strong>
+        <button id="store">Store mix</button><button id="recall">Load</button>
+        <select id="destination" aria-label="Copy destination"></select><button id="copy">Copy to</button>
+        <button id="append">+ Song</button>
+      </div>
+      <p>Store the current mix in a pad. Add stored pads to the song, then save the whole project.</p>
+      <div class="rack-title"><h2>Song</h2><button id="play-song">Play song</button></div>
+      <div id="playlist"></div>
+    </section>
+    <section id="live" class="rack">
+      <div class="rack-title"><h2>Live pads</h2><button id="midi-connect">Connect MIDI</button></div>
+      <div id="pads"></div>
+      <p id="midi-state">Store patterns in Song. Launch a pad to switch on the next bar. MIDI notes 36–99 trigger A1–H8.</p>
+      <div class="rack-title"><h2>Output spectrum</h2><output id="db"></output></div>
+      <canvas id="spectrum" width="840" height="174"></canvas>
+      <div class="inline"><label>Shortcut <select id="hotkey"></select></label><input type="text" id="shortcut" aria-label="Shortcut command" maxlength="210" placeholder="kick1 mute"><button id="bind-key">Bind</button></div>
     </section>
   </div>
 </section>

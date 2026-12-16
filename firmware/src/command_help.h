@@ -24,9 +24,21 @@ inline constexpr HelpPage commandHelp[] = {
         {"bass1 accent 85 / bass1 slide 60", "Adjust the 303 accent and pitch glide."},
         {"kick1 solo / kick1 unsolo", "Isolate one or more tracks. Use kick1 step 5 to toggle a step."},
     }},
+    {"Step editor", {
+        {"hit 4 3 note c2", "Set channel 4, step 3. Use note off for generated pitch or clear to reset."},
+        {"hit 4 3 velocity 80", "Velocity, gate and chance use 0 to 100. Gate 0 keeps the natural tail."},
+        {"hit 4 3 shift -15", "Move a hit by -49 to +49 percent of a step. Bus swing delays even steps."},
+        {"lock 4 3 cutoff 25", "Override a control on one step. Replace its value with off to remove."},
+    }},
+    {"Patch and bus", {
+        {"patch 4 osc 2", "Osc 0 uses the engine. 1-5 are sine, saw, pulse, triangle and noise."},
+        {"patch 4 blend 30", "Mix in oscillator two. Try second, detune, width, fm, sustain or release."},
+        {"patch 4 mode 1", "Filter 0 legacy, 1 low, 2 high, 3 band. Use depth and target for LFO."},
+        {"bus swing 30", "Try sync 1-4, verb, chorus, flanger, distort and limit."},
+    }},
     {"Drums and sounds", {
-        {"kick1 sub techno2", "Kick supports 808 and sub. Numbered patterns are fixed."},
-        {"clap1 808 house5", "Clap, snare, hats, shaker and percussion support 808."},
+        {"kick1 sub techno2", "Kick supports 808, 909 and sub. Edit hits with step."},
+        {"clap1 808 house5", "Clap, snare, hats, shaker and percussion support 808 and 909."},
         {"closed_hat1 808 house5", "Each track uses its part of the same numbered pattern."},
         {"snare1 808 techno1", "Use house1 through house5 or techno1 through techno5."},
     }},

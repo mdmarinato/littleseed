@@ -7,7 +7,7 @@ namespace seed {
 // sequencer. A slot moves between them as a bounded, versioned byte stream.
 class Session {
 public:
-    static constexpr unsigned capacity = 6144;
+    static constexpr unsigned capacity = 12288;
     uint8_t bytes[capacity]{};
     unsigned size = 0;
     void packKeys(Hotkeys& keys);

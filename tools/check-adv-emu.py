@@ -141,9 +141,21 @@ def main():
                 wait_for(lambda: has_audio(session.state(cursor)), "Restored mix did not play")
                 wait_for(lambda: row_has_text(session.monitor(lcd), 86, 124, 240), "Saved track missing")
                 print("usb-serial-jtag: restored two tracks and PCM from NVS")
+            session.input(b"preset acid\n")
+            if native:
+                wait_for(lambda: row_has_text(session.monitor(lcd), 96, 124, 240), "Acid bass missing")
+            else:
+                wait_for(lambda: "4:b" in session.state()["lcd"][1], "Acid pattern missing")
+            session.input(b"lock 4 3 cutoff 24\n")
+            if native:
+                wait_for(lambda: row_has_text(session.monitor(lcd), 46, 87, 98), "Lock feedback missing")
+            else:
+                wait_for(lambda: session.state()["lcd"][2] == "Session updated", "Lock rejected")
+            cursor = session.state()["audioCursor"]
+            wait_for(lambda: has_audio(session.state(cursor)), "Edited preset did not produce PCM")
             state = session.state()
             assert state["running"] and state["romBoots"] == 1 and state["guestAssertions"] == 0
-            print(f"{transport}: fixed prompt, PCM, pause, resume and stop verified")
+            print(f"{transport}: fixed prompt, PCM, pause, resume, stop and Acid step lock verified")
         except Exception:
             print(session.state()["serial"], file=sys.stderr)
             raise

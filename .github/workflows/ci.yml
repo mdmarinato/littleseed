@@ -35,13 +35,16 @@ jobs:
             build/simulator.html
             build/simulator.sha256
           if-no-files-found: error
-      - name: Upload the WAV demos
+      - name: Upload the music demos and editable example
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: littleseed-wav-demos
           path: |
             build/littleseed.wav
             build/littleseed-drone.wav
+            build/night-garden.wav
+            build/night-garden.mid
+            build/night-garden.seed
           if-no-files-found: error
 
   firmware:

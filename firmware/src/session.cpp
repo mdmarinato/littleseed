@@ -8,6 +8,7 @@ struct Session::Cursor {
     bool writing, apply;
     unsigned pos = 0;
     bool ok = true;
+    unsigned version = 2;
 
     unsigned number(unsigned value, unsigned high, unsigned low = 0) {
         if (!writing) value = 0;
@@ -39,7 +40,9 @@ static unsigned checksum(const uint8_t* bytes, unsigned length) {
 }
 
 void Session::bindings(Cursor& c, Hotkeys* keys) {
-    if (c.number(0x0144534c, 0xffffffffu) != 0x0144534c) c.ok = false; // LSD, version 1
+    const auto magic = c.number(0x0244534c, 0xffffffffu);
+    c.version = magic >> 24;
+    if (magic != 0x0144534c && magic != 0x0244534c) c.ok = false;
     for (unsigned i = 0; i < 12; ++i) {
         auto* pad = keys ? &keys->pads_[i] : nullptr;
         const unsigned chord = c.number(pad ? pad->chord : 0, 0x1fffff);
@@ -130,7 +133,7 @@ void Session::settings(Cursor& c, Terminal& t) {
         c.field(track.transport, Terminal::Parked);
         c.field(track.followsKit, 1);
         c.field(track.pattern, last);
-        c.field(track.sound, Terminal::Pulse);
+        c.field(track.sound, c.version == 1 ? Terminal::Pulse : Terminal::Drum909);
         c.field(track.grooveId, grooveCount);
         recipe(track.groove);
         const unsigned cycle = c.field(track.cycle, 64, 1);
@@ -182,6 +185,36 @@ void Session::settings(Cursor& c, Terminal& t) {
         const auto slots = c.field(t.savedDroneSlots_[i], 1023);
         for (unsigned j = 0; j < 10; ++j)
             if (slots & (1u << j)) scene(t.droneSlots_[i][j]);
+    }
+    if (c.version == 1) return;
+    auto& data = t.studio_;
+    for (unsigned i = 0; i < BusCount; ++i) c.field(data.bus[i], busMax(i));
+    for (auto& lane : data.lanes) {
+        for (unsigned p = 0; p < Tune; ++p) c.field(lane.patch[p], paramMax(p));
+        // A bitmap keeps unedited patterns small enough for the board's NVS.
+        for (unsigned base = 0; base < 64; base += 8) {
+            unsigned mask = 0;
+            for (unsigned i = 0; i < 8; ++i)
+                if (lane.steps[base + i].edited()) mask |= 1u << i;
+            mask = c.number(mask, 255);
+            for (unsigned i = 0; i < 8; ++i) {
+                if (!(mask & (1u << i))) continue;
+                auto& hit = lane.steps[base + i];
+                c.field(hit.note, 128);
+                c.field(hit.velocity);
+                c.field(hit.gate);
+                c.field(hit.chance);
+                c.field(hit.shift, 99, 1);
+            }
+        }
+    }
+    const unsigned count = c.field(data.count, StudioData::capacity);
+    for (unsigned i = 0; i < count; ++i) {
+        auto& lock = data.locks[i];
+        c.field(lock.channel, mixerChannels, 1);
+        c.field(lock.step, 63);
+        const unsigned p = c.field(lock.param, ParamCount - 1);
+        c.field(lock.value, paramMax(p));
     }
 }
 

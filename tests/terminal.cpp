@@ -778,6 +778,70 @@ void studioSessions() {
     assert(engine.submit("drone1 load 2") == Reply::DroneStarted);
 }
 
+void performanceStudio() {
+    Terminal drums(rate);
+    assert(drums.submit("tempo 120; kick1 909 house2") == Reply::Started);
+    assert(std::string(seed::soundName(drums.mixerStatus().channels[0].sound)) == "909");
+    assert(drums.submit("stop") == Reply::Stopped);
+    assert(drums.submit("hit 1 1 chance 0") == Reply::Updated);
+    assert(drums.submit("hit 1 5 shift -25") == Reply::Updated);
+    assert(drums.submit("hit 1 5 shift -50") == Reply::StudioArguments);
+    assert(drums.submit("hit 1 5 chance 101") == Reply::StudioArguments);
+    assert(drums.submit("hit 1 17 velocity 10") == Reply::StudioArguments);
+    assert(drums.submit("lock 1 5 cutoff 30") == Reply::Updated);
+    assert(drums.submit("lock 1 5 cutoff 45") == Reply::Updated);
+    assert(drums.studio().count == 1 && drums.studio().locks[0].value == 45);
+    assert(drums.submit("play") == Reply::Resumed);
+    assert(render(drums, rate * 45 / 100) == 0 && drums.status().hits == 0);
+    assert(render(drums, rate * 4 / 100) > 0.01f && drums.status().hits == 1);
+    assert(drums.submit("lock 1 5 cutoff off") == Reply::Updated && !drums.studio().count);
+    assert(drums.submit("hit 1 5 clear") == Reply::Updated && !drums.studio().lanes[0].steps[4].edited());
+
+    Terminal mix(48000);
+    assert(mix.submit("preset acid") == Reply::PresetStarted);
+    assert(mix.submit("bus sync 5") == Reply::StudioArguments);
+    assert(mix.submit("patch 4 osc 6") == Reply::StudioArguments);
+    assert(mix.submit("hit 4 3 note g1") == Reply::Updated);
+    uint8_t grid[192];
+    mix.piano(4, grid);
+    assert(grid[6] == 31 && grid[7] == 128);
+    for (auto line : {"hit 4 3 velocity 65", "hit 4 3 gate 80", "hit 4 3 chance 90", "hit 4 3 shift 12",
+                      "lock 4 3 resonance 79", "lock 4 3 osc 5", "bus swing 15", "bus sync 2", "bus verb 50",
+                      "bus distort 27", "bus limit 46", "bus flanger 45", "bus chorus 70",
+                      "patch 4 osc 2", "patch 4 second 2", "patch 4 detune 60", "patch 4 blend 30",
+                      "patch 4 sustain 45", "patch 4 release 25", "patch 4 mode 3", "patch 4 env 44",
+                      "patch 4 depth 42", "patch 4 target 1", "patch 4 width 30", "patch 4 fm 10",
+                      "patch 4 low 60", "patch 4 mid 70", "patch 4 high 25", "patch 4 comp 20",
+                      "patch 4 duck 65", "patch 4 pan 80", "patch 4 punch 12"})
+        assert(mix.submit(line) == Reply::Updated);
+    float spread = 0;
+    for (unsigned i = 0; i < 96000; ++i) {
+        const auto sample = mix.sample();
+        assert(std::abs(sample) + std::abs(mix.side()) <= 0.7701f);
+        spread += std::abs(mix.side());
+    }
+    assert(spread > 1);
+    seed::Hotkeys keys;
+    seed::Session slot;
+    slot.packKeys(keys);
+    assert(slot.save(mix));
+    assert(mix.submit("preset empty") == Reply::Updated);
+    assert(slot.load(mix));
+    const auto& studio = mix.studio();
+    assert(studio.count == 2 && studio.bus[seed::Chorus] == 70);
+    assert(studio.lanes[3].patch[seed::Detune] == 60);
+    const auto& hit = studio.lanes[3].steps[2];
+    assert(hit.note == 31 && hit.velocity == 65 && hit.gate == 80 && hit.chance == 90 && hit.shift == 62);
+    for (unsigned n = 0; n < 126; ++n) {
+        const auto line = "lock 1 " + std::to_string(n / 8 + 1) + " " + seed::parameterNames[12 + n % 8] + " 50";
+        assert(mix.submit(line.c_str()) == Reply::Updated);
+    }
+    assert(mix.submit("lock 2 1 send 50") == Reply::LocksFull);
+    assert(mix.submit("kick1 del") == Reply::Updated && mix.studio().count == 2);
+    assert(mix.submit("bass1 del") == Reply::Updated && mix.studio().count == 0);
+    assert(!mix.studio().lanes[3].steps[2].edited());
+}
+
 void audioStats() {
     seed::AudioStats stats;
     stats.record(false, 0, 0, true, 1000);
@@ -812,6 +876,7 @@ int main() {
     fullLoadSession();
     studioSessions();
     audibleControls();
+    performanceStudio();
     audioStats();
     performanceCues();
     dronesAndPads();

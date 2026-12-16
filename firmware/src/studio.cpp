@@ -1,0 +1,80 @@
+#include "studio.h"
+
+namespace seed {
+namespace {
+inline float absf(float x) { return x < 0 ? -x : x; }
+inline float bound(float x) { return x < -1 ? -1 : x > 1 ? 1 : x; }
+inline float wave(float p) { return p < 0.5f ? p * 4 - 1 : 3 - p * 4; }
+}
+
+// Two-integrator state variable filter. The coefficient is capped for stability
+// even when envelope modulation and LFO both push the cutoff above its range.
+float ChannelDSP::tone(float x, unsigned rate, const uint8_t* v, float envelope) {
+    if (!v[Mode]) return x;
+    float f = v[Cutoff] * 0.01f + v[Env] * 0.008f * envelope;
+    if (v[Target] == 1) f += mod * 0.48f;
+    f = f < 0 ? 0 : f > 1 ? 1 : f;
+    const float g = (105 + 37000 * f * f * f) / rate;
+    const float k = 1.88f - 0.0176f * v[Resonance];
+    const float b = (band + g * (x - base)) / (1 + g * (g + k));
+    const float l = base + g * b;
+    band = 2 * b - band;
+    base = 2 * l - base;
+    return v[Mode] == 1 ? l : v[Mode] == 2 ? x - k * b - l : b;
+}
+
+float ChannelDSP::equalize(float x, unsigned rate, const uint8_t* v, float kick) {
+    if (v[Low] != 50 || v[Mid] != 50 || v[High] != 50) {
+        low += 1300.0f / (rate + 1300) * (x - low);
+        high += 19500.0f / (rate + 19500) * (x - high);
+        x = 0.02f * (v[Low] * low + v[Mid] * (high - low) + v[High] * (x - high));
+    }
+    if (v[Comp]) {
+        const float peak = absf(x);
+        follower += (peak > follower ? 600.0f : 10.0f) / rate * (peak - follower);
+        float over = follower - (0.65f - 0.006f * v[Comp]);
+        if (over > 0) x /= 1 + over * v[Comp] * 0.075f;
+    }
+    if (v[Duck]) x /= 1 + kick * v[Duck] * 0.1f;
+    return x;
+}
+
+float BusDSP::process(float x, unsigned rate, const uint8_t* v) {
+    side = 0;
+    if (v[Distort]) {
+        const float y = x * (1 + 0.09f * v[Distort]);
+        x += 0.01f * v[Distort] * (y / (1 + absf(y)) - x);
+    }
+    if (v[Chorus] || v[Flanger] || v[Verb]) {
+        phase += 0.47f / rate;
+        if (phase >= 1) --phase;
+        auto tap = [&](float ms) {
+            float d = ms * rate * 0.001f;
+            // Preserve fractional modulation on all supported sample rates.
+            while (d >= 4095) d *= 0.5f;
+            const unsigned i = static_cast<unsigned>(d);
+            if (filled <= i) return 0.0f;
+            const unsigned pos = (head - i) & 4095;
+            return (ring[pos] + (ring[(pos - 1) & 4095] - ring[pos]) * (d - i)) / 32768;
+        };
+        const float a = wave(phase), b = wave(phase < 0.75f ? phase + 0.25f : phase - 0.75f);
+        const float l = tap(16 + 3 * a), r = tap(19 + 4 * b);
+        const float flange = tap(2.8f + 2.1f * a);
+        const float room = (tap(29.7f) + tap(37.1f) + tap(53.3f) - tap(61.9f)) * 0.25f;
+        ring[head] = static_cast<int16_t>(32767 * bound(x + 0.0082f * v[Verb] * room + 0.003f * v[Flanger] * flange));
+        head = (head + 1) & 4095;
+        if (filled < 4096) ++filled;
+        side = (l - r) * 0.003f * v[Chorus];
+        x += (l + r) * 0.003f * v[Chorus] + 0.008f * v[Flanger] * flange + 0.012f * v[Verb] * room;
+    }
+    if (v[Limit]) {
+        const float ceiling = 1 - v[Limit] * 0.005f;
+        const float peak = absf(x) + absf(side);
+        const float target = peak > ceiling ? ceiling / peak : 1;
+        limiter += (target < limiter ? 1 : 12.0f / rate) * (target - limiter);
+        side *= limiter;
+        x *= limiter;
+    }
+    return x;
+}
+} // namespace seed
