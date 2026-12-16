@@ -6,7 +6,7 @@
 | --- | --- |
 | Play online, verify downloads or install on Cardputer ADV | [Install and verify](install.md) |
 | Play the 104 firmware scenes or reuse a video technique | [Cardputer library](cardputer-library.md) · [Genre table and listening studies](rhythm-studies.md) |
-| Build a song, assign locks and export files | [Studio manual](studio.md) · [Terminal reference](studio.md#cardputer-and-terminal-reference) |
+| Build a song, assign locks and export 24-bit PCM, 32-bit float or MIDI | [Studio manual](studio.md) · [Terminal reference](studio.md#cardputer-and-terminal-reference) |
 | Mix, design sounds and recall a session | [Studio](commands.md#studio) · [Presets](commands.md#presets-and-sessions) · [Synth](commands.md#sound-design-and-chords) |
 | Sequence tracks and control drones | [Commands](commands.md) · [Legacy commands](legacy-commands.md) |
 | Test the engine, simulator and firmware | [Build and test](development.md) |
