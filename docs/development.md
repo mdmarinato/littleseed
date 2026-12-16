@@ -98,6 +98,10 @@ Open the Cardputer USB Serial/JTAG port to capture the `littleseed audio` summar
 
 A 256-sample block at 22,050 Hz lasts about 11.61 ms. Target a worst service time below **8.707 ms**, about 75% of the interval. Record the mean and minimum heap with the test result. The software underrun counter measures the producer queue running empty after priming. Keep the one-hour check for uninterrupted audio at the actual output and require zero queue underruns and rejected submissions. The heap baseline and hardware result are pending.
 
+## Audio control checks
+
+`make test` compares two synchronized Acid Bloom mixes for two seconds. It changes one control at a time and checks for a finite change in the output samples. The 14 edits cover eleven 303 knobs, two engine switches and a sequencer step at 22.05, 44.1 and 48 kHz. These 42 checks catch controls that update a display without affecting the signal. They measure signal changes only. [Preset loudness and model limits](references.md#sound-and-calibration)
+
 ## Session storage
 
 The UI task owns flash and shortcuts. It passes a bounded slot buffer through a queue to the audio task for mix capture or restore. The browser passes the same versioned bytes through the worklet port and stores them as base64. A complete range and checksum pass precedes mix replacement. When extending the format, update the version, native round-trip tests and browser reload test together. Test physical NVS capacity and interruptions during a save on the board before reporting hardware results.

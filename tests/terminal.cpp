@@ -683,6 +683,28 @@ void fullLoadSession() {
     assert(render(engine, 256) == 0);
 }
 
+void audibleControls() {
+    // Compare the actual PCM with a synchronized, unedited mix. The two-second
+    // window includes the interval jumps that exercise the glide on the 303.
+    for (unsigned hz : {22050u, 44100u, 48000u}) {
+        for (const char* command : {"bass1 tune 52", "bass1 attack 14", "bass1 decay 75", "bass1 tone 30",
+                                    "bass1 cutoff 25", "bass1 drive 70", "bass1 tremolo 64", "bass1 send 94",
+                                    "bass1 resonance 95", "bass1 accent 10", "bass1 slide 1", "bass1 sound 808",
+                                    "kick1 sound sub", "kick1 step 3"}) {
+            Terminal original(hz), edited(hz);
+            assert(original.submit("preset acid") == Reply::PresetStarted);
+            assert(edited.submit("preset acid") == Reply::PresetStarted);
+            assert(edited.submit(command) == Reply::Updated);
+            double energy = 0;
+            for (unsigned i = 0; i < 2 * hz; ++i) {
+                const float delta = original.sample() - edited.sample();
+                energy += delta * delta;
+            }
+            assert(std::isfinite(energy) && energy > 0.00001);
+        }
+    }
+}
+
 void studioSessions() {
     Terminal engine(rate);
     seed::Session slot;
@@ -789,6 +811,7 @@ int main() {
     numberedGrooves();
     fullLoadSession();
     studioSessions();
+    audibleControls();
     audioStats();
     performanceCues();
     dronesAndPads();
