@@ -71,7 +71,7 @@ Studio and WAV use stereo. Pan creates left/right separation, and chorus adds wi
 
 ## Files and storage
 
-- **Save / Load** uses four local slots. Browser slots include the current mix, pattern bank and song. Firmware slots include one mix and hotkeys in NVS. Loading an existing 0.4 session supplies neutral defaults for the new controls. Keep a backup before overwriting a slot. Older releases cannot read the new format.
+- **Save / Load** uses four local slots. Browser slots include the current mix, pattern bank and song. Firmware slots include one mix and hotkeys in NVS. Loading an existing 0.4 session supplies neutral defaults for the new controls. Keep a backup before overwriting a slot. Slots written with the new sampler oscillators require firmware 0.6. Captured audio is temporary.
 - **Save project** downloads an editable `.seed` JSON file containing the current mix, all stored pads and the song. **Open project** validates session checksums, control ranges and section references before replacing the current mix. Shortcut bindings travel with a mix. Load only projects whose shortcuts you trust.
 - **Export WAV** renders 16-bit stereo PCM at 44.1 kHz in a separate engine. **Export MIDI** writes a type 0 file with tempo events, actual note triggers, gate and velocity at 480 ticks per quarter note. Percussion uses MIDI channel 10. Pitched parts use their mixer channel. MIDI captures sequencer events before mute and solo, without drone audio, effects or synthesizer settings. Both exports stop at the selected bar boundary and support up to five minutes.
 - The bank, arrangement, timbre library, edit history, MIDI input and file export run in Studio. The shared engine handles the note events, locks, synthesis and DSP on both platforms.

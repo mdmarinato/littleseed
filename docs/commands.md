@@ -1,6 +1,6 @@
 # Command guide
 
-This guide covers 0.5. [Piano roll, parameter locks, synthesis, mixer, song and live performance](studio.md) · [Previous guide](https://github.com/mdmarinato/littleseed/blob/v0.4.0/docs/commands.md)
+This guide covers 0.6. [Piano roll, parameter locks, synthesis, mixer, song and live performance](studio.md) · [Previous guide](https://github.com/mdmarinato/littleseed/blob/v0.5.0/docs/commands.md)
 
 ## Cardputer performance tools
 
