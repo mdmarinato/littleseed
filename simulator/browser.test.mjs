@@ -36,6 +36,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
     const connect = AudioNode.prototype.connect;
     AudioNode.prototype.connect = function (destination, ...args) {
       if (this instanceof AudioWorkletNode && destination === this.context.destination) {
+        window.engineRate = this.context.sampleRate;
         const analyser = this.context.createAnalyser();
         const samples = new Float32Array(analyser.fftSize);
         connect.call(this, analyser);
@@ -97,16 +98,22 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await page.selectOption('#engine', '808');
   await byName('Bass slide').waitFor({state: 'detached'});
   assert.equal(await byName('Bass resonance').inputValue(), '73');
-  await page.selectOption('#preset', 'house');
+  assert.equal(await page.evaluate(() => window.engineRate), 48000);
+  await page.click('#library-toggle');
+  const starter = async id => {
+    await page.selectOption('#library-style', id);
+    await page.click('#mix-a');
+  };
+  await starter('house');
   await page.locator('.strip').nth(5).waitFor();
-  await page.selectOption('#preset', 'dusk');
+  await starter('dusk');
   await page.waitForFunction(() => document.querySelector('#tempo').value === '92');
   await pressed('Toggle Drone 1', true);
   await byName('Mute Drone 1').click();
   await pressed('Mute Drone 1', true);
   await byName('Drone 2 scene').selectOption('bright');
   await pressed('Toggle Drone 2', true);
-  await page.selectOption('#preset', 'empty');
+  await starter('empty');
   await page.locator('#steps .empty').waitFor();
   await page.click('#add');
   await byName('Edit Pad').waitFor();
@@ -115,7 +122,12 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await pressed('Kick step 1', true);
+  await page.click('#library-toggle');
+  await page.selectOption('#library-group','UK Underground');
+  await page.selectOption('#library-style','Drum & Bass');
+  assert.equal(await page.textContent('#current-mix'),'Acid Bloom');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.click('#library-toggle');
   await page.setViewportSize({ width: 1366, height: 654 });
 
   // Orbit uses the live transport, including a three-beat track in 4/4.
@@ -133,15 +145,23 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await page.click('#pages [data-page=seq]');
   await pressed('Mute Percussion', true);
   assert.equal(await page.textContent('#play'), 'Pause');
-  await page.click('#genres');
-  await page.selectOption('#genre-family','House');
-  await page.click('#genre-b');
+  await page.click('#library-toggle');
+  await page.selectOption('#library-group','House');
+  assert.equal(await page.inputValue('#tempo'),'140');
+  assert.equal(await page.textContent('#current-mix'),'Custom mix');
+  await page.click('#mix-b');
   await page.waitForFunction(() => document.querySelector('#tempo').value === '125');
-  assert.equal(await page.locator('#preset option:checked').textContent(),'House · Classic B');
+  assert.equal(await page.textContent('#current-mix'),'House · Classic B');
   assert.equal(await page.locator('#bank .occupied').count(),24);
   assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await page.click('#mix-a');
+  await page.waitForFunction(() => document.querySelector('#current-mix').textContent === 'House · Classic A');
+  await page.click('#undo');
+  await page.waitForFunction(() => document.querySelector('#current-mix').textContent === 'House · Classic B');
+  assert.equal(await page.getAttribute('#mix-b','aria-pressed'),'true');
   await page.click('#undo');
   await page.waitForFunction(() => document.querySelector('#tempo').value === '140');
+  assert.equal(await page.textContent('#current-mix'),'Custom mix');
   await pressed('Mute Percussion', true);
   await page.reload();
   await pressed('Kick step 1', true);
@@ -217,9 +237,25 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   const wav = await download('#wav');
   assert.equal(wav.toString('ascii',0,4),'RIFF');
   assert.equal(wav.readUInt16LE(22),2);
-  assert.equal(wav.readUInt32LE(24),44100);
-  assert.equal(wav.length,44 + 8 * Math.round(44100 * 240 / 136));
+  const frames = 2 * Math.round(48000 * 240 / 136);
+  assert.equal(wav.readUInt32LE(24),48000);
+  assert.equal(wav.readUInt16LE(20),1);
+  assert.equal(wav.readUInt16LE(34),24);
+  assert.equal(wav.length,44 + 6 * frames);
   assert.ok(wav.subarray(44).some(v => v !== 0));
+  const master = await download('#float');
+  assert.equal(master.readUInt16LE(20),3);
+  assert.equal(master.readUInt16LE(22),2);
+  assert.equal(master.readUInt32LE(24),48000);
+  assert.equal(master.readUInt16LE(34),32);
+  assert.equal(master.toString('ascii',38,42),'fact');
+  assert.equal(master.readUInt32LE(46),frames);
+  assert.equal(master.toString('ascii',50,54),'data');
+  assert.equal(master.length,58 + 8 * frames);
+  for (let i = 0; i < 2 * frames; i++) {
+    const sample = master.readFloatLE(58 + i * 4);
+    assert.ok(Math.abs(wav.readIntLE(44 + i * 3,3) - sample * 8388608) <= 1.5);
+  }
   await page.reload();
   await page.click('#files');
   await page.setInputFiles('#project-file', { name:'mix.seed', mimeType:'application/json', buffer:project });

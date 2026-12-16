@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "sound.h"
 
 namespace seed {
 
@@ -74,10 +75,15 @@ struct ChannelDSP {
 };
 
 struct BusDSP {
-    int16_t ring[4096]{};
+    DelaySample ring[4096]{};
     unsigned head = 0, filled = 0;
     float phase = 0, limiter = 1, side = 0;
-    void reset() { head = filled = 0; phase = side = 0; limiter = 1; }
+    float roomLow = 0, widthLow = 0, roomDamped = 0, widthDamped = 0;
+    void reset() {
+        head = filled = 0;
+        roomLow = widthLow = roomDamped = widthDamped = phase = side = 0;
+        limiter = 1;
+    }
     float process(float input, unsigned rate, const uint8_t* controls);
 };
 

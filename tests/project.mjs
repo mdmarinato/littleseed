@@ -27,6 +27,18 @@ export async function checkProjectCapacity(module) {
     bad.song[45].key = 'H5';
     bad.bank.H8 = bad.bank.H8.substring(4);
     assert.throws(() => unpack(JSON.stringify(bad), module));
+    const part = {bytes: player.save(), bars: 1};
+    const master = Buffer.from(await render(module, [part], 'float'));
+    const reference = new SeedEngine(module, 48000);
+    const frames = reference.start(part);
+    assert.equal(master.length, 58 + frames * 8);
+    for (let i = 0; i < frames; ++i) {
+        if (i % 128 === 0) reference.render();
+        assert.equal(master.readFloatLE(58 + 8 * i), reference.left[i % 128]);
+        assert.equal(master.readFloatLE(62 + 8 * i), reference.right[i % 128]);
+    }
+    const pcm = await render(module, [part], 'wav');
+    assert.deepEqual(pcm, await render(module, [part], 'wav'));
     const longSong = Array(12).fill({bytes: player.save(), bars: 16});
     await assert.rejects(() => render(module, longSong, 'wav'), /five minutes/);
 }

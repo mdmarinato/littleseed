@@ -1,5 +1,6 @@
 import { SeedEngine } from './engine.mjs';
 
+export const studioRate = 48000;
 export const encode = bytes => btoa(String.fromCharCode(...bytes));
 export const decode = text => Uint8Array.from(atob(text), ch => ch.charCodeAt(0));
 export const banks = Array.from({length: 64}, (_, i) => String.fromCharCode(65 + Math.floor(i / 8)) + (1 + i % 8));
@@ -17,7 +18,7 @@ export function unpack(text, module) {
     const assert = valid => { if (!valid) throw Error('Invalid session'); };
     assert(project.format === 'littleseed' && project.version === 1 && bank && typeof bank === 'object' &&
         !Array.isArray(bank) && Array.isArray(song) && song.length <= 64);
-    const test = new SeedEngine(module, 44100);
+    const test = new SeedEngine(module, studioRate);
     const validate = data => {
         assert(typeof data === 'string' && data.length <= 16384);
         const bytes = decode(data);
@@ -43,22 +44,63 @@ export function download(name, data, type) {
     setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-function wav(frames, rate) {
-    const view = new DataView(new ArrayBuffer(44 + frames * 4));
+// Stereo WAV. PCM uses 3 packed bytes per channel. IEEE float uses
+// WAVEFORMATEX with cbSize=0 and a fact chunk counting sample frames.
+function wav(frames, rate, floating) {
+    const stride = floating ? 8 : 6;
+    const headerSize = floating ? 58 : 44;
+    const size = frames * stride;
+    const view = new DataView(new ArrayBuffer(headerSize + size));
     const header = (i, s) => [...s].forEach((c, j) => view.setUint8(i + j, c.charCodeAt(0)));
     header(0, 'RIFF');
-    view.setUint32(4, 36 + frames * 4, true);
+    view.setUint32(4, view.byteLength - 8, true);
     header(8, 'WAVEfmt ');
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
+    view.setUint32(16, floating ? 18 : 16, true);
+    view.setUint16(20, floating ? 3 : 1, true);
     view.setUint16(22, 2, true);
     view.setUint32(24, rate, true);
-    view.setUint32(28, rate * 4, true);
-    view.setUint16(32, 4, true);
-    view.setUint16(34, 16, true);
-    header(36, 'data');
-    view.setUint32(40, frames * 4, true);
-    return view;
+    view.setUint32(28, rate * stride, true);
+    view.setUint16(32, stride, true);
+    view.setUint16(34, floating ? 32 : 24, true);
+    if (floating) {
+        view.setUint16(36, 0, true);
+        header(38, 'fact');
+        view.setUint32(42, 4, true);
+        view.setUint32(46, frames, true);
+    }
+    header(headerSize - 8, 'data');
+    view.setUint32(headerSize - 4, size, true);
+
+    // TPDF dither on the final PCM conversion only. Keep exact silence
+    // silent and use a local sequence so repeated bounces are reproducible.
+    let seed = 0x41ce51ed;
+    function uniform() {
+        seed ^= seed << 13;
+        seed ^= seed >>> 17;
+        seed ^= seed << 5;
+        return (seed >>> 0) / 4294967296;
+    }
+    let cursor = headerSize;
+    function pcm(x) {
+        const q = x === 0 ? 0 : Math.round(x * 8388608 + uniform() - uniform());
+        const n = Math.max(-8388608, Math.min(8388607, q));
+        view.setInt16(cursor, n, true);
+        view.setInt8(cursor + 2, n >> 16);
+        cursor += 3;
+    }
+    return {
+        buffer: view.buffer,
+        write(left, right) {
+            if (floating) {
+                view.setFloat32(cursor, left, true);
+                view.setFloat32(cursor + 4, right, true);
+                cursor += stride;
+            } else {
+                pcm(left);
+                pcm(right);
+            }
+        },
+    };
 }
 
 function midi(events, lastTick) {
@@ -87,7 +129,8 @@ function midi(events, lastTick) {
 // Render in an independent engine so exporting cannot rewind the live transport.
 // MIDI is derived from actual triggered notes, including probability and timing.
 export async function render(module, parts, format, progress = () => {}) {
-    const rate = 44100;
+    if (!['wav','float','midi'].includes(format)) throw Error('Unknown export format');
+    const rate = studioRate;
     const player = new SeedEngine(module, rate);
     let frames = 0;
     for (const part of parts) {
@@ -95,7 +138,7 @@ export async function render(module, parts, format, progress = () => {}) {
         frames += Math.round(part.bars * rate * 240 / player.bpm());
     }
     if (!frames || frames > rate * 300) throw Error('Choose a duration between one bar and five minutes');
-    const audio = format === 'wav' ? wav(frames, rate) : null;
+    const audio = format === 'midi' ? null : wav(frames, rate, format === 'float');
     const events = [];
     let start = 0, ticks = 0, blocks = 0;
     for (const part of parts) {
@@ -108,9 +151,7 @@ export async function render(module, parts, format, progress = () => {}) {
             const notes = player.events();
             if (audio) {
                 for (let j = 0; j < Math.min(size - i,128); ++j) {
-                    const offset = 44 + (start + i + j) * 4;
-                    audio.setInt16(offset, Math.round(player.left[j] * 32767), true);
-                    audio.setInt16(offset + 2, Math.round(player.right[j] * 32767), true);
+                    audio.write(player.left[j], player.right[j]);
                 }
             } else {
                 for (let j = 0; j < notes.length; j += 6) {

@@ -258,7 +258,17 @@ void genre(Mix& m, unsigned index, bool b) {
              "lead1 cutoff " + to_string(piano ? filter : soft ? 30 : 58), "patch 5 env 27",
              "patch 5 fm " + to_string(bell ? 68 : piano ? 13 : fm), "patch 3 pan 37", "patch 6 pan 62", "patch 7 pan 66",
              "bus sync 3", "bus verb " + to_string(space), "bus chorus " + to_string(chorus), "bus distort " + to_string(distort)});
+    // Timbres stay editable. A sine supports the detuned pluck, while a
+    // smooth FM modulator keeps bells and keys free of hard saw resets.
+    m.run("patch 5 second 0");
+    if (!vocal && !dust && !bell && !piano) {
+        m.edits({fast ? "patch 5 blend 34" : "patch 5 blend 44", "patch 5 detune 59",
+                 soft ? "lead1 attack 8" : "lead1 attack 2", "patch 5 release 21", "patch 5 sustain 23"});
+        if (family == 1) m.edits({"patch 5 osc 2","lead1 cutoff 27","patch 5 env 34",
+                                  "lead1 resonance 39","lead1 tone 37","lead1 send 28"});
+    }
     if (pad) {
+        m.edits({"patch 8 second 0","patch 8 mode 1","pad1 cutoff 41","patch 8 env 19"});
         const string keys[] = {"c","db","d","eb","e","f","gb","g","ab","a","bb","b"};
         m.edits({"chords " + keys[root%12] + "m " + keys[root%12] + "m " + keys[(root+8)%12] + " " + keys[(root+10)%12],
                  piano ? "patch 8 osc 1" : "patch 8 osc 4", "patch 8 blend 24", "patch 8 detune 63",
@@ -270,7 +280,7 @@ void genre(Mix& m, unsigned index, bool b) {
     if (vocal) m.edits({"patch 5 osc 3", "patch 5 mode 3", "lead1 resonance 92", "patch 5 env 0",
                         "patch 5 sustain 65", chop ? "patch 5 release 2" : "patch 5 release 33",
                         "lead1 level 68", "lead1 attack 4", "map 5 cutoff 43 52 38 46", chop ? "map 5 gate 42" : "map 5 gate 100"});
-    if (reply) m.edits({"patch 8 osc 1", "patch 8 fm 63", "patch 8 release 17", "patch 8 sustain 60"});
+    if (reply) m.edits({"patch 8 osc 1","patch 8 second 0", "patch 8 fm 63", "patch 8 release 17", "patch 8 sustain 60"});
     if (conga) m.run("map 6 tune 60 41");
     if (clave) m.edits({"percussion2 808 techno1", "percussion2 level 66", "percussion2 tune 96",
                         "percussion2 decay 8", "rhythm 8 16 1 4 7 11 13"});

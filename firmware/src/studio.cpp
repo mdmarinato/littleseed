@@ -55,16 +55,26 @@ float BusDSP::process(float x, unsigned rate, const uint8_t* v) {
             const unsigned i = static_cast<unsigned>(d);
             if (filled <= i) return 0.0f;
             const unsigned pos = (head - i) & 4095;
-            return (ring[pos] + (ring[(pos - 1) & 4095] - ring[pos]) * (d - i)) / 32768;
+            const float first = ring[pos].read();
+            return first + (ring[(pos - 1) & 4095].read() - first) * (d - i);
         };
         const float a = wave(phase), b = wave(phase < 0.75f ? phase + 0.25f : phase - 0.75f);
         const float l = tap(16 + 3 * a), r = tap(19 + 4 * b);
         const float flange = tap(2.8f + 2.1f * a);
-        const float room = (tap(29.7f) + tap(37.1f) + tap(53.3f) - tap(61.9f)) * 0.25f;
-        ring[head] = static_cast<int16_t>(32767 * bound(x + 0.0082f * v[Verb] * room + 0.003f * v[Flanger] * flange));
+        // Two orthogonal reflection patterns share the delay memory. Roll off
+        // bass in the return and damp the top end on each trip through the room.
+        const float early = tap(29.7f), second = tap(37.1f), late = tap(53.3f), last = tap(61.9f);
+        const auto reflect = [rate](float input, float& low, float& damped) {
+            low += 1100.0f / (rate + 1100) * (input - low);
+            damped += 45000.0f / (rate + 45000) * (input - low - damped);
+            return damped;
+        };
+        const float room = reflect((early + second + late - last) * 0.25f, roomLow, roomDamped);
+        const float width = reflect((early - second - late - last) * 0.25f, widthLow, widthDamped);
+        ring[head].write(bound(x + 0.0082f * v[Verb] * room + 0.003f * v[Flanger] * flange));
         head = (head + 1) & 4095;
         if (filled < 4096) ++filled;
-        side = (l - r) * 0.003f * v[Chorus];
+        side = (l - r) * 0.003f * v[Chorus] + 0.008f * v[Verb] * width;
         x += (l + r) * 0.003f * v[Chorus] + 0.008f * v[Flanger] * flange + 0.012f * v[Verb] * room;
     }
     if (v[Limit]) {

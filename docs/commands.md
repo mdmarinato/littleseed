@@ -1,10 +1,10 @@
 # Command guide
 
-This guide covers 0.6. [Piano roll, parameter locks, synthesis, mixer, song and live performance](studio.md) · [Previous guide](https://github.com/mdmarinato/littleseed/blob/v0.5.0/docs/commands.md)
+This guide covers 0.7. [Piano roll, parameter locks, synthesis, mixer, song and live performance](studio.md) · [Previous guide](https://github.com/mdmarinato/littleseed/blob/v0.6.0/docs/commands.md)
 
 ## Cardputer performance tools
 
-Open [Library and performance commands](cardputer-library.md) for the 104 native scenes, all sixteen editable exercises, ORBIT, Timeline, sample capture and pad chains. Start with `genre A1`, `study D2` or `cross B4`. The browser uses [Genres and ORBIT](rhythm-studies.md) and the three demo projects.
+Open [Library and performance commands](cardputer-library.md) for the 104 native scenes, all sixteen editable exercises, ORBIT, Timeline, sample capture and pad chains. Start with `genre A1`, `study D2` or `cross B4`. The browser uses [Library and ORBIT](rhythm-studies.md) and the three demo projects.
 
 ## Studio
 
@@ -18,7 +18,7 @@ Press **Play** to hear Acid Bloom. The initial preview is silent. Both views use
 
 ## Presets and sessions
 
-Save your work before changing presets. Each preset replaces the tracks, effects, chords and temporary drone scenes. The three musical presets start playing on selection. Use the command to restart a preset from scratch.
+Save your work before changing presets. Each preset replaces the tracks, effects, chords and temporary drone scenes. In Studio, open **Library → Starters**, select a mix and press **Play mix** or **Start empty**. A genre opens its own style list and two named variations. The commands below immediately load a starter from scratch.
 
 | Preset | Command | Tempo | Arrangement |
 | --- | --- | --- | --- |
