@@ -106,6 +106,8 @@ A 256-sample block at 22,050 Hz lasts about 11.61 ms. Target a worst service tim
 
 The native renderer and WebAssembly share the step scheduler, pitch resolver, oscillator and effects code. The device uses the mono mix. The browser combines the mid and side signals for stereo playback. `make check` builds the offline simulator, renders Night Garden and tests both views in Chromium. The integration test imports a slot captured with the published 0.4.0 browser bundle (`tests/acid-v04.b64`, Acid Bloom with resonance 84), edits notes and locks, exercises history, plays two sections, validates MIDI events and WAV length, and imports the downloaded project.
 
+The WebAssembly suite stores and reloads 64 distinct patterns, checks the song and project limits, then stresses the stereo effects at 22.05, 44.1, 48 and 96 kHz. A separate browser check used a simulated MIDI input for note launch, CC7 and stop. A physical MIDI controller and the Cardputer's actual speaker and flash remain on the [hardware checklist](../PROJECT.md#roadmap).
+
 Run `node simulator/demo.mjs` after `make simulator` to reproduce `build/night-garden.seed`, `build/night-garden.wav` and `build/night-garden.mid`. The release bundles these with the two native renders in `demos.zip`. [Studio manual](studio.md)
 
 ## Session storage

@@ -2,12 +2,14 @@
 
 [Install and verify](docs/install.md) · [Roadmap](PROJECT.md#roadmap)
 
-## Unreleased
+## 0.5.0
 
 - [Studio](docs/studio.md) adds five workspaces, a piano roll, velocity, gate, probability, swing, signed microtiming and 128 parameter locks per mix.
 - The shared engine adds 909-style drums, paired oscillators, envelopes, filter modes, LFO, PWM, FM, three-band EQ, compression, ducking and master effects. The browser has stereo output. Firmware retains the mono speaker path.
 - Studio stores 64 pattern snapshots, up to 64 song sections, 16 local timbres and 32 recent edits. Launch pads with Web MIDI and export editable projects, stereo WAV or MIDI.
 - The release includes Night Garden and two native demos. The new loader accepts 0.4 sessions. Physical performance, flash capacity and external MIDI hardware remain unverified.
+
+[Release notes](downloads/v0.5.0/README.md) · [Checksums](downloads/v0.5.0/SHA256SUMS.txt) · [Downloads](https://github.com/mdmarinato/littleseed/releases/tag/v0.5.0)
 
 ## 0.4.0
 
