@@ -1,6 +1,7 @@
 #include "emulator.h"
 #include "terminal.h"
 #include "pitch.h"
+#include "library.h"
 
 #include <Arduino.h>
 #include <HWCDC.h>
@@ -131,6 +132,7 @@ void writeHardwareReport(const char* text, unsigned length) {
 
 void runEmulator(Terminal& terminal) {
     SerialLine line;
+    Player player;
     StartupPrompt startup;
     Reply reply = Reply::Empty;
     uint32_t nextBlock = micros();
@@ -145,7 +147,7 @@ void runEmulator(Terminal& terminal) {
                 continue;
             }
             const bool stopped = !terminal.status().running;
-            reply = line.tooLong ? Reply::LineTooLong : terminal.submit(line.text);
+            reply = line.tooLong ? Reply::LineTooLong : player.submit(terminal, line.text);
             if (reply == Reply::Grooves) {
                 const auto recipes = terminal.grooveList();
                 for (const auto& row : recipes.rows) Serial0.println(row);
@@ -158,7 +160,7 @@ void runEmulator(Terminal& terminal) {
             if (now - nextBlock > blockMicros * 4) nextBlock = now;
             const bool waiting = terminal.droneWaiting();
             int16_t samples[blockSize];
-            for (auto& value : samples) value = static_cast<int16_t>(terminal.sample() * 32767);
+            player.render(terminal, samples);
             audio(Serial0, samples);
             if (waiting && !terminal.droneWaiting()) reply = Reply::DroneStarted;
             nextBlock += blockMicros;

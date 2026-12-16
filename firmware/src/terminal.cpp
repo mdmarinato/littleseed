@@ -1556,6 +1556,115 @@ void Terminal::clearStudio() {
     side_ = kickFollower_ = 0;
 }
 
+#ifndef __wasm__
+// A map walks active hits in playing order. Parse and preflight the whole
+// operation before mutating any steps, including the shared lock budget.
+Reply Terminal::rhythmCommand(Input& input, unsigned kind) {
+    unsigned ch;
+    if (!input.number(ch, mixerChannels) || !ch) return Reply::StudioArguments;
+    auto find = [&](unsigned channel) {
+        unsigned slot = 0;
+        while (slot < slotCount && tracks_[slot].channel != channel) ++slot;
+        return slot;
+    };
+    unsigned slot = find(ch);
+    if (slot == slotCount) return Reply::TrackRequired;
+    if (kind != 0) {
+        unsigned cycle;
+        uint64_t steps = 0;
+        if (kind == 1) {
+            if (!input.number(cycle, 64) || !cycle) return Reply::StudioArguments;
+            while (!input.end()) {
+                unsigned pos;
+                if (!input.number(pos, cycle) || !pos) return Reply::StudioArguments;
+                steps |= uint64_t{1} << (pos - 1);
+            }
+            if (!steps) return Reply::StudioArguments;
+        } else {
+            const auto& source = tracks_[slot];
+            cycle = source.cycle;
+            unsigned delay, dest;
+            if (!input.number(dest, mixerChannels) || !dest || dest == ch ||
+                !input.number(delay, cycle - 1) || !input.end()) return Reply::StudioArguments;
+            slot = find(dest);
+            if (slot == slotCount) return Reply::TrackRequired;
+            for (unsigned i = 0; i < cycle; ++i)
+                if (source.steps & (uint64_t{1} << i)) steps |= uint64_t{1} << ((i + delay) % cycle);
+        }
+        auto& track = tracks_[slot];
+        track.steps = steps;
+        track.cycle = cycle;
+        track.heldStep %= cycle;
+        track.grooveId = 0;
+        track.followsKit = false;
+        track.pattern = Manual;
+        onsetDelay_[slot] = earlyDelay_[slot] = 0;
+        return Reply::Updated;
+    }
+
+    enum Field { Velocity, Gate, Chance, Note, Shift, Milliseconds, Parameter };
+    const auto field = input.word("velocity") ? Velocity : input.word("gate") ? Gate :
+        input.word("chance") ? Chance : input.word("note") ? Note : input.word("shift") ? Shift :
+        input.word("ms") ? Milliseconds : Parameter;
+    unsigned param = 0;
+    if (field == Parameter) {
+        if (input.word("position")) param = Width;
+        else while (param < ParamCount && !input.word(parameterNames[param])) ++param;
+        if (param == ParamCount) return Reply::StudioArguments;
+    }
+    uint8_t values[64]{};
+    unsigned count = 0;
+    while (!input.end()) {
+        if (count == 64) return Reply::StudioArguments;
+        unsigned value;
+        if (field == Shift || field == Milliseconds) {
+            const bool negative = input.take("-");
+            if (!negative) input.take("+");
+            if (!input.number(value, 200)) return Reply::StudioArguments;
+            if (field == Milliseconds) value = (value * bpm_ + 75) / 150;
+            if (value > 49) return Reply::StudioArguments;
+            value = negative ? 50 - value : 50 + value;
+        } else if (field == Note) {
+            if (!input.namedNote(value) && !input.number(value, 127)) return Reply::StudioArguments;
+        } else if (field == Parameter && input.word("off")) value = 255;
+        else if (!input.number(value, field == Parameter ? paramMax(param) : 100)) return Reply::StudioArguments;
+        values[count++] = value;
+    }
+    const auto& track = tracks_[slot];
+    if (!count || !track.steps) return Reply::StudioArguments;
+    unsigned hits = 0;
+    for (unsigned i = 0; i < track.cycle; ++i) hits += (track.steps >> i) & 1;
+    if (count > hits) return Reply::StudioArguments;
+    if (field == Parameter) {
+        // Stage only the locks. Copying all Studio data here would use
+        // several kilobytes on the audio task stack.
+        unsigned needed = studio_.count;
+        for (unsigned i = 0; i < studio_.count; ++i) {
+            const auto& lock = studio_.locks[i];
+            if (lock.channel == ch && lock.param == param && ((track.steps >> lock.step) & 1)) --needed;
+        }
+        for (unsigned i = 0; i < hits; ++i) needed += values[i % count] != 255;
+        if (needed > StudioData::capacity) return Reply::LocksFull;
+        unsigned index = 0;
+        for (unsigned i = 0; i < track.cycle; ++i)
+            if (((track.steps >> i) & 1) && values[index++ % count] == 255) studio_.lock(ch, i, param, 255);
+    }
+    unsigned index = 0;
+    for (unsigned i = 0; i < track.cycle; ++i) {
+        if (!((track.steps >> i) & 1)) continue;
+        auto& step = studio_.lanes[ch - 1].steps[i];
+        const auto value = values[index++ % count];
+        if (field == Velocity) step.velocity = value;
+        else if (field == Gate) step.gate = value;
+        else if (field == Chance) step.chance = value;
+        else if (field == Note) step.note = value;
+        else if (field == Parameter) studio_.lock(ch, i, param, value);
+        else step.shift = value;
+    }
+    return Reply::Updated;
+}
+#endif
+
 Reply Terminal::studioCommand(Input& input, unsigned kind) {
     unsigned ch, pos = 0, value = 0;
     if (kind == 3) {
@@ -1641,6 +1750,17 @@ Reply Terminal::submit(const char* line) {
     }
 
     Input input(line);
+#ifndef __wasm__
+    if (input.word("map")) return rhythmCommand(input, 0);
+    if (input.word("rhythm")) return rhythmCommand(input, 1);
+    if (input.word("answer")) return rhythmCommand(input, 2);
+    if (input.word("sample")) {
+        if (input.word("builtin") && input.end()) sampler_.builtin();
+        else if (input.word("capture") && input.end() && status().running) sampler_.record();
+        else return Reply::StudioArguments;
+        return Reply::Updated;
+    }
+#endif
     if (input.word("hit")) return studioCommand(input, 0);
     if (input.word("lock")) return studioCommand(input, 1);
     if (input.word("patch")) return studioCommand(input, 2);
@@ -2272,6 +2392,10 @@ void Terminal::trigger(unsigned layer, unsigned step) {
             voice.locked |= 1u << item.param;
         }
     }
+#ifndef __wasm__
+    ++pulses_[track.channel - 1];
+    for (auto& cursor : voice.cursor) cursor = 0;
+#endif
     voice.velocity = hit.velocity * 0.01f;
     const unsigned duration = stepPeriod_ / (bpm_ * 4);
     voice.gate = hit.gate ? hit.gate * duration / 100 :
@@ -2598,6 +2722,11 @@ float Terminal::layerSample(unsigned layer) {
                 oscillator += gain * sine(partial - static_cast<unsigned>(partial));
             }
         }
+#ifndef __wasm__
+        if (v[Osc] >= 6) {
+            oscillator = sampler_.play(v[Osc] == 6, v[Width], voice.cursor[i], increment, rate_);
+        } else
+#endif
         if (v[Osc] || v[Blend] || v[FM]) {
             const float other = voice.secondary[i];
             const float width = 0.5f + 0.43f * limited((v[Width] * 0.02f - 1) + (v[Target] == 3 ? dsp.mod : 0));
@@ -2833,6 +2962,9 @@ float Terminal::mix(const float (&inputs)[slotCount], float droneSignal) {
     const float margin = 1 - 0.005f * studio_.bus[Limit] - magnitude(output);
     if (magnitude(side_) > margin) side_ = side_ < 0 ? -margin : margin;
     masterPeak_ = peak(masterPeak_, magnitude(output) + magnitude(side_));
+#ifndef __wasm__
+    sampler_.capture(output);
+#endif
     return output;
 }
 

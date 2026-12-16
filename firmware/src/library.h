@@ -1,0 +1,125 @@
+#pragma once
+#include "session.h"
+#include <cstring>
+
+namespace seed {
+struct Scene {
+    const char* title;
+    const char* variation;
+    unsigned bpm, bars, size;
+    const char* data;
+};
+inline constexpr Scene scenes[] = {
+#include "factory_data.h"
+};
+struct Collection { const char *command, *title; unsigned offset, count; };
+inline constexpr Collection collections[] = {
+    {"genre", "GENRES", 0, 60}, {"study", "STUDIES", 60, 32}, {"cross", "CROSS", 92, 12}
+};
+static_assert(sizeof scenes / sizeof *scenes == 104);
+constexpr unsigned noScene = 104;
+
+inline int collection(const char*& line) {
+    for (unsigned i = 0; i < 3; ++i) {
+        const auto& bank = collections[i];
+        unsigned n = std::strlen(bank.command);
+        if (!std::strncmp(line, bank.command, n) && (line[n] == ' ' || !line[n])) {
+            line += n;
+            while (*line == ' ') ++line;
+            return i;
+        }
+    }
+    return -1;
+}
+inline unsigned address(const Collection& bank, const char*& text) {
+    char row = *text;
+    if (row >= 'a' && row <= 'h') row -= 'a' - 'A';
+    if (row < 'A' || row > 'H' || text[1] < '1' || text[1] > '8' || (text[2] && text[2] != ' ')) return noScene;
+    const unsigned index = (row - 'A') * 8 + (text[1] - '1');
+    text += 2;
+    while (*text == ' ') ++text;
+    return index < bank.count ? bank.offset + index : noScene;
+}
+
+// The hardware and UART bridge share one transport, including the exact
+// sample boundary between scenes. Only the audio task touches this object.
+class Player {
+public:
+    unsigned current = noScene;
+    void clear() { count_ = 0; current = noScene; }
+    Reply submit(Terminal& engine, const char* text) {
+        const bool chain = !std::strncmp(text, "chain ", 6);
+        if (chain) text += 6;
+        const int id = collection(text);
+        if (id < 0) {
+            if (chain) return Reply::StudioArguments;
+            const auto reply = engine.submit(text);
+            if (reply == Reply::Stopped || reply == Reply::Cleared || reply == Reply::PresetStarted ||
+                !std::strcmp(text, "preset empty")) clear();
+            return reply;
+        }
+        const auto& bank = collections[id];
+        uint8_t order[64];
+        unsigned count = 0;
+        if (chain && !*text) {
+            for (unsigned i = 0; i < bank.count; ++i) order[count++] = bank.offset + i;
+        }
+        while (*text) {
+            const unsigned which = address(bank, text);
+            if (which == noScene || count == sizeof order || (count && !chain)) return Reply::StudioArguments;
+            order[count++] = which;
+        }
+        if (!count || !launch(engine, order[0])) return Reply::StudioArguments;
+        std::memcpy(order_, order, count);
+        index_ = 0;
+        count_ = chain ? count : 0;
+        return Reply::PresetStarted;
+    }
+    template<unsigned N>
+    void render(Terminal& engine, int16_t (&samples)[N]) {
+        unsigned pos = 0;
+        while (pos < N) {
+            const unsigned left = count_ ? engine.untilBar() : 0;
+            const unsigned frames = left && left < N - pos ? left : N - pos;
+            const bool next = left && left == frames && engine.status().bar >= scenes[current].bars;
+            for (unsigned j = 0; j < frames; ++j) samples[pos++] = static_cast<int16_t>(engine.sample() * 32767);
+            if (next && (++index_ == count_ || !launch(engine, order_[index_]))) {
+                engine.submit("stop");
+                clear();
+            }
+        }
+    }
+private:
+    bool launch(Terminal& engine, unsigned id) {
+        const auto& scene = scenes[id];
+        if (!Session::loadBytes(engine, reinterpret_cast<const uint8_t*>(scene.data), scene.size)) return false;
+        current = id;
+        return engine.submit("play") == Reply::Resumed;
+    }
+    unsigned count_ = 0, index_ = 0;
+    uint8_t order_[64]{};
+};
+
+inline bool gateAt(const ChannelStatus& t, unsigned step) {
+    return ((step < 32 ? t.stepsLow : t.stepsHigh) >> (step % 32)) & 1;
+}
+inline unsigned rhythmLength(const ChannelStatus& t) {
+    if (!t.stepsLow && !t.stepsHigh) return t.cycle;
+    for (unsigned n = 1; n < t.cycle; ++n) {
+        if (t.cycle % n) continue;
+        unsigned i = n;
+        while (i < t.cycle && gateAt(t,i) == gateAt(t,i%n)) ++i;
+        if (i == t.cycle) return n;
+    }
+    return t.cycle;
+}
+inline uint64_t extendPeriod(uint64_t period, unsigned steps) {
+    uint64_t a = period, b = steps;
+    while (b) {
+        const auto rest = a % b;
+        a = b;
+        b = rest;
+    }
+    return period / a * steps;
+}
+} // namespace seed

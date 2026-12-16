@@ -1,5 +1,9 @@
 # References and credits
 
+## Listening exercises
+
+[Sixteen linked studies](rhythm-studies.md#compare-the-studies) document the source, cue, observation and adaptation for each video. The firmware uses original synthesis and a generated vowel. For repeatable edits, see [the command recipes](cardputer-library.md#try-each-of-the-sixteen-techniques).
+
 ## Rhythm transcriptions
 
 Keep source screenshots and archives outside the repository. Record English source metadata, `studies`, `metric_plan`, variants and uncertainties in the JSON. Use zero-based steps within each visible bar, with `null` for unknowns. Casepeat uses zero-based steps across the full loop. Regenerate the C++ reference tables with `python3 tools/generate-references.py` and verify with `--check`. [Casepeat Subculture](../data/references/casepeat_subculture_midi_database.json) · [Rhythm studies I](../data/references/rhythm-studies-01.json) · [Rhythm studies II](../data/references/rhythm-studies-02.json)

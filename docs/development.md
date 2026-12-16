@@ -33,6 +33,12 @@ make test demo
 
 Edit the rhythm data under `data/references/` and regenerate its tables with `python3 tools/generate-references.py`. Regenerate the numbered pattern and drone banks with `python3 tools/generate-patterns.py`. Both scripts support `--check`. Run `python3 .github/check-references.py` to verify local Markdown links. [Reference notes](references.md)
 
+## Native library
+
+The host C++17 compiler builds [the score compiler](../tools/factory.cpp) against the same engine as the firmware. `make build/factory_data.h` converts the scores to checked v2 sessions. The Arduino script runs this automatically and copies the generated header into the sketch. A firmware-only build requires Make and the host compiler in addition to the Arduino tools. Node and the browser are unnecessary for that build.
+
+`make test` renders every hardware scene at 22.05 kHz, checks the difference between A and B, tests chain boundaries, validates invalid edits and writes `build/library.bin`. The last step of `make check` verifies 96 records against the Studio engine and builds the portable genre, study and crossover projects. The extra eight studies use native features and stay in firmware.
+
 ## Cardputer ADV firmware
 
 Use Arduino CLI 1.4.1, Espressif Arduino core 3.3.10, M5GFX 0.2.21, M5Unified 0.2.11 and M5Cardputer 1.2.0. Set `ARDUINO_CLI` to the executable if it is outside your path. Use `./tools/build-arduino.sh --libraries /path/to/libraries` if the libraries are outside the Arduino sketchbook. [Installation commands](../.github/workflows/ci.yml)
@@ -54,7 +60,7 @@ python3 -m server.run --qemu ./qemu-cardputer-linux-x86-64/bin/qemu-system-xtens
 
 For a release download, extract `flash-profile.zip` and pass the extracted `flash-profile/` directory to `--profile`. Open the runner at `http://127.0.0.1:3003/` and load `littleseed.bin` as **Application**. Press **Enter** using the virtual **ok** key, then submit `kick1 808 techno4; kick2 sub techno4` under **Serial command**. Try `kick2 pause` and `kick2 play`, then press **G0** to stop. USB Serial/JTAG carries commands and 22.05 kHz mono PCM. For stock QEMU, launch without `--cardputer` and use `--console uart0`. [Archived Windows walkthrough](https://github.com/mdmarinato/littleseed/blob/v0.0.3-beta/PROJECT.md#windows-setup-for-adv-emu)
 
-From the littleseed checkout, test the firmware over both USB Serial/JTAG and UART0. The check boots the application, starts two kicks, checks the prompt and PCM, pauses and resumes playback, adds a drone, and stops the mix. The USB Serial/JTAG test also writes two tracks to emulated NVS, clears the mix, reloads it and checks both the display and PCM. Both paths also launch Acid Bloom, apply a step lock, confirm PCM and check for unexpected resets and guest assertions. Use `--qemu /path/to/qemu-system-xtensa` if the patched binary is outside the runner directory.
+From the littleseed checkout, test the firmware over both USB Serial/JTAG and UART0. The check boots the application, starts two kicks, checks the prompt and PCM, pauses and resumes playback, adds a drone, and stops the mix. The USB Serial/JTAG test also writes two tracks to emulated NVS, clears the mix, reloads it and checks both the display and PCM. Both paths also launch Acid Bloom, apply a step lock, confirm PCM and check for unexpected resets and guest assertions. The check also plays a granular study, edits the position map and launches a crossover chain on both paths. The USB test verifies the ORBIT, Timeline and library views. Add `--screenshots build/lcd` to retain the native panel frames. Use `--qemu /path/to/qemu-system-xtensa` if the patched binary is outside the runner directory.
 
 ```sh
 python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.6
@@ -108,7 +114,7 @@ The native renderer and WebAssembly share the step scheduler, pitch resolver, os
 
 The WebAssembly suite stores and reloads 64 distinct patterns, checks the song and project limits, then stresses the stereo effects at 22.05, 44.1, 48 and 96 kHz. A separate browser check used a simulated MIDI input for note launch, CC7 and stop. A physical MIDI controller and the Cardputer's actual speaker and flash remain on the [hardware checklist](../PROJECT.md#roadmap).
 
-Run `node simulator/demo.mjs` after `make simulator` to reproduce `build/night-garden.seed`, `build/night-garden.wav` and `build/night-garden.mid`. The release bundles these with the two native renders in `demos.zip`. [Studio manual](studio.md)
+Run `node simulator/demo.mjs` after `make simulator` to reproduce `build/night-garden.seed`, `build/night-garden.wav` and `build/night-garden.mid`. The release bundles these with the two native renders and the three portable banks in `demos.zip`. [Studio manual](studio.md)
 
 ## Session storage
 

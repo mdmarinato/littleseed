@@ -21,7 +21,10 @@ def main():
     parser.add_argument("--qemu", type=Path, help="Override the QEMU executable")
     parser.add_argument("--build-dir", type=Path, default=Path(__file__).resolve().parents[1] / "build",
                         help="Directory containing littleseed.bin and flash-profile/ (default: build/)")
+    parser.add_argument("--screenshots", type=Path, help="Save native LCD frames in PPM format")
     args = parser.parse_args()
+    if args.screenshots:
+        args.screenshots.mkdir(parents=True, exist_ok=True)
     root = args.adv_emu.resolve()
     sys.path.insert(0, str(root))
 
@@ -153,9 +156,49 @@ def main():
                 wait_for(lambda: session.state()["lcd"][2] == "Session updated", "Lock rejected")
             cursor = session.state()["audioCursor"]
             wait_for(lambda: has_audio(session.state(cursor)), "Edited preset did not produce PCM")
+            session.input(b"study d2\n")
+            if native:
+                wait_for(lambda: row_has_text(session.monitor(lcd), 59), "Grain study did not load")
+            else:
+                wait_for(lambda: "136 BPM" in session.state()["lcd"][1], "Grain study did not load")
+            session.input(b"map 5 position 4 81 30 70\n")
+            cursor = session.state()["audioCursor"]
+            wait_for(lambda: has_audio(session.state(cursor)), "No audio from edited study")
+            if native:
+                def snapshot(name, pixels):
+                    if args.screenshots:
+                        (args.screenshots / (name + ".ppm")).write_bytes(b"P6\n240 135\n255\n" + pixels)
+
+                def view(name, visible):
+                    def ready():
+                        frame = session.monitor(lcd)
+                        return frame if visible(frame) else None
+                    pixels = wait_for(ready, name + " screen did not appear")
+                    snapshot(name, pixels)
+
+                session.input(b"study a8\n")
+                session.input(b"orbit\n")
+                def lit(pixels, x, y):
+                    offset = (240*y+x)*3
+                    return pixels[offset:offset+3] != pixels[240*y*3:240*y*3+3]
+
+                view("orbit", lambda p: row_has_text(p, 4, 126, 194) and
+                     sum(lit(p, x, 60) for x in range(50, 73)) > 12 and row_has_text(p, 108, 126, 184))
+                session.monitor(lambda directory: native_key(directory, "t"))
+                view("timeline", lambda p: row_has_text(p, 4, 5, 35) and
+                     any(all(lit(p, x, y) for y in range(19, 58)) for x in range(98, 101)))
+                session.input(b"study\n")
+                view("library", lambda p: row_has_text(p, 26, 6, 60) and
+                     any(all(lit(p, x, y) for x in range(10, 230)) for y in range(18, 22)))
+                session.input(b"back\n")
+            session.input(b"chain cross b3 b4\n")
+            if not native:
+                wait_for(lambda: "172 BPM" in session.state()["lcd"][1], "Crossover chain did not load")
+            cursor = session.state()["audioCursor"]
+            wait_for(lambda: has_audio(session.state(cursor)), "Crossover produced no PCM")
             state = session.state()
             assert state["running"] and state["romBoots"] == 1 and state["guestAssertions"] == 0
-            print(f"{transport}: fixed prompt, PCM, pause, resume, stop and Acid step lock verified")
+            print(f"{transport}: fixed prompt, PCM, pause, resume, stop, Acid lock, study mapping and crossover PCM verified")
         except Exception:
             print(session.state()["serial"], file=sys.stderr)
             raise

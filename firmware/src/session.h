@@ -14,6 +14,7 @@ public:
     bool restoreKeys(Hotkeys& keys);
     bool save(Terminal& engine);
     bool load(Terminal& engine);
+    static bool loadBytes(Terminal& engine, const uint8_t* bytes, unsigned size);
 private:
     struct Cursor;
     static void bindings(Cursor& c, Hotkeys* keys);

@@ -13,6 +13,7 @@
 #include "pitch.h"
 #include "native_panel.h"
 #include "command_help.h"
+#include "visuals.h"
 
 // The UART runner parses full command batches on the Arduino loop task.
 SET_LOOP_TASK_STACK_SIZE(16384);
@@ -42,10 +43,12 @@ struct ScreenState {
     seed::DroneStatus drone;
     seed::KeyStatus key;
     seed::GrooveList grooves{};
+    seed::VisualState visual{};
 };
 
 seed::Terminal terminal(sampleRate);
 seed::StartupPrompt startup;
+seed::Visuals visuals;
 seed::Hotkeys hotkeys;
 QueueHandle_t commands;
 QueueHandle_t screenStates;
@@ -87,6 +90,7 @@ void play(void*) {
     unsigned revision = 0;
     auto reply = seed::Reply::Empty;
     uint32_t nextBlock = micros();
+    seed::Player player;
     seed::GrooveList recipes;
     seed::AudioStats stats;
 
@@ -102,17 +106,19 @@ void play(void*) {
         while (xQueueReceive(commands, &command, 0) == pdTRUE) {
             if (command.transfer != Transfer::None) {
                 const bool success = command.transfer == Transfer::Save ? sessionSlot.save(terminal) : sessionSlot.load(terminal);
+                if (success && command.transfer == Transfer::Load) player.clear();
                 xQueueOverwrite(slotResults, &success);
                 reply = seed::Reply::Empty;
                 ++revision;
                 continue;
             }
-            reply = terminal.submit(command.line);
+            reply = player.submit(terminal,command.line);
             if (reply == seed::Reply::Grooves) recipes = terminal.grooveList();
             ++revision;
         }
         if (emulated && !terminal.status().running) {
             ScreenState state{terminal.status(), reply, revision, terminal.mixerStatus(), terminal.droneStatus(), terminal.keyStatus(), recipes};
+            state.visual.update(terminal,player);
             xQueueOverwrite(screenStates, &state);
             nextBlock = micros();
             vTaskDelay(1);
@@ -129,7 +135,7 @@ void play(void*) {
         }
         auto& block = buffers[slot];
         const bool waiting = terminal.droneWaiting();
-        for (auto& value : block) value = static_cast<int16_t>(terminal.sample() * 32767);
+        player.render(terminal,block);
         if (waiting && !terminal.droneWaiting()) {
             reply = seed::Reply::DroneStarted;
             ++revision;
@@ -144,6 +150,7 @@ void play(void*) {
             if (accepted) slot = (slot + 1) % 3;
         }
         ScreenState state{terminal.status(), reply, revision, terminal.mixerStatus(), terminal.droneStatus(), terminal.keyStatus(), recipes};
+        state.visual.update(terminal,player);
         xQueueOverwrite(screenStates, &state);
         if (emulated) {
             // A slow QEMU host can miss every PCM deadline. Let the lower-priority
@@ -236,6 +243,13 @@ void erase() {
 void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned helpPage) {
     canvas.fillScreen(0x0861);
     canvas.setTextSize(1);
+    auto* display = emulated ? static_cast<lgfx::LGFX_Device*>(&nativePanel) : &M5Cardputer.Display;
+    if (visuals.page != seed::Visuals::Console) {
+        visuals.draw(canvas,state.visual,state.status,state.mixer,millis());
+        if (busy) { canvas.setCursor(8,124); canvas.print("Queue busy"); }
+        canvas.pushSprite(display,0,0);
+        return;
+    }
     canvas.setTextColor(0xbfed);
     canvas.setCursor(8, promptY);
     canvas.print(">");
@@ -254,6 +268,12 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
     if (busy) canvas.print("Audio queue busy. Try again.");
     else if (padFeedback && !hotkeys.isListing(padFeedback)) canvas.print(padFeedback);
     else if (state.revision && state.reply != seed::Reply::Stopped) canvas.print(seed::message(state.reply));
+    canvas.setCursor(8, 59);
+    if (state.visual.capture) canvas.print("Recording post-mix...");
+    else if (state.visual.take) canvas.print("Sampler: captured mix");
+    else if (state.visual.current != seed::noScene) {
+        canvas.printf("%s %c",seed::scenes[state.visual.current].title,'A'+state.visual.current%2);
+    } else if (startup.ready() && !state.status.running) canvas.print("Enter: library   orbit   timeline");
     canvas.setCursor(8, 72);
     canvas.setTextColor(0xdedb);
     if (state.reply == seed::Reply::Help && !hotkeys.isListing(padFeedback)) {
@@ -310,7 +330,7 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
         } else {
             canvas.print("Enter to start");
             canvas.setCursor(8, 87);
-            canvas.print("Try preset acid, house or dusk");
+            canvas.print("Then Enter again for the library");
         }
         unsigned row = 0;
         if (status.running || status.paused) {
@@ -341,7 +361,6 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
             else if (status.running) canvas.printf("Bar %u Beat %u", status.bar, status.beat);
         }
     }
-    auto* display = emulated ? static_cast<lgfx::LGFX_Device*>(&nativePanel) : &M5Cardputer.Display;
     canvas.pushSprite(display, 0, 0);
 }
 
@@ -350,6 +369,12 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
         const auto reply = startup.submit(text);
         feedback = startup.ready() ? nullptr : seed::message(reply);
         setLine(startup.ready() ? "" : seed::startCommand);
+        return;
+    }
+    if (visuals.open(text)) {
+        feedback = nullptr;
+        busy = false;
+        setLine("");
         return;
     }
     if (!std::strncmp(text, "save ", 5) || !std::strncmp(text, "load ", 5)) {
@@ -463,18 +488,68 @@ void loop() {
             padFeedback = nullptr;
         }
         previousToggle = toggle;
-        if (triggerPad) {
-            if (match.execute && keyCount == 1 && (chord[0] == '=' || chord[0] == '-')) {
+        const bool enter = keys.enter && !previousEnter;
+        if (visuals.page != seed::Visuals::Console) {
+            char key = enter ? '\n' : 0;
+            if (keys.backspace && !previousBackspace) key = 'q';
+            if (!toggle && !modifiers) {
+                for (char word : keys.word)
+                    if (!std::strchr(previousWord, word)) key = word;
+                if (key) {
+                    const char* action = visuals.key(key,screen.status,screen.mixer);
+                    if (action) queueBusy = !queue(action);
+                    padFeedback = nullptr;
+                    feedbackSince = millis();
+                }
+            } else if (triggerPad && match.execute && (chord[0] == '=' || chord[0] == '-')) {
                 queueBusy = !queue(match.command);
-                padFeedback = nullptr;
-            } else {
-                setLine(match.command);
-                padFeedback = "Hotkey loaded";
+                padHeld = true;
             }
-            padHeld = true;
-        } else if (!padHeld && !toggle) {
-            for (char character : keys.word) {
-                if (character >= 32 && character <= 126 && !std::strchr(previousWord, character)) put(character);
+        } else if (enter && startup.ready() && !length) {
+            visuals.page = seed::Visuals::Library;
+        } else {
+            if (triggerPad) {
+                if (match.execute && keyCount == 1 && (chord[0] == '=' || chord[0] == '-')) {
+                    queueBusy = !queue(match.command);
+                    padFeedback = nullptr;
+                } else {
+                    setLine(match.command);
+                    padFeedback = "Hotkey loaded";
+                }
+                padHeld = true;
+            } else if (!padHeld && !toggle) {
+                for (char character : keys.word) {
+                    if (character >= 32 && character <= 126 && !std::strchr(previousWord, character)) put(character);
+                }
+            }
+            if (keys.backspace && !previousBackspace) erase();
+            if (keys.tab && !previousTab && startup.ready() && cursor == length && seed::completeCommand(line)) {
+                length = cursor = std::strlen(line);
+            }
+            if (keys.up && !previousUp) {
+                if (!length && hotkeys.isListing(padFeedback)) {
+                    helpPage = (helpPage + 2) % 3;
+                } else if (!length && screen.reply == seed::Reply::Tracks) {
+                    helpPage = (helpPage + 1) % 2;
+                } else if (!length && screen.reply == seed::Reply::Help) {
+                    helpPage = (helpPage + seed::helpPageCount - 1) % seed::helpPageCount;
+                } else recall(true);
+            }
+            if (keys.down && !previousDown) {
+                if (!length && hotkeys.isListing(padFeedback)) {
+                    helpPage = (helpPage + 1) % 3;
+                } else if (!length && screen.reply == seed::Reply::Tracks) {
+                    helpPage = (helpPage + 1) % 2;
+                } else if (!length && screen.reply == seed::Reply::Help) {
+                    helpPage = (helpPage + 1) % seed::helpPageCount;
+                } else recall(false);
+            }
+            if (keys.left && !previousLeft && cursor) --cursor;
+            if (keys.right && !previousRight && cursor < length) ++cursor;
+            if (((keys.enter && !previousEnter) || (triggerPad && match.execute && chord[0] != '=' && chord[0] != '-')) && length) {
+                submitLine(line, queueBusy, padFeedback);
+                feedbackSince = millis();
+                if (hotkeys.isListing(padFeedback)) helpPage = 0;
             }
         }
         if (!keyCount) padHeld = false;
@@ -482,36 +557,7 @@ void loop() {
         for (unsigned i = 0; i < count; ++i) previousWord[i] = keys.word[i];
         previousWord[count] = '\0';
 
-        if (keys.backspace && !previousBackspace) erase();
-        if (keys.tab && !previousTab && startup.ready() && cursor == length && seed::completeCommand(line)) {
-            length = cursor = std::strlen(line);
-        }
         previousTab = keys.tab;
-        if (keys.up && !previousUp) {
-            if (!length && hotkeys.isListing(padFeedback)) {
-                helpPage = (helpPage + 2) % 3;
-            } else if (!length && screen.reply == seed::Reply::Tracks) {
-                helpPage = (helpPage + 1) % 2;
-            } else if (!length && screen.reply == seed::Reply::Help) {
-                helpPage = (helpPage + seed::helpPageCount - 1) % seed::helpPageCount;
-            } else recall(true);
-        }
-        if (keys.down && !previousDown) {
-            if (!length && hotkeys.isListing(padFeedback)) {
-                helpPage = (helpPage + 1) % 3;
-            } else if (!length && screen.reply == seed::Reply::Tracks) {
-                helpPage = (helpPage + 1) % 2;
-            } else if (!length && screen.reply == seed::Reply::Help) {
-                helpPage = (helpPage + 1) % seed::helpPageCount;
-            } else recall(false);
-        }
-        if (keys.left && !previousLeft && cursor) --cursor;
-        if (keys.right && !previousRight && cursor < length) ++cursor;
-        if (((keys.enter && !previousEnter) || (triggerPad && match.execute && chord[0] != '=' && chord[0] != '-')) && length) {
-            submitLine(line, queueBusy, padFeedback);
-            feedbackSince = millis();
-            if (hotkeys.isListing(padFeedback)) helpPage = 0;
-        }
         previousEnter = keys.enter;
         previousBackspace = keys.backspace;
         previousUp = keys.up;

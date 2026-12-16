@@ -3,11 +3,12 @@ PYTHON ?= python3
 export SEED_PYTHON ?= $(CURDIR)/build/wasm/bin/python
 CHROMIUM_PATH ?= $(shell command -v google-chrome || command -v chromium || command -v chromium-browser)
 ENGINE = firmware/src/studio.cpp firmware/src/session.cpp firmware/src/terminal.cpp firmware/src/drone.cpp firmware/src/key_analysis.cpp
-CORE = firmware/src/studio.h firmware/src/session.h $(ENGINE) firmware/src/terminal.h firmware/src/drone.h firmware/src/key_analysis.h firmware/src/pitch.h firmware/src/reference_notes.h firmware/src/numbered_patterns.h
+CORE = firmware/src/sampler.h firmware/src/studio.h firmware/src/session.h $(ENGINE) firmware/src/terminal.h firmware/src/drone.h firmware/src/key_analysis.h firmware/src/pitch.h firmware/src/reference_notes.h firmware/src/numbered_patterns.h
 
 .PHONY: test demo firmware setup simulator check check-sources check-simulator
-test: build/terminal-test
+test: build/terminal-test build/library-test
 	./build/terminal-test
+	./build/library-test
 
 setup:
 	$(PYTHON) -m venv build/wasm
@@ -29,6 +30,7 @@ check-simulator: simulator
 	CHROMIUM_PATH="$(CHROMIUM_PATH)" npm --prefix simulator run test:browser
 
 check: check-sources test demo check-simulator
+	node tests/library.mjs
 
 demo: build/render
 	./build/render build/littleseed.wav 24 'preset acid'
@@ -44,3 +46,14 @@ build/render: tools/render.cpp $(CORE)
 
 firmware:
 	./tools/build-arduino.sh
+
+build/factory: tools/factory.cpp $(CORE)
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tools/factory.cpp $(ENGINE) $(LDFLAGS) -o $@
+
+build/factory_data.h: build/factory
+	./build/factory $@.tmp
+	mv $@.tmp $@
+
+build/library-test: tests/library.cpp firmware/src/library.h firmware/src/visuals.h build/factory_data.h $(CORE)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild tests/library.cpp $(ENGINE) $(LDFLAGS) -o $@

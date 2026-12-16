@@ -2,6 +2,10 @@
 
 This guide covers 0.5. [Piano roll, parameter locks, synthesis, mixer, song and live performance](studio.md) · [Previous guide](https://github.com/mdmarinato/littleseed/blob/v0.4.0/docs/commands.md)
 
+## Cardputer performance tools
+
+Open [Library and performance commands](cardputer-library.md) for the 104 native scenes, all sixteen editable exercises, ORBIT, Timeline, sample capture and pad chains. Start with `genre A1`, `study D2` or `cross B4`. The browser uses [Genres and ORBIT](rhythm-studies.md) and the three demo projects.
+
 ## Studio
 
 Press **Play** to hear Acid Bloom. The initial preview is silent. Both views use the same mix, so you can edit a track in Studio, switch to **Cardputer** and continue with commands. To start with a blank terminal, switch to Cardputer before starting Studio.

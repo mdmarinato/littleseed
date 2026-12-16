@@ -1,10 +1,10 @@
 # Rhythm studies and genre library
 
-These features belong to the experimental Studio. The public 0.5.0 bundle can read the exported projects. It does not include the new controls or 808 portamento. [Studio guide](studio.md)
+[Studio](studio.md) and [Cardputer ADV](cardputer-library.md) share 60 genre scenes, 24 exercises and 12 crossover scenes. On the board use `genre`, `study` or `cross` and a pad address. Studio can open the corresponding projects from the demo pack. The last four pairs use the native application. Save any work you want to keep before loading another mix.
 
 ## Choose a mix
 
-Open **Genres**, choose a family and style, and compare **Play A** with **Play B**. Both restart at bar one. Undo restores the previous mix. Stored pads stay in the bank. To keep a variation, use **Song → Store mix** and save the project. The tempo range is a suggestion. The transport still accepts manual BPM changes.
+On the board each row below occupies two pads, starting at A1/A2 and ending at H3/H4. After A7/A8 comes B1/B2. In Studio, open **Genres**, choose a family and style, and compare **Play A** with **Play B**. Both restart at bar one. Undo restores the previous mix. Stored pads stay in the bank. To keep a variation, use **Song → Store mix** and save the project. The tempo range is a suggestion. The transport still accepts manual BPM changes.
 
 | Family | Style | Range | BPM | A | B |
 | --- | --- | --- | --- | --- | --- |
@@ -66,6 +66,23 @@ Save your work first. **ORBIT → Load studies** replaces the mix and bank and o
 | C5 / C6 | [The Producers Classroom](https://www.facebook.com/reel/1457165616297293/) | 00:03–00:12 | The tom plays every third sixteenth against a distorted kick. | Compare four and three steps |
 | C7 / C8 | [Andrew Dysart](https://www.facebook.com/reel/1004999228526002/) | 00:07–00:15 | Alternating closed hats move about 25 ms later at 125 BPM. | Shift only those hits by 21% of a step |
 
+### Four more studies on Cardputer ADV
+
+These exercises use original instruments and an internally generated sample. [Editable recipes for all 16 videos](cardputer-library.md#try-each-of-the-sixteen-techniques)
+
+| Pads | Public source | Cue | Observation | Exercise |
+| --- | --- | --- | --- | --- |
+| D1 / D2 | [Andrew Nitts](https://www.facebook.com/reel/1889150488763394/) | 00:11–00:34 and 00:41–01:07 | A field recording is pitched down six semitones, filtered and ducked. The same C3 repeats as the grain position moves. | Hold pitch at C3 and compare a fixed position with eight moving positions at 136 BPM. |
+| D3 / D4 | [Andrew Nitts](https://www.facebook.com/reel/1551585813692027/) | 00:07–00:40 and 00:45–01:04 | The first slice marker moves over a fixed MIDI pattern. A post-mixer recording preserves the changes for selection. | Compare fixed and changing vowel starts at 145 BPM. Use the capture command to replace the source. |
+| D5 / D6 | [Nick Intime](https://www.facebook.com/reel/1450920573737498/) | 00:01–00:22 | A scrolling arrangement shows melody, ambience, organ and percussion entering at different times over a stable rhythm section. | Add a four-bar lead and shaker at 123 BPM. Follow the gates in Timeline. |
+| D7 / D8 | [Nick Intime](https://www.facebook.com/reel/1141299478697959/) | 00:03–00:09 and 00:14–00:31 | Isolated percussion and filtered organ trade accents. The comparison removes the organ and brings it back under a higher melody. | Keep the percussion and bring in an organ-like pad two steps later at 123 BPM. |
+
+The first two tempo estimates use the strongest nearby autocorrelation peaks in broadband spectral flux at 1 ms resolution, after downmixing to 24 kHz mono. The last two clips show 123 BPM and F minor on screen. Both describe the same track. One shows the arrangement, the other isolates its rhythmic dialogue. The exercises explore the techniques with different material. No recording, plug-in or private correspondence is distributed.
+
+### Putting the techniques together
+
+Use A1–B4 to separate dynamics, note placement and ducking. Try B5–C8 to vary density, phrase length and shuffle. Then keep notes steady and vary the audio source on D1–D4. Finally use D5–D8 to decide when a response should enter. The two new sampler modes are small mono instruments. They do not reproduce the reference plug-ins or store a complete recorded performance.
+
 ### New evidence for older transcriptions
 
 - The full cycle diagram identifies **Andrew Nitts** and specifies noise at one bar, second percussion at two, ride at four and synth at eight. The older screenshot record used a different attribution. The engine currently supports 64 steps per track, so the exercise ends at four bars.
@@ -76,4 +93,4 @@ Save your work first. **ORBIT → Load studies** replaces the mix and bank and o
 
 ### Verification
 
-Run `make check` to exercise the browser, generated references, native audio and WebAssembly. The tests compare all 60 stereo renders, validate the 24 study pads, and exercise mute, undo, phase periods and project playback. Hardware and external MIDI testing remain pending.
+Run `make check` to exercise the browser, generated references, native audio and WebAssembly. The tests compare 60 stereo renders, render all 104 board scenes, compare 96 session records byte for byte across the two implementations and exercise mute, undo, phase periods and project playback. Hardware and external MIDI testing remain pending.

@@ -18,6 +18,20 @@ inline constexpr HelpPage commandHelp[] = {
         {"chords am f c g", "Loop up to eight bars. Use chords off to return to the session key."},
         {"Fn+Space / Alt+Space", "Pause or resume on the board or browser respectively."},
     }},
+#ifndef __wasm__
+    {"Cardputer library", {
+        {"genre A1 / study D8 / cross B4", "Load an editable scene. Save your work first."},
+        {"bank / orbit / timeline", "Open the library or a live view. Q returns to the console."},
+        {"chain study A7 A8", "Play pads in sequence. Omit the pads to hear the full bank."},
+        {"sample capture / sample builtin", "Capture 8192 output samples during playback or restore the vowel."},
+    }},
+    {"Rhythm tools", {
+        {"rhythm 2 12 1 4 7 11", "Set channel 2 to a twelve-step cycle and mark four hits."},
+        {"map 2 velocity 95 40", "Alternate values over active hits. Try gate, note, chance, shift or ms."},
+        {"answer 2 3 2", "Rotate channel 2's pattern by two steps onto channel 3."},
+        {"patch 5 osc 6 / map 5 position 8 76", "Use 6 for grains, 7 for slices. Position controls sample start."},
+    }},
+#endif
     {"Synth and mixer", {
         {"kick1 tune 46 / kick1 decay 70", "Tune, attack, decay and tone accept 0 to 100. Tune centers on 50."},
         {"bass1 resonance 65", "Shape the filter of a 303 bass with resonance from 0 to 100."},

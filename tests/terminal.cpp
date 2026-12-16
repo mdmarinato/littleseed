@@ -821,7 +821,7 @@ void performanceStudio() {
     Terminal mix(48000);
     assert(mix.submit("preset acid") == Reply::PresetStarted);
     assert(mix.submit("bus sync 5") == Reply::StudioArguments);
-    assert(mix.submit("patch 4 osc 6") == Reply::StudioArguments);
+    assert(mix.submit("patch 4 osc 8") == Reply::StudioArguments);
     assert(mix.submit("hit 4 3 note g1") == Reply::Updated);
     uint8_t grid[192];
     mix.piano(4, grid);
