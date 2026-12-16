@@ -541,12 +541,44 @@ void liveKeyDetection() {
     assert(note.droneStatus().scale == seed::Open && note.keyStatus().mode == seed::Uncertain);
 }
 
+void roomResponse() {
+    seed::BusDSP room;
+    uint8_t controls[seed::BusCount]{};
+    controls[seed::Verb] = 80;
+    float spread = 0;
+    for (unsigned i = 0; i < 48000; ++i) {
+        const float mono = room.process(i == 0 ? 1 : 0, 48000, controls);
+        if (i == 0) assert(mono == 1 && room.side == 0);
+        if (i > 40000) assert(std::abs(mono) + std::abs(room.side) < 0.001f);
+        spread += std::abs(room.side);
+    }
+    assert(spread > 0.1f);
+    room.reset();
+    for (unsigned i = 0; i < 4096; ++i)
+        assert(room.process(0, 48000, controls) == 0 && room.side == 0);
+}
+
+void sineQuality() {
+    for (unsigned i=0; i<=4096; ++i) {
+        const float phase = i / 4096.0f;
+        assert(std::abs(seed::sine(phase) + std::cos(6.283185307179586 * phase)) < 0.000001);
+    }
+}
+
 void namedNotes() {
     Terminal notes(rate), a(rate), c(rate);
     assert(notes.submit("tempo(120) && bass(808,steps=(1,5),notes=(a1,c2))") == Reply::Started);
     assert(a.submit("bass(808,note=33,steps=(1))") == Reply::Started);
     assert(c.submit("bass(808,note=c2,steps=(1))") == Reply::Started);
-    for (unsigned i = 0; i < rate / 2; ++i) assert(notes.sample() == a.sample());
+    float last = 0;
+    for (unsigned i = 0; i < rate / 2; ++i) {
+        last = notes.sample();
+        assert(last == a.sample());
+    }
+    // The first two milliseconds include the outgoing A1 to avoid a click.
+    assert(notes.sample() == last);
+    c.sample();
+    for (unsigned i = 1; i < rate/500; ++i) { notes.sample(); c.sample(); }
     for (unsigned i = 0; i < 512; ++i) assert(notes.sample() == c.sample());
     assert(notes.submit("bass(note=a1,notes=(c2))") == Reply::LayerArguments);
     assert(notes.submit("kick(note=a1)") == Reply::KickArguments);
@@ -586,6 +618,7 @@ void sessionHarmony() {
     assert(live.submit("key ( c , major ) && transpose(-12)") == Reply::QueuedBar);
     for (unsigned i = 0; i < rate * 2; ++i) assert(live.sample() == original.sample());
     assert(live.status().queued);
+    for (unsigned i = 0; i < rate/500; ++i) { live.sample(); shifted.sample(); }
     for (unsigned i = 0; i < 512; ++i) assert(live.sample() == shifted.sample());
     assert(!live.status().queued);
 }
@@ -902,6 +935,8 @@ int main() {
     performanceCues();
     dronesAndPads();
     liveKeyDetection();
+    roomResponse();
+    sineQuality();
     namedNotes();
     sessionHarmony();
     std::puts("Terminal: parser, audio, grooves, harmony, mixer, performance cues, drone sessions, and hotkeys passed.");

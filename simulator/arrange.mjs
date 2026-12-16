@@ -119,19 +119,19 @@ export function arrange({snapshot, transport, load, module, notify, command, ana
         await load(await file.text(), 'project');
     });
     $('bounce').onchange = () => { $('duration').hidden = $('bounce').value === 'song'; };
-    for (const format of ['wav','midi']) $(format).onclick = () => protect(async () => {
+    for (const format of ['wav','float','midi']) $(format).onclick = () => protect(async () => {
         if (exporting || (!$('duration').hidden && (!$('bars').value || !$('bars').reportValidity()))) return;
         exporting = true;
-        $('wav').disabled = $('midi').disabled = true;
+        $('wav').disabled = $('float').disabled = $('midi').disabled = true;
         try {
             const parts = $('bounce').value === 'song' ? sequence() : [{bytes:await snapshot(), bars:+$('bars').value}];
             const result = await render(await module(), parts, format, n => notify('Rendering ' + n + '%'));
-            const wav = format === 'wav';
-            download('littleseed.' + (wav ? 'wav' : 'mid'),result,wav ? 'audio/wav' : 'audio/midi');
-            notify(format.toUpperCase() + ' exported');
+            const name = { wav: 'littleseed-24bit-48k.wav', float: 'littleseed-master-32float-48k.wav', midi: 'littleseed.mid' };
+            download(name[format], result, format === 'midi' ? 'audio/midi' : 'audio/wav');
+            notify(({ wav: '24-bit WAV', float: '32-bit float master', midi: 'MIDI' })[format] + ' exported');
         } finally {
             exporting = false;
-            $('wav').disabled = $('midi').disabled = false;
+            $('wav').disabled = $('float').disabled = $('midi').disabled = false;
         }
     });
     const canvas = $('spectrum');

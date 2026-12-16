@@ -3,7 +3,7 @@ PYTHON ?= python3
 export SEED_PYTHON ?= $(CURDIR)/build/wasm/bin/python
 CHROMIUM_PATH ?= $(shell command -v google-chrome || command -v chromium || command -v chromium-browser)
 ENGINE = firmware/src/studio.cpp firmware/src/session.cpp firmware/src/terminal.cpp firmware/src/drone.cpp firmware/src/key_analysis.cpp
-CORE = firmware/src/sampler.h firmware/src/studio.h firmware/src/session.h $(ENGINE) firmware/src/terminal.h firmware/src/drone.h firmware/src/key_analysis.h firmware/src/pitch.h firmware/src/reference_notes.h firmware/src/numbered_patterns.h
+CORE = firmware/src/sound.h firmware/src/sampler.h firmware/src/studio.h firmware/src/session.h $(ENGINE) firmware/src/terminal.h firmware/src/drone.h firmware/src/key_analysis.h firmware/src/pitch.h firmware/src/reference_notes.h firmware/src/numbered_patterns.h
 
 .PHONY: test demo firmware setup simulator check check-sources check-simulator
 test: build/terminal-test build/library-test

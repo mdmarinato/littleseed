@@ -1,4 +1,4 @@
-# littleseed Studio 0.6
+# littleseed Studio 0.7
 
 [Play online](https://mdmarinato.github.io/adv-emu/littleseed/) · [Install](install.md) · [Terminal](commands.md) · [Project status](../PROJECT.md)
 
@@ -9,6 +9,8 @@ The browser Cardputer tab uses WebAssembly. For the native C++ sampler, scene ch
 ## First performance
 
 Press **Play** to start Acid Bloom. Switch between SEQ, SYNTH, MIXER, SONG, LIVE and ORBIT without interrupting playback. **Cardputer** opens the virtual keyboard and display on the same engine. Start in Cardputer before touching Studio if you want a blank terminal.
+
+Open **Library** above the sequencer. Choose **Starters** for Acid Bloom, House Lights, Dusk Drift or an empty session. For a genre, choose **Tech House → Minimal**, then press **A · Short bass** or **B · Extra clicks**. Browsing leaves playback alone. The name above the grid follows the loaded mix. Switching mixes replaces the current tracks and settings. Undo restores the last mix and its name. Save a project to keep your edits.
 
 Try **SONG → Load demo → Play song** for *Night Garden*. The demo replaces your current bank after confirmation. Save a project first. It runs at 124 BPM across four editable patterns.
 
@@ -56,7 +58,7 @@ Each channel has a fader, peak readout in dBFS, mute and solo. Select a strip to
 
 Use **Send** in the selected synth to feed the shared delay. Set delay time in milliseconds or choose a synced division. Feedback and Return control repeats and wet level. The master bus adds distortion, chorus, flanger, reverb and a peak limiter. The limiter value lowers the sample ceiling from full scale toward half scale. Start with low playback volume. Peak readouts use the mixer's percentage meters, so very low levels can round to silence.
 
-Studio and WAV use stereo. Pan creates left/right separation, and chorus adds width. The Cardputer output retains mono playback. The real instrument's timing and headroom still need measurement.
+Studio requests 48 kHz stereo and shows the actual engine rate when audio starts. A browser that rejects 48 kHz can use its default rate. The engine uses floating point for the mix, delay and room reflections. The room return rolls off low frequencies to leave space for the kick and bass. The device or OS may resample the signal. Cardputer ADV plays 16-bit mono at 22.05 kHz. Speaker headroom and sustained performance still need measurement.
 
 ## SONG and LIVE
 
@@ -71,9 +73,11 @@ Studio and WAV use stereo. Pan creates left/right separation, and chorus adds wi
 
 ## Files and storage
 
-- **Save / Load** uses four local slots. Browser slots include the current mix, pattern bank and song. Firmware slots include one mix and hotkeys in NVS. Loading an existing 0.4 session supplies neutral defaults for the new controls. Keep a backup before overwriting a slot. Slots written with the new sampler oscillators require firmware 0.6. Captured audio is temporary.
+- **Save / Load** uses four local slots. Browser slots include the current mix, pattern bank and song. Firmware slots include one mix and hotkeys in NVS. Loading an existing 0.4 session supplies neutral defaults for the new controls. Keep a backup before overwriting a slot. Slots written with the new sampler oscillators require firmware 0.6 or newer. Captured audio is temporary.
 - **Save project** downloads an editable `.seed` JSON file containing the current mix, all stored pads and the song. **Open project** validates session checksums, control ranges and section references before replacing the current mix. Shortcut bindings travel with a mix. Load only projects whose shortcuts you trust.
-- **Export WAV** renders 16-bit stereo PCM at 44.1 kHz in a separate engine. **Export MIDI** writes a type 0 file with tempo events, actual note triggers, gate and velocity at 480 ticks per quarter note. Percussion uses MIDI channel 10. Pitched parts use their mixer channel. MIDI captures sequencer events before mute and solo, without drone audio, effects or synthesizer settings. Both exports stop at the selected bar boundary and support up to five minutes.
+- **Master 32-bit float** renders the stereo master at 48 kHz directly from the engine. Use this WAV for further processing. It includes the master volume, effects, clip mode and limiter. Lower the levels before rendering if the mix sounds overloaded.
+- **Export 24-bit PCM** renders the same stereo mix at 48 kHz and applies triangular dither at the last conversion. Use this WAV for delivery. Both WAV formats use an independent renderer and leave live playback alone.
+- **Export MIDI** writes a type 0 file with tempo events, actual note triggers, gate and velocity at 480 ticks per quarter note. Percussion uses MIDI channel 10. Pitched parts use their mixer channel. MIDI captures sequencer events before mute and solo, without drone audio, effects or synthesizer settings. All exports stop at the selected bar boundary and support up to five minutes.
 - The bank, arrangement, timbre library, edit history, MIDI input and file export run in Studio. The shared engine handles the note events, locks, synthesis and DSP on both platforms.
 
 ## Cardputer and terminal reference

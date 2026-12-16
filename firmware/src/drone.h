@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "sound.h"
 
 namespace seed {
 
@@ -58,7 +59,7 @@ private:
     DroneScale scale_ = Open;
     Voice voices_[6]{};
     uint32_t pitchRandom_ = 1, timbreRandom_ = 1, motionRandom_ = 1, eventRandom_ = 1, noiseRandom_ = 1;
-    int16_t delay_[4][delaySize]{};
+    DelaySample delay_[4][delaySize]{};
     float damped_[4]{}, gain_ = 0, low_ = 0, dc_ = 0, noiseLow_ = 0, peak_ = 0;
     float breath_ = 0, brightness_ = 0.1f, targetBrightness_ = 0.1f;
 };

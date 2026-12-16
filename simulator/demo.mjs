@@ -10,5 +10,6 @@ const parts = song.map(part => ({bytes:decode(bank[part.key]),bars:part.bars}));
 const track = 'night-garden';
 await writeFile(new URL(track+'.seed',folder),text);
 await writeFile(new URL(track+'.wav',folder),new Uint8Array(await render(wasm,parts,'wav')));
+await writeFile(new URL(track+'-master.wav',folder),new Uint8Array(await render(wasm,parts,'float')));
 await writeFile(new URL(track+'.mid',folder),await render(wasm,parts,'midi'));
-console.log('Rendered Night Garden as an editable project, stereo WAV and MIDI.');
+console.log('Rendered Night Garden as an editable project, 24-bit PCM, 32-bit float and MIDI.');

@@ -45,7 +45,7 @@ jobs:
           (cd build/offline && sha256sum -c simulator.sha256)
           gh run download "$RUN_ID" --name littleseed-wav-demos --dir build/demos
           mkdir -p build/release
-          (cd build/demos && zip ../release/demos.zip littleseed.wav littleseed-drone.wav night-garden.wav night-garden.mid night-garden.seed genres.seed studies.seed crossovers.seed)
+          (cd build/demos && zip ../release/demos.zip littleseed.wav littleseed-drone.wav night-garden.wav night-garden-master.wav night-garden.mid night-garden.seed genres.seed studies.seed crossovers.seed)
           cp build/firmware/littleseed.bin build/offline/simulator.html build/release/
           (cd build/firmware && zip ../release/flash-profile.zip flash-profile/bootloader.bin flash-profile/partitions.bin)
           (cd build/release && sha256sum littleseed.bin simulator.html flash-profile.zip demos.zip > SHA256SUMS.txt)

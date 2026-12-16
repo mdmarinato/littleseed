@@ -1,5 +1,5 @@
-import { mountGenres } from './genres.mjs';
-import { unpack } from './project.mjs';
+import { mountLibrary } from './genres.mjs';
+import { unpack, studioRate } from './project.mjs';
 import { arrange } from './arrange.mjs';
 import { readStatus } from './status.mjs';
 import { mountStudio } from './studio.mjs';
@@ -79,7 +79,7 @@ const studio = mountStudio({
 });
 let padEngine;
 const wasm = WebAssembly.compile(Uint8Array.from(atob(SEED_WASM), char => char.charCodeAt(0)));
-mountGenres({module: () => wasm, transport, notify});
+const library = mountLibrary({module: () => wasm, transport, command:studioCommand, notify});
 const hotkeys = wasm.then(module => {
     padEngine = new WebAssembly.Instance(module).exports;
     // Render an exact, silent preview using the same compiled preset as playback.
@@ -235,7 +235,14 @@ function display() {
 }
 
 async function startAudio() {
-    const context = new AudioContext();
+    let context;
+    try {
+        context = new AudioContext({ sampleRate: studioRate });
+    } catch (error) {
+        if (error.name !== 'NotSupportedError') throw error;
+        context = new AudioContext();
+    }
+    document.getElementById('live-rate').textContent = context.sampleRate / 1000 + ' kHz · Float32';
     const url = URL.createObjectURL(new Blob([SEED_WORKLET], { type: 'text/javascript' }));
     try {
         const [, module] = await Promise.all([
@@ -262,14 +269,14 @@ async function startAudio() {
                     studio.refresh();
                 } catch { feedback.textContent = 'Storage unavailable. Session not saved.'; }
             }
-            if (data.genre) studio.preset('custom',data.genre);
-            if (['Edit undone','Edit restored','Pattern playing','Song playing'].includes(data.feedback))
-                studio.preset('custom');
             if (data.loaded) {
                 new Uint8Array(padEngine.memory.buffer).set(data.payload, padEngine.seed_buffer());
                 padEngine.seed_restore_keys(data.payload.length);
                 feedback.textContent = 'Loaded ' + (/^[1-4]$/.test(data.loaded) ? 'slot ' : '') + data.loaded + '. Press Play.';
-                studio.preset('custom');
+            }
+            if (data.status && data.status.mix !== state.mix) {
+                library.setMix(data.status.mix);
+                studio.selectMix(data.status.mix);
             }
             const detectedDrone = state.droneWaiting && !data.status?.droneWaiting && (data.status?.drone || data.status?.secondDrone);
             if (data.status) state = data.status;
@@ -356,9 +363,6 @@ async function submit(text) {
         audio ??= startAudio();
         const node = await audio;
         initialized = true;
-        const preset = /^preset\s+(acid|house|dusk|empty)$/.exec(text.trim());
-        if (preset) studio.preset(preset[1]);
-        else if (!state.mixer && document.querySelector('#studio').hidden) studio.preset('custom');
         node.port.postMessage(text);
     } catch (error) {
         audio = undefined;

@@ -208,6 +208,7 @@ private:
     };
     struct Voice {
         float phase[3]{}, increment[3]{};
+        float previous = 0, retrigger = 0, body = 0, sheen = 0;
         float envelope = 0, filter = 0, resonance = 0, pitch = 1;
         unsigned age = 0, notes = 0;
         float glide = 0, accent = 0, bright = 0, color = 0;
@@ -221,7 +222,12 @@ private:
         uint32_t locked = 0;
     };
     static constexpr unsigned queueCapacity = 8;
+#ifdef __wasm__
+    // A complete quarter note at 40 BPM even at 96 kHz.
+    static constexpr unsigned delayCapacity = 144001;
+#else
     static constexpr unsigned delayCapacity = 16384;
+#endif
     static Track preset(Layer layer, Pattern pattern);
     static Track generate(Layer layer, GrooveSettings groove);
     static GrooveRecipe makeGroove(GrooveSettings settings);
@@ -326,7 +332,7 @@ private:
     Channel channels_[mixerChannels]{};
     Performance performance_[slotCount]{};
     Sidechain sidechains_[slotCount]{};
-    int16_t delayLine_[delayCapacity]{};
+    DelaySample delayLine_[delayCapacity]{};
     unsigned delayWrite_ = 0, delayFilled_ = 0, delayMilliseconds_ = 120;
     float masterLevel_ = 1, sendLevel_ = 0.75f, delayFeedback_ = 0.25f;
     unsigned soloMask_ = 0;

@@ -12,11 +12,13 @@ Keep source screenshots and archives outside the repository. Record English sour
 
 The `sub` kick falls toward 49 Hz and the `808` toward 54 Hz. Ordinary bass defaults to A1. Generated Subculture uses F♯2, while the direct preset preserves the transcribed F♯4 and D4 events and pickup overlap. The default lead and pad can clash on C and C♯. Session harmony aligns generated parts. Direct Subculture pads move from A major to E major, and `lead(subculture)` and `lead(subculture_alt)` preserve the two transcriptions.
 
-Studio 0.5 adds a 909-style kit, a two-oscillator voice, a state-variable filter and stereo effects. These are original synthesis models. The 12-bar [Night Garden example](../simulator/example.mjs) renders at 44.1 kHz in stereo. FFmpeg measured −17.8 LUFS integrated and −1.9 dBTP on its 23.22-second WAV. A rendered file cannot establish the level at the physical speaker.
+Studio 0.5 introduced a 909-style kit, a two-oscillator voice, a state-variable filter and stereo effects. These are original synthesis models. The 12-bar [Night Garden example](../simulator/example.mjs) in Studio 0.7 renders at 48 kHz in stereo. FFmpeg measured −17.4 LUFS integrated and −2.8 dBTP in both the 24-bit PCM and 32-bit float versions (23.23 seconds). A rendered file cannot establish the level at the physical speaker.
+
+Studio 0.7 and the native engine use a shared sine approximation, a smoother transition between pitched notes, longer kick tails and velocity-sensitive metal partials. The stereo room uses separate reflection patterns for the center and sides. The Studio delay and room use float buffers. Firmware stores delay samples in 16 bits to fit ESP32-S3 memory.
 
 The 0.4 kick combines a short pitch sweep, a noise transient and a saturated tail. Snare uses two body resonances. Clap uses three bursts and the hats combine metallic oscillators with noise. The 303 bass uses a saw with smoothed edges, a resonant filter sweep, accent and glide. These synthesis models still need comparison with instrument recordings.
 
-The following measurements use the native 22.05 kHz mono renderer, 24 seconds from bar one and each preset's default soft clipping. Reproduce them with `make demo`, then change the preset name as needed.
+The following 0.7 measurements use the native 22.05 kHz mono renderer, 24 seconds from bar one and each preset's default soft clipping. Reproduce them with `make demo`, then change the preset name as needed.
 
 ```sh
 build/render build/acid.wav 24 'preset acid'
@@ -25,9 +27,9 @@ ffmpeg -nostats -i build/acid.wav -filter_complex ebur128=peak=true -f null -
 
 | Preset | Integrated loudness | True peak |
 | --- | --- | --- |
-| Acid Bloom | −18.9 LUFS | −1.6 dBTP |
-| House Lights | −19.1 LUFS | −1.4 dBTP |
-| Dusk Drift | −20.8 LUFS | −6.6 dBTP |
+| Acid Bloom | −17.3 LUFS | −1.5 dBTP |
+| House Lights | −17.3 LUFS | −1.2 dBTP |
+| Dusk Drift | −19.6 LUFS | −5.9 dBTP |
 
 The historical measurements below used 24-second mono renders at 22.05 kHz, hard clipping and FFmpeg `ebur128=peak=true`. These measurements describe the reference scenes listed here. The current CI demos render Acid Bloom and a cosmic drone.
 

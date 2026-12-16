@@ -1,9 +1,9 @@
 import { SeedEngine } from './engine.mjs';
-import { encode, pack } from './project.mjs';
+import { encode, pack, studioRate } from './project.mjs';
 
 // Four editable sections. The browser and release builder use the same score.
 export function demoProject(module) {
-    const core = new SeedEngine(module,44100);
+    const core = new SeedEngine(module,studioRate);
     const bank = {};
     let current;
     function scene(key, lines) {

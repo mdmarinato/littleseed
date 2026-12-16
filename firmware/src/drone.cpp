@@ -9,22 +9,16 @@ constexpr const char* scales[] = {"open", "suspended", "minor", "major", "stack"
 constexpr const char* tunings[] = {"just", "equal", "drift"};
 constexpr const char* phases[] = {"arrival", "bloom", "suspend", "dissolve"};
 
-constexpr float sineShape(float phase) {
-    const float x = phase < 0.5f ? phase * 4 - 1 : 3 - phase * 4;
-    const float absolute = x < 0 ? -x : x;
-    return x * (1.225f - 0.225f * absolute);
-}
-
 constexpr unsigned tableSize = 512;
 struct Tables { float waves[4][tableSize + 1]{}; };
 constexpr Tables makeTables() {
     Tables tables;
     for (unsigned i = 0; i <= tableSize; ++i) {
         const float f = float(i % tableSize) / tableSize;
-        const float fundamental = sineShape(f);
-        const float second = sineShape(float((i * 2) % tableSize) / tableSize);
-        const float third = sineShape(float((i * 3) % tableSize) / tableSize);
-        const float fifth = sineShape(float((i * 5) % tableSize) / tableSize);
+        const float fundamental = sine(f);
+        const float second = sine(float((i * 2) % tableSize) / tableSize);
+        const float third = sine(float((i * 3) % tableSize) / tableSize);
+        const float fifth = sine(float((i * 5) % tableSize) / tableSize);
         tables.waves[0][i] = fundamental;
         tables.waves[1][i] = 0.87f * fundamental - 0.13f * third;
         tables.waves[2][i] = 0.62f * fundamental + 0.23f * second + 0.15f * third;
@@ -186,7 +180,7 @@ void Drone::conduct() {
 float Drone::reverberate(float input) {
     float voice[4];
     for (unsigned i = 0; i < 4; ++i) {
-        const float delayed = frames_ >= size_[i] ? delay_[i][write_[i]] / 32767.0f : 0;
+        const float delayed = frames_ >= size_[i] ? delay_[i][write_[i]].read() : 0;
         damped_[i] += 0.22f * (delayed - damped_[i]);
         voice[i] = damped_[i];
     }
@@ -195,7 +189,7 @@ float Drone::reverberate(float input) {
     const float matrix[] = {a + c, b + d, a - c, b - d};
     for (unsigned i = 0; i < 4; ++i) {
         const float next = bounded((i & 1 ? -input : input) * 0.24f + matrix[i] * 0.37f);
-        delay_[i][write_[i]] = static_cast<int16_t>(next * 32767);
+        delay_[i][write_[i]].write(next);
         if (++write_[i] == size_[i]) write_[i] = 0;
     }
     return (a + c) * 0.45f;

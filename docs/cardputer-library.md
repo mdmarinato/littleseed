@@ -93,7 +93,7 @@ The built-in source is an original synthetic vowel. On bass, lead or pad, `patch
 2. Start `study D2` to hear grains from the take. Try `study D4` for the one-shot version. Vary the note or position.
 3. Type `sample builtin` to return to the synthetic source. Use this before comparing the factory examples.
 
-Capture records the next 8,192 post-mixer samples in mono at 22,050 Hz, about 372 ms at eight bits. C3 plays the capture at its recorded rate. The single shared RAM buffer survives changes of scene until replaced, cleared or powered off. It does not record the microphone or save captured audio in NVS. Slots containing oscillator 6 or 7 require the new firmware. Avoid overwriting an older slot until you have checked your mix.
+Capture records the next 8,192 post-mixer samples in mono at 22,050 Hz, about 372 ms at 16 bits. C3 plays the capture at its recorded rate. The single shared RAM buffer survives changes of scene until replaced, cleared or powered off. It does not record the microphone or save captured audio in NVS. Slots containing oscillator 6 or 7 require the new firmware. Avoid overwriting an older slot until you have checked your mix.
 
 ## Crossovers
 

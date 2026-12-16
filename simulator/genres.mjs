@@ -430,7 +430,15 @@ export function genreMix(module, genre, index, b) {
         'bus chorus ' + (o.chorus || 0),
         'bus distort ' + (o.distort || 0),
     ];
+    edit.push('patch 5 second 0');
+    if (!o.vocal && !o.dust && !o.bell && !o.piano) {
+        edit.push(fast ? 'patch 5 blend 34' : 'patch 5 blend 44', 'patch 5 detune 59',
+            o.soft ? 'lead1 attack 8' : 'lead1 attack 2', 'patch 5 release 21', 'patch 5 sustain 23');
+        if (genre === 'Tech House') edit.push('patch 5 osc 2', 'lead1 cutoff 27', 'patch 5 env 34',
+            'lead1 resonance 39', 'lead1 tone 37', 'lead1 send 28');
+    }
     if (o.pad) {
+        edit.push('patch 8 second 0', 'patch 8 mode 1', 'pad1 cutoff 41', 'patch 8 env 19');
         tracks.push(['pad', steps(o.padSteps || '0'), 59, 16, '', 'tone 43', 'send 28']);
         const roots = ['c', 'db', 'd', 'eb', 'e', 'f', 'gb', 'g', 'ab', 'a', 'bb', 'b'];
         edit.push(
@@ -471,7 +479,7 @@ export function genreMix(module, genre, index, b) {
     }
     if (o.reply) {
         tracks.push(['pad', [5, 12, 16], 70, 16, 'notes=(76,79,83)', 'send 34']);
-        edit.push('patch 8 osc 1', 'patch 8 fm 63', 'patch 8 release 17', 'patch 8 sustain 60');
+        edit.push('patch 8 osc 1', 'patch 8 second 0', 'patch 8 fm 63', 'patch 8 release 17', 'patch 8 sustain 60');
     }
     if (o.conga) steps(o.perc).forEach((i, j) => edit.push('lock 6 ' + i + ' tune ' + (j % 2 ? 41 : 60)));
     if (o.clave) {
@@ -527,46 +535,83 @@ export function genreMix(module, genre, index, b) {
     return buildMix(module, genre + ' · ' + item.name, item.bpm, tracks, edit);
 }
 
-export function mountGenres({ module, transport, notify }) {
-    const $ = (id) => document.getElementById(id);
-    const toggle = $('genres'),
-        panel = $('genre-tools'),
-        family = $('genre-family'),
-        sub = $('genre-style');
-    for (const genre of Object.keys(genres)) family.add(new Option(genre, genre));
-    function describe() {
-        const item = genres[family.value][sub.selectedIndex];
-        $('genre-detail').textContent =
-            item.bpm + ' BPM (' + item.low + '–' + item.high + ') · A · ' + item.base + '   →   B · ' + item.change;
+const starters = { acid: 'Acid Bloom', house: 'House Lights', dusk: 'Dusk Drift', empty: 'Empty session' };
+
+export function mountLibrary({ module, transport, command, notify }) {
+    const $ = id => document.getElementById(id);
+    const toggle = $('library-toggle'), panel = $('library-tools');
+    const group = $('library-group'), style = $('library-style');
+    const a = $('mix-a'), b = $('mix-b');
+    let current;
+    const locations = new Map();
+    for (const [genre, styles] of Object.entries(genres)) {
+        group.querySelector('optgroup').append(new Option(genre, genre));
+        for (const { name } of styles) {
+            for (const letter of ['A', 'B']) locations.set(title(letter, genre, name), { genre, name });
+        }
     }
-    function refresh() {
-        sub.replaceChildren();
-        genres[family.value].forEach((item, i) => sub.add(new Option(item.name, i)));
+
+    function title(letter, genre = group.value, name = style.value) {
+        return genre + ' · ' + name + ' ' + letter;
+    }
+    function describe() {
+        const item = genres[group.value]?.[style.selectedIndex];
+        $('style-label').textContent = item ? 'Style' : 'Mix';
+        $('library-tempo').textContent = item ? item.bpm + ' BPM (' + item.low + '–' + item.high + ')' : '';
+        a.textContent = item ? 'A · ' + item.base : style.value === 'empty' ? 'Start empty' : 'Play mix';
+        b.hidden = !item;
+        if (item) b.textContent = 'B · ' + item.change;
+        a.setAttribute('aria-pressed', current === (item ? title('A') : style.value));
+        b.setAttribute('aria-pressed', current === title('B'));
+    }
+    function refresh(selected) {
+        style.replaceChildren();
+        if (group.value === 'starters') {
+            for (const [key, name] of Object.entries(starters)) style.add(new Option(name, key));
+        } else {
+            for (const item of genres[group.value]) style.add(new Option(item.name, item.name));
+        }
+        if (selected) style.value = selected;
         describe();
     }
-    family.onchange = refresh;
-    sub.onchange = describe;
-    refresh();
+    // Browsing leaves the live mix alone. Only the audio processor confirms a load.
+    function setMix(mix) {
+        current = mix;
+        $('current-mix').textContent = starters[mix] || (mix === 'custom' ? 'Custom mix' : mix);
+        if (starters[mix]) {
+            group.value = 'starters';
+            refresh(mix);
+        } else if (locations.has(mix)) {
+            const { genre, name } = locations.get(mix);
+            group.value = genre;
+            refresh(name);
+        } else describe();
+    }
+    group.onchange = () => refresh();
+    style.onchange = describe;
+    setMix('acid');
     toggle.onclick = () => {
         panel.hidden = !panel.hidden;
         toggle.setAttribute('aria-expanded', !panel.hidden);
     };
-    for (const b of [false, true]) {
-        const name = b ? 'B' : 'A';
-        $('genre-' + name.toLowerCase()).onclick = async () => {
-            const genre = family.value,
-                index = sub.selectedIndex,
-                item = genres[genre][index];
+    panel.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            toggle.click();
+            toggle.focus();
+        }
+    });
+    for (const button of [a, b]) {
+        button.onclick = async () => {
+            if (group.value === 'starters') return command('preset ' + style.value);
+            const genre = group.value, index = style.selectedIndex;
+            const name = title(button === b ? 'B' : 'A');
             try {
-                const bytes = genreMix(await module(), genre, index, b);
-                await transport({
-                    operation: 'genre',
-                    payload: bytes,
-                    title: genre + ' · ' + item.name + ' ' + name,
-                });
+                const payload = genreMix(await module(), genre, index, button === b);
+                await transport({ operation: 'genre', payload, title: name });
             } catch (error) {
                 notify(error.message);
             }
         };
     }
+    return { setMix };
 }

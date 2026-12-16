@@ -80,10 +80,6 @@ export function mountStudio({command, edit, slotKey, analyser, batch, notify, tr
     $('stop').onclick = () => command('stop');
     $('save').onclick = () => command('save ' + $('slot').value);
     $('load').onclick = () => command('load ' + $('slot').value);
-    $('preset').onchange = () => {
-        selection = $('preset').value === 'dusk' ? 'pad1' : 'bass1';
-        command('preset ' + $('preset').value);
-    };
     $('tempo').onchange = () => {
         if ($('tempo').value && $('tempo').checkValidity()) command('tempo ' + $('tempo').value);
         else $('tempo').value = state.bpm;
@@ -303,9 +299,8 @@ export function mountStudio({command, edit, slotKey, analyser, batch, notify, tr
             el.classList.toggle('active', !!state.chord && state.chordIndex === i));
         draw();
     }
-    function preset(name, title = 'Custom mix') {
-        $('preset').querySelector('[value=custom]').textContent = title;
-        $('preset').value = name;
+    function selectMix(name) {
+        selection = name === 'dusk' ? 'pad1' : 'bass1';
     }
-    return { update, refresh, preset };
+    return { update, refresh, selectMix };
 }

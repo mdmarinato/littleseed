@@ -8,6 +8,7 @@ class SeedProcessor extends AudioWorkletProcessor {
         this.history = [];
         this.future = [];
         this.index = -1;
+        this.mix = 'custom';
         this.remaining = Infinity;
         this.port.onmessage = ({ data }) => this.receive(data);
     }
@@ -15,7 +16,7 @@ class SeedProcessor extends AudioWorkletProcessor {
     remember(bytes, key = '') {
         if (!bytes) return;
         if (!key || this.lastKey !== key || currentFrame - this.lastFrame > sampleRate / 2) {
-            this.history.push(bytes);
+            this.history.push(bytes instanceof Uint8Array ? { bytes, mix: this.mix } : bytes);
             if (this.history.length > 32) this.history.shift();
         }
         this.lastKey = key;
@@ -45,6 +46,7 @@ class SeedProcessor extends AudioWorkletProcessor {
             return;
         }
         this.remaining = this.player.start(part);
+        this.mix = 'custom';
         if (part.live || !this.remaining) this.endSong();
         this.framesUntilStatus = 0;
     }
@@ -64,8 +66,8 @@ class SeedProcessor extends AudioWorkletProcessor {
             this.remember(old);
             this.offset = 128;
             player.command('play');
-            this.port.postMessage({ genre: data.title });
-            this.report(data.title);
+            this.mix = data.title;
+            this.report('Mix loaded');
             return;
         }
         if (data.operation === 'batch') {
@@ -106,9 +108,9 @@ class SeedProcessor extends AudioWorkletProcessor {
             const current = player.save();
             if (!current || !from.length) return this.report('No available change. Check the queue.');
             const playing = !!this.engine.seed_until_bar();
-            if (!player.load(from.at(-1))) return this.report('Invalid history entry');
-            from.pop();
-            to.push(current);
+            if (!player.load(from.at(-1).bytes)) return this.report('Invalid history entry');
+            to.push({ bytes: current, mix: this.mix });
+            this.mix = from.pop().mix;
             this.endSong();
             this.lastKey = '';
             this.offset = 128;
@@ -125,6 +127,7 @@ class SeedProcessor extends AudioWorkletProcessor {
             } else if (player.load(payload)) {
                 this.endSong();
                 this.history.length = this.future.length = 0;
+                this.mix = 'custom';
                 this.offset = 128;
                 this.port.postMessage({ loaded: slot, payload });
                 this.report();
@@ -145,6 +148,8 @@ class SeedProcessor extends AudioWorkletProcessor {
                 this.remember(old, key);
             }
         }
+        const preset = /^preset\s+(acid|house|dusk|empty)$/.exec(text);
+        if (preset) this.mix = preset[1];
         this.report(feedback);
     }
 
@@ -160,6 +165,7 @@ class SeedProcessor extends AudioWorkletProcessor {
         status.fired = 0;
         for (let i = 0; i < events.length; i += 6) status.fired |= 1 << (events[i + 1] - 1);
         status.songIndex = this.index;
+        status.mix = this.mix;
         status.undo = this.history.length;
         status.redo = this.future.length;
         this.port.postMessage({ status, feedback });

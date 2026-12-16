@@ -9,29 +9,29 @@
 </head>
 <body>
 <header class="mast">
-  <h1><svg viewBox="0 0 38 36" aria-hidden="true"><path d="M19 32V18C8 18 3 13 3 3c10 0 16 5 16 15C19 9 25 6 35 6c0 10-6 15-16 15" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>littleseed<small>0.5</small></h1>
+  <h1><svg viewBox="0 0 38 36" aria-hidden="true"><path d="M19 32V18C8 18 3 13 3 3c10 0 16 5 16 15C19 9 25 6 35 6c0 10-6 15-16 15" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>littleseed<small>0.7</small></h1>
   <nav aria-label="Workspace"><button id="studio-view" aria-pressed="true">Studio</button><button id="device-view" aria-pressed="false">Cardputer</button></nav>
   <button id="guide">Commands <kbd>?</kbd></button>
 </header>
 <section id="studio" inert aria-label="Music studio">
   <div class="rack transport-bar">
-    <label class="preset-label"><span>Preset</span>
-      <select id="preset" aria-label="Preset"><option value="acid">Acid Bloom</option><option value="house">House Lights</option><option value="dusk">Dusk Drift</option><option value="empty">Empty session</option><option disabled value="custom">Custom mix</option></select>
-    </label>
-    <button id="genres" aria-expanded="false" aria-controls="genre-tools">Genres</button>
+    <button id="library-toggle" aria-expanded="false" aria-controls="library-tools">
+      <small>Library</small><span id="current-mix">Acid Bloom</span>
+    </button>
     <div class="cluster"><button id="play" class="primary">Play</button><button id="stop" aria-label="Stop">■</button></div>
     <label class="tempo"><input id="tempo" aria-label="Tempo" type="number" min="40" max="240" value="136"> BPM</label>
     <span id="clock">01.1</span>
+    <span id="live-rate" title="Audio engine">48 kHz · Float32</span>
     <div class="cluster slots"><select id="slot" aria-label="Session slot"></select><button id="save">Save</button><button id="load">Load</button></div>
   </div>
-  <section class="rack" id="genre-tools" hidden aria-label="Genre library">
+  <section class="rack" id="library-tools" hidden aria-label="Mix library">
     <div class="inline">
-      <label>Genre <select id="genre-family"></select></label>
-      <label>Style <select id="genre-style"></select></label>
-      <div class="cluster"><button id="genre-a">Play A</button><button id="genre-b">Play B</button></div>
-      <span id="genre-detail"></span>
+      <label>Collection <select id="library-group"><option value="starters">Starters</option><optgroup label="Genres"></optgroup></select></label>
+      <label><span id="style-label">Mix</span> <select id="library-style"></select></label>
+      <button id="mix-a"></button><button id="mix-b" hidden></button>
+      <span id="library-tempo"></span>
     </div>
-    <small>Replaces the current mix. Stored patterns stay in Song. Undo restores the previous mix.</small>
+    <small>Browse without changing playback. Undo restores the previous mix. Stored pads stay in Song.</small>
   </section>
   <div class="studio-tools">
     <nav id="pages" aria-label="Studio tools">
@@ -51,7 +51,12 @@
       <input hidden id="project-file" type="file" accept=".json,.seed,application/json">
       <label>Source <select id="bounce"><option value="current">Current mix</option><option value="song">Song</option></select></label>
       <label id="duration">Bars <input type="number" min="1" max="64" value="4" id="bars"></label>
-      <button id="wav">Export WAV</button><button id="midi">Export MIDI</button>
+      <button id="midi">Export MIDI</button>
+    </div>
+    <div class="inline" id="audio-export">
+      <strong>Stereo WAV · 48 kHz</strong>
+      <button id="wav">Export 24-bit PCM</button>
+      <button id="float" class="primary">Master 32-bit float</button>
     </div>
   </section>
   <div class="desk">

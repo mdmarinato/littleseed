@@ -43,6 +43,7 @@ jobs:
             build/littleseed.wav
             build/littleseed-drone.wav
             build/night-garden.wav
+            build/night-garden-master.wav
             build/night-garden.mid
             build/night-garden.seed
             build/genres.seed
