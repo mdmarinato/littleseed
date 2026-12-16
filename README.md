@@ -3,32 +3,33 @@
 [![Build and tests](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml)
 [![Hosted simulator](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml)
 
-Make electronic music in your browser or on the M5Stack Cardputer ADV. Program a beat, shape a bass line, mix eight sequencer channels and two drones, then save the session.
+Program a beat, design a synth sound and mix eight sequencer channels with two drones. Play the shared engine on M5Stack Cardputer ADV or arrange and export a complete song in your browser.
 
-**[Play littleseed](https://mdmarinato.github.io/adv-emu/littleseed/)** · **[Download littleseed 0.4.0](https://github.com/mdmarinato/littleseed/releases/download/v0.4.0/littleseed.bin)**
+**[Play littleseed](https://mdmarinato.github.io/adv-emu/littleseed/)** · **[Download littleseed 0.5.0](https://github.com/mdmarinato/littleseed/releases/download/v0.5.0/littleseed.bin)**
 
-[Install and verify](docs/install.md) · [Controls](docs/commands.md) · [Build and test](docs/development.md) · [Release notes](https://github.com/mdmarinato/littleseed/releases/tag/v0.4.0)
+[Studio manual](docs/studio.md) · [Install and verify](docs/install.md) · [Controls](docs/commands.md) · [Build and test](docs/development.md) · [Release notes](https://github.com/mdmarinato/littleseed/releases/tag/v0.5.0)
 
 ## Quick start
 
-1. Open [Studio](https://mdmarinato.github.io/adv-emu/littleseed/) and press **Play**. Try **Acid Bloom** for a 303 bass line, **House Lights** for a layered beat or **Dusk Drift** for a quieter mix with a drone.
-2. Click steps to change the rhythm. Select **Bass** and drag **Reso**, **Accent** or **Slide**. Use **S** to solo, **M** to mute and **Send** to feed the shared delay.
-3. Choose a slot and **Save** before switching presets. **Load** recalls a stopped mix. Press **Play** to restart at bar one.
+1. Open [Studio](https://mdmarinato.github.io/adv-emu/littleseed/) and press **Play**. Select Bass and open **Piano roll**. Choose a note, then lock a cutoff value to that step.
+2. In **SYNTH** mix a second oscillator into the bass. In **MIXER** select a channel and adjust its pan, EQ or compression.
+3. Save your work, then try **SONG → Load demo → Play song**. Use **LIVE** to launch the four Night Garden patterns. Open **Project** to export a mix or song.
 
-On Cardputer ADV, press **Enter** at `> littleseed start`. Try these commands one at a time.
+[Download the demo pack](https://github.com/mdmarinato/littleseed/releases/download/v0.5.0/demos.zip) · [Offline Studio](https://github.com/mdmarinato/littleseed/releases/download/v0.5.0/simulator.html) · [Test firmware in ADV-emu](docs/development.md#test-with-adv-emu)
+
+## Cardputer ADV
+
+Press **Enter** at `> littleseed start`. Enter these commands one at a time.
 
 ```text
 preset acid
-bass1 resonance 65
-kick1 step 7
-chords am f c g
+hit 4 3 note g1
+lock 4 3 cutoff 32
+patch 4 blend 25
+bus swing 15
 ```
 
-[Studio controls](docs/commands.md#studio) · [Presets and sessions](docs/commands.md#presets-and-sessions) · [Sound design](docs/commands.md#sound-design-and-chords)
-
-[Offline simulator](https://github.com/mdmarinato/littleseed/releases/download/v0.4.0/simulator.html) · [Test firmware in ADV-emu](docs/development.md#test-with-adv-emu)
-
-Physical Cardputer ADV verification of this version is pending. [Test coverage and roadmap](PROJECT.md)
+Studio adds stereo, the song bank, history, file export and MIDI input. The board retains mono playback. Existing 0.4 mixes load with default step and effect settings. [Hardware verification is pending](PROJECT.md#roadmap).
 
 ## Verify and contribute
 
@@ -36,7 +37,7 @@ Run `make setup` once and `make check` after changes. [Development setup and foc
 
 [Changelog](CHANGELOG.md) · [Roadmap](PROJECT.md#roadmap) · [Contributing](.github/CONTRIBUTING.md)
 
-[Release files](downloads/v0.4.0/README.md) · [Checksums](downloads/v0.4.0/SHA256SUMS.txt)
+[Release files](downloads/v0.5.0/README.md) · [Checksums](downloads/v0.5.0/SHA256SUMS.txt)
 
 ## Support
 

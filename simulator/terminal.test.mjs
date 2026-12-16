@@ -3,13 +3,16 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { checkProjectCapacity, checkStereo } from '../tests/project.mjs';
 import { compileWasm } from './compile-wasm.mjs';
 
-test('WebAssembly renders the terminal transport and validates chains', async () => {
+test('WebAssembly renders the terminal transport and validates chains', async t => {
   const work = await mkdtemp(join(tmpdir(), 'seed-wasm-test-'));
   try {
     const wasm = await compileWasm(join(work, 'terminal.wasm'));
-    const { instance } = await WebAssembly.instantiate(wasm);
+    const { instance, module } = await WebAssembly.instantiate(wasm);
+    await t.test('64 patterns survive recall and invalid projects fail safely', () => checkProjectCapacity(module));
+    await t.test('Stereo effects respect the limiter at four rates', () => checkStereo(module));
     const core = instance.exports;
     core.seed_init(48000);
     const bytes = new Uint8Array(core.memory.buffer);

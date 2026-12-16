@@ -19,14 +19,14 @@ jobs:
           persist-credentials: false
       - name: Compare public files with the recorded checksums
         env:
-          VERSION: v0.4.0
+          VERSION: v0.5.0
         run: |
           mkdir -p "$RUNNER_TEMP/assets"
           base="https://github.com/mdmarinato/littleseed/releases/download/$VERSION"
           curl -fsSL --retry 3 --max-time 45 "$base/SHA256SUMS.txt" -o "$RUNNER_TEMP/manifest"
           diff "downloads/$VERSION/SHA256SUMS.txt" "$RUNNER_TEMP/manifest"
           cd "$RUNNER_TEMP/assets"
-          for file in littleseed.bin simulator.html flash-profile.zip; do
+          for file in littleseed.bin simulator.html flash-profile.zip demos.zip; do
             curl -fsSL --retry 3 --max-time 45 "$base/$file" -o "$file"
           done
           sha256sum -c "$RUNNER_TEMP/manifest"
