@@ -54,6 +54,9 @@ void transport() {
     Terminal t(rate);
     Player player;
     assert(player.submit(t,"chain study A7 A8") == Reply::PresetStarted);
+    for (auto cmd : {"clear", "cls"}) {
+        assert(player.submit(t,cmd) == Reply::Cleared && player.current == 66);
+    }
     for (auto bad : {"genre H5","study d9","study E1","cross B5","chain study A1 X1","study","genre a1 a2"}) {
         assert(player.submit(t,bad) == Reply::StudioArguments);
         assert(player.current == 66);

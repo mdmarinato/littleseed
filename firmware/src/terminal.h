@@ -96,6 +96,7 @@ const char* soundName(unsigned sound);
 bool completeCommand(char (&line)[lineCapacity]);
 
 class Terminal {
+    friend bool completeCommand(char (&line)[lineCapacity]);
     friend class Session;
 public:
     constexpr explicit Terminal(unsigned sampleRate)

@@ -179,7 +179,7 @@ public:
     }
 
     bool minorSuffix() { if (*next_ != 'm') return false; ++next_; return true; }
-    bool betweenChords() const { return *next_ == ' ' || *next_ == '\t'; }
+    bool atSpace() const { return *next_ == ' ' || *next_ == '\t'; }
 
     bool noArguments() {
         return end() || (take("(") && take(")") && end());
@@ -463,8 +463,16 @@ bool completeCommand(char (&line)[lineCapacity]) {
         if (matches != 1) return;
         for (i = 0; (completion[i] = candidate[i]) != 0; ++i) {}
     };
-    if (!fields && start == 0) {
-        constexpr const char* commands[] = {"play", "pause", "stop", "mix", "kit", "help", "vol", "clip", "bind", "binds", "tempo", "clear", "analyze", "grooves", "chords", "preset", "save", "load"};
+    Input target(line);
+    unsigned channel, step;
+    if (!fields) {
+        constexpr const char* commands[] = {"play", "pause", "stop", "mix", "kit", "help", "vol", "clip",
+            "bind", "binds", "tempo", "clear", "analyze", "grooves", "chords", "preset", "save", "load",
+            "bus", "patch", "hit", "lock",
+#ifndef __wasm__
+            "chain", "genre", "study", "cross", "bank", "orbit", "timeline", "sample", "rhythm", "map", "answer",
+#endif
+        };
         for (const char* command : commands) offer(command);
         for (const char* name : grooveNames) offer(name);
         for (const char* name : instrumentNames) {
@@ -475,28 +483,79 @@ bool completeCommand(char (&line)[lineCapacity]) {
             offer(candidate);
         }
         offer(prefix > 5 && line[5] == '2' ? "drone2" : "drone1");
-    } else if (fields == 1) {
-        Input target(line);
-        if (target.word("preset")) {
-            offer("acid"); offer("house"); offer("dusk"); offer("empty");
-        } else if (target.word("chords")) {
-            offer("off");
-        } else if (readGrooveId(target)) {
-            offer("set");
-            offer("del");
-        } else {
-            constexpr const char* commands[] = {"level", "mute", "unmute", "pause", "stop", "play", "del", "follow",
-                                                 "send", "cutoff", "drive", "tremolo", "accent", "slide", "tune", "attack", "decay", "tone", "resonance", "step", "sound", "solo", "unsolo", "808", "303", "sub",
-                                                 "sine", "triangle", "pulse", "synth", "additive", "mutate", "save", "load"};
-            for (const char* command : commands) offer(command);
-        }
-    } else {
-        for (const auto& pattern : numberedPatterns) offer(pattern.name);
-        for (const auto& scene : numberedDroneScenes) offer(scene.name);
-        for (const char* name : grooveNames) offer(name);
-        Input target(line);
-        if (fields == 2 && (target.word("drone1") || target.word("drone2")) && target.word("additive")) {
+    } else if (target.word("drone1") || target.word("drone2")) {
+        if (fields == 1) {
+            constexpr const char* choices[] = {"additive", "mutate", "save", "load", "level", "mute", "unmute",
+                              "pause", "play", "stop", "del"};
+            for (auto name : choices) offer(name);
+        } else if (fields == 2 && target.word("additive")) {
+            for (const auto& scene : numberedDroneScenes) offer(scene.name);
             for (unsigned mood = 0; *droneMoodName(mood); ++mood) offer(droneMoodName(mood));
+        }
+    } else if (readGrooveId(target)) {
+        unsigned family, variation;
+        if (fields == 1) { offer("set"); offer("del"); }
+        else if (target.word("set")) {
+            if (fields == 2) {
+                for (unsigned i = Terminal::Techno; i <= Terminal::Subculture; ++i) offer(patternNames[i]);
+            } else if (Terminal::readGrooveFamily(target, family)) {
+                if (fields == 3) for (auto name : variationNames) offer(name);
+                if (fields == 3 || (fields == 4 && Terminal::readVariation(target, variation))) offer("seed");
+            }
+        }
+    } else if (fields == 1 && target.word("kit")) {
+        for (const auto& pattern : numberedPatterns) offer(pattern.name);
+    } else if (fields == 1 && target.word("bus")) {
+        for (auto name : busNames) offer(name);
+    } else if (fields == 2 && target.word("patch") && target.number(channel, mixerChannels) && channel) {
+        for (unsigned i = 0; i < Tune; ++i) offer(parameterNames[i]);
+    } else if (fields == 3 && (target.word("hit") || target.word("lock")) &&
+               target.number(channel, mixerChannels) && channel && target.number(step, 64) && step) {
+        if (Input(line).word("hit")) {
+            constexpr const char* choices[] = {"note", "velocity", "gate", "chance", "shift", "clear"};
+            for (auto name : choices) offer(name);
+        } else for (auto name : parameterNames) offer(name);
+    } else if (fields == 1 && target.word("preset")) {
+        offer("acid"); offer("house"); offer("dusk"); offer("empty");
+    } else if (fields == 1 && target.word("chords")) {
+        offer("off");
+    } else if (fields == 1 && target.word("analyze")) {
+        offer("stop");
+    } else if (fields == 1 && target.word("vol")) {
+        offer("up"); offer("down");
+    } else if (fields == 1 && target.word("clip")) {
+        offer("hard"); offer("soft");
+#ifndef __wasm__
+    } else if (fields == 1 && target.word("chain")) {
+        offer("genre"); offer("study"); offer("cross");
+    } else if (fields == 1 && target.word("sample")) {
+        offer("capture"); offer("builtin");
+#endif
+    } else {
+        for (unsigned role = 0; role < Terminal::LayerCount; ++role) {
+            Input track(line);
+            if (!track.take(instrumentNames[role]) || !track.attachedNumber(channel, mixerChannels) ||
+                !channel || !track.atSpace()) continue;
+            const auto layer = static_cast<Terminal::Layer>(role);
+            if (fields == 1) {
+                constexpr const char* choices[] = {"level", "mute", "unmute", "pause", "stop", "play", "del", "follow",
+                                  "send", "cutoff", "drive", "tremolo", "tune", "attack", "decay", "tone",
+                                  "step", "sound", "solo", "unsolo"};
+                for (auto name : choices) offer(name);
+                if (role >= Terminal::Bass) offer("resonance");
+                if (role == Terminal::Bass) { offer("accent"); offer("slide"); }
+            }
+            if (fields == 1 || (fields == 2 && track.word("sound"))) {
+                constexpr const char* choices[] = {"808", "909", "303", "sub", "sine", "triangle", "pulse", "synth"};
+                for (auto name : choices) {
+                    Input sound(name);
+                    if (Terminal::readTrackSound(sound, layer) != Terminal::Inherit) offer(name);
+                }
+            } else if (fields == 2 && Terminal::readTrackSound(track, layer) != Terminal::Inherit) {
+                for (const auto& pattern : numberedPatterns) offer(pattern.name);
+                for (auto name : grooveNames) offer(name);
+            }
+            break;
         }
     }
     if (matches != 1) return false;
@@ -517,7 +576,7 @@ bool completeCommand(char (&line)[lineCapacity]) {
 const char* message(Reply reply) {
     switch (reply) {
         case Reply::ChordArguments: return "Use chords am f c g or chords off";
-        case Reply::PresetArguments: return "Use preset acid, house or dusk";
+        case Reply::PresetArguments: return "Use preset acid, house, dusk or empty";
         case Reply::PresetStarted: return "Preset playing";
         case Reply::Empty: return "";
         case Reply::Started: return "Playing on beat 1";
@@ -528,7 +587,7 @@ const char* message(Reply reply) {
         case Reply::Resumed: return "Playing";
         case Reply::TrackMuted: return "Muted";
         case Reply::TrackUnmuted: return "Unmuted";
-        case Reply::TrackRequired: return "Choose element.engine.pattern first";
+        case Reply::TrackRequired: return "Create a track: kick1 808 house1";
         case Reply::Tracks: return "Track settings";
         case Reply::Grooves: return "Groove recipes";
         case Reply::GrooveUnavailable: return "Groove slot is empty. Use grooves";
@@ -720,7 +779,7 @@ bool Terminal::changeGroove(GrooveRecipe (&grooves)[grooveCount], Track (&tracks
         assignGroove(track, role, action.trackId, recipe);
         track.heldStep %= track.cycle;
         track.origin = step_;
-        if (apply) onsetDelay_[layer] = 0;
+        if (apply) onsetDelay_[layer] = earlyDelay_[layer] = 0;
     }
     return true;
 }
@@ -1040,7 +1099,7 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
         track.followsKit = false;
         track.heldStep %= track.cycle;
         track.origin = step_;
-        if (apply) onsetDelay_[slot] = 0;
+        if (apply) onsetDelay_[slot] = earlyDelay_[slot] = 0;
         return true;
     }
     if (slot == slotCount) return false;
@@ -1064,20 +1123,19 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
             track.grooveId = 0;
             track.followsKit = false;
             track.pattern = Manual;
-            if (apply) onsetDelay_[slot] = 0;
+            if (apply) onsetDelay_[slot] = earlyDelay_[slot] = 0;
             return true;
         case TrackOp::Delete: {
             if (apply) {
                 studio_.clear(track.channel);
                 dsp_[track.channel - 1] = ChannelDSP{};
-                earlyDelay_[slot] = 0;
                 channels_[track.channel - 1] = Channel{};
                 voices_[slot] = Voice{};
                 effects_[slot] = Effects{};
                 performance_[slot] = Performance{};
                 sidechains_[slot] = Sidechain{};
                 for (auto& sidechain : sidechains_) sidechain.targets &= ~(1u << slot);
-                onsetDelay_[slot] = 0;
+                onsetDelay_[slot] = earlyDelay_[slot] = 0;
             }
             track = Track{};
             if (apply) updateSolo();
@@ -1095,7 +1153,7 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
             if (apply) {
                 voices_[slot] = Voice{};
                 effects_[slot].low = 0;
-                onsetDelay_[slot] = 0;
+                onsetDelay_[slot] = earlyDelay_[slot] = 0;
             }
             return true;
         case TrackOp::Play: {
@@ -1106,6 +1164,7 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
             return true;
         }
         case TrackOp::Follow:
+            if (apply) onsetDelay_[slot] = earlyDelay_[slot] = 0;
             track.followsKit = true;
             track.steps = preset(action.layer, pattern).steps;
             track.cycle = 16;
@@ -1988,7 +2047,7 @@ Reply Terminal::submitLine(const char* line) {
                     unsigned root;
                     if (plan.count == 8 || !input.pitchClass(root)) return Reply::ChordArguments;
                     plan.chords[plan.count++] = 1 + root + (input.minorSuffix() ? 12 : 0);
-                    if (!input.atCommandEnd() && !input.betweenChords()) return Reply::ChordArguments;
+                    if (!input.atCommandEnd() && !input.atSpace()) return Reply::ChordArguments;
                 } while (!input.atCommandEnd());
             }
             if (!input.atCommandEnd()) return Reply::ChordArguments;
@@ -2122,6 +2181,8 @@ void Terminal::applyQueued() {
             case Kind::SessionPattern:
                 sessionPattern_ = static_cast<Pattern>(action.first);
                 useSessionPattern(tracks_, sessionPattern_, step_);
+                for (unsigned slot = 0; slot < slotCount; ++slot)
+                    if (tracks_[slot].followsKit) onsetDelay_[slot] = earlyDelay_[slot] = 0;
                 break;
             case Kind::Track: {
                 const unsigned previousChannel = tracks_[action.layer].channel;
@@ -2130,7 +2191,7 @@ void Terminal::applyQueued() {
                     voices_[action.layer].envelope = 0;
                     performance_[action.layer] = Performance{};
                 }
-                onsetDelay_[action.layer] = 0;
+                onsetDelay_[action.layer] = earlyDelay_[action.layer] = 0;
                 editEffects(action.layer, action.effects);
                 if (previousChannel && previousChannel != tracks_[action.layer].channel) {
                     studio_.clear(previousChannel);
@@ -2524,6 +2585,11 @@ void Terminal::launchDrone(const DroneSettings& settings) {
 Reply Terminal::play() {
     if (paused_) {
         paused_ = false;
+        // A drone can pause the session before the first sequencer track exists.
+        if (!running_) {
+            for (const auto& track : tracks_) running_ |= track.enabled;
+            if (running_) triggerStep();
+        }
         return Reply::Resumed;
     }
     if (stopped_) {
@@ -2979,8 +3045,9 @@ float Terminal::mix(const float (&inputs)[slotCount], float droneSignal) {
     }
     keyAnalysis_.add(pitched[0], pitched[1], pitched[2]);
     sendPeak_ = peak(sendPeak_, wet);
-    const float mixed = bus_.process((dry + wet + droneSignal) * masterLevel_, rate_, studio_.bus);
-    side_ = stereo * masterLevel_ * (studio_.bus[Limit] ? bus_.limiter : 1) + bus_.side;
+    const float mixed = bus_.process((dry + wet + droneSignal) * masterLevel_, rate_, studio_.bus,
+                                     stereo * masterLevel_);
+    side_ = bus_.side;
     const float excess = magnitude(mixed) - 0.75f;
     const float output = softClip_ && excess > 0
         ? (mixed < 0 ? -1 : 1) * (0.75f + 0.25f * excess / (0.25f + excess))

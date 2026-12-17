@@ -54,7 +54,7 @@ public:
         if (id < 0) {
             if (chain) return Reply::StudioArguments;
             const auto reply = engine.submit(text);
-            if (reply == Reply::Stopped || reply == Reply::Cleared || reply == Reply::PresetStarted ||
+            if (reply == Reply::Stopped || reply == Reply::PresetStarted ||
                 !std::strcmp(text, "preset empty")) clear();
             return reply;
         }

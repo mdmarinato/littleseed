@@ -6,9 +6,10 @@ ENGINE = firmware/src/studio.cpp firmware/src/session.cpp firmware/src/terminal.
 CORE = firmware/src/sound.h firmware/src/sampler.h firmware/src/studio.h firmware/src/session.h $(ENGINE) firmware/src/terminal.h firmware/src/drone.h firmware/src/key_analysis.h firmware/src/pitch.h firmware/src/reference_notes.h firmware/src/numbered_patterns.h
 
 .PHONY: test demo firmware setup simulator check check-sources check-simulator
-test: build/terminal-test build/library-test
+test: build/terminal-test build/library-test build/audio-test
 	./build/terminal-test
 	./build/library-test
+	./build/audio-test
 
 setup:
 	$(PYTHON) -m venv build/wasm
@@ -39,6 +40,10 @@ demo: build/render
 build/terminal-test: tests/terminal.cpp firmware/src/audio_stats.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/terminal.cpp $(ENGINE) $(LDFLAGS) -o $@
+
+build/audio-test: tests/audio.cpp $(CORE)
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/audio.cpp firmware/src/drone.cpp firmware/src/studio.cpp $(LDFLAGS) -o $@
 
 build/render: tools/render.cpp $(CORE)
 	mkdir -p build

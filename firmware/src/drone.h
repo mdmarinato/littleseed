@@ -51,7 +51,9 @@ private:
     void conduct();
     float reverberate(float input);
 
-    unsigned rate_, frames_ = 0, ticks_ = 0, nextTick_ = 0, root_ = 0, phase_ = 0;
+    unsigned rate_, filled_ = 0, ticks_ = 0, clock_ = 0, root_ = 0, phase_ = 0;
+    float inverseRate_ = 0, pitchStep_ = 0, gainStep_ = 0, breathStep_ = 0;
+    float driftDepth_ = 0, noisePole_ = 0, roomPole_ = 0, noiseGain_ = 0, limit_ = 0;
     float rootFrequency_ = 0;
     unsigned write_[4]{}, size_[4]{};
     bool active_ = false, stopping_ = false, pending_ = false;

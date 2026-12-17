@@ -79,12 +79,16 @@ struct BusDSP {
     unsigned head = 0, filled = 0;
     float phase = 0, limiter = 1, side = 0;
     float roomLow = 0, widthLow = 0, roomDamped = 0, widthDamped = 0;
-    void reset() {
+    void clearRoom() {
         head = filled = 0;
-        roomLow = widthLow = roomDamped = widthDamped = phase = side = 0;
+        roomLow = widthLow = roomDamped = widthDamped = phase = 0;
+    }
+    void reset() {
+        clearRoom();
+        side = 0;
         limiter = 1;
     }
-    float process(float input, unsigned rate, const uint8_t* controls);
+    float process(float input, unsigned rate, const uint8_t* controls, float panned = 0);
 };
 
 } // namespace seed

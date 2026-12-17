@@ -39,8 +39,8 @@ float ChannelDSP::equalize(float x, unsigned rate, const uint8_t* v, float kick)
     return x;
 }
 
-float BusDSP::process(float x, unsigned rate, const uint8_t* v) {
-    side = 0;
+float BusDSP::process(float x, unsigned rate, const uint8_t* v, float panned) {
+    side = panned;
     if (v[Distort]) {
         const float y = x * (1 + 0.09f * v[Distort]);
         x += 0.01f * v[Distort] * (y / (1 + absf(y)) - x);
@@ -48,10 +48,11 @@ float BusDSP::process(float x, unsigned rate, const uint8_t* v) {
     if (v[Chorus] || v[Flanger] || v[Verb]) {
         phase += 0.47f / rate;
         if (phase >= 1) --phase;
+        // Fit the entire room in the ring at high rates. Scaling individual
+        // reflections independently can put a late echo before the first one.
+        const float roomRate = rate > 66000 ? 66000.0f : float(rate);
         auto tap = [&](float ms) {
-            float d = ms * rate * 0.001f;
-            // Preserve fractional modulation on all supported sample rates.
-            while (d >= 4095) d *= 0.5f;
+            const float d = ms * roomRate * 0.001f;
             const unsigned i = static_cast<unsigned>(d);
             if (filled <= i) return 0.0f;
             const unsigned pos = (head - i) & 4095;
@@ -74,17 +75,19 @@ float BusDSP::process(float x, unsigned rate, const uint8_t* v) {
         ring[head].write(bound(x + 0.0082f * v[Verb] * room + 0.003f * v[Flanger] * flange));
         head = (head + 1) & 4095;
         if (filled < 4096) ++filled;
-        side = (l - r) * 0.003f * v[Chorus] + 0.008f * v[Verb] * width;
+        side += (l - r) * 0.003f * v[Chorus] + 0.008f * v[Verb] * width;
         x += (l + r) * 0.003f * v[Chorus] + 0.008f * v[Flanger] * flange + 0.012f * v[Verb] * room;
-    }
+    } else if (filled) clearRoom();
     if (v[Limit]) {
         const float ceiling = 1 - v[Limit] * 0.005f;
+        // max(abs(L), abs(R)) in mid/side space. Link the gain so a loud
+        // hard-panned hit stays in its original channel.
         const float peak = absf(x) + absf(side);
         const float target = peak > ceiling ? ceiling / peak : 1;
         limiter += (target < limiter ? 1 : 12.0f / rate) * (target - limiter);
         side *= limiter;
         x *= limiter;
-    }
+    } else limiter = 1;
     return x;
 }
 } // namespace seed
