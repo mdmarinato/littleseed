@@ -20,6 +20,10 @@
 | As evidence becomes available | Complete reference transcriptions | Record swing offsets, velocities and three obscured lead events. Keep unknown values as `null`. [References](docs/references.md) |
 
 
+## Development verification
+
+The [host endurance and audition tools](docs/development.md#endurance-and-level-matching) cover a one-hour offline render and 60 level-matched clips. Browser checks cover legacy slots, a five-minute MIDI export, an over-limit rejection, effect transitions and virtual MIDI reconnects. Keep device measurements and listening review separate.
+
 ## 1.0 readiness
 
 Keep the board validation record with the tested tag, application digest, Launcher version, storage capacity, timing and output observations. Record any underruns and minimum free heap. Verify a 0.4 slot before rewriting it, then test reboot and low-space recovery. Keep speaker playback mono until both the board and the output hardware support a measured alternative.

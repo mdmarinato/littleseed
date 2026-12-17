@@ -138,9 +138,26 @@ export function arrange({snapshot, transport, load, module, notify, command, ana
     const ctx = canvas.getContext('2d');
     const bins = new Uint8Array(512);
     let midiAccess;
+    const connected = new Set();
+    function syncInputs() {
+        const inputs = new Set(midiAccess?.inputs.values());
+        for (const input of connected) {
+            if (!inputs.has(input) || input.state === 'disconnected') {
+                input.onmidimessage = null;
+                connected.delete(input);
+            }
+        }
+        for (const input of inputs) {
+            if (input.state === 'disconnected' || connected.has(input)) continue;
+            connected.add(input);
+            input.onmidimessage = midiMessage;
+        }
+        $('midi-state').textContent = connected.size + (connected.size === 1 ? ' input' : ' inputs')
+            + ' · Notes 36–99 launch pads · CC7 volume · CC74 reverb';
+    }
     function midiMessage({data: [status, key, value]}) {
         if (status === 250 || status === 251) command('play');
-        if (status === 252) command('stop');
+        if (status === 252) command('pause');
         if ((status & 240) === 144 && value && key >= 36 && key < 100) launch(banks[key-36]);
         if ((status & 240) === 176 && key === 7) command('vol ' + Math.round(value * 100 / 127));
         if ((status & 240) === 176 && key === 74) command('bus verb ' + Math.round(value * 100 / 127));
@@ -148,20 +165,21 @@ export function arrange({snapshot, transport, load, module, notify, command, ana
     $('midi-connect').onclick = () => protect(async () => {
         if (!navigator.requestMIDIAccess) throw Error('Web MIDI unavailable in this browser');
         if (midiAccess) {
-            for (const entry of midiAccess.inputs.values()) entry.onmidimessage = null;
             midiAccess.onstatechange = null;
             midiAccess = null;
+            syncInputs();
             $('midi-connect').textContent = 'Connect MIDI';
             $('midi-state').textContent = 'MIDI disconnected';
             return;
         }
-        midiAccess = await navigator.requestMIDIAccess();
-        const connect = () => {
-            for (const entry of midiAccess.inputs.values()) entry.onmidimessage = midiMessage;
-            $('midi-state').textContent = midiAccess.inputs.size + ' inputs · Notes 36–99 launch pads · CC7 volume · CC74 reverb';
-        };
-        connect();
-        midiAccess.onstatechange = connect;
+        $('midi-connect').disabled = true;
+        try {
+            midiAccess = await navigator.requestMIDIAccess();
+        } finally {
+            $('midi-connect').disabled = false;
+        }
+        midiAccess.onstatechange = syncInputs;
+        syncInputs();
         $('midi-connect').textContent = 'Disconnect MIDI';
     });
     for (const key of '1234567890qwertyuiopasdfghjklzxcvbnm')

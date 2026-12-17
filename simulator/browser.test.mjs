@@ -262,10 +262,44 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await notice('Loaded project');
   await tab('live');
   assert.equal(await page.locator('#pads button:enabled').count(), 2);
-  await page.locator('#pads button').first().click();
+  await page.evaluate(() => {
+    const port = {state:'connected'};
+    const access = {inputs:new Map([['virtual',port]])};
+    Object.defineProperty(navigator,'requestMIDIAccess',{value: async () => access});
+    window.controller = {port,access};
+  });
+  await page.click('#midi-connect');
+  const sendMidi = (...data) => page.evaluate(data => window.controller.port.onmidimessage({data}), data);
+  await sendMidi(144,36,100);
   await notice('Pattern playing');
-  await page.locator('#pads button').nth(1).click();
+  const sent = Date.now();
+  await sendMidi(178,7,64);
+  await page.waitForFunction(() => document.querySelector('#volume').value === '50');
+  t.diagnostic('Virtual CC7 to visible master control, including browser polling: ' + (Date.now()-sent) + ' ms');
+  await sendMidi(176,74,127);
+  await tab('mixer');
+  await page.waitForFunction(() => document.querySelector('[aria-label="Reverb"]').value === '100');
+  await tab('live');
+  await sendMidi(252);
+  await page.waitForFunction(() => document.querySelector('#play').textContent === 'Play');
+  await sendMidi(251);
+  await page.waitForFunction(() => document.querySelector('#play').textContent === 'Pause');
+  await sendMidi(144,37,100);
   await notice('Pattern queued');
+  assert.ok(await page.evaluate(() => {
+    const {port,access} = window.controller;
+    access.inputs.clear();
+    access.onstatechange();
+    return !port.onmidimessage;
+  }));
+  await page.evaluate(() => {
+    const {port,access} = window.controller;
+    access.inputs.set('virtual',port);
+    access.onstatechange();
+  });
+  await sendMidi(250);
+  await page.click('#midi-connect');
+  assert.ok(await page.evaluate(() => !window.controller.port.onmidimessage));
   await page.click('#stop');
   await page.setViewportSize({ width: 390, height: 844 });
   for (const view of ['seq','synth','mixer','song','live']) {
