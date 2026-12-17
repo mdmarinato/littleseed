@@ -1,5 +1,6 @@
 # Project status
 
+- **0.7.2 in development** groups the control, transport and audio changes in the [changelog](CHANGELOG.md#072-unreleased). Keep the public simulator and downloads on 0.7.0 until release approval.
 - **v0.7.0** refines the shared synth, drums and room effects. Studio brings starters and genre variations together in Library and exports stereo 48 kHz WAV in 24-bit PCM and 32-bit float. Cardputer ADV offers 104 editable scenes and captures 16-bit mono audio. [Library guide](docs/cardputer-library.md) · [Studio manual](docs/studio.md) · [Release](https://github.com/mdmarinato/littleseed/releases/tag/v0.7.0)
 - **Browser** serves the tested WebAssembly artifact on GitHub Pages. ADV-emu also offers native firmware emulation through a local QEMU runner. [littleseed simulator](https://mdmarinato.github.io/adv-emu/littleseed/) · [ADV-emu](https://mdmarinato.github.io/adv-emu/)
 - **Verification** covers native audio, invalid slot handling, saved mix recall, WebAssembly, 0.4 migration, Chromium playback, stereo WAV sample accuracy, MIDI events and project reload. ADV-emu exercises USB Serial/JTAG and UART0 playback, including saved tracks on emulated NVS over USB. The firmware applied a step lock, edited the grain position map and played a crossover chain over both consoles. Tests compare 96 shared records byte for byte, render all 104 native scenes and check the three LCD views in ADV-emu. Physical Cardputer ADV and external MIDI hardware verification remain pending. [Build and test](docs/development.md) · [Audio measurements](docs/references.md#sound-and-calibration) · [Main CI](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml?query=branch%3Amain)
@@ -19,8 +20,11 @@
 | Later | Verify Windows emulation | Check stock QEMU and UART0 on Windows. [ADV-emu setup](https://github.com/mdmarinato/adv-emu/blob/v0.5.6/docs/install.md) |
 | As evidence becomes available | Complete reference transcriptions | Record swing offsets, velocities and three obscured lead events. Keep unknown values as `null`. [References](docs/references.md) |
 
-
 ## Development verification
+
+The 0.7.2 host run rendered 79,380,000 mono frames with a peak of 0.32581 and no full-scale samples. The 60 four-bar genre renders measured −18.8 to −12.7 LUFS and −4.7 to −2.0 dBTP before level matching. ADV-emu booted the application over both consoles and verified PCM, NVS recall over USB, mixer dismissal and Fn+Space. The browser suite checks the virtual Fn+Space shortcut with a partially typed command and rejects an invalid preset without leaving a song.
+
+Before release, replay `chain study A7 A8` on the board. Open `mix`, page with Fn+; and Fn+., then press Backspace on an empty prompt. Confirm the second scene starts on time. Repeat with `clear`. Check Fn+Space during typing and verify that releasing Fn leaves the line intact. Complete the [full-load procedure](docs/development.md#verify-audio-under-full-load-on-cardputer-adv) and external MIDI checks above.
 
 The [host endurance and audition tools](docs/development.md#endurance-and-level-matching) cover a one-hour offline render and 60 level-matched clips. Browser checks cover legacy slots, a five-minute MIDI export, an over-limit rejection, effect transitions and virtual MIDI reconnects. Keep device measurements and listening review separate.
 

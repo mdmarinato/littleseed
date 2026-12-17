@@ -1,6 +1,6 @@
 # Command guide
 
-This guide covers 0.7. [Piano roll, parameter locks, synthesis, mixer, song and live performance](studio.md) · [Previous guide](https://github.com/mdmarinato/littleseed/blob/v0.6.0/docs/commands.md)
+This guide covers the 0.7.2 development build. [Published 0.7.0 controls](https://github.com/mdmarinato/littleseed/blob/v0.7.0/docs/commands.md) · [Piano roll, parameter locks, synthesis, mixer, song and live performance](studio.md)
 
 ## Cardputer performance tools
 
@@ -156,13 +156,13 @@ drone1 load 0
 
 `key detected` starts analysis as needed and uses one result to set the new scene's root. If there is no usable pitch from bass, lead or pad, the request waits and a scene that is already playing continues. With the sequencer idle, it can use a previously detected pitch. Use `analyze` to inspect the pitch of the sequenced mix. `analyze stop` freezes the last reading and cancels pending detection on both drones.
 
-A new drone stays silent while it waits for pitch. On the ADV, use `clear` to leave the paged `mix` view and check for `drone2 Playing` in the main mixer. In the browser, the drone's status and scene details appear below the prompt once it starts.
+A new drone stays silent while it waits for pitch. On the ADV, use `clear` to leave the paged `mix` view and look for `drone2` and its level in the main mixer. In the browser, the drone's status and scene details appear below the prompt once it starts.
 
 ## Mixer and hotkeys
 
 | Command | Result |
 | --- | --- |
-| `mix` / `tracks` | Inspect sequencer IDs, engines, patterns and levels. Use the help navigation on the ADV to browse the channels. |
+| `mix` / `tracks` | On the ADV, browse three occupied sequencer channels per page. Each entry shows the channel number, track, engine, pattern, level, send and playback state. Drones appear in the main mixer. |
 | `tempo 140` | Set a tempo between 40 and 240 BPM. |
 | `vol 80` | Set the master level to 80%. For relative changes, use `vol up 3` or `vol down 5`. |
 | `clip hard` / `clip soft` | Select hard or soft clipping on the master output. |
@@ -172,7 +172,7 @@ A new drone stays silent while it waits for pitch. On the ADV, use `clear` to le
 | `binds` | List the current shortcuts. |
 | `bind fn + vol up 3` | Set the volume-up shortcut. The `+` selects the `=` key. Use `bind fn + kick2 play` to bind a track action. |
 | `bind fn - none` | Remove the volume-down shortcut. |
-| `clear` | Clear command feedback and return to the ADV mixer. |
+| `clear` | Clear command feedback and return to the ADV mixer. A running scene chain continues. |
 
 **Fn + =** and **Fn + -** adjust master volume by five points by default. The browser simulator uses **Alt** for **Fn**. Save the mix to recall bindings in a later session.
 
@@ -182,8 +182,9 @@ A new drone stays silent while it waits for pitch. On the ADV, use `clear` to le
 | --- | --- |
 | **Enter** | Submit a command. |
 | **Fn + Space** / **Alt + Space** | Toggle pause and play on Cardputer / browser where available. |
-| **Tab** | Complete a unique prefix. |
-| **Up** / **Down** | Browse the last eight commands, or move through open help pages. On the ADV, use **Fn + ;** and **Fn + .**. |
+| **Tab** | Complete a unique prefix at the end of the command. Try `kick1 sound 9` for `909`, `groove1 set house rol` for `rolling` or `hit 3 12 vel` for `velocity`. A prefix like `tech` matches five patterns and stays unchanged. |
+| **Backspace** | On the ADV, close a view or dismiss `help`, `mix`, `grooves` or `binds` when the prompt is empty. With text in the prompt, delete the previous character. |
+| **Up** / **Down** | Browse the last eight commands. With an empty prompt on the ADV, page through the open list instead. On the ADV, use **Fn + ;** and **Fn + .**. |
 | `help` or `--help` | Open the command guide. |
 
 For manual step entry, generated grooves and other commands that use parentheses, see the [advanced and legacy guide](legacy-commands.md).

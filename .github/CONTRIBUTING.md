@@ -1,7 +1,17 @@
 # Contributing to littleseed
 
-Branch from main and include the shortest command sequence that reproduces the issue. Identify the browser, emulator or board and the firmware version.
+Start from `main`. Keep public text and code comments in English. For a bug report, include the version, browser or device, the shortest command sequence that triggers the problem and what you expected to hear or see. [Report a bug](https://github.com/mdmarinato/littleseed/issues/new) · [Security and privacy](SECURITY.md)
 
-Run `make setup` once, then `make check` before submitting changes. See the [development loop](../docs/development.md#development-loop) for focused checks. For firmware changes, build the application and [test both ADV-emu consoles](../docs/development.md#test-with-adv-emu). Update the command guide for changes to syntax and list the checks performed in the pull request.
+## Changes
 
-For releases, package a passing CI run at the tagged revision using the [release workflow](workflows/release.yml). Verify all assets, record the manifest and notes under downloads, update the changelog and confirm the hosted simulator matches the release.
+- Run `make setup` once, then `make check`. Include a regression test for a fix. [Development loop](../docs/development.md#development-loop)
+- For firmware changes, build the application and [test both ADV-emu consoles](../docs/development.md#test-with-adv-emu). List physical device results separately.
+- Update the [command guide](../docs/commands.md) for syntax changes. Summarize user-facing changes in the [changelog](../CHANGELOG.md). Include the checks you ran in the pull request.
+
+## Releases
+
+Keep download links and hosted checks on the published version during development.
+
+1. Select a passing [CI run](workflows/ci.yml) for the exact tagged commit. Use the [packaging workflow](workflows/release.yml) with that run ID and the existing draft release tag.
+2. Verify all [release assets](../docs/development.md#release-package). Keep the release notes and SHA-256 manifest together under `downloads/vX.Y.Z/`.
+3. When publishing, update the README, [installation guide](../docs/install.md), changelog and [project status](../PROJECT.md). Sync the [hosted simulator](../docs/development.md#hosted-simulator) with the tested HTML and confirm the [public file check](workflows/live.yml) passes.
