@@ -406,7 +406,8 @@ async function runLine() {
 function key(value) {
     field.focus();
     const { selectionStart: start, selectionEnd: end } = field;
-    if (value === 'Tab') completeLine();
+    if (value === 'TogglePlayback') studioCommand(state.running ? 'pause' : 'play');
+    else if (value === 'Tab') completeLine();
     else if (value === 'Enter') runLine();
     else if (value === 'Escape') submit('stop');
     else if (value === 'ArrowUp' || value === 'ArrowDown') {

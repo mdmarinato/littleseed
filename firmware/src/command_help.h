@@ -13,10 +13,10 @@ inline constexpr HelpPage commandHelp[] = {
         {"kick2 stop / kick2 del", "Stop and rewind one track, or delete it and free the channel."},
     }},
     {"Presets and sessions", {
-        {"preset acid / house / dusk", "Start a fresh mix. Save your current work first."},
+        {"preset acid / preset house", "Start a fresh mix. Try preset dusk for a drone. Save your current work first."},
         {"save 1 / load 1", "Use slots 1 to 4. Load recalls settings and bindings, then play starts bar one."},
         {"chords am f c g", "Loop up to eight bars. Use chords off to return to the session key."},
-        {"Fn+Space / Alt+Space", "Pause or resume on the board or browser respectively."},
+        {"Fn+Space / Alt+Space", "Use Fn+Space on the Cardputer or Alt+Space in the browser to pause or resume."},
     }},
 #ifndef __wasm__
     {"Cardputer library", {
@@ -24,6 +24,12 @@ inline constexpr HelpPage commandHelp[] = {
         {"bank / orbit / timeline", "Open the library or a live view. Q returns to the console."},
         {"chain study A7 A8", "Play pads in sequence. Omit the pads to hear the full bank."},
         {"sample capture / sample builtin", "Capture 8192 output samples during playback or restore the vowel."},
+    }},
+    {"Cardputer shortcuts", {
+        {"Empty prompt: Enter opens library", "Browse without replacing the mix."},
+        {"Library: W/S browse, A/B play", "Choose a pair, then start one variation."},
+        {"O Orbit / T Timeline / L Library", "In Orbit and Timeline use 1-8 to focus, M to toggle mute and P to toggle motion."},
+        {"Q or Backspace exits a view", "Use Backspace on an empty line to close help, mix, grooves or binds."},
     }},
     {"Rhythm tools", {
         {"rhythm 2 12 1 4 7 11", "Set channel 2 to a twelve-step cycle and mark four hits."},
@@ -72,7 +78,7 @@ inline constexpr HelpPage commandHelp[] = {
         {"pause / play / stop", "Pause, resume, or rewind. Stop keeps tracks. Legacy stop() clears them."},
         {"tempo 140", "Set the tempo from 40 to 240 BPM."},
         {"kit house2 / kick1 follow", "Choose a shared pattern and opt individual tracks into it."},
-        {"mix / clear", "Inspect track IDs, engines, patterns and levels, or return to the mixer."},
+        {"mix / clear", "Inspect mixer channels, levels and sends. Use clear to return to the main mixer."},
     }},
     {"Numbered grooves", {
         {"groove1 set house rolling seed 42", "Set a recipe. Four groove IDs are available for the session."},
@@ -93,8 +99,8 @@ inline constexpr HelpPage commandHelp[] = {
         {"send_master(level=65,delay=90)", "Adjust the shared delay return and delay time."},
     }},
     {"Keys and hotkeys", {
-        {"binds", "List the current bindings. Fn plus and minus adjust master volume by five points."},
-        {"bind fn + vol up 3 / bind fn - none", "Change or remove a shortcut for the current session."},
+        {"binds", "List bindings. By default, Fn with = or - changes master volume by five points."},
+        {"bind fn + vol up 3 / bind fn - none", "Change a shortcut or remove it with none. The + selects the = key. Save a session to keep changes."},
         {"Tab / Enter / G0", "Complete a unique prefix, run a command, or stop the session."},
         {"Fn+; / Fn+.", "Browse help pages or command history. These are Up and Down on the Cardputer."},
     }},

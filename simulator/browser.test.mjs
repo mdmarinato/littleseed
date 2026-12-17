@@ -219,6 +219,16 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await page.waitForFunction(() => document.querySelector('#playlist').children.length === 2);
   await page.click('#play-song');
   await notice('Song playing');
+  const songCommand = async text => {
+    await page.fill('#command', text);
+    await page.click('#run');
+  };
+  await songCommand('pause()');
+  await notice('Paused');
+  await songCommand('preset unknown');
+  await notice('Use preset');
+  assert.equal(await page.locator('#playlist .active').count(), 1);
+  await songCommand('play()');
   await page.waitForFunction(() => window.readPeak?.() > 0.01);
   await page.waitForFunction(() => document.querySelector('#playlist .active strong')?.textContent.includes('A2'));
   await notice('Song finished');
@@ -352,6 +362,9 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await page.waitForFunction(() => window.readPeak?.() > 0.04);
   assert.equal((await field.boundingBox()).y, promptTop);
   assert.match(await page.locator('#mixer-channels').textContent(), /kick1.*kick2/);
+  await field.fill('tempo 128; kick2 sound 9');
+  await field.press('Tab');
+  assert.equal(await field.inputValue(), 'tempo 128; kick2 sound 909 ');
   await field.fill('kick2 pau');
   await field.press('Tab');
   assert.equal(await field.inputValue(), 'kick2 pause ');
@@ -372,6 +385,13 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await page.waitForFunction(() => document.querySelector('#extra-drone').hidden);
   await submit('drone1 del');
   await page.waitForFunction(() => document.querySelector('#drone-session').hidden);
+  await field.fill('unfinished');
+  for (const result of ['Paused', 'Playing']) {
+    await page.locator('[data-key="fn"]').click();
+    await page.locator('[data-key="space"]').click();
+    await feedback(result);
+    assert.equal(await field.inputValue(), 'unfinished');
+  }
   await submit('binds');
   await page.waitForFunction(() => document.querySelector('#feedback').textContent.includes('fn+minus  master(delta=-5)'));
   await page.locator('[data-key="fn"]').click();

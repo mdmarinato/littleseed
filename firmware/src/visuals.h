@@ -89,16 +89,17 @@ public:
             text(183,6,white); c.printf("%3u BPM",a.bpm);
             c.drawFastHLine(6,19,228,dim);
             text(6,26,white); c.print(a.title);
+            text(183,26,grey); c.printf("%3u %s",a.bars,a.bars == 1 ? "bar" : "bars");
             for (unsigned i = 0; i < 2; ++i) {
                 const int y = 42 + i*20;
                 const bool selected = data.current == first + i;
                 if (selected) c.fillRoundRect(4,y-4,232,17,3,0x134b);
                 text(9,y,selected ? mint : grey);
-                c.printf("%c  %c%u  %s", 'A'+i,'A'+pair_/8,pair_%8+1+i,scenes[first+i].variation);
+                c.printf("%c %c  %c%u  %s", selected ? '>' : ' ', 'A'+i,'A'+pair_/8,pair_%8+1+i,scenes[first+i].variation);
             }
             text(6,82,grey); c.print("1 Genres   2 Studies   3 Cross");
             text(6,96,white); c.print("W/S Browse   A/B Play   Q Exit");
-            text(6,109,mint); c.print("O Orbit   T Timeline   Space Pause");
+            text(6,109,mint); c.printf("O Orbit   T Timeline   Space %s",status.running ? "Pause" : "Play");
             text(6,123,grey);
             if (status.running || status.paused) c.printf("%s  %u BPM   Bar %u.%u",status.paused?"PAUSE":"PLAY",status.bpm,status.bar,status.beat);
             else c.print("Save your mix before replacing it");
@@ -119,7 +120,10 @@ public:
         const bool rings = page == Orbit;
         const int cx = 61, cy = 60;
         text(rings ? 126 : 5,4,mint);
-        c.printf("%s %u.%u",rings ? "ORBIT" : "TIMELINE",status.bar,status.beat);
+        const char* position = status.paused ? "Paused" : status.running ? "" : "Stopped";
+        c.print(rings ? "ORBIT " : "TIMELINE ");
+        if (*position) c.print(position);
+        else c.printf("%u.%u",status.bar,status.beat);
         if (!rings) { text(166,4,grey); c.printf("%u BPM",status.bpm); }
         unsigned row = 0, outer = 0;
         if (!count) { text(8,52,white); c.print("Press L to select a mix"); }
@@ -149,7 +153,11 @@ public:
                 c.drawFastVLine(99,y-2,11,pulse ? mint : white);
                 continue;
             }
-            text(185,y,quiet ? grey : color); c.printf("%2u %s",n,!t.performanceTarget ? "MUTE" : t.transport ? "HOLD" : n == 1 ? "step" : "steps");
+            text(185,y,quiet ? grey : color);
+            if (t.transport) c.print(t.transport == 1 ? "Paused" : "Stopped");
+            else if (quiet) c.print(!t.monitor ? "Trigger" : "Muted");
+            else if (data.solos & (1u << i)) c.print("Solo");
+            else c.printf("%2u %s",n,n == 1 ? "step" : "steps");
             const int r = i == kick ? 14 : 15 + 42*(++outer)/(count - (kick < mixerChannels));
             c.drawCircle(cx,cy,r,uint16_t(focus_ == i ? color : 0x2228));
             auto dot = [&](float step, int size, uint16_t shade) {
@@ -173,9 +181,14 @@ public:
             if (period/16 > 9999999) c.print(">9999999 bars");
             else c.printf("%s %u %s",fold_ ? "Fold" : "Full",unsigned(period/16),period == 16 ? "bar" : "bars");
         }
-        if (!rings) { text(6,110,mint); c.print("O Orbit   1-8 Focus   M Mute"); }
+        const char* mute = focus_ < mixerChannels && !mix.channels[focus_].performanceTarget ? "Unmute" : "Mute";
+        if (!rings) {
+            text(6,110,mint);
+            c.printf("O Orbit  1-8 Focus  M %s  P Motion",mute);
+        }
         text(5,124,white);
-        c.print(rings ? "1-8 Focus  M Mute  F Fold  T Line  Q" : "L Library   Space Pause   Q Exit");
+        if (rings) c.printf("1-8 Focus M %s F %s T Line Q Exit",mute,fold_ ? "Full" : "Fold");
+        else c.printf("L Library   Space %s   Q Exit",status.running ? "Pause" : "Play");
     }
 private:
     unsigned bank_ = 0, pair_ = 0, focus_ = mixerChannels;

@@ -137,9 +137,9 @@ class SeedProcessor extends AudioWorkletProcessor {
             return;
         }
         const text = data.trim();
-        if (/^(preset |stop)/.test(text)) this.endSong();
-        if (text === 'pause' || text === 'play') this.paused = text === 'pause';
-        const edit = !/^(?:help|mix|play|pause|stop|clear|tracks|grooves|analyze)$/.test(text);
+        const transport = /^(play|pause|stop)(?:\s*\(\s*\))?$/.exec(text);
+        const preset = /^preset\s+(acid|house|dusk|empty)$/.exec(text);
+        const edit = !transport && !/^(?:help|mix|clear|cls|tracks|grooves|analyze)$/.test(text);
         const old = edit && this.framesUntilStatus !== Infinity ? player.save() : null;
         const feedback = player.command(text);
         if (old) {
@@ -150,7 +150,10 @@ class SeedProcessor extends AudioWorkletProcessor {
                 this.remember(old, key);
             }
         }
-        const preset = /^preset\s+(acid|house|dusk|empty)$/.exec(text);
+        // Invalid commands must leave the arranger alone. Both spellings of
+        // pause/play freeze and resume the same sample countdown.
+        if (preset || transport?.[1] === 'stop') this.endSong();
+        else if (transport) this.paused = transport[1] === 'pause';
         if (preset) this.mix = preset[1];
         this.report(feedback);
     }

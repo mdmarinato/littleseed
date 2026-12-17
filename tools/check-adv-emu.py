@@ -39,8 +39,8 @@ def main():
     full_flash = build_flash(app, "app", profile)
     assert build_flash(full_flash, "flash", None) == full_flash
 
-    def native_key(directory, code):
-        qmp.command(directory, "send-key", keys=[{"type": "qcode", "data": code}], **{"hold-time": 1000})
+    def native_key(directory, *codes):
+        qmp.command(directory, "send-key", keys=[{"type": "qcode", "data": code} for code in codes], **{"hold-time": 1000})
 
     def lcd(directory):
         frame = directory / "smoke.ppm"
@@ -106,10 +106,16 @@ def main():
                 assert prompt_cell(active) == prompt_cell(prompt), "Playback moved the native prompt"
             else:
                 wait_for(lambda: session.state()["lcd"][0] == ">", "Playback moved the UART0 prompt")
-            session.input(b"pause\n")
             if native:
+                session.input(b"mix\n")
+                wait_for(lambda: row_has_text(session.monitor(lcd), 102, 24, 94), "Missing second send row")
+                session.monitor(lambda directory: native_key(directory, "backspace"))
+                wait_for(lambda: row_has_text(session.monitor(lcd), 86, 124, 240), "Backspace did not dismiss mix")
+                # QEMU maps the physical Fn switch to Menu.
+                session.monitor(lambda directory: native_key(directory, "menu", "spc"))
                 wait_for(lambda: paused_screen(session.monitor(lcd)), "Paused status missing")
             else:
+                session.input(b"pause\n")
                 wait_for(lambda: session.state()["lcd"][2] == "Paused", "UART0 pause missing")
             paused = wait_for(lambda: quiet_cursor(session), f"{transport} did not pause playback")
             session.input(b"play\n")
@@ -173,8 +179,11 @@ def main():
                     def ready():
                         frame = session.monitor(lcd)
                         return frame if visible(frame) else None
-                    pixels = wait_for(ready, name + " screen did not appear")
-                    snapshot(name, pixels)
+                    wait_for(ready, name + " screen did not appear")
+                    # The first match can occur halfway through an SPI transfer.
+                    if args.screenshots:
+                        time.sleep(0.3)
+                        snapshot(name, wait_for(ready, name + " screen disappeared"))
 
                 session.input(b"study a8\n")
                 session.input(b"orbit\n")

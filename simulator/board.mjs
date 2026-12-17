@@ -40,7 +40,7 @@ export function mountBoard(sendKey, stop, pressPad) {
                 else if (key === 'enter') sendKey('Enter');
                 else if (key === 'tab') sendKey('Tab');
                 else if (key === 'del') sendKey('Backspace');
-                else if (key === 'space') sendKey(' ');
+                else if (key === 'space') sendKey(fn ? 'TogglePlayback' : ' ');
                 else if (fn && key === ';') sendKey('ArrowUp');
                 else if (fn && key === '.') sendKey('ArrowDown');
                 else if (fn && key === ',') sendKey('ArrowLeft');
@@ -86,22 +86,31 @@ export function mountBoard(sendKey, stop, pressPad) {
                 print(8, 72, `${status.bpm} BPM  Master ${status.mixer.masterLevel}%  ${status.softClip ? 'Soft clip' : 'Hard clip'}`);
             }
             if (status.running || status.paused) {
-                tracks.forEach((track, index) => print(8 + (index % 2) * 116, 86 + Math.floor(index / 2) * 10,
-                    `${track.name}${track.trackId || ''}${track.transport === 1 ? ' Paused' : track.transport === 2 ? ' Stopped' : track.performanceTarget === 0 ? ' Muted' : ''}`));
-                let row = tracks.length;
-                if (status.drone || status.droneTrack) {
-                    print(8 + (row % 2) * 116, 86 + Math.floor(row / 2) * 10,
-                        `${status.droneTrack ? 'drone1' : 'Drone'} ${status.droneTransport === 1 ? 'Paused' :
-                            status.droneTransport === 2 ? 'Stopped' : status.droneMuted ? 'Muted' : 'Playing'}`);
+                let row = 0;
+                const solo = tracks.some(t => t.solo);
+                const cell = (name, level, label) => {
+                    const x = 8 + row % 2 * 116, y = 86 + Math.floor(row / 2) * 10;
+                    print(x, y, name, 0xffff);
+                    if (label) print(x + 60, y, label, 0xfd65);
+                    else print(x + 80, y, String(level).padStart(3) + '%', 0x77d8);
                     ++row;
+                };
+                for (const t of tracks) {
+                    const label = t.transport === 1 ? 'Paused' : t.transport === 2 ? 'Stopped' :
+                        t.fading ? 'Fading' : !t.performanceTarget ? 'Muted' : !t.monitor ? 'Trigger' :
+                        solo ? (t.solo ? 'Solo' : 'Muted') : '';
+                    cell(t.name + (t.trackId || ''), t.level, label);
+                }
+                if (status.drone || status.droneTrack) {
+                    cell(status.droneTrack ? 'drone1' : 'Drone', status.mixer.droneLevel,
+                        status.droneTransport === 1 ? 'Paused' : status.droneTransport === 2 ? 'Stopped' :
+                        status.droneMuted || solo ? 'Muted' : '');
                 }
                 if (status.extraDroneState) {
-                    print(8 + (row % 2) * 116, 86 + Math.floor(row / 2) * 10,
-                        `drone2 ${['', 'Playing', 'Paused', 'Stopped', 'Muted'][status.extraDroneState]}`);
-                    ++row;
+                    cell('drone2', status.mixer.extraDroneLevel,
+                        ['', solo ? 'Muted' : '', 'Paused', 'Stopped', 'Muted'][status.extraDroneState]);
                 }
-                if (row < 10) print(row === 9 ? 120 : 8, 126,
-                    status.paused ? 'Paused' : `Bar ${status.bar} Beat ${status.beat}`);
+                print(8, row >= 9 ? 59 : 126, status.paused ? 'Paused' : `Bar ${status.bar} Beat ${status.beat}`, 0x77d8);
             }
         }
     };
