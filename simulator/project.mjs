@@ -134,15 +134,17 @@ export async function render(module, parts, format, progress = () => {}) {
     const player = new SeedEngine(module, rate);
     let frames = 0;
     for (const part of parts) {
+        if (!Number.isInteger(part.bars) || part.bars < 1 || part.bars > 16) throw Error('Invalid bar count');
         if (!player.load(part.bytes)) throw Error('Invalid session');
         frames += Math.round(part.bars * rate * 240 / player.bpm());
     }
     if (!frames || frames > rate * 300) throw Error('Choose a duration between one bar and five minutes');
     const audio = format === 'midi' ? null : wav(frames, rate, format === 'float');
     const events = [];
-    let start = 0, ticks = 0, blocks = 0;
+    let start = 0, ticks = 0, blocks = 0, consumed = 0;
     for (const part of parts) {
-        const size = player.start(part);
+        const size = player.start(part, consumed);
+        consumed = size % 128 || 128;
         const tempo = Math.round(60000000 / player.bpm());
         const length = part.bars * 1920;
         events.push([ticks, 0, 255,81,3,tempo >>> 16, (tempo >>> 8) & 255, tempo & 255]);

@@ -138,3 +138,11 @@ Download `littleseed-simulator` from a passing CI run and verify it with `sha256
 ## Release package
 
 The release workflow takes an existing draft tag and a passing CI run for the tagged commit. It verifies the firmware and simulator checksums from that run and uploads `littleseed.bin`, `simulator.html`, `flash-profile.zip`, `demos.zip` and `SHA256SUMS.txt` to the draft. [Release workflow](../.github/workflows/release.yml)
+
+### Endurance and level matching
+
+Run `make soak` to synthesize an hour of 22,050 Hz mono audio offline with eight pad tracks, two six-voice drones and reverb. The test checks for nonfinite samples, levels above full scale, silent seconds, missing channels and stopped drones. It reports elapsed host time and object size. Measure DMA underruns, heap and real deadlines separately on the ADV.
+
+After `make simulator`, run `node tools/audition.mjs` with FFmpeg on PATH. The tool measures four bars of each of the 60 variations with EBU R128. It writes 24-bit FLAC copies in `build/audition` at a target of −20 LUFS using a constant gain per file. The JSON report gives the original LUFS, true peak, applied gain, linear sample peak and largest adjacent sample change in either channel. Keep the source tempo and listen for harshness, bass balance and attack definition. No preset gains are changed.
+
+The browser test simulates an input disappearing, reconnecting and disconnecting. It exercises pad notes, CC7, CC74 and transport and reports the time from a virtual CC7 event to the visible master control. This time includes browser automation overhead. Physical MIDI and audio latency require loopback measurements.

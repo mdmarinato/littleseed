@@ -27,16 +27,21 @@ export class SeedEngine {
         const length = c.seed_save(keys ? keys.length : c.seed_pack_keys());
         return length ? this.bytes.slice(c.seed_buffer(), c.seed_buffer() + length) : null;
     }
-    load(bytes) {
+    load(bytes, consumed = 0) {
+        // Save the last frame actually delivered, including a partial block.
+        const left = this.left?.[consumed - 1], right = this.right?.[consumed - 1];
         const c = this.core;
         if (!bytes?.length || bytes.length > c.seed_capacity()) return false;
         this.bytes.set(bytes, c.seed_buffer());
         if (!c.seed_load(bytes.length)) return false;
+        this.bridge = left === undefined ? 0 : Math.min(128, Math.round(this.rate * 0.002));
+        this.lastLeft = left;
+        this.lastRight = right;
         c.seed_take_events();
         return true;
     }
-    start(part) {
-        if (!this.load(part.bytes)) return 0;
+    start(part, consumed = 0) {
+        if (!this.load(part.bytes, consumed)) return 0;
         this.command('play');
         return Math.round(part.bars * this.rate * 240 / this.bpm());
     }
@@ -47,6 +52,15 @@ export class SeedEngine {
             this.left = new Float32Array(this.bytes.buffer, left, 128);
             this.right = new Float32Array(this.bytes.buffer, this.core.seed_right(), 128);
         }
+        // Join the new attack without shifting the sequencer or MIDI clock.
+        const n = this.bridge;
+        for (let i = 0; i < n; ++i) {
+            const x = i / n;
+            const mix = x * x * (3 - 2 * x);
+            this.left[i] = (1 - mix) * this.lastLeft + mix * this.left[i];
+            this.right[i] = (1 - mix) * this.lastRight + mix * this.right[i];
+        }
+        this.bridge = 0;
     }
     events() {
         const count = this.core.seed_take_events();

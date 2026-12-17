@@ -38,6 +38,7 @@ class SeedProcessor extends AudioWorkletProcessor {
             this.index = -1;
         }
         const part = this.parts[++this.index];
+        const consumed = this.offset;
         this.offset = 128;
         if (!part) {
             this.endSong();
@@ -45,7 +46,7 @@ class SeedProcessor extends AudioWorkletProcessor {
             this.report('Song finished');
             return;
         }
-        this.remaining = this.player.start(part);
+        this.remaining = this.player.start(part, consumed);
         this.mix = 'custom';
         if (part.live || !this.remaining) this.endSong();
         this.framesUntilStatus = 0;
@@ -61,7 +62,7 @@ class SeedProcessor extends AudioWorkletProcessor {
         if (data.operation === 'genre') {
             const old = player.save();
             if (!old) return this.report('Wait for pending edits before loading a genre');
-            if (!player.load(data.payload)) return this.report('Invalid genre mix');
+            if (!player.load(data.payload, this.offset)) return this.report('Invalid genre mix');
             this.endSong();
             this.remember(old);
             this.offset = 128;
@@ -83,7 +84,8 @@ class SeedProcessor extends AudioWorkletProcessor {
         if (data.operation === 'song' || data.operation === 'cue') {
             if (data.operation === 'cue' && this.engine.seed_until_bar()) {
                 this.cue = data.parts[0];
-                this.remaining = this.engine.seed_until_bar();
+                // The native clock has already rendered the unconsumed frames.
+                this.remaining = this.engine.seed_until_bar() + 128 - this.offset;
                 this.report('Pattern queued for next bar');
                 return;
             }
@@ -108,7 +110,7 @@ class SeedProcessor extends AudioWorkletProcessor {
             const current = player.save();
             if (!current || !from.length) return this.report('No available change. Check the queue.');
             const playing = !!this.engine.seed_until_bar();
-            if (!player.load(from.at(-1).bytes)) return this.report('Invalid history entry');
+            if (!player.load(from.at(-1).bytes, this.offset)) return this.report('Invalid history entry');
             to.push({ bytes: current, mix: this.mix });
             this.mix = from.pop().mix;
             this.endSong();

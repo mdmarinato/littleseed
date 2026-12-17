@@ -39,6 +39,25 @@ export async function checkProjectCapacity(module) {
     }
     const pcm = await render(module, [part], 'wav');
     assert.deepEqual(pcm, await render(module, [part], 'wav'));
+    assert.deepEqual(unpack(encode(part.bytes), module).bytes, part.bytes);
+    await assert.rejects(() => render(module, [{...part,bars:NaN}], 'float'), /bar count/);
+    player.command('tempo 127');
+    player.command('bus verb 85');
+    const first = {bytes: player.save(), bars: 1};
+    const cut = Math.round(48000 * 240 / 127);
+    assert.notEqual(cut % 128, 0);
+    const songMaster = Buffer.from(await render(module, [first, part], 'float'));
+    assert.equal(songMaster.length, 58 + (cut + frames) * 8);
+    for (const pos of [58 + cut * 8, 62 + cut * 8]) {
+        assert.equal(songMaster.readFloatLE(pos), songMaster.readFloatLE(pos - 8));
+    }
+    assert.deepEqual(songMaster.subarray(58 + (cut + 96) * 8), master.subarray(58 + 96 * 8));
+    player.command('tempo 120');
+    const bytes = player.save();
+    const boundary = [...Array(9).fill({bytes,bars:16}), {bytes,bars:6}];
+    const midi = Buffer.from(await render(module, boundary, 'midi'));
+    assert.equal(midi.toString('ascii',0,4), 'MThd');
+    await assert.rejects(() => render(module, [...boundary,{bytes,bars:1}], 'midi'), /five minutes/);
     const longSong = Array(12).fill({bytes: player.save(), bars: 16});
     await assert.rejects(() => render(module, longSong, 'wav'), /five minutes/);
 }
