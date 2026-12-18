@@ -13,6 +13,7 @@
 #include "pitch.h"
 #include "native_panel.h"
 #include "command_help.h"
+#include "mixer_rows.h"
 #include "visuals.h"
 #include "splash.h"
 
@@ -58,7 +59,10 @@ QueueHandle_t audioReports;
 M5Canvas canvas(&M5Cardputer.Display);
 seed::NativePanel nativePanel;
 bool emulated = false;
-bool showAudio = false;
+bool showAudio = false, showHelp = false, showMixer = false;
+seed::HelpView guide;
+char selectedKey = 0;
+unsigned currentScene = seed::noScene;
 char line[seed::lineCapacity] = "littleseed start";
 constexpr unsigned historySize = 8;
 char history[historySize][seed::lineCapacity]{};
@@ -131,7 +135,7 @@ void play(void*) {
         }
         if (emulated && !terminal.status().running) {
             ScreenState state{terminal.status(), reply, revision, terminal.mixerStatus(), terminal.droneStatus(), terminal.keyStatus(), recipes};
-            state.visual.update(terminal,player);
+            state.visual.update(terminal,player,state.mixer);
             xQueueOverwrite(screenStates, &state);
             nextBlock = micros();
             vTaskDelay(1);
@@ -147,9 +151,12 @@ void play(void*) {
             nextBlock += blockMicros;
         }
         auto& block = buffers[slot];
+        const uint32_t renderStart = micros();
         const bool waiting = terminal.droneWaiting();
         const auto oldScene = player.current;
+        player.prepare(terminal);
         player.render(terminal,block);
+        const uint32_t renderMicros = micros() - renderStart;
         if (reply == seed::Reply::Grooves && (oldScene != player.current || (pendingRecipes && !terminal.status().queued))) {
             recipes = terminal.grooveList();
             pendingRecipes = false;
@@ -179,10 +186,11 @@ void play(void*) {
         }
         // The fastest live view draws at 20 Hz. Sample at ~29 Hz on the
         // board, but always publish commands and transport changes immediately.
+        const uint32_t snapshotStart = micros();
         const auto status = terminal.status();
         if (emulated || !untilSnapshot || revision != lastRevision || status.running != stats.playing) {
             ScreenState state{status, reply, revision, terminal.mixerStatus(), terminal.droneStatus(), terminal.keyStatus(), recipes};
-            state.visual.update(terminal,player);
+            state.visual.update(terminal,player,state.mixer);
             xQueueOverwrite(screenStates, &state);
             lastRevision = revision;
             untilSnapshot = 2;
@@ -194,7 +202,9 @@ void play(void*) {
         } else {
             const bool stopped = stats.playing && !status.running;
             const unsigned previousUnderruns = stats.queueUnderruns;
-            stats.record(status.running, depthBefore, depthAfter, accepted, micros() - serviceStart - waitMicros);
+            const uint32_t finish = micros();
+            stats.record(status.running, depthBefore, depthAfter, accepted, finish - serviceStart - waitMicros,
+                         oldScene, renderStart - serviceStart, renderMicros, finish - snapshotStart, waitMicros);
             if (stopped || (stats.playing && (stats.blocks % 32 == 1 || stats.queueUnderruns != previousUnderruns))) {
                 xQueueOverwrite(audioReports, &stats);
             }
@@ -216,12 +226,15 @@ void reportAudio() {
     seed::AudioStats stats;
     if (xQueuePeek(audioReports, &stats, 0) != pdTRUE || stats.blocks == lastBlocks) return;
     lastBlocks = stats.blocks;
-    char text[320];
+    if (!stats.blocks) return;
+    char text[512];
     const auto heap = static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
     const int length = std::snprintf(text, sizeof(text),
-        "littleseed audio blocks=%u mean_us=%u max_us=%u goal_us=%u block_us=%u primed=%u queue_underruns=%u rejected=%u late=%u empty=%u over_goal=%u min_internal_heap_bytes=%u\n",
+        "littleseed audio blocks=%u mean_us=%u max_us=%u goal_us=%u block_us=%u primed=%u queue_underruns=%u rejected=%u late=%u empty=%u over_goal=%u min_internal_heap_bytes=%u p99_upper_us=%u peak_scene=%u commands_us=%u render_us=%u snapshot_us=%u wait_us=%u\n",
         stats.blocks, stats.mean(), stats.serviceMax, seed::audioGoalMicros,
-        blockMicros, static_cast<unsigned>(stats.everPrimed), stats.queueUnderruns, stats.rejectedBlocks, stats.lateBlocks, stats.emptyBlocks, stats.overGoal, heap);
+        blockMicros, static_cast<unsigned>(stats.everPrimed), stats.queueUnderruns, stats.rejectedBlocks, stats.lateBlocks, stats.emptyBlocks, stats.overGoal, heap,
+        stats.p99(), stats.peakScene, unsigned(stats.commandTime/stats.blocks), unsigned(stats.renderTime/stats.blocks),
+        unsigned(stats.snapshotTime/stats.blocks), unsigned(stats.waitTime/stats.blocks));
     if (length > 0 && static_cast<unsigned>(length) < sizeof(text)) seed::writeHardwareReport(text, length);
 }
 
@@ -301,38 +314,57 @@ unsigned bindingLines(const char* text, int page = -1) {
 }
 
 unsigned pageCount(const ScreenState& state, const char* feedback) {
-    if (showAudio) return 1;
+    if (showAudio || showHelp) return 1;
     if (hotkeys.isListing(feedback)) {
         const unsigned rows = bindingLines(feedback);
         return rows ? (rows + bindingRows - 1) / bindingRows : 1;
     }
-    if (state.reply == seed::Reply::Help) return seed::helpPageCount;
-    if (state.reply == seed::Reply::Tracks) {
-        unsigned rows = 0;
-        for (const auto& channel : state.mixer.channels) if (channel.instrument) ++rows;
+    if (showMixer || state.reply == seed::Reply::Tracks) {
+        const auto rows = seed::MixerRows(state.status, state.mixer, state.drone.active).count;
         return rows ? (rows + trackRows - 1) / trackRows : 1;
     }
     return state.reply == seed::Reply::Grooves ? 1 : 0;
 }
 
-const char* channelState(const ScreenState& state, unsigned i) {
-    const auto& channel = state.mixer.channels[i];
-    if (channel.transport == 1) return "Paused";
-    if (channel.transport == 2) return "Stopped";
-    if (channel.fading) return "Fading";
-    if (!channel.performanceTarget) return "Muted";
-    if (!channel.monitor) return "Trigger";
-    if (state.visual.solos) return state.visual.solos & (1u << i) ? "Solo" : "Muted";
-    return "";
+void drawHelp() {
+    if (guide.card == seed::helpIndex) {
+        canvas.print("Help   1-8 Choose a topic");
+        for (unsigned i = 0; i < 8; ++i) {
+            canvas.setCursor(8 + 116 * (i % 2), 76 + 13 * (i / 2));
+            canvas.setTextColor(white);
+            canvas.printf("%u  %s", i + 1, seed::helpGroups[i]);
+        }
+        return;
+    }
+    const auto& card = seed::cards[guide.card];
+    const int first = seed::firstCard(card.group);
+    int end = first + 1;
+    while (end < int(seed::cardCount) && seed::cards[end].group == card.group) ++end;
+    canvas.printf("%u %s  %d/%d", card.group + 1, seed::helpGroups[card.group], guide.card-first+1, end-first);
+    canvas.setTextColor(white);
+    canvas.setCursor(8, 74);
+    canvas.print(card.example);
+    canvas.setTextColor(grey);
+    const char* text = card.description;
+    for (int y = 89; *text && y <= 121; y += 10) {
+        unsigned n = 0, space = 0;
+        while (text[n] && n < 37) { if (text[n] == ' ') space = n; ++n; }
+        if (text[n] && space) n = space;
+        canvas.setCursor(8, y);
+        while (n--) canvas.write(*text++);
+        while (*text == ' ') ++text;
+    }
 }
 
 void drawPage(const ScreenState& state, const char* feedback, unsigned page, unsigned count) {
     canvas.setTextColor(mint);
     canvas.setCursor(8, 59);
+    if (showHelp) { drawHelp(); return; }
     if (showAudio) {
+        if (emulated) { canvas.print("Speaker timing needs a physical ADV"); return; }
         seed::AudioStats stats;
         xQueuePeek(audioReports, &stats, 0);
-        canvas.print("Audio  0.7.2 dev  /  ");
+        canvas.print("Audio  0.7.2  /  ");
         const unsigned id = state.visual.current;
         if (id == seed::noScene) canvas.print("22050 Hz");
         else for (const auto& bank : seed::collections) {
@@ -367,34 +399,30 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
     if (hotkeys.isListing(feedback)) {
         canvas.print(*feedback ? "Hotkeys" : "No hotkeys assigned");
         bindingLines(feedback, page);
-    } else if (state.reply == seed::Reply::Help) {
-        const auto& section = seed::commandHelp[page];
-        canvas.print(section.title);
-        canvas.setTextColor(white);
-        for (unsigned i = 0; i < 4; ++i) {
-            canvas.setCursor(8, 76 + i * 14);
-            canvas.print(section.entries[i].example);
-        }
-    } else if (state.reply == seed::Reply::Tracks) {
-        canvas.print("Mixer channels");
-        unsigned row = 0;
-        for (unsigned i = 0; i < seed::mixerChannels; ++i) {
-            const auto& channel = state.mixer.channels[i];
-            if (!channel.instrument || row++ / trackRows != page) continue;
-            const unsigned y = 72 + (row - 1) % trackRows * 21;
+    } else if (showMixer || state.reply == seed::Reply::Tracks) {
+        const seed::MixerRows rows(state.status, state.mixer, state.drone.active);
+        canvas.print("Mix   1-8 Tracks  9/0 Drones");
+        for (unsigned i = page * trackRows; i < rows.count && i < (page + 1) * trackRows; ++i) {
+            const auto& row = rows.rows[i];
+            const unsigned y = 72 + i % trackRows * 21;
             canvas.setCursor(8, y);
-            canvas.setTextColor(white);
-            canvas.printf("%u %s", i + 1, seed::instrumentName(channel.instrument));
-            if (channel.trackId) canvas.printf("%u", channel.trackId);
-            canvas.printf(" %s %s", seed::soundName(channel.sound), seed::patternName(channel.pattern));
+            canvas.setTextColor(selectedKey == row.key() ? mint : white);
+            canvas.printf("%c%c %s", selectedKey == row.key() ? '>' : ' ', row.key(), row.name);
+            if (row.id) canvas.printf("%u", row.id);
+            if (row.drone()) canvas.print(" additive");
+            else {
+                const auto& ch = state.mixer.channels[row.slot];
+                canvas.printf(" %s %s", seed::soundName(ch.sound), seed::patternName(ch.pattern));
+            }
             canvas.setTextColor(grey);
             canvas.setCursor(20, y + 9);
-            canvas.printf("Level %u%%  Send %u%%", channel.level, channel.send);
+            canvas.printf("Level %u%%", row.level);
+            if (!row.drone()) canvas.printf("  Send %u%%", state.mixer.channels[row.slot].send);
             canvas.setCursor(170, y + 9);
             canvas.setTextColor(amber);
-            canvas.print(channelState(state, i));
+            canvas.print(row.label);
         }
-        if (!row) {
+        if (!rows.count) {
             canvas.setCursor(8, 76);
             canvas.print("No channels. Try kick1 808 house1");
         }
@@ -427,21 +455,12 @@ void drawMixer(const ScreenState& state) {
         }
         ++row;
     };
-    if (status.running || status.paused) {
-        for (unsigned i = 0; i < seed::mixerChannels; ++i) {
-            const auto& ch = state.mixer.channels[i];
-            if (ch.instrument) cell(seed::instrumentName(ch.instrument), ch.trackId, channelState(state,i), ch.level);
+    if (status.running || status.paused || state.mixer.waiting) {
+        const seed::MixerRows rows(status, state.mixer, state.drone.active);
+        for (unsigned i = 0; i < rows.count; ++i) {
+            const auto& item = rows.rows[i];
+            cell(item.name, item.id, item.label, item.level);
         }
-        const auto drone = [&](unsigned id, unsigned transport, unsigned level) {
-            const char* label = transport == 2 ? "Paused" : transport == 3 ? "Stopped" :
-                                transport == 4 ? "Muted" : state.visual.solos ? "Muted" : "";
-            cell("drone", id, label, level);
-        };
-        if (state.drone.active || status.droneTrack) {
-            drone(status.droneTrack, status.droneTransport == 1 ? 2u : status.droneTransport == 2 ? 3u :
-                  status.droneMuted ? 4u : 1u, state.mixer.droneLevel);
-        }
-        if (status.extraDroneState) drone(2, status.extraDroneState, state.mixer.extraDroneLevel);
     }
     canvas.setCursor(8, 59);
     canvas.setTextColor(grey);
@@ -466,8 +485,9 @@ void drawMixer(const ScreenState& state) {
                                     status.chord > 12 ? "m" : "", status.chordIndex + 1, status.chordCount);
 }
 
-void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned helpPage) {
-    canvas.fillScreen(0x0861);
+void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned helpPage, bool partial) {
+    if (partial) canvas.fillRect(0, 57, 240, 78, 0x0861);
+    else canvas.fillScreen(0x0861);
     canvas.setTextSize(1);
     auto* display = emulated ? static_cast<lgfx::LGFX_Device*>(&nativePanel) : &M5Cardputer.Display;
     if (visuals.page != seed::Visuals::Console) {
@@ -479,6 +499,15 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
             canvas.print("Audio queue busy. Try again.");
         }
         canvas.pushSprite(display,0,0);
+        return;
+    }
+    if (partial) {
+        const auto pages = pageCount(state, padFeedback);
+        if (pages) drawPage(state, padFeedback, helpPage % pages, pages);
+        else drawMixer(state);
+        display->setClipRect(0, 57, 240, 78);
+        canvas.pushSprite(display, 0, 0);
+        display->clearClipRect();
         return;
     }
     canvas.setTextColor(0xbfed);
@@ -499,6 +528,12 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
     canvas.setCursor(8, promptY + 38);
     if (busy) canvas.print("Audio queue busy. Try again.");
     else if (padFeedback && !hotkeys.isListing(padFeedback)) canvas.print(padFeedback);
+    else if (showHelp && guide.card >= 0) canvas.print("Fn+;/. Browse  Tab Copy  Bksp Up");
+    else if (showMixer) {
+        const seed::MixerRows rows(state.status, state.mixer, state.drone.active);
+        const auto sel = rows.find(selectedKey);
+        canvas.printf("Fn+;/. Page  M %s  Bksp Exit", sel >= 0 && rows.rows[sel].muted ? "Unmute" : "Mute");
+    }
     else if (pages) canvas.print(pages > 1 ? "Fn+; / Fn+.  Page      Backspace Exit" : "Backspace Exit");
     else if (state.reply != seed::Reply::Empty && state.reply != seed::Reply::Stopped)
         canvas.print(seed::message(state.reply));
@@ -532,13 +567,30 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
         setLine(startup.ready() ? "" : seed::startCommand);
         return;
     }
-    const bool reset = !emulated && !std::strcmp(text, "audio reset");
-    if (reset && !queue(text)) {
+    // Tab adds a trailing space. UI commands and slot names should work
+    // identically whether entered manually, recalled or completed.
+    while (seed::blank(*text)) ++text;
+    char trimmed[seed::lineCapacity];
+    unsigned end = std::strlen(text);
+    while (end && seed::blank(text[end-1])) --end;
+    if (text[end]) {
+        std::memcpy(trimmed, text, end);
+        trimmed[end] = 0;
+        text = trimmed;
+    }
+    const int topic = seed::lookupHelp(text);
+    showHelp = topic != seed::noHelp;
+    if (showHelp) guide.card = topic;
+    showMixer = seed::matches(text, "mix") || seed::matches(text, "tracks");
+    selectedKey = 0;
+    const bool reset = !emulated && seed::matches(text, "audio reset");
+    if (reset && !queue("audio reset")) {
         busy = true;
         return;
     }
-    showAudio = reset || (!emulated && !std::strcmp(text, "audio"));
-    if (showAudio || visuals.open(text)) {
+    showAudio = seed::matches(text, seed::audioCommand) || seed::matches(text, "audio reset");
+    if (showAudio || showHelp || visuals.open(text, currentScene)) {
+        historyOffset = 0;
         feedback = nullptr;
         busy = false;
         setLine("");
@@ -641,6 +693,7 @@ void loop() {
         stopPressed = M5Cardputer.BtnA.wasPressed();
     }
     if (stopPressed && startup.ready()) {
+        showMixer = showHelp = showAudio = false;
         queueBusy = !queue("stop");
         padFeedback = nullptr;
         feedbackSince = millis();
@@ -705,7 +758,7 @@ void loop() {
             if (!toggle && !modifiers) {
                 if (count) key = typed[count - 1];
                 if (key) {
-                    const char* action = visuals.key(key,screen.status,screen.mixer);
+                    const char* action = visuals.key(key,screen.status,screen.mixer,currentScene);
                     if (action) queueBusy = !queue(action);
                     padFeedback = nullptr;
                     feedbackSince = millis();
@@ -715,8 +768,37 @@ void loop() {
                 feedbackSince = millis();
                 padHeld = true;
             }
+        } else if (!length && !toggle && !triggerPad && showHelp &&
+                   (enter || keys.backspace || keys.tab || keys.up || keys.down ||
+                    (!modifiers && count && typed[0] >= '1' && typed[0] <= '8'))) {
+            if (keys.backspace && !previousBackspace) {
+                if (guide.card >= 0) guide.card = seed::helpIndex;
+                else { showHelp = false; closedPage = true; }
+            } else if (keys.tab && !previousTab && guide.card >= 0) {
+                setLine(seed::cards[guide.card].example);
+                showHelp = false;
+                closedPage = true;
+            } else if (keys.up && !previousUp) guide.move(true);
+            else if (keys.down && !previousDown) guide.move(false);
+            else if (!modifiers && count && typed[0] >= '1' && typed[0] <= '8')
+                guide.card = seed::firstCard(typed[0]-'1');
+        } else if (!length && !modifiers && count == 1 && showMixer && !triggerPad &&
+                   ((typed[0] >= '0' && typed[0] <= '9') || (typed[0] == 'm' && selectedKey))) {
+            const seed::MixerRows rows(screen.status, screen.mixer, screen.drone.active);
+            const int index = rows.find(typed[0] == 'm' ? selectedKey : typed[0]);
+            if (index >= 0) {
+                selectedKey = rows.rows[index].key();
+                helpPage = unsigned(index) / trackRows;
+                char action[32];
+                if (typed[0] == 'm' && seed::MixerRows::toggle(rows.rows[index],action)) {
+                    queueBusy = !queue(action);
+                    feedbackSince = millis();
+                }
+            }
         } else if (enter && startup.ready() && !length) {
-            visuals.page = seed::Visuals::Library;
+            showAudio = showMixer = false;
+            closedPage = true;
+            visuals.browse(currentScene);
         } else {
             if (triggerPad) {
                 feedbackSince = millis();
@@ -730,14 +812,18 @@ void loop() {
                 }
                 padHeld = true;
             } else if (!padHeld && !toggle) {
+                if (count && (showHelp || showMixer)) {
+                    showHelp = showMixer = false;
+                    closedPage = true;
+                }
                 for (unsigned i = 0; i < count; ++i) put(typed[i]);
             }
-            const unsigned pages = !length && (!closedPage || showAudio || hotkeys.isListing(padFeedback))
+            const unsigned pages = !length && (!closedPage || showAudio || showMixer || hotkeys.isListing(padFeedback))
                 ? pageCount(screen, padFeedback) : 0;
             if (keys.backspace && !previousBackspace) {
                 if (pages) {
                     padFeedback = nullptr;
-                    showAudio = false;
+                    showAudio = showMixer = false;
                     closedPage = true;
                 } else erase();
             }
@@ -746,7 +832,7 @@ void loop() {
             }
             const bool up = keys.up && !previousUp, down = keys.down && !previousDown;
             if (up || down) {
-                if (pages) helpPage = (helpPage + (up ? pages - 1 : 1)) % pages;
+                if (pages) { helpPage = (helpPage + (up ? pages - 1 : 1)) % pages; selectedKey = 0; }
                 else recall(up);
             }
             if (keys.left && !previousLeft && cursor) --cursor;
@@ -769,8 +855,10 @@ void loop() {
 
     const unsigned previousRevision = screen.revision;
     xQueueReceive(screenStates, &screen, 0);
+    currentScene = screen.visual.current;
     if (screen.revision != previousRevision) {
-        if (!hotkeys.isListing(padFeedback)) helpPage = 0;
+        if (!hotkeys.isListing(padFeedback) && !selectedKey) helpPage = 0;
+        if (screen.reply == seed::Reply::Help && !showHelp) { showHelp = true; guide.card = seed::helpIndex; }
         closedPage = false;
         feedbackSince = millis();
     }
@@ -779,7 +867,7 @@ void loop() {
     static bool lastFeedbackVisible = false;
     redraw |= screen.revision != previousRevision || visible != lastFeedbackVisible;
     lastFeedbackVisible = visible;
-    const bool live = screen.status.running || screen.key.listening;
+    const bool live = !showHelp && (screen.status.running || screen.key.listening);
     static unsigned lastDraw = 0;
     const unsigned interval = redraw || emulated ? 33 : showAudio ? 250 :
                               visuals.page == seed::Visuals::Console ? 100 : 50;
@@ -787,7 +875,9 @@ void loop() {
         lastDraw = millis();
         auto displayState = screen;
         if (closedPage || (!visible && !pageCount(screen, padFeedback))) displayState.reply = seed::Reply::Empty;
-        draw(displayState, queueBusy && visible, visible ? padFeedback : nullptr, helpPage);
+        const bool partial = !redraw && !emulated && visuals.page == seed::Visuals::Console &&
+                             !screen.key.listening && screen.key.note >= 128 && !showHelp && startup.ready();
+        draw(displayState, queueBusy && visible, visible ? padFeedback : nullptr, helpPage, partial);
         redraw = false;
         displayedLive = live;
     }

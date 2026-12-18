@@ -351,8 +351,14 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await submit('--help');
   await feedback('Command help');
   assert.equal(await page.locator('#help').isVisible(), true);
-  assert.equal(await page.getByRole('heading', { name: 'Start playing' }).count(), 1);
-  assert.equal(await page.getByRole('heading', { name: 'Drums and sounds' }).count(), 1);
+  assert.deepEqual(await page.locator('#help-categories h3').allTextContents(),
+    ['Play', 'Tracks', 'Sound', 'Rhythm', 'Mix', 'Drones', 'Sessions', 'Device']);
+  await submit('help kick');
+  await page.locator('#help code.match').waitFor();
+  assert.equal(await page.locator('#help-categories section:visible').count(), 1);
+  await field.press('Tab');
+  assert.equal(await field.inputValue(), 'kick1 808 techno4');
+  await field.fill('');
   assert.equal(await page.locator('#help code').filter({ hasText: /^kick1 808 techno4$/ }).count(), 1);
   const promptTop = (await field.boundingBox()).y;
 

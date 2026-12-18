@@ -160,6 +160,7 @@ void runEmulator(Terminal& terminal) {
             if (now - nextBlock > blockMicros * 4) nextBlock = now;
             const bool waiting = terminal.droneWaiting();
             int16_t samples[blockSize];
+            player.prepare(terminal);
             player.render(terminal, samples);
             audio(Serial0, samples);
             if (waiting && !terminal.droneWaiting()) reply = Reply::DroneStarted;

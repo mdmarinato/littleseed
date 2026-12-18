@@ -2,140 +2,147 @@
 
 namespace seed {
 
-struct HelpEntry { const char* example; const char* description; };
-struct HelpPage { const char* title; HelpEntry entries[4]; };
-
-inline constexpr HelpPage commandHelp[] = {
-    {"Start playing", {
-        {"kick1 808 techno4", "Create a track with its ID, engine and pattern."},
-        {"kick2 sub techno4", "Add another kick on its own channel."},
-        {"kick2 pause / kick2 play", "Hold or resume only one track. The rest keeps playing."},
-        {"kick2 stop / kick2 del", "Stop and rewind one track, or delete it and free the channel."},
-    }},
-    {"Presets and sessions", {
-        {"preset acid / preset house", "Start a fresh mix. Try preset dusk for a drone. Save your current work first."},
-        {"save 1 / load 1", "Use slots 1 to 4. Load recalls settings and bindings, then play starts bar one."},
-        {"chords am f c g", "Loop up to eight bars. Use chords off to return to the session key."},
-        {"Fn+Space / Alt+Space", "Use Fn+Space on the Cardputer or Alt+Space in the browser to pause or resume."},
-    }},
-#ifndef __wasm__
-    {"Cardputer library", {
-        {"genre A1 / study D8 / cross B4", "Load an editable scene. Save your work first."},
-        {"bank / orbit / timeline", "Open the library or a live view. Q returns to the console."},
-        {"chain study A7 A8", "Play pads in sequence. Omit the pads to hear the full bank."},
-        {"sample capture / sample builtin", "Capture 8192 output samples during playback or restore the vowel."},
-    }},
-    {"Cardputer shortcuts", {
-        {"Empty prompt: Enter opens library", "Browse without replacing the mix."},
-        {"Library: W/S browse, A/B play", "Choose a pair, then start one variation."},
-        {"O Orbit / T Timeline / L Library", "In Orbit and Timeline use 1-8 to focus, M to toggle mute and P to toggle motion."},
-        {"Q or Backspace exits a view", "Use Backspace on an empty line to close help, mix, grooves or binds."},
-    }},
-    {"Speaker diagnostics", {
-        {"audio", "Open timing and queue counters on a physical Cardputer ADV."},
-        {"audio reset", "Restart the counters without stopping playback."},
-        {"Late: over 11609 us", "Count blocks over the render budget."},
-        {"Empty: no queued audio", "Check for increases while listening. Backspace closes the panel."},
-    }},
-    {"Rhythm tools", {
-        {"rhythm 2 12 1 4 7 11", "Set channel 2 to a twelve-step cycle and mark four hits."},
-        {"map 2 velocity 95 40", "Alternate values over active hits. Try gate, note, chance, shift or ms."},
-        {"answer 2 3 2", "Rotate channel 2's pattern by two steps onto channel 3."},
-        {"patch 5 osc 6 / map 5 position 8 76", "Use 6 for grains, 7 for slices. Position controls sample start."},
-    }},
-#endif
-    {"Synth and mixer", {
-        {"kick1 tune 46 / kick1 decay 70", "Tune, attack, decay and tone accept 0 to 100. Tune centers on 50."},
-        {"bass1 resonance 65", "Shape the filter of a 303 bass with resonance from 0 to 100."},
-        {"bass1 accent 85 / bass1 slide 60", "Adjust the 303 accent and pitch glide."},
-        {"kick1 solo / kick1 unsolo", "Isolate one or more tracks. Use kick1 step 5 to toggle a step."},
-    }},
-    {"Step editor", {
-        {"hit 4 3 note c2", "Set channel 4, step 3. Use note off for generated pitch or clear to reset."},
-        {"hit 4 3 velocity 80", "Velocity, gate and chance use 0 to 100. Gate 0 keeps the natural tail."},
-        {"hit 4 3 shift -15", "Move a hit by -49 to +49 percent of a step. Bus swing delays even steps."},
-        {"lock 4 3 cutoff 25", "Override a control on one step. Replace its value with off to remove."},
-    }},
-    {"Patch and bus", {
-        {"patch 4 osc 2", "Osc 0 uses the engine. 1-5 are sine, saw, pulse, triangle and noise."},
-        {"patch 4 blend 30", "Mix in oscillator two. Try second, detune, width, fm, sustain or release."},
-        {"patch 4 mode 1", "Filter 0 legacy, 1 low, 2 high, 3 band. Use depth and target for LFO."},
-        {"bus swing 30", "Try sync 1-4, verb, chorus, flanger, distort and limit."},
-    }},
-    {"Drums and sounds", {
-        {"kick1 sub techno2", "Kick supports 808, 909 and sub. Edit hits with step."},
-        {"clap1 808 house5", "Clap, snare, hats, shaker and percussion support 808 and 909."},
-        {"closed_hat1 808 house5", "Each track uses its part of the same numbered pattern."},
-        {"snare1 808 techno1", "Use house1 through house5 or techno1 through techno5."},
-    }},
-    {"Pitched tracks", {
-        {"bass1 303 house5", "Bass supports 303 and 808."},
-        {"lead1 pulse techno1", "Lead plays melody. Lead and pad support sine, triangle and pulse."},
-        {"pad1 triangle techno1", "Pad plays chords. Use pad2 to add another layer."},
-        {"bass1 808 techno1", "Change a track's engine and pattern using its existing ID."},
-    }},
-    {"Drones", {
-        {"drone1 additive cosmic1", "Launch an additive scene. Choose cosmic1 through cosmic5."},
-        {"drone2 additive cosmic2", "Layer a second drone alongside the first drone and the sequencer."},
-        {"drone2 level 35", "Adjust one drone's level."},
-        {"drone2 pause / drone2 play", "Use the same pause, play, stop, mute, unmute and del actions as sequenced tracks."},
-    }},
-    {"Session and kits", {
-        {"pause / play / stop", "Pause, resume, or rewind. Stop keeps tracks. Legacy stop() clears them."},
-        {"tempo 140", "Set the tempo from 40 to 240 BPM."},
-        {"kit house2 / kick1 follow", "Choose a shared pattern and opt individual tracks into it."},
-        {"mix / clear", "Inspect mixer channels, levels and sends. Use clear to return to the main mixer."},
-    }},
-    {"Numbered grooves", {
-        {"groove1 set house rolling seed 42", "Set a recipe. Four groove IDs are available for the session."},
-        {"bass1 303 groove1", "Attach a track to the recipe. Bound parts change together at the next bar."},
-        {"grooves", "List the four recipe slots and their committed settings."},
-        {"groove2 del", "Remove a recipe. Its tracks keep playing the last generated part."},
-    }},
-    {"Mixer and master", {
-        {"kick2 level 35 / kick2 send 20", "Set a track level or its send to the shared delay from 0 to 100."},
-        {"kick2 mute / kick2 unmute", "Silence or restore a track while its pattern advances. Add 2s for a sequencer fade."},
-        {"vol 80 / vol up 3 / vol down 5", "Set the master level or change it by a number of points."},
-        {"clip hard / clip soft", "Select hard or soft clipping on the master output."},
-    }},
-    {"Track effects", {
-        {"kick1 cutoff 45", "Set the track cutoff from 0 to 100."},
-        {"kick1 drive 20", "Set the track drive from 0 to 100."},
-        {"kick1 tremolo 15", "Set the track tremolo from 0 to 100."},
-        {"send_master(level=65,delay=90)", "Adjust the shared delay return and delay time."},
-    }},
-    {"Keys and hotkeys", {
-        {"binds", "List bindings. By default, Fn with = or - changes master volume by five points."},
-        {"bind fn + vol up 3 / bind fn - none", "Change a shortcut or remove it with none. The + selects the = key. Save a session to keep changes."},
-        {"Tab / Enter / G0", "Complete a unique prefix, run a command, or stop the session."},
-        {"Fn+; / Fn+.", "Browse help pages or command history. These are Up and Down on the Cardputer."},
-    }},
-    {"Advanced patterns", {
-        {"clap(steps=(5,13),cycle=16)", "Set one-based steps in a cycle of 1-64 steps. Use clap(steps=()) to remove the track."},
-        {"groove(family=house,seed=42)", "Generate a shared arrangement. Set pattern=groove on the tracks that should use it."},
-        {"key(f#,minor) / key(off)", "Set major or minor harmony for generated pitches, or restore their original notes."},
-        {"transpose(-12)", "Set an absolute pitch shift between -24 and +24 semitones."},
-    }},
-    {"Advanced routing", {
-        {"filter((kick,bass),cutoff=45)", "Use filter=lowpass, highpass or off. Target one instrument, a list or all."},
-        {"kick.cutoff(10-40,4s)", "Sweep from 10 to 40 in 4 seconds. Cutoff ranges from 0 to 100."},
-        {"sidechain(source=kick,targets=bass)", "Use amount=0 to clear. send=0 silences the trigger and send=100 keeps it audible."},
-        {"fade_out(kick) / fade_in(kick)", "Fade or restore the previous performance gain. Use seconds=1-300 to set the duration."},
-    }},
-    {"Drone scenes and tuning", {
-        {"drone2 additive dark seed 42", "Use classic, dark, bright, sacred, cosmic, minimal, industrial or nature on either slot."},
-        {"drone2 additive dark key detected", "Wait for a usable pitch from bass, lead and pad. Use analyze stop to cancel detection."},
-        {"drone1 additive nature root a0", "Use an A0–A3 note or whole Hz from 28 to 220. The note a0 uses 27.5 Hz."},
-        {"drone2 additive dark tuning drift", "Choose just, equal or drift. Default is just, or equal with key detected."},
-    }},
-    {"Drone shaping and recall", {
-        {"drone1 additive dark air 60", "Air, drift, time, bloom, space, sub and volume accept values from 0 to 100."},
-        {"drone2 additive sacred evolve 60", "Set evolution in seconds or journey in minutes. Use safe on to cap the scene's gain."},
-        {"drone2 mutate 35", "Vary the running drone's pitch movement and timbre."},
-        {"drone2 save 0 / drone2 load 0", "Store or recall a scene in one of ten session slots per drone."},
-    }},
+// Each example is one editable line. No keyboard labels or alternatives are
+// inserted into a user's command. Categories are in physical key order.
+enum HelpGroup { Play, Tracks, Sound, Rhythm, Mix, Drones, Sessions, Device };
+inline constexpr const char* helpGroups[] = {
+    "Play", "Tracks", "Sound", "Rhythm", "Mix", "Drones", "Sessions", "Device"
 };
+struct HelpCard { HelpGroup group; const char* example; const char* description; };
+inline constexpr char audioCommand[] = "audio";
+inline constexpr HelpCard cards[] = {
+    {Play, "play", "Start at bar one or resume. Fn+Space toggles playback. Use Alt+Space in Studio."},
+    {Play, "pause", "Hold the entire mix in place. Use play to continue."},
+    {Play, "stop", "Rewind and keep all tracks. G0 also stops playback."},
+    {Play, "preset acid", "Replace the mix. Save first. Try acid, house or dusk."},
+    {Play, "tempo 140", "Set the tempo from 40 to 240 BPM."},
+#ifndef __wasm__
+    {Play, "bank", "Open the current pair. W/S browses, A/B loads and Enter returns."},
+    {Play, "genre B8", "Replace the mix with one of 60 genre variations. Save first."},
+    {Play, "study D8", "Load one of 32 listening exercises. Save first."},
+    {Play, "cross B4", "Load one of 12 crossover variations. Save first."},
+    {Play, "chain study A7 A8", "Replace the mix and play in order. Omit the addresses for a full bank."},
+    {Play, "orbit", "Watch patterns as rings. 1-8 selects a channel. M mutes, F folds, P toggles motion."},
+    {Play, "timeline", "Watch upcoming steps. O opens Orbit, L opens Library, Q returns."},
+#endif
+    {Tracks, "kick1 808 techno4", "Create a kick with an ID, engine and pattern. Try 808, 909 or sub."},
+    {Tracks, "kick2 sub techno4", "Layer a second kick. Up to eight sequencer channels share the mixer."},
+    {Tracks, "kick2 pause", "Hold one track. Use kick2 play to resume."},
+    {Tracks, "kick2 stop", "Rewind one track and keep its settings."},
+    {Tracks, "kick2 del", "Delete the second kick and free its mixer channel."},
+    {Tracks, "kick1 sound 909", "Change the engine for the next hit and keep the rhythm."},
+    {Sound, "bass1 303 house5", "Add a 303 or 808 bass. Try bass1 resonance 65, accent 85 or slide 60."},
+    {Sound, "lead1 pulse techno1", "Start a melody. Lead and pad support sine, triangle and pulse."},
+    {Sound, "pad1 triangle techno1", "Play chords on a pad. Add pad2 for another layer."},
+    {Sound, "clap1 808 house5", "Clap, snare, hats, shaker and percussion accept 808 and 909."},
+    {Sound, "closed_hat1 909 house5", "Each track plays its own part of the shared pattern."},
+    {Sound, "snare1 808 techno1", "Try house1 to house5 or techno1 to techno5."},
+    {Sound, "kick1 tune 46", "Tune, attack, decay and tone use 0 to 100. Tune centers on 50."},
+    {Sound, "patch 4 osc 2", "Use the stock engine (0), sine (1), saw (2), pulse (3), triangle (4) or noise (5)."},
+    {Sound, "patch 4 blend 30", "Blend in oscillator two from 0 to 100. Try detune, width or fm."},
+    {Sound, "patch 4 mode 1", "Filter modes are legacy (0), low (1), high (2) and band (3)."},
+    {Sound, "kick1 cutoff 45", "Set cutoff from 0 to 100. Drive and tremolo use the same range."},
+#ifndef __wasm__
+    {Sound, "sample capture", "Record 8192 output samples. Use sample builtin to restore the vowel."},
+    {Sound, "patch 5 osc 6", "Choose grains (6) or slices (7). Try map 5 position 8 76."},
+#endif
+    {Rhythm, "groove1 set house rolling seed 42", "Set one of four recipes. Linked tracks change together on the next bar."},
+    {Rhythm, "bass1 303 groove1", "Link the bass to the first groove. Create groove1 first."},
+    {Rhythm, "grooves", "Show committed recipes and any pending changes."},
+    {Rhythm, "groove2 del", "Remove a recipe. Linked tracks keep the last generated pattern."},
+    {Rhythm, "kit house2", "Choose a shared pattern. Use kick1 follow to link a kick."},
+    {Rhythm, "chords am f c g", "Loop up to eight bars. Use chords off to restore the original key."},
+    {Rhythm, "kick1 step 5", "Toggle a hit in the first kick pattern. Steps start at 1."},
+    {Rhythm, "hit 4 3 note c2", "Set channel 4, step 3. Use note off for generated pitch."},
+    {Rhythm, "hit 4 3 velocity 80", "Velocity, gate and chance use 0 to 100. Gate 0 preserves the natural tail."},
+    {Rhythm, "hit 4 3 shift -15", "Move a hit by -49 to +49 percent of a step."},
+    {Rhythm, "lock 4 3 cutoff 25", "Override cutoff for one step. Replace 25 with off to remove the lock."},
+#ifndef __wasm__
+    {Rhythm, "rhythm 2 12 1 4 7 11", "Set four hits over twelve steps on channel 2."},
+    {Rhythm, "map 2 velocity 95 40", "Alternate values across hits. Try gate, note, chance, shift or ms."},
+    {Rhythm, "answer 2 3 2", "Copy channel 2 to channel 3 and rotate the rhythm by two steps."},
+#endif
+    {Rhythm, "clap(steps=(5,13),cycle=16)", "Legacy pattern. Cycles span 1 to 64 steps. An empty list deletes the track."},
+    {Rhythm, "key(f#,minor)", "Set a major or minor key. Use key(off) to restore original pitches."},
+    {Rhythm, "transpose(-12)", "Set an absolute pitch shift from -24 to +24 semitones."},
+    {Mix, "mix", "Inspect levels, sends and playback states for tracks and drones."},
+    {Mix, "kick1 level 35", "Set a track level from 0 to 100. Use kick1 send 20 for delay."},
+    {Mix, "kick1 mute", "Mute while the rhythm advances. Use kick1 unmute to restore."},
+    {Mix, "kick1 solo", "Isolate tracks together. Use kick1 unsolo to release one."},
+    {Mix, "vol 80", "Set the master from 0 to 100. Try vol up 3 or vol down 5."},
+    {Mix, "clip soft", "Choose soft or hard clipping at the master output."},
+    {Mix, "bus swing 30", "Delay even steps. Try verb, chorus, flanger, distort and limit."},
+    {Mix, "send_master(level=65,delay=90)", "Adjust the shared delay return and delay time in milliseconds."},
+    {Mix, "filter((kick,bass),cutoff=45)", "Legacy filter routing. Target one instrument, a list or all."},
+    {Mix, "kick.cutoff(10-40,4s)", "Sweep cutoff from 10 to 40 over four seconds."},
+    {Mix, "sidechain(source=kick,targets=bass)", "Duck bass on each kick. Use amount=0 to clear."},
+    {Mix, "fade_out(kick)", "Fade the kick. Use fade_in(kick) to restore its previous gain."},
+    {Drones, "drone1 additive cosmic1", "Start an additive layer. Choose cosmic1 to cosmic5."},
+    {Drones, "drone2 additive cosmic2", "Layer an independent second drone alongside the sequencer."},
+    {Drones, "drone2 level 35", "Set level from 0 to 100. Pause, play, stop, mute, unmute and del work too."},
+    {Drones, "drone2 additive dark seed 42", "Choose a repeatable scene. Try bright, sacred, cosmic, industrial or nature."},
+    {Drones, "drone2 additive dark key detected", "Wait for bass, lead or pad pitch. Use analyze stop to cancel."},
+    {Drones, "drone1 additive nature root a0", "Use a note from A0 to A3 or whole Hz from 28 to 220."},
+    {Drones, "drone2 additive dark tuning drift", "Choose just, equal or drift tuning."},
+    {Drones, "drone1 additive dark air 60", "Air, drift, time, bloom, space, sub and volume accept 0 to 100."},
+    {Drones, "drone2 additive sacred evolve 60", "Use seconds for evolve and minutes for journey. Safe on caps the gain."},
+    {Drones, "drone2 mutate 35", "Vary pitch and timbre on the running drone."},
+    {Drones, "drone2 save 0", "Save a drone in slot 0 to 9 for this session. Recall with drone2 load 0."},
+    {Sessions, "save 1", "Overwrite local slot 1 to 4. Wait for pending changes to finish first."},
+    {Sessions, "load 1", "Replace the mix from slot 1 to 4. Type play to start from bar one."},
+    {Sessions, "clear", "Clear feedback and keep the music, including any running chain."},
+    {Sessions, "preset empty", "Erase the current mix and cancel the chain. Save first."},
+    {Sessions, "stop()", "Legacy command. Deletes all tracks. Use stop to keep them."},
+#ifndef __wasm__
+    {Device, audioCommand, "Inspect speaker timing on the ADV. Late counts blocks over 11609 us."},
+    {Device, "audio reset", "Reset timing without interrupting playback. Watch Empty and Underruns."},
+#endif
+    {Device, "binds", "Show shortcuts. Fn with = or - changes master volume by five points."},
+    {Device, "bind fn + vol up 3", "Bind the = key. Use none to remove the shortcut. Save a slot to keep it."},
+    {Device, "help kick", "Find examples by command. Try help groove or help drone."}
+};
+inline constexpr unsigned cardCount = sizeof cards / sizeof *cards;
+inline constexpr int helpIndex = -1, noHelp = -2;
 
-inline constexpr unsigned helpPageCount = sizeof commandHelp / sizeof *commandHelp;
-
+inline int firstCard(unsigned group) {
+    for (unsigned i = 0; i < cardCount; ++i) if (cards[i].group == group) return int(i);
+    return noHelp;
+}
+inline bool blank(char c) { return c == ' ' || c == '\t'; }
+inline bool matches(const char* text, const char* token) {
+    while (*token && *token == *text) { ++text; ++token; }
+    while (blank(*text)) ++text;
+    return !*token && !*text;
+}
+inline int lookupHelp(const char* line) {
+    while (blank(*line)) ++line;
+    if (matches(line, "littleseed --help") || matches(line, "littleseed -h") ||
+        matches(line, "--help") || matches(line, "-h") || matches(line, "help()")) return helpIndex;
+    if (line[0]!='h' || line[1]!='e' || line[2]!='l' || line[3]!='p') return noHelp;
+    line += 4;
+    if (*line && !blank(*line)) return noHelp;
+    while (blank(*line)) ++line;
+    if (!*line) return helpIndex;
+    for (unsigned i = 0; i < cardCount; ++i) {
+        const char* word = cards[i].example;
+        const char* query = line;
+        while (*query && !blank(*query) && *query == *word) { ++query; ++word; }
+        if (*word && *word != ' ' && *word != '(' && (*word < '1' || *word > '8')) continue;
+        while (blank(*query)) ++query;
+        if (!*query) return int(i);
+    }
+    return noHelp;
+}
+struct HelpView {
+    int card = helpIndex;
+    void move(bool back) {
+        if (card < 0) { card = back ? int(cardCount)-1 : 0; return; }
+        const auto group = cards[card].group;
+        const int first = firstCard(group);
+        int end = first + 1;
+        while (end < int(cardCount) && cards[end].group == group) ++end;
+        if (back) card = card == first ? end - 1 : card - 1;
+        else card = card + 1 == end ? first : card + 1;
+    }
+};
 } // namespace seed

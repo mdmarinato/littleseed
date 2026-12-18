@@ -1,6 +1,23 @@
 # Command guide
 
-This guide covers the 0.7.2 development build. [Published 0.7.0 controls](https://github.com/mdmarinato/littleseed/blob/v0.7.0/docs/commands.md) · [Piano roll, parameter locks, synthesis, mixer, song and live performance](studio.md)
+[First groove](#start-playing) · [Install](install.md) · [Studio controls](studio.md) · [Keyboard shortcuts](#keyboard)
+
+## Find an example
+
+Type `help` on the Cardputer ADV and press a number. Try `help kick`, `help groove`, `help drone` or `help audio` to go straight to an example. **Fn + ;** goes back one example and **Fn + .** moves forward within the category. **Tab** copies the line for editing. Only **Enter** at the prompt submits it. **Backspace** returns to the category list, then closes it.
+
+| Key | Topic | What you can do |
+| --- | --- | --- |
+| 1 | Play | Start, pause, change tempo, browse scenes and chain variations |
+| 2 | Tracks | Create, layer, stop, change or remove a part |
+| 3 | Sound | Pick an engine, filter a voice or capture a sample |
+| 4 | Rhythm | Edit patterns, chords, step locks and timing |
+| 5 | Mix | Set levels, sends, clipping, mute, solo and routing |
+| 6 | Drones | Tune, vary and recall an additive scene |
+| 7 | Sessions | Save, restore or clear a mix |
+| 8 | Device | Set up bindings and check speaker timing |
+
+Studio shows the same groups for supported commands. Click an example to copy it, or type `help kick` and press **Tab** at the empty prompt. Speaker timing, native scenes and sample capture require the ADV application. For MIDI, see the [Studio guide](studio.md).
 
 ## Cardputer performance tools
 
@@ -163,7 +180,7 @@ A new drone stays silent while it waits for pitch. On the ADV, use `clear` to le
 | Command | Result |
 | --- | --- |
 | `audio` / `audio reset` | Physical ADV only. Show the current library address, timing, headroom and speaker queue counters since boot or the last reset. Use `audio reset` to start a fresh measurement without interrupting playback. Backspace closes the panel. [Check playback](development.md#diagnose-audio-on-cardputer-adv) |
-| `mix` / `tracks` | On the ADV, browse three occupied sequencer channels per page. Each entry shows the channel number, track, engine, pattern, level, send and playback state. Drones appear in the main mixer. |
+| `mix` / `tracks` | Show three occupied slots per page. Press **1–8** for sequencer channels, **9** for drone 1 or **0** for drone 2. Press **M** to mute or unmute a selected numbered track. Waiting means the drone needs a pitch. **Backspace** leaves the mixer. |
 | `tempo 140` | Set a tempo between 40 and 240 BPM. |
 | `vol 80` | Set the master level to 80%. For relative changes, use `vol up 3` or `vol down 5`. |
 | `clip hard` / `clip soft` | Select hard or soft clipping on the master output. |
@@ -181,9 +198,11 @@ A new drone stays silent while it waits for pitch. On the ADV, use `clear` to le
 
 | Key or command | Result |
 | --- | --- |
-| **Enter** | Submit a command. |
+| **Enter** | Submit the line. With an empty ADV prompt, open the library. Press again to return without loading a scene. |
+| **G0** / **Esc** | Stop and rewind. Keep the configured tracks. |
+| **Fn + =** / **Fn + -** | Raise or lower master volume by five points by default. Use **Alt** in Studio. |
 | **Fn + Space** / **Alt + Space** | Toggle pause and play on Cardputer / browser where available. |
-| **Tab** | Complete a unique prefix at the end of the command. Try `kick1 sound 9` for `909`, `groove1 set house rol` for `rolling` or `hit 3 12 vel` for `velocity`. A prefix like `tech` matches five patterns and stays unchanged. |
+| **Tab** | Copy a help example or complete a unique prefix at the end of the command. Try `kick1 sound 9` for `909`, `groove1 set house rol` for `rolling` or `hit 3 12 vel` for `velocity`. A prefix like `tech` matches five patterns and stays unchanged. |
 | **Backspace** | On the ADV, close a view or dismiss `help`, `mix`, `grooves` or `binds` when the prompt is empty. With text in the prompt, delete the previous character. |
 | **Up** / **Down** | Browse the last eight commands. With an empty prompt on the ADV, page through the open list instead. On the ADV, use **Fn + ;** and **Fn + .**. |
 | `help` or `--help` | Open the command guide. |

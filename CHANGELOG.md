@@ -4,7 +4,11 @@
 
 ## 0.7.2 (unreleased)
 
-- **Cardputer ADV audio remains a release blocker.** Multitrack playback exceeded the block deadline on hardware. The revised engine caches voice settings, skips unused oscillators and effect taps, and runs the voice and mixer loops in instruction RAM. The `audio` panel identifies library scenes and counts blocks that miss the headroom target. [Hardware retest](docs/development.md#diagnose-audio-on-cardputer-adv)
+- **Help** has eight topics. Ask for `help kick`, `help groove`, `help drone` or `help audio` on the ADV. Tab copies one example for editing.
+- **Library** opens on the active pair. Enter returns without loading, A and B launch. The detailed mixer includes both drones and waiting states. Use 1–8 or 9/0 to select a slot and M to toggle mute.
+- **Transport** cancels stale chains on every valid `preset empty`, including extra spaces. It validates the next factory scene before the transition.
+- **Performance** caches fixed coefficients, hat partials and ORBIT geometry, skips silent filter work and refreshes the prompt only when needed. USB reports command, render, snapshot and speaker wait time separately.
+- **Physical speaker retest pending.** Multitrack playback exceeded the block deadline on hardware. The revised engine caches voice settings, skips unused oscillators and effect taps, and runs the voice and mixer loops in instruction RAM. The `audio` panel identifies library scenes and counts blocks that miss the headroom target. [Hardware retest](docs/development.md#diagnose-audio-on-cardputer-adv)
 - **Startup** shows a short leaf animation and the littleseed wordmark. Press Enter to skip straight to the console.
 - **Cardputer ADV** keeps the prompt fixed and the transport visible with eight channels and two drones. The main mixer shows levels or playback states. Open `mix` for channel numbers, engines, patterns, levels and sends. Backspace dismisses a panel when the prompt is empty. The keyboard tracks individual presses, including Fn+Space.
 - **Commands** now complete valid engine names for each instrument and suggest groove families, variations, kit patterns and step controls. Try `kick1 sound 9` followed by Tab. Clearing feedback keeps scene chains playing.

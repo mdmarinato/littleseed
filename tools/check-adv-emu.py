@@ -199,7 +199,29 @@ def main():
                 session.input(b"study\n")
                 view("library", lambda p: row_has_text(p, 26, 6, 60) and
                      any(all(lit(p, x, y) for x in range(10, 230)) for y in range(18, 22)))
-                session.input(b"back\n")
+                session.monitor(lambda directory: native_key(directory, "ret"))
+                def at_prompt(p):
+                    return prompt_cell(p) == prompt_cell(prompt) and not editor_has_text(p)
+                view("console", lambda p: at_prompt(p) and row_has_text(p, 72, 8, 95) and
+                     row_has_text(p, 86, 8, 80) and not row_has_text(p, 115, 124, 220))
+                session.input(b"help\n")
+                view("help", lambda p: at_prompt(p) and row_has_text(p, 76, 124, 225) and
+                     row_has_text(p, 115, 124, 225) and not row_has_text(p, 126))
+                session.monitor(lambda directory: native_key(directory, "2"))
+                view("example", lambda p: at_prompt(p) and row_has_text(p, 74, 8, 100) and
+                     row_has_text(p, 89, 8, 180) and not row_has_text(p, 115, 124, 225))
+                session.monitor(lambda directory: native_key(directory, "tab"))
+                wait_for(lambda: editor_has_text(session.monitor(lcd)), "Tab did not copy the example")
+                session.input(b"drone1 additive cosmic1\n")
+                session.input(b"drone2 additive cosmic2\n")
+                session.input(b"mix\n")
+                view("mixer", lambda p: at_prompt(p) and row_has_text(p, 102, 24, 94) and row_has_text(p, 81, 105, 160))
+                session.monitor(lambda directory: native_key(directory, "0"))
+                view("drones", lambda p: at_prompt(p) and row_has_text(p, 72, 8, 104) and
+                     row_has_text(p, 93, 8, 104) and not row_has_text(p, 81, 105, 160))
+                session.monitor(lambda directory: native_key(directory, "m"))
+                view("mute", lambda p: at_prompt(p) and row_has_text(p, 102, 170, 225))
+                session.monitor(lambda directory: native_key(directory, "backspace"))
             for address in ("A1", "A2"):
                 session.input(b"stop\n")
                 wait_for(lambda: quiet_cursor(session), "Playback did not stop before the genre test")

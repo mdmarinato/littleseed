@@ -825,7 +825,7 @@ void studioSessions() {
     assert(engine.submit("drone1 save 2") == Reply::Updated);
     slot.packKeys(keys);
     assert(slot.save(engine));
-    assert(engine.submit("preset empty") == Reply::Updated && !engine.status().running);
+    assert(engine.submit("preset empty") == Reply::SessionReset && !engine.status().running);
     assert(!engine.mixerStatus().channels[0].instrument && engine.status().chordCount == 0);
     assert(slot.load(engine));
     assert(engine.submit("play") == Reply::Resumed && engine.droneStatus().active);
@@ -879,7 +879,7 @@ void performanceStudio() {
     seed::Session slot;
     slot.packKeys(keys);
     assert(slot.save(mix));
-    assert(mix.submit("preset empty") == Reply::Updated);
+    assert(mix.submit("preset empty") == Reply::SessionReset);
     assert(slot.load(mix));
     const auto& studio = mix.studio();
     assert(studio.count == 2 && studio.bus[seed::Chorus] == 70);
@@ -928,6 +928,10 @@ void completion() {
         assert(seed::completeCommand(line) == !expected.empty());
         assert(line == (expected.empty() ? input : expected));
     };
+    check("aud", "audio ");
+    check("audio re", "audio reset ");
+    check("help aud", "help audio ");
+    check("help dro", "help drone ");
     check("kick1 9", "kick1 909 ");
     check("kit house5", "kit house5 ");
     check("kick1 808 house1;  bass2 sound 3", "kick1 808 house1;  bass2 sound 303 ");
@@ -967,6 +971,11 @@ void audioStats() {
     assert(stats.emptyBlocks == 3 && stats.lateBlocks == 0);
     assert(stats.mean() == 3000 && !stats.overGoal);
 
+    seed::AudioStats timed;
+    for (unsigned i=0; i<99; ++i) timed.record(true,1,1,true,2010,0,10,1700,200,300);
+    timed.record(true,1,1,true,20000,15,20,19000,400,0);
+    assert(timed.p99() == 2500 && timed.peakScene == 15 && timed.commandTime == 1010);
+    assert(timed.renderTime == 187300 && timed.snapshotTime == 20200 && timed.waitTime == 29700);
     seed::AudioStats margin;
     margin.record(true, 1, 1, true, seed::audioGoalMicros - 1);
     margin.record(true, 1, 1, true, seed::audioGoalMicros);

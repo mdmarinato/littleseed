@@ -46,7 +46,15 @@ inline unsigned address(const Collection& bank, const char*& text) {
 class Player {
 public:
     unsigned current = noScene;
-    void clear() { count_ = 0; current = noScene; }
+    void clear() { count_ = 0; current = prepared_ = noScene; }
+    // Preflight the immutable next scene between blocks. No second engine or
+    // writable session buffer is needed, and the old scene keeps its last sample.
+    void prepare(Terminal& engine) {
+        if (index_ + 1 >= count_ || prepared_ != noScene) return;
+        const auto id = order_[index_ + 1];
+        const auto& s = scenes[id];
+        if (Session::validate(engine, reinterpret_cast<const uint8_t*>(s.data), s.size)) prepared_ = id;
+    }
     Reply submit(Terminal& engine, const char* text) {
         const bool chain = !std::strncmp(text, "chain ", 6);
         if (chain) text += 6;
@@ -55,7 +63,7 @@ public:
             if (chain) return Reply::StudioArguments;
             const auto reply = engine.submit(text);
             if (reply == Reply::Stopped || reply == Reply::PresetStarted ||
-                !std::strcmp(text, "preset empty")) clear();
+                reply == Reply::SessionReset) clear();
             return reply;
         }
         const auto& bank = collections[id];
@@ -92,11 +100,14 @@ public:
 private:
     bool launch(Terminal& engine, unsigned id) {
         const auto& scene = scenes[id];
-        if (!Session::loadBytes(engine, reinterpret_cast<const uint8_t*>(scene.data), scene.size)) return false;
+        const auto* bytes = reinterpret_cast<const uint8_t*>(scene.data);
+        if (prepared_ == id) Session::applyValidated(engine, bytes, scene.size);
+        else if (!Session::loadBytes(engine, bytes, scene.size)) return false;
+        prepared_ = noScene;
         current = id;
         return engine.submit("play") == Reply::Resumed;
     }
-    unsigned count_ = 0, index_ = 0;
+    unsigned count_ = 0, index_ = 0, prepared_ = noScene;
     uint8_t order_[64]{};
 };
 

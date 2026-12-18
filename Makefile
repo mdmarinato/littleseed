@@ -3,7 +3,7 @@ PYTHON ?= python3
 export SEED_PYTHON ?= $(CURDIR)/build/wasm/bin/python
 CHROMIUM_PATH ?= $(shell command -v google-chrome || command -v chromium || command -v chromium-browser)
 ENGINE = firmware/src/studio.cpp firmware/src/session.cpp firmware/src/terminal.cpp firmware/src/drone.cpp firmware/src/key_analysis.cpp
-CORE = firmware/src/sound.h firmware/src/sampler.h firmware/src/studio.h firmware/src/session.h $(ENGINE) firmware/src/terminal.h firmware/src/drone.h firmware/src/key_analysis.h firmware/src/pitch.h firmware/src/reference_notes.h firmware/src/numbered_patterns.h
+CORE = firmware/src/command_help.h firmware/src/sound.h firmware/src/sampler.h firmware/src/studio.h firmware/src/session.h $(ENGINE) firmware/src/terminal.h firmware/src/drone.h firmware/src/key_analysis.h firmware/src/pitch.h firmware/src/reference_notes.h firmware/src/numbered_patterns.h
 
 .PHONY: test demo firmware setup simulator check check-sources check-simulator
 test: build/terminal-test build/library-test build/audio-test
@@ -60,7 +60,7 @@ build/factory_data.h: build/factory
 	./build/factory $@.tmp
 	mv $@.tmp $@
 
-build/library-test: Makefile tests/library.cpp firmware/src/library.h firmware/src/visuals.h firmware/src/splash.h build/factory_data.h $(CORE)
+build/library-test: Makefile tests/library.cpp firmware/src/mixer_rows.h firmware/src/library.h firmware/src/visuals.h firmware/src/splash.h build/factory_data.h $(CORE)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSEED_TEST_TABLE -Ibuild tests/library.cpp $(ENGINE) $(LDFLAGS) -o $@
 
 .PHONY: soak

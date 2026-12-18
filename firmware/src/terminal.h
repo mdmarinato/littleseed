@@ -21,7 +21,7 @@ enum class Reply {
     Analyzing, AnalysisFrozen, AnalysisArguments, DroneListening, QueueFull, LineTooLong,
     KeyArguments, TransposeArguments, StartRequired, StartHelp, SessionReady, Cleared,
     Paused, Resumed, TrackMuted, TrackUnmuted, TrackRequired, Tracks, Grooves,
-    GrooveUnavailable, GroovePartUnavailable, ChordArguments, PresetArguments, PresetStarted, StudioArguments, LocksFull
+    GrooveUnavailable, GroovePartUnavailable, ChordArguments, PresetArguments, PresetStarted, StudioArguments, LocksFull, SessionReset
 };
 
 const char* message(Reply reply);
@@ -86,6 +86,7 @@ struct MixerStatus {
     ChannelStatus channels[mixerChannels];
     unsigned masterLevel, sendLevel, masterPeak, sendPeak, delayMs, feedback;
     unsigned droneLevel, extraDroneLevel, extraDroneMuted;
+    unsigned solos = 0, waiting = 0;
 };
 
 struct GrooveList { char rows[grooveCount][42]{}; };
@@ -136,6 +137,7 @@ public:
     GrooveList grooveList() const;
     DroneStatus droneStatus(bool extra = false) const { return (extra ? extraDrone_ : drone_).status(); }
     KeyStatus keyStatus() const { return keyAnalysis_.status(); }
+    unsigned waitingMask() const { return unsigned(droneWaiting_[0]) | (unsigned(droneWaiting_[1]) << 1); }
     bool droneWaiting() const { return droneWaiting_[0] || droneWaiting_[1]; }
 
 private:
@@ -217,7 +219,7 @@ private:
         float amount = 0, monitor = 1, attack = 0, release = 0, envelope = 0;
     };
     struct Voice {
-        float phase[3]{}, increment[3]{};
+        float phase[3]{}, increment[3]{}, metalGain[3]{};
         float tune = 1, decayStep = 0, modStep = 0, releaseStep = 0;
         float attackStep = 0, colorMix = 0, depth = 0, sustain = 0;
         float pan = 0, punch = 0, blend = 0, detune = 1, fm = 0, width = 0;

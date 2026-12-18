@@ -1,4 +1,5 @@
 #include "terminal.h"
+#include "command_help.h"
 #include "reference_notes.h"
 #include "pitch.h"
 #include "numbered_patterns.h"
@@ -470,7 +471,7 @@ bool completeCommand(char (&line)[lineCapacity]) {
             "bind", "binds", "tempo", "clear", "analyze", "grooves", "chords", "preset", "save", "load",
             "bus", "patch", "hit", "lock",
 #ifndef __wasm__
-            "chain", "genre", "study", "cross", "bank", "orbit", "timeline", "sample", "rhythm", "map", "answer",
+            audioCommand, "chain", "genre", "study", "cross", "bank", "orbit", "timeline", "sample", "rhythm", "map", "answer",
 #endif
         };
         for (const char* command : commands) offer(command);
@@ -483,6 +484,22 @@ bool completeCommand(char (&line)[lineCapacity]) {
             offer(candidate);
         }
         offer(prefix > 5 && line[5] == '2' ? "drone2" : "drone1");
+    } else if (fields == 1 && target.word("help")) {
+        // Only offer command roots present on this platform.
+        for (const auto& card : cards) {
+            char word[22]{};
+            unsigned n = 0;
+            while (n + 1 < sizeof word && ((card.example[n] >= 'a' && card.example[n] <= 'z') || card.example[n] == '_')) {
+                word[n] = card.example[n];
+                ++n;
+            }
+            if (n && completion[0] && seed::matches(word, completion)) continue;
+            if (n) offer(word);
+        }
+#ifndef __wasm__
+    } else if (fields == 1 && target.word(audioCommand)) {
+        offer("reset");
+#endif
     } else if (target.word("drone1") || target.word("drone2")) {
         if (fields == 1) {
             constexpr const char* choices[] = {"additive", "mutate", "save", "load", "level", "mute", "unmute",
@@ -600,6 +617,7 @@ const char* message(Reply reply) {
         case Reply::KitArguments: return "Use kit(808) or kit(303)";
         case Reply::StudioArguments: return "Check channel, step and value";
         case Reply::LocksFull: return "128 locks in use. Clear a lock.";
+        case Reply::SessionReset: return "Session cleared";
         case Reply::Updated: return "Session updated";
         case Reply::CutoffArguments: return "Cutoff: 0-100, 1-300 seconds";
         case Reply::NeedsKick: return "Start a kick before sweeping cutoff";
@@ -1807,6 +1825,15 @@ void Terminal::syncControls(unsigned slot) {
         voice.decayStep = 1 - rates[role] * decayScale / rate_;
         const float corner = 9700 * voice.tune;
         voice.noisePole = corner / (rate_ + corner);
+        if (role == ClosedHat || role == OpenHat) {
+            constexpr float partials[] = {4253, 6349, 8183};
+            for (unsigned i = 0; i < 3; ++i) {
+                const float inc = partials[i] * voice.tune * secondsPerFrame_;
+                const float rolloff = (0.49f - inc) * 10;
+                voice.increment[i] = inc;
+                voice.metalGain[i] = inc >= 0.49f ? 0 : rolloff < 1 ? rolloff : 1;
+            }
+        }
     } else {
         const float decay = role == Bass ? (voice.sound == Acid303 ? 13 : 10) : role == Lead ? 13 : 1.1f;
         voice.decayStep = decay * decayScale / rate_;
@@ -1853,10 +1880,11 @@ Reply Terminal::submit(const char* line) {
     if (input.word("patch")) return studioCommand(input, 2);
     if (input.word("bus")) return studioCommand(input, 3);
     if (input.word("preset")) {
-        if (input.word("empty") && input.end()) {
+        if (input.word("empty")) {
+            if (!input.end()) return Reply::PresetArguments;
             resetSession();
             stopped_ = false;
-            return Reply::Updated;
+            return Reply::SessionReset;
         }
         const unsigned id = input.word("acid") ? 1 : input.word("house") ? 2 : input.word("dusk") ? 3 : 0;
         if (!id || !input.end()) return Reply::PresetArguments;
@@ -1934,7 +1962,8 @@ Reply Terminal::submitLine(const char* line) {
     Input clear(input);
     if ((clear.word("clear") || clear.word("cls")) && clear.end()) return Reply::Cleared;
     if (input.word("help")) {
-        return input.end() || (input.take("(") && input.take(")") && input.end()) ? Reply::Help : Reply::Syntax;
+        if (lookupHelp(line) != noHelp) return Reply::Help;
+        return input.take("(") && input.take(")") && input.end() ? Reply::Help : Reply::Syntax;
     }
     if (input.word("tracks") || input.word("mix")) return input.end() ? Reply::Tracks : Reply::Syntax;
     if (input.word("grooves")) return input.end() ? Reply::Grooves : Reply::Syntax;
@@ -2397,6 +2426,7 @@ SEED_HOT float Terminal::processEffects(unsigned layer, float dry, unsigned step
         const float fraction = static_cast<float>(++effects.elapsed) / effects.length;
         effects.cutoff = effects.from + (static_cast<float>(effects.target) - effects.from) * fraction;
     }
+    if (dry == 0) return 0; // The sweep and any filter tail have already advanced.
     const float drive = voice.locked & (1u << Drive) ? v[Drive] * 0.01f : effects.drive;
     const float tremolo = voice.locked & (1u << Tremolo) ? v[Tremolo] * 0.01f : effects.tremolo;
     if (drive > 0) {
@@ -2712,7 +2742,6 @@ float Terminal::noiseSample() {
 SEED_KERNEL float Terminal::layerSample(unsigned layer) {
     auto& voice = voices_[layer];
     const Layer role = roleFor(layer, tracks_[layer]);
-    if (voice.envelope < 0.001f) return voice.previous = 0;
     const float attack = voice.age < attackSamples_ ? voice.age * attackStep_ : 1;
     ++voice.age;
     const auto* v = voice.values;
@@ -2802,7 +2831,21 @@ SEED_KERNEL float Terminal::layerSample(unsigned layer) {
             shape = 0.65f * osc(0, shell + 74 * voice.envelope) +
                     0.23f * osc(1, 1.51f * shell) + 0.28f * high;
         } else {
-            const float metal = role == Shaker ? 0 : (osc(0, 4253) + osc(1, 6349) + osc(2, 8183)) * 0.33f;
+            float metal = 0;
+            if (role != Shaker) {
+                if (!v[Target] && v[Depth]) {
+                    metal = (osc(0, 4253) + osc(1, 6349) + osc(2, 8183)) * 0.33f;
+                } else {
+                    for (unsigned i = 0; i < 3; ++i) {
+                        if (!voice.metalGain[i]) continue;
+                        auto& phase = voice.phase[i];
+                        phase += voice.increment[i];
+                        if (phase >= 1) phase -= 1;
+                        metal += sine(phase) * voice.metalGain[i];
+                    }
+                    metal *= 0.33f;
+                }
+            }
             // A light stroke excites less metal and rings for less time.
             const float strike = voice.velocity * voice.envelope;
             const float raw = role == Shaker ? high : 1.08f * high + (0.20f + 0.28f * strike) * metal;
@@ -2983,7 +3026,8 @@ SEED_HOT float Terminal::sample() {
         const auto voice = layer;
         if (earlyDelay_[layer] && --earlyDelay_[layer] == 0 && tracks_[layer].enabled) trigger(voice, earlyStep_[layer]);
         if (onsetDelay_[layer] && --onsetDelay_[layer] == 0) trigger(voice, delayedStep_[layer]);
-        const float dry = layerSample(voice);
+        auto& active = voices_[voice];
+        const float dry = active.envelope < 0.001f ? (active.previous = 0) : layerSample(voice);
         // A restored sweep can start before a track's first note.
         const auto& fx = effects_[voice];
         inputs[layer] = voices_[voice].hasEffects || fx.elapsed < fx.length
@@ -3078,6 +3122,12 @@ SEED_KERNEL float Terminal::mix(const float (&inputs)[slotCount], float droneSig
         else if (attenuation > 0) attenuation = attenuation < delta ? 0 : attenuation - delta;
         const auto& voice = voices_[layer];
         const auto* v = voice.values;
+        // Keep fades, trigger signals and meters moving during silent steps.
+        // EQ and compressor state must still decay when the input is zero.
+        if (inputs[layer] == 0 && !voice.needsEQ) {
+            strip.peak = peak(strip.peak, 0);
+            continue;
+        }
         const float level = voice.locked & (1u << Level) ? v[Level] * 0.01f : strip.level;
         const float fx = voice.locked & (1u << Send) ? v[Send] * 0.01f : strip.send;
         float x = inputs[layer];
@@ -3181,7 +3231,7 @@ MixerStatus Terminal::mixerStatus() const {
     const auto percent = [](float value) { return static_cast<unsigned>(limited(value) * 100 + 0.5f); };
     MixerStatus result{{}, percent(masterLevel_), percent(sendLevel_), percent(masterPeak_), percent(sendPeak_),
                        delayMilliseconds_, percent(delayFeedback_), percent(numberedDroneLevel_),
-                       percent(extraDroneLevel_), extraDroneMuted_};
+                       percent(extraDroneLevel_), extraDroneMuted_, 0, waitingMask()};
     for (unsigned layer = 0; layer < slotCount; ++layer) {
         const auto& track = tracks_[layer];
         const unsigned channel = track.channel;
@@ -3193,6 +3243,7 @@ MixerStatus Terminal::mixerStatus() const {
             if (!track.grooveId) pattern = grooveDisplay + grooveCount;
             else if (track.id) pattern = grooveDisplay + track.grooveId - 1;
         }
+        if (track.synth.solo) result.solos |= 1u << (channel - 1);
         result.channels[channel - 1] = {roleFor(layer, track) + 1u, percent(strip.level), percent(strip.send),
                                        percent(strip.peak), percent(sidechains_[layer].monitor),
                                        pattern, trackSound(layer), track.cycle,

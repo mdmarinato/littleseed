@@ -11,15 +11,35 @@ inline float wave(float p) { return p < 0.5f ? p * 4 - 1 : 3 - p * 4; }
 // even when envelope modulation and LFO both push the cutoff above its range.
 SEED_HOT float ChannelDSP::tone(float x, unsigned rate, const uint8_t* v, float envelope) {
     if (!v[Mode]) return x;
-    float f = v[Cutoff] * 0.01f + v[Env] * 0.008f * envelope;
-    if (v[Target] == 1) f += mod * 0.48f;
-    f = f < 0 ? 0 : f > 1 ? 1 : f;
-    const float g = (105 + 37000 * f * f * f) / rate;
-    const float k = 1.88f - 0.0176f * v[Resonance];
-    const float b = (band + g * (x - base)) / (1 + g * (g + k));
+    if (!x && !base && !band) return 0;
+    float g, k, denominator;
+    if (!v[Env] && (v[Target] != 1 || !mod)) {
+        if (toneRate != rate || toneCutoff != v[Cutoff] || toneResonance != v[Resonance]) {
+            toneRate = rate;
+            toneCutoff = v[Cutoff];
+            toneResonance = v[Resonance];
+            const float f = toneCutoff * 0.01f;
+            fixedG = (105 + 37000 * f * f * f) / rate;
+            fixedK = 1.88f - 0.0176f * toneResonance;
+            fixedDenominator = 1 + fixedG * (fixedG + fixedK);
+        }
+        g = fixedG;
+        k = fixedK;
+        denominator = fixedDenominator;
+    } else {
+        float f = v[Cutoff] * 0.01f + v[Env] * 0.008f * envelope;
+        if (v[Target] == 1) f += mod * 0.48f;
+        f = f < 0 ? 0 : f > 1 ? 1 : f;
+        g = (105 + 37000 * f * f * f) / rate;
+        k = 1.88f - 0.0176f * v[Resonance];
+        denominator = 1 + g * (g + k);
+    }
+    const float b = (band + g * (x - base)) / denominator;
     const float l = base + g * b;
     band = 2 * b - band;
     base = 2 * l - base;
+    // Retire only a decayed tail with no incoming signal. Preserve quiet attacks.
+    if (!x && absf(band) < 1e-18f && absf(base) < 1e-18f) base = band = 0;
     return v[Mode] == 1 ? l : v[Mode] == 2 ? x - k * b - l : b;
 }
 

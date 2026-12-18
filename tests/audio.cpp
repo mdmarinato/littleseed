@@ -85,6 +85,20 @@ int main() {
         assert(std::abs(sceneRms(rate, false) / tone - 1) < 0.05);
         assert(std::abs(sceneRms(rate, true) / air - 1) < 0.10);
     }
+    seed::ChannelDSP filter;
+    uint8_t v[seed::ParamCount]{};
+    v[seed::Mode] = 1;
+    v[seed::Cutoff] = 45;
+    assert(filter.tone(0, 22050, v, 0) == 0);
+    assert(filter.tone(1e-20f, 22050, v, 0) > 0);
+    assert(filter.tone(0.1f, 22050, v, 0) > 0);
+    assert(filter.tone(0, 22050, v, 0) > 0);
+    for (unsigned i=0; i<10000; ++i) filter.tone(0, 22050, v, 0);
+    assert(!filter.band && !filter.base);
+    v[seed::Resonance] = 72;
+    v[seed::Cutoff] = 21;
+    seed::ChannelDSP fresh;
+    assert(filter.tone(0.5f, 48000, v, 0) == fresh.tone(0.5f, 48000, v, 0));
     sceneClock(22050);
     sceneClock(44101);
     std::puts("Audio: linked stereo limiting, room bypass, drone timing and tone passed.");

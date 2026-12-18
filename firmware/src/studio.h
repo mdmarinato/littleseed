@@ -70,7 +70,8 @@ struct StudioData {
 
 struct ChannelDSP {
     float low = 0, high = 0, follower = 0, band = 0, base = 0, phase = 0, mod = 0;
-    unsigned eqRate = 0;
+    unsigned eqRate = 0, toneRate = 0, toneCutoff = 0, toneResonance = 0;
+    float fixedG = 0, fixedK = 0, fixedDenominator = 0;
     float lowPole = 0, highPole = 0, attack = 0, release = 0;
     float tone(float input, unsigned rate, const uint8_t* values, float envelope);
     float equalize(float input, unsigned rate, const uint8_t* values, float kick);

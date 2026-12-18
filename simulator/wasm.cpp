@@ -18,7 +18,7 @@ seed::StartupPrompt startup;
 bool hotkeyExecute;
 char grooveText[seed::grooveCount * sizeof(seed::GrooveList::rows[0]) + 1];
 static_assert(sizeof(seed::ChannelStatus) == 16 * sizeof(unsigned));
-static_assert(sizeof(seed::MixerStatus) == 137 * sizeof(unsigned));
+static_assert(sizeof(seed::MixerStatus) == 139 * sizeof(unsigned));
 static_assert(sizeof(seed::DroneStatus) == 10 * sizeof(unsigned));
 static_assert(sizeof(seed::KeyStatus) == 5 * sizeof(unsigned));
 }
@@ -28,14 +28,17 @@ static_assert(sizeof(seed::KeyStatus) == 5 * sizeof(unsigned));
 EXPORTED(seed_init) void seed_init(unsigned rate) { terminal = seed::Terminal(rate); }
 EXPORTED(seed_input) char* seed_input() { return input; }
 EXPORTED(seed_input_capacity) unsigned seed_input_capacity() { return seed::lineCapacity; }
-EXPORTED(seed_help_count) unsigned seed_help_count() { return seed::helpPageCount; }
-EXPORTED(seed_help_title) const char* seed_help_title(unsigned page) {
-    return page < seed::helpPageCount ? seed::commandHelp[page].title : "";
+EXPORTED(seed_help_count) unsigned seed_help_count() { return seed::cardCount; }
+EXPORTED(seed_help_lookup) int seed_help_lookup() { return seed::lookupHelp(input); }
+EXPORTED(seed_help_group) unsigned seed_help_group(unsigned i) {
+    return i < seed::cardCount ? static_cast<unsigned>(seed::cards[i].group) : 8;
 }
-EXPORTED(seed_help_entry) const char* seed_help_entry(unsigned page, unsigned row, bool description) {
-    if (page >= seed::helpPageCount || row >= 4) return "";
-    const auto& entry = seed::commandHelp[page].entries[row];
-    return description ? entry.description : entry.example;
+EXPORTED(seed_help_title) const char* seed_help_title(unsigned group) {
+    return group < 8 ? seed::helpGroups[group] : "";
+}
+EXPORTED(seed_help_entry) const char* seed_help_entry(unsigned i, bool description) {
+    if (i >= seed::cardCount) return "";
+    return description ? seed::cards[i].description : seed::cards[i].example;
 }
 
 EXPORTED(seed_startup_submit) const char* seed_startup_submit() {

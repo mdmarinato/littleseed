@@ -41,6 +41,15 @@ The host C++17 compiler builds [the score compiler](../tools/factory.cpp) agains
 
 Run `make benchmark` to time all 104 scenes in 256-frame mono blocks at 22,050 Hz. The report in `build/benchmark.tsv` lists each command, PCM hash and host CPU seconds per second of audio. Compare repeated runs with the same compiler and workload. Use the board for deadline checks.
 
+For an audio change, save the previous `build/benchmark` executable outside the checkout before rebuilding. Run the following with both binaries compiled on the same host with the same flags.
+
+```sh
+make build/benchmark
+python3 tools/compare-scenes.py /path/to/previous/benchmark
+```
+
+Six alternating rounds compare frame counts and PCM hashes, then write per-scene median times to `build/comparison.tsv`. A mismatch stops the comparison. The timing includes the mono render loop. It excludes scene loading, screen updates, queue waits and hashing. Repeat on hardware before drawing conclusions about the speaker.
+
 ## Cardputer ADV firmware
 
 Use Arduino CLI 1.4.1, Espressif Arduino core 3.3.10, M5GFX 0.2.21, M5Unified 0.2.11 and M5Cardputer 1.2.0. Set `ARDUINO_CLI` to the executable if it is outside your path. Use `./tools/build-arduino.sh --libraries /path/to/libraries` if the libraries are outside the Arduino sketchbook. [Installation commands](../.github/workflows/ci.yml)
@@ -62,7 +71,7 @@ python3 -m server.run --qemu ./qemu-cardputer-linux-x86-64/bin/qemu-system-xtens
 
 For a release download, extract `flash-profile.zip` and pass the extracted `flash-profile/` directory to `--profile`. Open the runner at `http://127.0.0.1:3003/` and load `littleseed.bin` as **Application**. Press **Enter** using the virtual **ok** key, then submit `kick1 808 techno4; kick2 sub techno4` under **Serial command**. Try `kick2 pause` and `kick2 play`, then press **G0** to stop. USB Serial/JTAG carries commands and 22.05 kHz mono PCM. For stock QEMU, launch without `--cardputer` and use `--console uart0`. [Archived Windows walkthrough](https://github.com/mdmarinato/littleseed/blob/v0.0.3-beta/PROJECT.md#windows-setup-for-adv-emu)
 
-From the littleseed checkout, test the firmware over both USB Serial/JTAG and UART0. The check boots the application, starts two kicks, checks the prompt and PCM, pauses and resumes playback, adds a drone, and stops the mix. The USB Serial/JTAG test also writes two tracks to emulated NVS, clears the mix, reloads it and checks both the display and PCM. Both paths also launch Acid Bloom, apply a step lock, confirm PCM and check for unexpected resets and guest assertions. The check also plays a granular study, edits the position map and launches a crossover chain on both paths. The USB test verifies the ORBIT, Timeline and library views, opens the mixer, closes it with Backspace and pauses with Fn+Space. Add `--screenshots build/lcd` to retain the native panel frames. Use `--qemu /path/to/qemu-system-xtensa` if the patched binary is outside the runner directory.
+From the littleseed checkout, test the firmware over both USB Serial/JTAG and UART0. The check boots the application, starts two kicks, checks the prompt and PCM, pauses and resumes playback, adds a drone, and stops the mix. The USB Serial/JTAG test also writes two tracks to emulated NVS, clears the mix, reloads it and checks both the display and PCM. Both paths also launch Acid Bloom, apply a step lock, confirm PCM and check for unexpected resets and guest assertions. The check also plays a granular study, edits the position map and launches a crossover chain on both paths. The USB test verifies the ORBIT, Timeline and library views, opens the mixer, closes it with Backspace and pauses with Fn+Space. It also returns from the current pair, selects a help category, copies an example with Tab and mutes the second drone in the detailed mixer. Add `--screenshots build/lcd` to retain the native panel frames. Use `--qemu /path/to/qemu-system-xtensa` if the patched binary is outside the runner directory.
 
 ```sh
 python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.6
@@ -91,7 +100,7 @@ The last reading exceeded the 11.609 ms budget on average. Uplifting Trance was 
 The firmware renders ahead of the two speaker slots on core 0. The speaker task runs above the display loop on core 1. The device uses an interpolated 1,024-point oscillator table and keeps voice rendering and mixing in instruction RAM. The 256-sample block size, synthesis rate and 44,100 Hz output request remain unchanged.
 
 1. Start at low volume. Run `genre A1` followed by `audio reset`. Listen for at least 30 seconds. Photograph the counters and record which output you used.
-2. Close the panel with Backspace. Repeat with `genre A2` and `genre B8` (Deep House). Reset after each launch to isolate steady playback. Also listen with the panel closed and in ORBIT.
+2. Close the panel with Backspace. Repeat with `genre A2` and `genre B8` (Deep House), `genre F6`, `study B5` and `study B6`. Reset after each launch to isolate steady playback. Also listen with the panel closed and in ORBIT.
 3. Compare with `kick1 808 techno4` in a fresh session and `preset acid`. Report audible slowdowns even when all counters stay at zero.
 
 | Panel | Interpretation |
@@ -134,6 +143,8 @@ Use `mix` to confirm eight active pads across three pages. Use `clear` to return
 During the run, page through `mix` and return with `clear`. Submit `drone1 mutate 35` and `drone2 mutate 35`. Run `analyze` while the pads and both drones play, then start a replacement scene with `drone2 additive cosmic2 voices 6 space 100 bloom 100 journey 1 key detected`. Confirm the existing scene continues while detection is pending. Run `analyze` again after the new scene starts to exercise ongoing analysis. Record when these actions occur alongside any audio interruption.
 
 Open the Cardputer USB Serial/JTAG port to capture the `littleseed audio` summaries. The firmware reports active block count, mean and maximum service time in microseconds, whether the speaker queue reached two blocks, queue underruns after it was primed, rejected submissions, and minimum free internal heap in bytes. Service time includes command processing, PCM rendering, speaker submission and publishing the UI snapshot. It excludes the intentional wait for a free speaker slot. Reports run outside the audio task. Block counters start at boot or the last `audio reset`. The minimum free heap covers the entire boot.
+
+The serial fields `commands_us`, `render_us`, `snapshot_us` and `wait_us` give mean microseconds per active block. Rendering includes preparing the next chain entry, synthesis and mixing. The UI snapshot measures state publication on the audio task. The speaker wait is reported separately. `p99_upper_us` estimates the 99th percentile with 500 µs buckets through 16 ms and uses the measured maximum for overflow. `peak_scene` identifies the initial scene of the slowest block, numbered from zero in bank order (0–59 genre, 60–91 study, 92–103 cross, 104 custom).
 
 A 256-sample block at 22,050 Hz lasts about 11.61 ms. Target a worst service time below **8.707 ms**, about 75% of the interval. Record the mean and minimum heap with the test result. The software underrun counter measures the producer queue running empty after priming. Keep the one-hour check for uninterrupted audio at the actual output and require zero queue underruns and rejected submissions. The heap baseline and hardware result are pending.
 
