@@ -23,6 +23,7 @@ namespace {
 constexpr unsigned sampleRate = 22050;
 constexpr unsigned blockSize = seed::emulatorBlockSize;
 constexpr unsigned blockMicros = blockSize * 1000000 / sampleRate;
+static_assert(blockMicros == seed::audioBlockMicros);
 constexpr unsigned serviceGoalMicros = blockSize * 750000 / sampleRate;
 constexpr unsigned speakerChannel = 0;
 constexpr unsigned columns = 36;
@@ -56,6 +57,7 @@ QueueHandle_t audioReports;
 M5Canvas canvas(&M5Cardputer.Display);
 seed::NativePanel nativePanel;
 bool emulated = false;
+bool showAudio = false;
 char line[seed::lineCapacity] = "littleseed start";
 constexpr unsigned historySize = 8;
 char history[historySize][seed::lineCapacity]{};
@@ -94,14 +96,13 @@ void play(void*) {
     seed::GrooveList recipes;
     bool pendingRecipes = false;
     seed::AudioStats stats;
+    unsigned consecutiveBusy = 0;
 
     for (;;) {
         const auto depthBefore = emulated ? 0u : M5Cardputer.Speaker.isPlaying(speakerChannel);
         stats.observeDepth(depthBefore);
-        if (depthBefore >= 2) {
-            vTaskDelay(1);
-            continue;
-        }
+        // Two buffers can still be in flight. Render into the third now,
+        // while the speaker drains its queue, instead of waiting to start.
         const uint32_t serviceStart = micros();
         Command command;
         while (xQueueReceive(commands, &command, 0) == pdTRUE) {
@@ -150,11 +151,21 @@ void play(void*) {
             ++revision;
         }
         unsigned depthAfter = 0;
+        uint32_t waitMicros = 0;
         bool accepted = true;
         if (emulated) {
             seed::writeEmulatorAudio(block);
         } else {
+            const uint32_t waitStart = micros();
             depthAfter = M5Cardputer.Speaker.isPlaying(speakerChannel);
+            if (depthAfter >= 2) {
+                stats.observeDepth(depthAfter);
+                do {
+                    vTaskDelay(1);
+                    depthAfter = M5Cardputer.Speaker.isPlaying(speakerChannel);
+                } while (depthAfter >= 2);
+                waitMicros = micros() - waitStart;
+            }
             accepted = M5Cardputer.Speaker.playRaw(block, blockSize, sampleRate, false, 1, speakerChannel);
             if (accepted) slot = (slot + 1) % 3;
         }
@@ -168,11 +179,16 @@ void play(void*) {
         } else {
             const bool stopped = stats.playing && !state.status.running;
             const unsigned previousUnderruns = stats.queueUnderruns;
-            stats.record(state.status.running, depthBefore, depthAfter, accepted, micros() - serviceStart);
+            stats.record(state.status.running, depthBefore, depthAfter, accepted, micros() - serviceStart - waitMicros);
             if (stopped || (stats.playing && (stats.blocks % 32 == 1 || stats.queueUnderruns != previousUnderruns))) {
                 xQueueOverwrite(audioReports, &stats);
             }
-            if (!accepted) vTaskDelay(1);
+            // Even a sustained overload must leave time for the idle task.
+            consecutiveBusy = waitMicros ? 0 : consecutiveBusy + 1;
+            if (!accepted || consecutiveBusy >= 16) {
+                vTaskDelay(1);
+                consecutiveBusy = 0;
+            }
         }
     }
 }
@@ -185,12 +201,12 @@ void reportAudio() {
     seed::AudioStats stats;
     if (xQueuePeek(audioReports, &stats, 0) != pdTRUE || stats.blocks == lastBlocks) return;
     lastBlocks = stats.blocks;
-    char text[200];
+    char text[256];
     const auto heap = static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
     const int length = std::snprintf(text, sizeof(text),
-        "littleseed audio blocks=%u mean_us=%u max_us=%u goal_us=%u block_us=%u primed=%u queue_underruns=%u rejected=%u min_internal_heap_bytes=%u\n",
-        stats.blocks, static_cast<unsigned>(stats.serviceTotal / stats.blocks), stats.serviceMax, serviceGoalMicros,
-        blockMicros, static_cast<unsigned>(stats.everPrimed), stats.queueUnderruns, stats.rejectedBlocks, heap);
+        "littleseed audio blocks=%u mean_us=%u max_us=%u goal_us=%u block_us=%u primed=%u queue_underruns=%u rejected=%u late=%u empty=%u min_internal_heap_bytes=%u\n",
+        stats.blocks, stats.mean(), stats.serviceMax, serviceGoalMicros,
+        blockMicros, static_cast<unsigned>(stats.everPrimed), stats.queueUnderruns, stats.rejectedBlocks, stats.lateBlocks, stats.emptyBlocks, heap);
     if (length > 0 && static_cast<unsigned>(length) < sizeof(text)) seed::writeHardwareReport(text, length);
 }
 
@@ -270,6 +286,7 @@ unsigned bindingLines(const char* text, int page = -1) {
 }
 
 unsigned pageCount(const ScreenState& state, const char* feedback) {
+    if (showAudio) return 1;
     if (hotkeys.isListing(feedback)) {
         const unsigned rows = bindingLines(feedback);
         return rows ? (rows + bindingRows - 1) / bindingRows : 1;
@@ -297,6 +314,25 @@ const char* channelState(const ScreenState& state, unsigned i) {
 void drawPage(const ScreenState& state, const char* feedback, unsigned page, unsigned count) {
     canvas.setTextColor(mint);
     canvas.setCursor(8, 59);
+    if (showAudio) {
+        seed::AudioStats stats;
+        xQueuePeek(audioReports, &stats, 0);
+        canvas.print("Audio  0.7.2 dev  /  22050 Hz");
+        canvas.setTextColor(white);
+        canvas.setCursor(8, 73);
+        canvas.printf("Blocks %u   Budget %u us", stats.blocks, blockMicros);
+        canvas.setCursor(8, 86);
+        canvas.printf("Mean %u us   Max %u us", stats.mean(), stats.serviceMax);
+        canvas.setCursor(8, 99);
+        canvas.setTextColor(stats.lateBlocks || stats.emptyBlocks || stats.rejectedBlocks ? amber : mint);
+        canvas.printf("Late %u   Empty %u", stats.lateBlocks, stats.emptyBlocks);
+        canvas.setCursor(8, 112);
+        canvas.printf("Underruns %u   Rejected %u", stats.queueUnderruns, stats.rejectedBlocks);
+        canvas.setCursor(8, 125);
+        canvas.setTextColor(grey);
+        canvas.print(stats.everPrimed ? "Queue reached two blocks" : "Queue not yet primed");
+        return;
+    }
     canvas.printf("%u/%u  ", page + 1, count);
     if (hotkeys.isListing(feedback)) {
         canvas.print(*feedback ? "Hotkeys" : "No hotkeys assigned");
@@ -466,7 +502,8 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
         setLine(startup.ready() ? "" : seed::startCommand);
         return;
     }
-    if (visuals.open(text)) {
+    showAudio = !emulated && !std::strcmp(text, "audio");
+    if (showAudio || visuals.open(text)) {
         feedback = nullptr;
         busy = false;
         setLine("");
@@ -503,6 +540,13 @@ void setup() {
         auto config = M5.config();
         config.internal_mic = false;
         M5Cardputer.begin(config, true);
+        // Keep the I2S feeder above the display loop on core 1. The DSP
+        // producer runs independently on core 0. Two output frames per sample.
+        auto speaker = M5Cardputer.Speaker.config();
+        speaker.sample_rate = sampleRate * 2;
+        speaker.task_pinned_core = 1;
+        speaker.task_priority = 5;
+        M5Cardputer.Speaker.config(speaker);
         M5Cardputer.Speaker.setVolume(100);
     }
     canvas.setPsram(!emulated);
@@ -512,7 +556,7 @@ void setup() {
     screenStates = xQueueCreate(1, sizeof(ScreenState));
     if (!emulated) audioReports = xQueueCreate(1, sizeof(seed::AudioStats));
     if (!slotResults || !commands || !screenStates || (!emulated && (!audioReports || !M5Cardputer.Speaker.begin())) ||
-        xTaskCreatePinnedToCore(play, "Audio", 16384, nullptr, 3, nullptr, 1) != pdPASS) {
+        xTaskCreatePinnedToCore(play, "Audio", 16384, nullptr, 3, nullptr, emulated ? 1 : 0) != pdPASS) {
         if (emulated) nativePanel.println("Audio initialization failed");
         else M5Cardputer.Display.println("Audio initialization failed");
         while (true) delay(1000);
@@ -641,11 +685,12 @@ void loop() {
             } else if (!padHeld && !toggle) {
                 for (unsigned i = 0; i < count; ++i) put(typed[i]);
             }
-            const unsigned pages = !length && (!closedPage || hotkeys.isListing(padFeedback))
+            const unsigned pages = !length && (!closedPage || showAudio || hotkeys.isListing(padFeedback))
                 ? pageCount(screen, padFeedback) : 0;
             if (keys.backspace && !previousBackspace) {
                 if (pages) {
                     padFeedback = nullptr;
+                    showAudio = false;
                     closedPage = true;
                 } else erase();
             }
@@ -689,7 +734,9 @@ void loop() {
     lastFeedbackVisible = visible;
     const bool live = screen.status.running || screen.key.listening;
     static unsigned lastDraw = 0;
-    if ((redraw || live || displayedLive) && millis() - lastDraw >= 33) {
+    const unsigned interval = redraw || emulated ? 33 : showAudio ? 250 :
+                              visuals.page == seed::Visuals::Console ? 100 : 50;
+    if ((redraw || live || displayedLive) && millis() - lastDraw >= interval) {
         lastDraw = millis();
         auto displayState = screen;
         if (closedPage || (!visible && !pageCount(screen, padFeedback))) displayState.reply = seed::Reply::Empty;

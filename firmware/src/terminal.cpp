@@ -1115,7 +1115,7 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
         case TrackOp::Resonance: track.synth.resonance = action.first; return true;
         case TrackOp::Solo: case TrackOp::Unsolo:
             track.synth.solo = action.trackOp == TrackOp::Solo;
-            if (apply) updateSolo();
+            if (apply) refreshRouting();
             return true;
         case TrackOp::Step:
             if (action.first > track.cycle) return false;
@@ -1138,7 +1138,7 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
                 onsetDelay_[slot] = earlyDelay_[slot] = 0;
             }
             track = Track{};
-            if (apply) updateSolo();
+            if (apply) refreshRouting();
             return true;
         }
         case TrackOp::Pause:
@@ -1835,13 +1835,13 @@ void Terminal::resetSession() {
     stop();
     clearStudio();
     for (auto& track : tracks_) track = Track{};
-    updateSolo();
     for (auto& voice : voices_) voice = Voice{};
     for (auto& channel : channels_) channel = Channel{};
     for (auto& fx : effects_) fx = Effects{};
     effects_[Kick] = Effects{40, 40, 0, 40, 0, 0, 0, 0, Lowpass};
     for (auto& cue : performance_) cue = Performance{};
     for (auto& chain : sidechains_) chain = Sidechain{};
+    refreshRouting();
     for (auto& groove : grooves_) groove = GrooveRecipe{};
     defaultGroove_ = grooves_[0] = makeGroove({});
     progression_ = Progression{};
@@ -1921,7 +1921,7 @@ Reply Terminal::submitLine(const char* line) {
             // The original stop() command cleared the session.
             clearStudio();
             for (auto& track : tracks_) track = Track{};
-            updateSolo();
+            refreshRouting();
             for (auto& cue : performance_) cue = Performance{};
             drone_.silence();
             numberedDrone_ = false;
@@ -2247,7 +2247,7 @@ void Terminal::applyQueued() {
     queued_ = 0;
     queueAtBar_ = false;
     for (unsigned i = 0; i < slotCount; ++i) syncControls(i);
-    updateSolo();
+    refreshRouting();
 }
 
 void Terminal::applyPerformance(const Action& action) {
@@ -2886,7 +2886,7 @@ float Terminal::layerSample(unsigned layer) {
 float Terminal::sample() {
     side_ = 0;
     if (paused_ || stopped_) return 0;
-    const float increment = 200.0f / rate_;
+    const float increment = fadeStep_;
     const auto renderDrone = [&](Drone& engine, bool muted, TrackTransport transport, float level, float& gain) {
         if (transport != Active || !engine.active()) return 0.0f;
         if (!muted && !soloMask_) gain = limited(gain + increment);
@@ -2918,7 +2918,8 @@ float Terminal::sample() {
     stepPhase_ += bpm_ * 4;
     const float pulse = phase < 0.5f ? phase * 2 : 2 - phase * 2;
     float inputs[slotCount];
-    for (unsigned layer = 0; layer < slotCount; ++layer) {
+    for (unsigned index = 0; index < renderCount_; ++index) {
+        const unsigned layer = renderSlots_[index];
         if (!tracks_[layer].enabled || tracks_[layer].transport != Active) {
             inputs[layer] = 0;
             if (!tracks_[layer].enabled && effects_[layer].elapsed < effects_[layer].length)
@@ -2948,10 +2949,16 @@ float Terminal::sample() {
     return output;
 }
 
-void Terminal::updateSolo() {
-    soloMask_ = 0;
-    for (unsigned i = 0; i < slotCount; ++i)
+void Terminal::refreshRouting() {
+    // Cache sparse IDs when routing changes. Preserve summation order and
+    // advance legacy cutoff ramps even when their track is not yet playing.
+    renderCount_ = sidechainCount_ = soloMask_ = 0;
+    for (unsigned i = 0; i < slotCount; ++i) {
+        if (tracks_[i].enabled || effects_[i].elapsed < effects_[i].length)
+            renderSlots_[renderCount_++] = i;
+        if (sidechains_[i].targets) sidechainSlots_[sidechainCount_++] = i;
         if (tracks_[i].enabled && tracks_[i].synth.solo) soloMask_ |= 1u << i;
+    }
 }
 
 ChannelControls Terminal::controls(unsigned channel) const {
@@ -2968,14 +2975,14 @@ float Terminal::mix(const float (&inputs)[slotCount], float droneSignal) {
     const auto magnitude = [](float value) { return value < 0 ? -value : value; };
     const auto peak = [&](float previous, float value) {
         const float current = magnitude(value);
-        previous *= 1 - 5.0f / rate_;
+        previous *= peakDecay_;
         return current > previous ? current : previous;
     };
     float gains[slotCount];
-    for (auto& gain : gains) gain = 1;
-    for (unsigned source = 0; source < slotCount; ++source) {
+    if (sidechainCount_) for (auto& gain : gains) gain = 1;
+    for (unsigned index = 0; index < sidechainCount_; ++index) {
+        const unsigned source = sidechainSlots_[index];
         auto& sidechain = sidechains_[source];
-        if (!sidechain.targets) continue;
         const float key = tracks_[source].channel ? magnitude(inputs[source]) : 0;
         const float coefficient = key > sidechain.envelope ? sidechain.attack : sidechain.release;
         sidechain.envelope += coefficient * (key - sidechain.envelope);
@@ -2985,12 +2992,15 @@ float Terminal::mix(const float (&inputs)[slotCount], float droneSignal) {
         }
     }
 
-    kickFollower_ *= 1 - 14.0f / rate_;
-    for (unsigned i = 0; i < slotCount; ++i)
+    kickFollower_ *= kickDecay_;
+    for (unsigned index = 0; index < renderCount_; ++index) {
+        const unsigned i = renderSlots_[index];
         if (tracks_[i].enabled && roleFor(i, tracks_[i]) == Kick && magnitude(inputs[i]) > kickFollower_)
             kickFollower_ = magnitude(inputs[i]);
+    }
     float dry = 0, send = 0, pitched[3]{}, stereo = 0;
-    for (unsigned layer = 0; layer < slotCount; ++layer) {
+    for (unsigned index = 0; index < renderCount_; ++index) {
+        const unsigned layer = renderSlots_[index];
         const unsigned channel = tracks_[layer].channel;
         if (!channel) continue;
         auto& strip = channels_[channel - 1];
@@ -3004,7 +3014,7 @@ float Terminal::mix(const float (&inputs)[slotCount], float droneSignal) {
         }
         const bool isolated = soloMask_ && !(soloMask_ & (1u << layer));
         auto& attenuation = soloGain_[layer];
-        const float delta = 200.0f / rate_;
+        const float delta = fadeStep_;
         if (isolated) attenuation = limited(attenuation + delta);
         else if (attenuation > 0) attenuation = attenuation < delta ? 0 : attenuation - delta;
         const auto& voice = voices_[layer];
@@ -3014,7 +3024,7 @@ float Terminal::mix(const float (&inputs)[slotCount], float droneSignal) {
         float x = inputs[layer];
         if (v[Punch]) x *= 1 + v[Punch] * 0.01f * voice.envelope;
         if (voice.age) x = dsp_[channel - 1].equalize(x, rate_, v, kickFollower_);
-        const float signal = x * (1 - attenuation) * gains[layer] * level * sidechains_[layer].monitor * cue.gain;
+        const float signal = x * (1 - attenuation) * (sidechainCount_ ? gains[layer] : 1) * level * sidechains_[layer].monitor * cue.gain;
         stereo += signal * (v[Pan] * 0.02f - 1);
         dry += signal;
         const Layer role = roleFor(layer, tracks_[layer]);

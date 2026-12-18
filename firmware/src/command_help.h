@@ -31,6 +31,12 @@ inline constexpr HelpPage commandHelp[] = {
         {"O Orbit / T Timeline / L Library", "In Orbit and Timeline use 1-8 to focus, M to toggle mute and P to toggle motion."},
         {"Q or Backspace exits a view", "Use Backspace on an empty line to close help, mix, grooves or binds."},
     }},
+    {"Speaker diagnostics", {
+        {"preset acid", "Save the mix before loading the preset."},
+        {"audio", "Open timing and queue counters on a physical Cardputer ADV."},
+        {"Late: over 11609 us", "Count blocks over the render budget."},
+        {"Empty: no queued audio", "Check for increases while listening. Backspace closes the panel."},
+    }},
     {"Rhythm tools", {
         {"rhythm 2 12 1 4 7 11", "Set channel 2 to a twelve-step cycle and mark four hits."},
         {"map 2 velocity 95 40", "Alternate values over active hits. Try gate, note, chance, shift or ms."},

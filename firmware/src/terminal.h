@@ -100,7 +100,9 @@ class Terminal {
     friend class Session;
 public:
     constexpr explicit Terminal(unsigned sampleRate)
-        : rate_(sampleRate), stepPeriod_(sampleRate * 60), drone_(sampleRate), extraDrone_(sampleRate), keyAnalysis_(sampleRate),
+        : rate_(sampleRate), stepPeriod_(sampleRate * 60),
+          peakDecay_(1 - 5.0f / sampleRate), kickDecay_(1 - 14.0f / sampleRate), fadeStep_(200.0f / sampleRate),
+          drone_(sampleRate), extraDrone_(sampleRate), keyAnalysis_(sampleRate),
           attackSamples_(sampleRate / 500), pitchDecay_(1 - 55.0f / sampleRate) {}
     Reply submit(const char* line);
     float sample();
@@ -266,7 +268,7 @@ private:
     void applyRouting(const Action& action);
     void applyPerformance(const Action& action);
     void editEffects(unsigned layer, const EffectEdit& edit);
-    void updateSolo();
+    void refreshRouting();
     float processEffects(unsigned layer, float dry, float pulse);
     void applyQueued();
     void triggerStep();
@@ -296,6 +298,9 @@ private:
     float mix(const float (&inputs)[slotCount], float droneSignal);
 
     unsigned rate_, stepPeriod_;
+    float peakDecay_, kickDecay_, fadeStep_;
+    uint8_t renderSlots_[slotCount]{}, sidechainSlots_[slotCount]{};
+    unsigned renderCount_ = 0, sidechainCount_ = 0;
     Drone drone_, extraDrone_;
     KeyAnalysis keyAnalysis_;
     DroneSettings droneSlots_[2][10]{};

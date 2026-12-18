@@ -949,6 +949,7 @@ void completion() {
 
 void audioStats() {
     seed::AudioStats stats;
+    assert(!stats.mean());
     stats.record(false, 0, 0, true, 1000);
     stats.record(true, 0, 0, true, 2000);
     stats.observeDepth(2);
@@ -963,6 +964,19 @@ void audioStats() {
     stats.observeDepth(2);
     stats.record(true, 0, 0, true, 1000);
     assert(stats.queueUnderruns == 2);
+    assert(stats.emptyBlocks == 3 && stats.lateBlocks == 0);
+    assert(stats.mean() == 3000);
+
+    // A slow producer can miss the budget without ever filling both slots.
+    seed::AudioStats slow;
+    slow.record(true, 0, 0, true, seed::audioBlockMicros);
+    slow.record(true, 1, 0, true, seed::audioBlockMicros + 1);
+    slow.record(true, 0, 0, true, seed::audioBlockMicros + 2);
+    assert(!slow.everPrimed && !slow.queueUnderruns);
+    assert(slow.emptyBlocks == 2 && slow.lateBlocks == 2);
+    assert(slow.mean() == seed::audioBlockMicros + 1);
+    slow.record(false, 0, 0, true, 50000);
+    assert(slow.blocks == 3 && slow.emptyBlocks == 2 && slow.lateBlocks == 2);
 }
 
 int main() {

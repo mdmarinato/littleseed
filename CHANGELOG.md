@@ -4,6 +4,7 @@
 
 ## 0.7.2 (unreleased)
 
+- **ADV audio under investigation**. The producer prepares the next block while two can still be queued. Synthesis and display work run on separate cores. The mixer skips unused tracks and sidechains. Use `audio` on the device to check playback timing. [Hardware retest](docs/development.md#diagnose-audio-on-cardputer-adv)
 - **Cardputer ADV** keeps the prompt fixed and the transport visible with eight channels and two drones. The main mixer shows levels or playback states. Open `mix` for channel numbers, engines, patterns, levels and sends. Backspace dismisses a panel when the prompt is empty. The keyboard tracks individual presses, including Fn+Space.
 - **Commands** now complete valid engine names for each instrument and suggest groove families, variations, kit patterns and step controls. Try `kick1 sound 9` followed by Tab. Clearing feedback keeps scene chains playing.
 - **Playback** starts a sequencer added to a paused drone session and discards stale early hits on track rewind. Studio keeps the song position through invalid preset commands and supports both spellings of pause and play. Live pattern changes and stereo exports smooth the transition between parts without shifting MIDI events.

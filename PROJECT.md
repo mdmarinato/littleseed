@@ -7,6 +7,8 @@
 
 ## Roadmap
 
+**Release blocker** · The first 0.7.2 build stuttered on a physical Cardputer ADV under light load. Retest the revised firmware with [one kick and Acid Bloom](docs/development.md#diagnose-audio-on-cardputer-adv) before the full-load run. No comparison with 0.7.0 on this device is available yet.
+
 | Priority | Work | Completion check |
 | --- | --- | --- |
 | Next | Validate Studio commands and sessions on Cardputer ADV | Verify Launcher install, fixed prompt, help paging, shortcuts, stacked tracks and both drones. Test library navigation, both visualizers, resampling, notes, gate, swing, locks and preset changes alongside pause, play, stop, delete and restart. Verify four slots across power cycles and check low-space handling. |

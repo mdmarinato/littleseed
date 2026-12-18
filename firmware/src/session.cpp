@@ -250,7 +250,7 @@ bool Session::loadBytes(Terminal& t, const uint8_t* bytes, unsigned size) {
     Cursor apply{bytes, size, true};
     bindings(apply, nullptr);
     settings(apply, t);
-    t.updateSolo();
+    t.refreshRouting();
     return true;
 }
 

@@ -74,6 +74,24 @@ python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.6 --build-dir /path/to/relea
 
 To use the public ADV-emu interface, add `--allow-pages` to the local runner command above. In the hosted interface, select **ESP32-S3 binary**, click **Connect to local ADV-emu**, and allow local network access if the browser asks. [Hosted ADV-emu](https://mdmarinato.github.io/adv-emu/)
 
+### Diagnose audio on Cardputer ADV
+
+A physical ADV running the first 0.7.2 test build (`f5e25bf`) stuttered even under light load. The revised producer renders a third 256-sample block while M5Unified can still hold two. DSP runs on core 0. The speaker task on core 1 runs above the display loop. Synthesis stays at 22,050 Hz and the I2S output requests 44,100 Hz. The emulator bypasses the physical speaker queue.
+
+1. Start from a fresh boot at low volume. Press Enter to start. Run `kick1 808 techno4`, then `audio`. Listen for 20 seconds. Photograph the counters.
+2. Close the panel with Backspace. Run `preset acid` and repeat. Compare the two readings. Also listen with the panel closed and in ORBIT. Record which output you used.
+3. If stuttering persists, report the exact build, both readings and whether the interface also freezes. Do this before adding more tracks.
+
+| Panel | Interpretation |
+| --- | --- |
+| Mean / Max | Average and worst service time in microseconds over active blocks since boot. |
+| Late | Blocks taking more than 11,609 microseconds of service time. |
+| Empty | Active blocks where a queue check found no audio after the first active block. This can rise even if the queue never fills. |
+| Underruns | Times the queue emptied after reaching two blocks. The counter rearms when the queue fills again. |
+| Rejected | Submissions refused by the speaker library. |
+
+These counters describe the producer and its software queue. They cannot detect every interruption at the DAC. The diagnostic view refreshes less often than the mixer.
+
 ### Verify audio under full load on Cardputer ADV
 
 The native `make test` suite exercises this mix for a few seconds, including mutation, key detection, pause, resume and stop. It checks channel activity and sample bounds. Only the board can confirm the speaker queue, heap margin and uninterrupted output over an hour.
@@ -96,11 +114,11 @@ drone1 additive cosmic1 voices 6 space 100 bloom 100 journey 1
 drone2 additive cosmic2 voices 6 space 100 bloom 100 journey 1
 ```
 
-Use `mix` to confirm eight active pads across both pages. Use `clear` to return to the mixer and confirm both drones are playing. Keep the full mix running for one hour and check the speaker and headphones for dropouts or stutter. Record the firmware revision, output used, and any audible interruptions. The hardware pass requires uninterrupted audio with all eight channels and both drones running.
+Use `mix` to confirm eight active pads across three pages. Use `clear` to return to the mixer and confirm both drones are playing. Keep the full mix running for one hour and check the speaker and headphones for dropouts or stutter. Record the firmware revision, output used, and any audible interruptions. The hardware pass requires uninterrupted audio with all eight channels and both drones running.
 
 During the run, page through `mix` and return with `clear`. Submit `drone1 mutate 35` and `drone2 mutate 35`. Run `analyze` while the pads and both drones play, then start a replacement scene with `drone2 additive cosmic2 voices 6 space 100 bloom 100 journey 1 key detected`. Confirm the existing scene continues while detection is pending. Run `analyze` again after the new scene starts to exercise ongoing analysis. Record when these actions occur alongside any audio interruption.
 
-Open the Cardputer USB Serial/JTAG port to capture the `littleseed audio` summaries. The firmware reports active block count, mean and maximum service time in microseconds, whether the speaker queue reached two blocks, queue underruns after it was primed, rejected submissions, and minimum free internal heap in bytes. Service time includes command processing, PCM rendering, speaker submission and publishing the UI snapshot. Reports run outside the audio task. The counters cover the current boot.
+Open the Cardputer USB Serial/JTAG port to capture the `littleseed audio` summaries. The firmware reports active block count, mean and maximum service time in microseconds, whether the speaker queue reached two blocks, queue underruns after it was primed, rejected submissions, and minimum free internal heap in bytes. Service time includes command processing, PCM rendering, speaker submission and publishing the UI snapshot. It excludes the intentional wait for a free speaker slot. Reports run outside the audio task. The counters cover the current boot.
 
 A 256-sample block at 22,050 Hz lasts about 11.61 ms. Target a worst service time below **8.707 ms**, about 75% of the interval. Record the mean and minimum heap with the test result. The software underrun counter measures the producer queue running empty after priming. Keep the one-hour check for uninterrupted audio at the actual output and require zero queue underruns and rejected submissions. The heap baseline and hardware result are pending.
 

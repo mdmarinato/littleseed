@@ -162,6 +162,7 @@ A new drone stays silent while it waits for pitch. On the ADV, use `clear` to le
 
 | Command | Result |
 | --- | --- |
+| `audio` | Physical ADV only. Show timing, late blocks and speaker queue counters since boot. Backspace closes the panel. [Check playback](development.md#diagnose-audio-on-cardputer-adv) |
 | `mix` / `tracks` | On the ADV, browse three occupied sequencer channels per page. Each entry shows the channel number, track, engine, pattern, level, send and playback state. Drones appear in the main mixer. |
 | `tempo 140` | Set a tempo between 40 and 240 BPM. |
 | `vol 80` | Set the master level to 80%. For relative changes, use `vol up 3` or `vol down 5`. |
