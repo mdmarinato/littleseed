@@ -3,12 +3,13 @@ PYTHON ?= python3
 export SEED_PYTHON ?= $(CURDIR)/build/wasm/bin/python
 CHROMIUM_PATH ?= $(shell command -v google-chrome || command -v chromium || command -v chromium-browser)
 ENGINE = firmware/src/studio.cpp firmware/src/session.cpp firmware/src/terminal.cpp firmware/src/drone.cpp firmware/src/key_analysis.cpp
-CORE = firmware/src/sound.h firmware/src/sampler.h firmware/src/studio.h firmware/src/session.h $(ENGINE) firmware/src/terminal.h firmware/src/drone.h firmware/src/key_analysis.h firmware/src/pitch.h firmware/src/reference_notes.h firmware/src/numbered_patterns.h
+CORE = firmware/src/command_help.h firmware/src/sound.h firmware/src/sampler.h firmware/src/studio.h firmware/src/session.h $(ENGINE) firmware/src/terminal.h firmware/src/drone.h firmware/src/key_analysis.h firmware/src/pitch.h firmware/src/reference_notes.h firmware/src/numbered_patterns.h
 
 .PHONY: test demo firmware setup simulator check check-sources check-simulator
-test: build/terminal-test build/library-test
+test: build/terminal-test build/library-test build/audio-test
 	./build/terminal-test
 	./build/library-test
+	./build/audio-test
 
 setup:
 	$(PYTHON) -m venv build/wasm
@@ -40,6 +41,10 @@ build/terminal-test: tests/terminal.cpp firmware/src/audio_stats.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/terminal.cpp $(ENGINE) $(LDFLAGS) -o $@
 
+build/audio-test: tests/audio.cpp $(CORE)
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSEED_TEST_TABLE tests/audio.cpp firmware/src/drone.cpp firmware/src/studio.cpp $(LDFLAGS) -o $@
+
 build/render: tools/render.cpp $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tools/render.cpp $(ENGINE) $(LDFLAGS) -o $@
@@ -55,8 +60,8 @@ build/factory_data.h: build/factory
 	./build/factory $@.tmp
 	mv $@.tmp $@
 
-build/library-test: tests/library.cpp firmware/src/library.h firmware/src/visuals.h build/factory_data.h $(CORE)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild tests/library.cpp $(ENGINE) $(LDFLAGS) -o $@
+build/library-test: Makefile tests/library.cpp firmware/src/mixer_rows.h firmware/src/library.h firmware/src/visuals.h firmware/src/splash.h build/factory_data.h $(CORE)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSEED_TEST_TABLE -Ibuild tests/library.cpp $(ENGINE) $(LDFLAGS) -o $@
 
 .PHONY: soak
 soak: build/soak
@@ -65,3 +70,10 @@ soak: build/soak
 build/soak: tests/soak.cpp $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG tests/soak.cpp $(ENGINE) $(LDFLAGS) -o $@
+
+.PHONY: benchmark
+benchmark: build/benchmark
+	./build/benchmark
+
+build/benchmark: Makefile tools/benchmark.cpp firmware/src/library.h build/factory_data.h $(CORE)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSEED_TEST_TABLE -Ibuild tools/benchmark.cpp $(ENGINE) $(LDFLAGS) -o $@

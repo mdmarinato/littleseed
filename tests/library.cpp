@@ -1,4 +1,7 @@
 #include "../firmware/src/visuals.h"
+#include "../firmware/src/splash.h"
+#include "../firmware/src/mixer_rows.h"
+#include "../firmware/src/command_help.h"
 #include <cassert>
 #include <cmath>
 #include <cstring>
@@ -16,6 +19,24 @@ Session save(Terminal& engine) {
     out.packKeys(keys);
     assert(out.save(engine));
     return out;
+}
+void startup() {
+    Splash boot;
+    constexpr uint32_t start = UINT32_MAX - 200;
+    assert(boot.advance(start, false) == 0);
+    assert(boot.advance(start + 39, false) == Splash::hold);
+    assert(boot.advance(start + 40, false) == 1);
+    assert(boot.advance(start + 473, false) == 11);
+    assert(boot.advance(start + 480, false) == 12);
+    assert(boot.advance(start + 959, false) == Splash::hold);
+    assert(boot.advance(start + 960, false) == Splash::finished);
+    assert(boot.advance(start, false) == Splash::finished);
+    for (unsigned ms : {0u, 160u, 700u}) {
+        Splash skipped;
+        if (ms) skipped.advance(0, false);
+        assert(skipped.advance(ms, true) == Splash::finished);
+        assert(skipped.advance(ms + 1, false) == Splash::finished);
+    }
 }
 void library() {
     Terminal t(rate);
@@ -54,6 +75,10 @@ void transport() {
     Terminal t(rate);
     Player player;
     assert(player.submit(t,"chain study A7 A8") == Reply::PresetStarted);
+    player.prepare(t);
+    for (auto cmd : {"clear", "cls"}) {
+        assert(player.submit(t,cmd) == Reply::Cleared && player.current == 66);
+    }
     for (auto bad : {"genre H5","study d9","study E1","cross B5","chain study A1 X1","study","genre a1 a2"}) {
         assert(player.submit(t,bad) == Reply::StudioArguments);
         assert(player.current == 66);
@@ -92,6 +117,69 @@ void transport() {
     press('t'); assert(ui.page == Visuals::Timeline);
     press('q'); assert(ui.page == Visuals::Console);
     std::puts("Library: pad addressing, chain timing, navigation, mute and live periods verified.");
+}
+void controls() {
+    Terminal t(rate);
+    Player player;
+    int16_t block[256];
+    for (auto cmd : {"preset empty","preset  empty","  preset empty","preset empty  ","preset\tempty"}) {
+        assert(player.submit(t,"chain study A7 A8") == Reply::PresetStarted);
+        player.prepare(t);
+        for (auto bad : {"preset invalid", "preset empty acid"}) {
+            assert(player.submit(t,bad) == Reply::PresetArguments && player.current == 66);
+        }
+        assert(player.submit(t,cmd) == Reply::SessionReset && player.current == noScene);
+        assert(player.submit(t,"kick1 808 house1") == Reply::Started);
+        for (unsigned i=0; i<1100; ++i) player.render(t,block);
+        assert(player.current == noScene && !t.mixerStatus().channels[1].instrument);
+    }
+    Visuals ui;
+    for (auto cmd : {"genre B8", "study D8", "cross B4"}) {
+        assert(player.submit(t,cmd) == Reply::PresetStarted);
+        assert(t.submit("vol 33") == Reply::Updated);
+        for (int i=0; i<2; ++i) {
+            ui.browse(player.current);
+            assert(!std::strcmp(ui.key('b',t.status(),t.mixerStatus()),cmd));
+            ui.key('s',t.status(),t.mixerStatus());
+            assert(!ui.key('\n',t.status(),t.mixerStatus()) && ui.page == Visuals::Console);
+            assert(t.mixerStatus().masterLevel == 33 && t.status().running);
+        }
+    }
+    auto rows = [&] { return MixerRows(t.status(),t.mixerStatus(),t.droneStatus().active); };
+    t.submit("preset empty");
+    assert(!rows().count);
+    assert(t.submit("drone1 additive cosmic1") == Reply::DroneStarted);
+    assert(rows().count == 1 && rows().find('9') == 0);
+    assert(t.submit("drone2 additive dark key detected") == Reply::DroneListening);
+    assert(rows().count == 2 && !std::strcmp(rows().rows[1].label,"Waiting"));
+    t.submit("analyze stop");
+    assert(t.submit("drone2 additive cosmic2") == Reply::DroneStarted);
+    for (unsigned i=1; i<=8; ++i) t.submit(("kick"+std::to_string(i)+" 808 house1").c_str());
+    for (unsigned i=0; i<210; ++i) player.render(t,block);
+    assert(rows().count == 10 && rows().find('0') == 9 && rows().find('8') == 7);
+    for (unsigned i : {0u, 7u, 8u, 9u}) {
+        char action[32];
+        t.submit(MixerRows::toggle(rows().rows[i],action));
+        assert(rows().rows[i].muted);
+        t.submit(MixerRows::toggle(rows().rows[i],action));
+        assert(!rows().rows[i].muted);
+    }
+    for (auto cmd : {"help kick", "help groove", "help drone", "help audio"}) {
+        assert(t.submit(cmd) == Reply::Help && lookupHelp(cmd) >= 0);
+    }
+    assert(t.submit("help invalid") == Reply::Syntax);
+    for (unsigned group=0; group<8; ++group) {
+        HelpView view{firstCard(group)};
+        unsigned seen = 0;
+        do {
+            assert(view.card >= 0 && cards[view.card].group == group);
+            assert(std::strlen(cards[view.card].example) <= 37 && ++seen <= cardCount);
+            view.move(false);
+        } while (view.card != firstCard(group));
+        view.move(true);
+        assert(cards[view.card].group == group);
+    }
+    std::puts("Controls: reset, browse, ten mixer slots and eight help categories passed.");
 }
 void commands() {
     Terminal t(rate);
@@ -147,4 +235,4 @@ void commands() {
     std::puts("Rhythm: reusable maps, overflow, 64-step rotations, pulse suppression and capture verified.");
 }
 }
-int main() { commands(); transport(); library(); }
+int main() { startup(); controls(); commands(); transport(); library(); }

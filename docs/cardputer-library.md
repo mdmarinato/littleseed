@@ -6,7 +6,7 @@ The ESP32-S3 application runs these commands in C++. Studio has its own genre se
 
 ## Play a scene
 
-Press **Enter** at the start prompt. Save your current work before launching a scene. Opening the library keeps your mix playing. Launching a pad immediately replaces it and restarts at bar one. Your four saved slots and keyboard bindings stay intact.
+Press **Enter** during the [opening animation](images/boot.gif) or at the start prompt. Save your current work before launching a scene. Opening the library keeps your mix playing. Launching a pad immediately replaces it and restarts at bar one. Your four saved slots and keyboard bindings stay intact.
 
 | Bank | Address range | Contents |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ Press **Enter** at the start prompt. Save your current work before launching a s
 | `study` | A1–D8 | 16 exercises, each with a base and a variation |
 | `cross` | A1–B4 | 6 combinations of production techniques |
 
-Press **Enter** with an empty prompt or type `bank`. Use **1**, **2** or **3** to choose a bank. **W/S** scrolls through pairs. **A** or **Enter** starts the first pad. **B** starts its variation. The odd pad number is A and the following even number is B. **O** shows ORBIT, **T** shows Timeline, **L** returns to the library and **Q** returns to the command line. **Space** pauses or resumes inside a view. **Fn+Space** also works at the prompt. **G0** stops playback.
+Press **Enter** with an empty prompt or type `bank`. Use **1**, **2** or **3** to choose a bank. **W/S** scrolls through pairs. The library opens on the current pair and highlights the playing variation. **Enter** returns to the prompt with edits intact. Only **A** and **B** load the first and second variation. The odd pad number is A and the following even number is B. **O** shows ORBIT, **T** shows Timeline, **L** returns to the library and **Q** returns to the command line. **Space** pauses or resumes inside a view. **Fn+Space** also works at the prompt. **G0** stops playback.
 
 To skip the menus, enter one line at a time. Each line below is a separate example.
 

@@ -1,4 +1,4 @@
-"""Check local inline Markdown links."""
+"""Check local Markdown paths, heading links and public download references."""
 
 from pathlib import Path
 import re
@@ -12,16 +12,49 @@ files = {root / name for name in entries.decode().split("\0") if name}
 links = re.compile(r"\]\(<?([^\s)>]+)")
 errors = []
 
-for source in sorted(path for path in files if path.suffix == ".md" and path.is_file()):
-    prose = re.sub(r"(?ms)^ *```[^\n]*\n.*?^ *```[^\n]*", "", source.read_text())
+# Ignore examples in fenced blocks. The guides use plain ATX headings.
+pages = {
+    path: re.sub(r"(?ms)^ *```[^\n]*\n.*?^ *```[^\n]*", "", path.read_text())
+    for path in files if path.suffix == ".md" and path.is_file()
+}
+anchors = {
+    path: {re.sub(r"[^\w -]", "", title.lower()).replace(" ", "-")
+           for title in re.findall(r"^#{1,6} +(.+)$", prose, re.M)}
+    for path, prose in pages.items()
+}
+download = "https://github.com/mdmarinato/littleseed/releases/download/"
+manifests = {
+    file.parent.name: {row.split()[-1] for row in file.read_text().splitlines() if row.strip()}
+    for file in (root / "downloads").glob("v*/SHA256SUMS.txt")
+}
+# Keep release guides, local digests and public assets on the same tag.
+public = {root / "README.md", root / "docs/install.md", root / "docs/README.md"}
+versions = set()
+for source, prose in sorted(pages.items()):
     for link in links.findall(prose):
         target = urlsplit(link)
-        if not target.scheme and not target.netloc and target.path:
-            path = unquote(target.path)
-            destination = root / path.lstrip("/") if path.startswith("/") else source.parent / path
-            if not destination.exists():
-                errors.append(f"{source.relative_to(root)}: {link}")
+        if source in public:
+            manual = re.match(r"https://github\.com/mdmarinato/littleseed/(?:blob|tree)/(v[\d.]+)/docs", link)
+            if manual:
+                versions.add(manual[1])
+        if source in public and link.startswith(download):
+            version, _, asset = link[len(download):].partition("/")
+            versions.add(version)
+            if version not in manifests or asset not in {"SHA256SUMS.txt", *manifests[version]}:
+                errors.append(f"{source.relative_to(root)}: unrecorded download {link}")
+        if target.scheme or target.netloc:
+            continue
+        path = unquote(target.path)
+        base = root if path.startswith("/") else source.parent
+        destination = (base / path.lstrip("/")).resolve() if path else source
+        if source in public and destination.parent.parent == root / "downloads":
+            versions.add(destination.parent.name)
+        fragment = unquote(target.fragment)
+        if not destination.exists() or (fragment and destination in pages and fragment not in anchors[destination]):
+            errors.append(f"{source.relative_to(root)}: {link}")
 
+if len(versions) != 1:
+    errors.append(f"Expected one release version across downloads, checksums and manuals, found {sorted(versions)}")
 if errors:
-    raise SystemExit("Missing local references:\n" + "\n".join(errors))
-print("Local Markdown links verified.")
+    raise SystemExit("Invalid references:\n" + "\n".join(errors))
+print("Local Markdown links and public download references verified.")

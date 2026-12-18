@@ -239,19 +239,28 @@ bool Session::load(Terminal& t) {
 }
 
 bool Session::loadBytes(Terminal& t, const uint8_t* bytes, unsigned size) {
+    if (!validate(t, bytes, size)) return false;
+    applyValidated(t, bytes, size);
+    return true;
+}
+
+bool Session::validate(Terminal& t, const uint8_t* bytes, unsigned size) {
     if (!bytes || size < 8 || size > capacity) return false;
     Cursor check{bytes, size, false};
     bindings(check, nullptr);
     settings(check, t);
     if (check.number(0, 0xffffffffu) != checksum(bytes, size - 4) || !check.ok || check.pos != size) return false;
 
-    // Only a complete, validated slot may replace the current mix.
+    return true;
+}
+
+// Only an immutable, validated factory scene can defer this pass.
+void Session::applyValidated(Terminal& t, const uint8_t* bytes, unsigned size) {
     t.resetSession();
     Cursor apply{bytes, size, true};
     bindings(apply, nullptr);
     settings(apply, t);
-    t.updateSolo();
-    return true;
+    t.refreshRouting();
 }
 
 } // namespace seed

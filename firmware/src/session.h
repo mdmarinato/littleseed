@@ -16,6 +16,9 @@ public:
     bool load(Terminal& engine);
     static bool loadBytes(Terminal& engine, const uint8_t* bytes, unsigned size);
 private:
+    friend class Player;
+    static bool validate(Terminal& engine, const uint8_t* bytes, unsigned size);
+    static void applyValidated(Terminal& engine, const uint8_t* bytes, unsigned size);
     struct Cursor;
     static void bindings(Cursor& c, Hotkeys* keys);
     static void settings(Cursor& c, Terminal& engine);

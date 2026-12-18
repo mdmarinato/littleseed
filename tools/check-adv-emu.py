@@ -39,8 +39,8 @@ def main():
     full_flash = build_flash(app, "app", profile)
     assert build_flash(full_flash, "flash", None) == full_flash
 
-    def native_key(directory, code):
-        qmp.command(directory, "send-key", keys=[{"type": "qcode", "data": code}], **{"hold-time": 1000})
+    def native_key(directory, *codes):
+        qmp.command(directory, "send-key", keys=[{"type": "qcode", "data": code} for code in codes], **{"hold-time": 1000})
 
     def lcd(directory):
         frame = directory / "smoke.ppm"
@@ -106,10 +106,16 @@ def main():
                 assert prompt_cell(active) == prompt_cell(prompt), "Playback moved the native prompt"
             else:
                 wait_for(lambda: session.state()["lcd"][0] == ">", "Playback moved the UART0 prompt")
-            session.input(b"pause\n")
             if native:
+                session.input(b"mix\n")
+                wait_for(lambda: row_has_text(session.monitor(lcd), 102, 24, 94), "Missing second send row")
+                session.monitor(lambda directory: native_key(directory, "backspace"))
+                wait_for(lambda: row_has_text(session.monitor(lcd), 86, 124, 240), "Backspace did not dismiss mix")
+                # QEMU maps the physical Fn switch to Menu.
+                session.monitor(lambda directory: native_key(directory, "menu", "spc"))
                 wait_for(lambda: paused_screen(session.monitor(lcd)), "Paused status missing")
             else:
+                session.input(b"pause\n")
                 wait_for(lambda: session.state()["lcd"][2] == "Paused", "UART0 pause missing")
             paused = wait_for(lambda: quiet_cursor(session), f"{transport} did not pause playback")
             session.input(b"play\n")
@@ -173,8 +179,11 @@ def main():
                     def ready():
                         frame = session.monitor(lcd)
                         return frame if visible(frame) else None
-                    pixels = wait_for(ready, name + " screen did not appear")
-                    snapshot(name, pixels)
+                    wait_for(ready, name + " screen did not appear")
+                    # The first match can occur halfway through an SPI transfer.
+                    if args.screenshots:
+                        time.sleep(0.3)
+                        snapshot(name, wait_for(ready, name + " screen disappeared"))
 
                 session.input(b"study a8\n")
                 session.input(b"orbit\n")
@@ -190,7 +199,41 @@ def main():
                 session.input(b"study\n")
                 view("library", lambda p: row_has_text(p, 26, 6, 60) and
                      any(all(lit(p, x, y) for x in range(10, 230)) for y in range(18, 22)))
-                session.input(b"back\n")
+                session.monitor(lambda directory: native_key(directory, "ret"))
+                def at_prompt(p):
+                    return prompt_cell(p) == prompt_cell(prompt) and not editor_has_text(p)
+                view("console", lambda p: at_prompt(p) and row_has_text(p, 72, 8, 95) and
+                     row_has_text(p, 86, 8, 80) and not row_has_text(p, 115, 124, 220))
+                session.input(b"help\n")
+                view("help", lambda p: at_prompt(p) and row_has_text(p, 76, 124, 225) and
+                     row_has_text(p, 115, 124, 225) and not row_has_text(p, 126))
+                session.monitor(lambda directory: native_key(directory, "2"))
+                view("example", lambda p: at_prompt(p) and row_has_text(p, 74, 8, 100) and
+                     row_has_text(p, 89, 8, 180) and not row_has_text(p, 115, 124, 225))
+                session.monitor(lambda directory: native_key(directory, "tab"))
+                wait_for(lambda: editor_has_text(session.monitor(lcd)), "Tab did not copy the example")
+                session.input(b"drone1 additive cosmic1\n")
+                session.input(b"drone2 additive cosmic2\n")
+                session.input(b"mix\n")
+                view("mixer", lambda p: at_prompt(p) and row_has_text(p, 102, 24, 94) and row_has_text(p, 81, 105, 160))
+                session.monitor(lambda directory: native_key(directory, "0"))
+                view("drones", lambda p: at_prompt(p) and row_has_text(p, 72, 8, 104) and
+                     row_has_text(p, 93, 8, 104) and not row_has_text(p, 81, 105, 160))
+                session.monitor(lambda directory: native_key(directory, "m"))
+                view("mute", lambda p: at_prompt(p) and row_has_text(p, 102, 170, 225))
+                session.monitor(lambda directory: native_key(directory, "backspace"))
+            for address in ("A1", "A2"):
+                session.input(b"stop\n")
+                wait_for(lambda: quiet_cursor(session), "Playback did not stop before the genre test")
+                cursor = session.state()["audioCursor"]
+                session.input(f"genre {address}\n".encode())
+                wait_for(lambda: has_audio(session.state(cursor)), f"No audio from genre {address}")
+                if native:
+                    wait_for(lambda: row_has_text(session.monitor(lcd), 116, 124, 240),
+                             f"Missing eighth channel in genre {address}")
+                else:
+                    wait_for(lambda: "138 BPM" in session.state()["lcd"][1], "Uplifting tempo missing")
+            print(f"{transport}: both Uplifting variations produced PCM")
             session.input(b"chain cross b3 b4\n")
             if not native:
                 wait_for(lambda: "172 BPM" in session.state()["lcd"][1], "Crossover chain did not load")

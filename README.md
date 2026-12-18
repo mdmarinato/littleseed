@@ -3,35 +3,27 @@
 [![Build and tests](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml)
 [![Hosted simulator](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml)
 
-A programmable groovebox for M5Stack Cardputer ADV and the browser. Start with a beat, edit eight sequencer channels and two drones, then shape each sound as the track plays.
+A programmable groovebox for M5Stack Cardputer ADV and the browser. Sequence eight tracks, layer two drones and shape each sound while the beat plays.
 
-**[Play littleseed](https://mdmarinato.github.io/adv-emu/littleseed/)** · **[Download littleseed 0.7.0](https://github.com/mdmarinato/littleseed/releases/download/v0.7.0/littleseed.bin)**
+**[Play online](https://mdmarinato.github.io/adv-emu/littleseed/)** · **[Cardputer firmware 0.7.0](https://github.com/mdmarinato/littleseed/releases/download/v0.7.0/littleseed.bin)** · [Offline Studio](https://github.com/mdmarinato/littleseed/releases/download/v0.7.0/simulator.html) · [Demo pack](https://github.com/mdmarinato/littleseed/releases/download/v0.7.0/demos.zip)
 
-[Cardputer library](docs/cardputer-library.md) · [Studio manual](docs/studio.md) · [Install and verify](docs/install.md) · [Controls](docs/commands.md) · [Build and test](docs/development.md) · [Release notes](https://github.com/mdmarinato/littleseed/releases/tag/v0.7.0)
+[Install and verify](docs/install.md) · [Checksums](downloads/v0.7.0/SHA256SUMS.txt) · [Release notes](downloads/v0.7.0/README.md) · [All releases](https://github.com/mdmarinato/littleseed/releases)
 
-## Quick start
+## Studio
 
-| Bank | Cardputer ADV | Studio |
-| --- | --- | --- |
-| [Genres](docs/rhythm-studies.md#choose-a-mix) | 60 scenes in 10 families | **Library** or `genres.seed` |
-| [Studies](docs/cardputer-library.md#try-each-of-the-sixteen-techniques) | 16 techniques with 32 A/B examples | **ORBIT → Load studies** or 24 pads in `studies.seed` |
-| [Crossovers](docs/cardputer-library.md#crossovers) | 12 scenes from House to Drum & Bass | Open `crossovers.seed` from the demo pack |
+1. Press **Play** for Acid Bloom. Save the mix before switching to **Library → Tech House → Minimal**. Try the short bass groove on **A** and extra clicks on **B**.
+2. Select Bass in **Piano roll** and lock the cutoff to a step. Blend a second oscillator in **SYNTH** or adjust pan, EQ and compression in **MIXER**.
+3. Try **SONG → Load demo → Play song**. Launch the four Night Garden patterns in **LIVE**. Open **Project** to export stereo 48 kHz WAV or MIDI.
 
-### Studio
-
-1. Open [Studio](https://mdmarinato.github.io/adv-emu/littleseed/) and press **Play** for Acid Bloom. Open **Library → Tech House → Minimal** to try a short bass groove on **A** and extra clicks on **B**.
-2. Select Bass and open **Piano roll**. Choose a note and lock the cutoff to that step. In **SYNTH** mix a second oscillator into the bass. In **MIXER** select a channel and adjust its pan, EQ or compression.
-3. Save your work, then try **SONG → Load demo → Play song**. Use **LIVE** to launch the four Night Garden patterns. Open **Project** to export a mix or song.
-
-Studio exports stereo WAV at 48 kHz. Choose **Master 32-bit float** for further processing or **Export 24-bit PCM** for delivery. Both versions of Night Garden are in the demo pack. [Audio measurements](docs/references.md#sound-and-calibration)
-
-[Download the demo pack](https://github.com/mdmarinato/littleseed/releases/download/v0.7.0/demos.zip) · [Offline Studio](https://github.com/mdmarinato/littleseed/releases/download/v0.7.0/simulator.html) · [Test firmware in ADV-emu](docs/development.md#test-with-adv-emu)
+[Studio manual](docs/studio.md) · [Genre and study banks](docs/rhythm-studies.md) · [Demo projects](docs/install.md#demo-pack)
 
 ## Cardputer ADV
 
 ![Library, ORBIT and Timeline running in ADV-emu](docs/images/adv-views.png)
 
-Press **Enter** at `> littleseed start`, then **Enter** again to browse. Select **1–3** for the bank, **W/S** for the pair and **A/B** to play. Save your current mix first. Press **O** for ORBIT, **T** for Timeline or **Q** for the prompt. Try these commands one at a time.
+Press **Enter** at `> littleseed start`, then **Enter** again to browse 104 scenes. Choose a bank with **1–3**, select a pair with **W/S** and play **A** or **B**. Press **O** for ORBIT, **T** for Timeline or **Q** for the prompt.
+
+Save your mix before loading a scene. Enter these lines one at a time to load a groove, edit its rhythm and hear a response on another channel.
 
 ```text
 genre A1
@@ -41,20 +33,14 @@ answer 4 5 2
 orbit
 ```
 
-The firmware runs in C++ with 16-bit mono playback and sample capture at 22.05 kHz. Try [sample capture and granular playback](docs/cardputer-library.md#sample-the-mix) or enter `chain study D1 D2`. Studio adds stereo, an arranger, history, file export and MIDI input. [Hardware verification is pending](PROJECT.md#roadmap).
+The device plays and captures 16-bit mono audio at 22.05 kHz. [Physical validation is pending](PROJECT.md#roadmap).
 
-## Verify and contribute
+[Library and sampler](docs/cardputer-library.md) · [0.7.0 controls](https://github.com/mdmarinato/littleseed/blob/v0.7.0/docs/commands.md) · [Emulate the firmware](docs/development.md#test-with-adv-emu)
 
-Run `make setup` once and `make check` after changes. [Development setup and focused tests](docs/development.md#development-loop)
+## Project
 
-[Changelog](CHANGELOG.md) · [Roadmap](PROJECT.md#roadmap) · [Contributing](.github/CONTRIBUTING.md)
+[0.7.2 is in development](CHANGELOG.md#072-unreleased). A test build stuttered on Cardputer ADV. The revised audio queue [awaits a hardware retest](PROJECT.md#roadmap).
 
-[Release files](downloads/v0.7.0/README.md) · [Checksums](downloads/v0.7.0/SHA256SUMS.txt)
+[Documentation](docs/README.md) · [Development controls](docs/commands.md) · [Build and test](docs/development.md) · [Contribute](.github/CONTRIBUTING.md) · [Report a bug](https://github.com/mdmarinato/littleseed/issues/new) · [Security](.github/SECURITY.md)
 
-## Support
-
-[Report a bug](https://github.com/mdmarinato/littleseed/issues/new) · [Security and privacy](.github/SECURITY.md) · [Documentation](docs/README.md)
-
-## Attribution and use
-
-littleseed by [mdmarinato](https://github.com/mdmarinato) uses the [MIT license](LICENSE). [References and credits](docs/references.md) · [Simulator panel and notices](simulator/vendor/adv-emu/)
+littleseed by [mdmarinato](https://github.com/mdmarinato) · [MIT license](LICENSE) · [References and credits](docs/references.md) · [Simulator panel notices](simulator/vendor/adv-emu/)

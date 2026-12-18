@@ -825,7 +825,7 @@ void studioSessions() {
     assert(engine.submit("drone1 save 2") == Reply::Updated);
     slot.packKeys(keys);
     assert(slot.save(engine));
-    assert(engine.submit("preset empty") == Reply::Updated && !engine.status().running);
+    assert(engine.submit("preset empty") == Reply::SessionReset && !engine.status().running);
     assert(!engine.mixerStatus().channels[0].instrument && engine.status().chordCount == 0);
     assert(slot.load(engine));
     assert(engine.submit("play") == Reply::Resumed && engine.droneStatus().active);
@@ -879,7 +879,7 @@ void performanceStudio() {
     seed::Session slot;
     slot.packKeys(keys);
     assert(slot.save(mix));
-    assert(mix.submit("preset empty") == Reply::Updated);
+    assert(mix.submit("preset empty") == Reply::SessionReset);
     assert(slot.load(mix));
     const auto& studio = mix.studio();
     assert(studio.count == 2 && studio.bus[seed::Chorus] == 70);
@@ -896,8 +896,64 @@ void performanceStudio() {
     assert(!mix.studio().lanes[3].steps[2].edited());
 }
 
+void liveEdits() {
+    Terminal t(rate);
+    assert(t.submit("drone1 additive cosmic1") == Reply::DroneStarted);
+    assert(t.submit("pause") == Reply::Paused);
+    assert(t.submit("kick1 808 techno4") == Reply::Updated);
+    assert(t.submit("play") == Reply::Resumed);
+    render(t, 2 * rate);
+    assert(t.status().bar > 1 && t.pulse(0) > 0);
+
+    // The second hit is scheduled early. Rewind before it reaches the speaker.
+    t.submit("preset empty");
+    assert(t.submit("tempo 120; kick1 808 house1") == Reply::Started);
+    assert(t.submit("rhythm 1 16 2") == Reply::Updated);
+    assert(t.submit("hit 1 2 shift -25") == Reply::Updated);
+    render(t, 1450);
+    assert(t.submit("kick1 stop") == Reply::Updated);
+    render(t, 1500);
+    assert(t.submit("kick1 play") == Reply::Updated);
+    auto hits = t.status().hits;
+    render(t, 1800);
+    assert(t.status().hits == hits);
+    render(t, 400);
+    assert(t.status().hits == hits + 1);
+}
+
+void completion() {
+    auto check = [](std::string input, std::string expected = "") {
+        char line[seed::lineCapacity]{};
+        input.copy(line, sizeof line - 1);
+        assert(seed::completeCommand(line) == !expected.empty());
+        assert(line == (expected.empty() ? input : expected));
+    };
+    check("aud", "audio ");
+    check("audio re", "audio reset ");
+    check("help aud", "help audio ");
+    check("help dro", "help drone ");
+    check("kick1 9", "kick1 909 ");
+    check("kit house5", "kit house5 ");
+    check("kick1 808 house1;  bass2 sound 3", "kick1 808 house1;  bass2 sound 303 ");
+    check("tempo 128 && groove3 set psy", "tempo 128 && groove3 set psytrance ");
+    check("groove1 set house rol", "groove1 set house rolling ");
+    check("hit 3 12 vel", "hit 3 12 velocity ");
+    check("lock 1 4 cut", "lock 1 4 cutoff ");
+    check("patch 1 bl", "patch 1 blend ");
+    check("bus fla", "bus flanger ");
+    check("drone1 80");
+    check("kick1 add");
+    check("clap1 303");
+    check("kick1 808 tech");
+    check("bass1 303 cosmic1");
+    check("drone1 additive house2");
+    check("kick1 level groove2");
+    check(std::string(seed::lineCapacity - 4, ' ') + "tem");
+}
+
 void audioStats() {
     seed::AudioStats stats;
+    assert(!stats.mean());
     stats.record(false, 0, 0, true, 1000);
     stats.record(true, 0, 0, true, 2000);
     stats.observeDepth(2);
@@ -912,6 +968,32 @@ void audioStats() {
     stats.observeDepth(2);
     stats.record(true, 0, 0, true, 1000);
     assert(stats.queueUnderruns == 2);
+    assert(stats.emptyBlocks == 3 && stats.lateBlocks == 0);
+    assert(stats.mean() == 3000 && !stats.overGoal);
+
+    seed::AudioStats timed;
+    for (unsigned i=0; i<99; ++i) timed.record(true,1,1,true,2010,0,10,1700,200,300);
+    timed.record(true,1,1,true,20000,15,20,19000,400,0);
+    assert(timed.p99() == 2500 && timed.peakScene == 15 && timed.commandTime == 1010);
+    assert(timed.renderTime == 187300 && timed.snapshotTime == 20200 && timed.waitTime == 29700);
+    seed::AudioStats margin;
+    margin.record(true, 1, 1, true, seed::audioGoalMicros - 1);
+    margin.record(true, 1, 1, true, seed::audioGoalMicros);
+    margin.record(true, 1, 1, true, seed::audioBlockMicros);
+    assert(margin.overGoal == 2 && !margin.lateBlocks);
+    margin = {};
+    assert(!margin.overGoal && !margin.blocks);
+
+    // A slow producer can miss the budget without ever filling both slots.
+    seed::AudioStats slow;
+    slow.record(true, 0, 0, true, seed::audioBlockMicros);
+    slow.record(true, 1, 0, true, seed::audioBlockMicros + 1);
+    slow.record(true, 0, 0, true, seed::audioBlockMicros + 2);
+    assert(!slow.everPrimed && !slow.queueUnderruns);
+    assert(slow.emptyBlocks == 2 && slow.lateBlocks == 2);
+    assert(slow.mean() == seed::audioBlockMicros + 1);
+    slow.record(false, 0, 0, true, 50000);
+    assert(slow.blocks == 3 && slow.emptyBlocks == 2 && slow.lateBlocks == 2);
 }
 
 int main() {
@@ -931,6 +1013,8 @@ int main() {
     studioSessions();
     audibleControls();
     performanceStudio();
+    liveEdits();
+    completion();
     audioStats();
     performanceCues();
     dronesAndPads();

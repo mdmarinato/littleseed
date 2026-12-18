@@ -8,6 +8,21 @@ import { mountBoard } from './board.mjs';
 const field = document.querySelector('#command');
 const feedback = document.querySelector('#feedback');
 const help = document.querySelector('#help');
+let helpExample = '';
+function selectHelp(query) {
+    const bytes = new TextEncoder().encode(query + '\0');
+    if (bytes.length > padEngine.seed_input_capacity()) return;
+    new Uint8Array(padEngine.memory.buffer).set(bytes, padEngine.seed_input());
+    const index = padEngine.seed_help_lookup();
+    const group = index < 0 ? -1 : padEngine.seed_help_group(index);
+    helpExample = index < 0 ? '' : readPad(padEngine.seed_help_entry(index, false));
+    for (const [i, section] of [...document.querySelectorAll('#help-categories section')].entries()) {
+        section.hidden = group >= 0 && group !== i;
+    }
+    for (const item of help.querySelectorAll('code')) {
+        item.classList.toggle('match', item.textContent === helpExample);
+    }
+}
 const transportStatus = document.querySelector('.status');
 const transportLabel = document.querySelector('#transport');
 const position = document.querySelector('#position');
@@ -91,25 +106,28 @@ const hotkeys = wasm.then(module => {
     document.querySelector('#studio').inert = false;
     display();
     const sections = document.querySelector('#help-categories');
-    for (let page = 0; page < padEngine.seed_help_count(); ++page) {
+    for (let page = 0; page < 8; ++page) {
         const title = document.createElement('h3');
         title.textContent = readPad(padEngine.seed_help_title(page));
         const list = document.createElement('dl');
-        for (let row = 0; row < 4; ++row) {
+        for (let row = 0; row < padEngine.seed_help_count(); ++row) {
+            if (padEngine.seed_help_group(row) !== page) continue;
             const term = document.createElement('dt');
             const command = document.createElement('code');
-            command.textContent = readPad(padEngine.seed_help_entry(page, row, false));
+            command.textContent = readPad(padEngine.seed_help_entry(row, false));
             command.tabIndex = 0;
             command.setAttribute('role', 'button');
-            const copy = () => editCommand(command.textContent.split(' / ')[0]);
+            const copy = () => editCommand(command.textContent);
             command.onclick = copy;
             command.onkeydown = event => { if (event.key === 'Enter') copy(); };
             term.append(command);
             const details = document.createElement('dd');
-            details.textContent = readPad(padEngine.seed_help_entry(page, row, true));
+            details.textContent = readPad(padEngine.seed_help_entry(row, true));
             list.append(term, details);
         }
-        sections.append(title, list);
+        const group = document.createElement('section');
+        group.append(title, list);
+        sections.append(group);
     }
 });
 const board = mountBoard(key, () => submit('stop'), pressPad);
@@ -363,6 +381,7 @@ async function submit(text) {
         audio ??= startAudio();
         const node = await audio;
         initialized = true;
+        if (/^(help\b|--help|-h|littleseed .*?-h)/.test(text.trim())) selectHelp(text);
         node.port.postMessage(text);
     } catch (error) {
         audio = undefined;
@@ -406,7 +425,8 @@ async function runLine() {
 function key(value) {
     field.focus();
     const { selectionStart: start, selectionEnd: end } = field;
-    if (value === 'Tab') completeLine();
+    if (value === 'TogglePlayback') studioCommand(state.running ? 'pause' : 'play');
+    else if (value === 'Tab') completeLine();
     else if (value === 'Enter') runLine();
     else if (value === 'Escape') submit('stop');
     else if (value === 'ArrowUp' || value === 'ArrowDown') {
@@ -436,6 +456,11 @@ document.querySelector('#prompt').addEventListener('submit', event => {
 });
 function completeLine() {
     if (!ready || !padEngine || field.selectionEnd !== field.value.length) return false;
+    if (!help.hidden && !field.value && helpExample) {
+        editCommand(helpExample);
+        display();
+        return true;
+    }
     const bytes = new TextEncoder().encode(field.value + '\0');
     if (bytes.length > padEngine.seed_input_capacity()) return false;
     const address = padEngine.seed_input();

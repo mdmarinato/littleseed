@@ -10,16 +10,13 @@ struct VisualState {
     float fraction = 0;
     uint8_t pulses[mixerChannels]{};
     bool capture = false, take = false;
-    void update(const Terminal& t, const Player& player) {
+    void update(const Terminal& t, const Player& player, const MixerStatus& mix) {
         current = player.current;
         fraction = t.fraction();
         capture = t.sampler().recording();
         take = t.sampler().usingTake();
-        solos = 0;
-        for (unsigned i = 0; i < mixerChannels; ++i) {
-            pulses[i] = t.pulse(i);
-            if (t.controls(i+1).synth.solo) solos |= 1u << i;
-        }
+        solos = mix.solos;
+        for (unsigned i = 0; i < mixerChannels; ++i) pulses[i] = t.pulse(i);
     }
 };
 
@@ -30,34 +27,46 @@ public:
     enum Page { Console, Library, Orbit, Timeline };
     Page page = Console;
 
-    bool open(const char* text) {
+    void browse(unsigned current, int requested = -1) {
+        page = Library;
+        for (unsigned i = 0; i < 3; ++i) {
+            const auto& bank = collections[i];
+            if (requested >= 0 && i != unsigned(requested)) continue;
+            if (current >= bank.offset && current < bank.offset + bank.count) {
+                bank_ = i;
+                pair_ = (current - bank.offset) & ~1u;
+                return;
+            }
+        }
+        if (requested >= 0) { bank_ = unsigned(requested); pair_ = 0; }
+    }
+
+    bool open(const char* text, unsigned current = noScene) {
         if (!std::strcmp(text,"orbit")) page = Orbit;
         else if (!std::strcmp(text,"timeline")) page = Timeline;
         else if (!std::strcmp(text,"back")) page = Console;
-        else if (!std::strcmp(text,"bank")) page = Library;
+        else if (!std::strcmp(text,"bank")) browse(current);
         else {
             const int id = collection(text);
             if (id < 0 || *text) return false;
-            bank_ = id;
-            pair_ = 0;
-            page = Library;
+            browse(current, id);
         }
         return true;
     }
 
     // Returns a command for the audio queue, or nullptr for UI-only actions.
-    const char* key(char k, const Status& status, const MixerStatus& mix) {
-        if (k == 'q') page = Console;
+    const char* key(char k, const Status& status, const MixerStatus& mix, unsigned current = noScene) {
+        if (k == 'q' || (page == Library && k == '\n')) page = Console;
         else if (k == 'o') page = Orbit;
         else if (k == 't') page = Timeline;
-        else if (k == 'l') page = Library;
+        else if (k == 'l') browse(current);
         else if (k == ' ') return status.running ? "pause" : "play";
         else if (page == Library) {
-            if (k >= '1' && k <= '3') { bank_ = k - '1'; pair_ = 0; }
+            if (k >= '1' && k <= '3') browse(current, k - '1');
             const auto& bank = collections[bank_];
             if (k == 'w') pair_ = (pair_ + bank.count - 2) % bank.count;
             if (k == 's') pair_ = (pair_ + 2) % bank.count;
-            if (k == 'a' || k == 'b' || k == '\n') {
+            if (k == 'a' || k == 'b') {
                 const unsigned pos = pair_ + (k == 'b');
                 std::snprintf(command_,sizeof command_,"%s %c%u",bank.command,'A'+pos/8,1+pos%8);
                 return command_;
@@ -89,16 +98,17 @@ public:
             text(183,6,white); c.printf("%3u BPM",a.bpm);
             c.drawFastHLine(6,19,228,dim);
             text(6,26,white); c.print(a.title);
+            text(183,26,grey); c.printf("%3u %s",a.bars,a.bars == 1 ? "bar" : "bars");
             for (unsigned i = 0; i < 2; ++i) {
                 const int y = 42 + i*20;
                 const bool selected = data.current == first + i;
                 if (selected) c.fillRoundRect(4,y-4,232,17,3,0x134b);
                 text(9,y,selected ? mint : grey);
-                c.printf("%c  %c%u  %s", 'A'+i,'A'+pair_/8,pair_%8+1+i,scenes[first+i].variation);
+                c.printf("%c %c  %c%u  %s", selected ? '>' : ' ', 'A'+i,'A'+pair_/8,pair_%8+1+i,scenes[first+i].variation);
             }
             text(6,82,grey); c.print("1 Genres   2 Studies   3 Cross");
-            text(6,96,white); c.print("W/S Browse   A/B Play   Q Exit");
-            text(6,109,mint); c.print("O Orbit   T Timeline   Space Pause");
+            text(6,96,white); c.print("W/S Browse  A/B Play  Enter Back");
+            text(6,109,mint); c.printf("O Orbit   T Timeline   Space %s",status.running ? "Pause" : "Play");
             text(6,123,grey);
             if (status.running || status.paused) c.printf("%s  %u BPM   Bar %u.%u",status.paused?"PAUSE":"PLAY",status.bpm,status.bar,status.beat);
             else c.print("Save your mix before replacing it");
@@ -113,13 +123,23 @@ public:
             if (!t.instrument) continue;
             ++count;
             if (kick == mixerChannels && t.instrument == 1) kick = i;
-            if (!t.transport) period = extendPeriod(period,fold_ ? rhythmLength(t) : t.cycle);
+            auto& cache = rings_[i];
+            if (cache.cycle != t.cycle || cache.low != t.stepsLow || cache.high != t.stepsHigh) {
+                cache.cycle = t.cycle;
+                cache.low = t.stepsLow;
+                cache.high = t.stepsHigh;
+                cache.folded = rhythmLength(t);
+            }
+            if (!t.transport) period = extendPeriod(period,fold_ ? cache.folded : t.cycle);
         }
         if (focus_ < mixerChannels && !mix.channels[focus_].instrument) focus_ = mixerChannels;
         const bool rings = page == Orbit;
         const int cx = 61, cy = 60;
         text(rings ? 126 : 5,4,mint);
-        c.printf("%s %u.%u",rings ? "ORBIT" : "TIMELINE",status.bar,status.beat);
+        const char* position = status.paused ? "Paused" : status.running ? "" : "Stopped";
+        c.print(rings ? "ORBIT " : "TIMELINE ");
+        if (*position) c.print(position);
+        else c.printf("%u.%u",status.bar,status.beat);
         if (!rings) { text(166,4,grey); c.printf("%u BPM",status.bpm); }
         unsigned row = 0, outer = 0;
         if (!count) { text(8,52,white); c.print("Press L to select a mix"); }
@@ -131,7 +151,8 @@ public:
                                (data.solos && !(data.solos & (1u << i)));
             const bool faded = quiet || (focus_ < mixerChannels && focus_ != i);
             const uint16_t color = faded ? dim : colors[i];
-            const unsigned n = fold_ ? rhythmLength(t) : t.cycle;
+            auto& cache = rings_[i];
+            const unsigned n = fold_ ? cache.folded : t.cycle;
             const int y = 18 + 11*row++;
             if (last_[i] != data.pulses[i]) { last_[i] = data.pulses[i]; fired_[i] = now; }
             const bool pulse = status.running && motion_ && !faded && fired_[i] && now-fired_[i] < 140;
@@ -149,19 +170,28 @@ public:
                 c.drawFastVLine(99,y-2,11,pulse ? mint : white);
                 continue;
             }
-            text(185,y,quiet ? grey : color); c.printf("%2u %s",n,!t.performanceTarget ? "MUTE" : t.transport ? "HOLD" : n == 1 ? "step" : "steps");
+            text(185,y,quiet ? grey : color);
+            if (t.transport) c.print(t.transport == 1 ? "Paused" : "Stopped");
+            else if (quiet) c.print(!t.monitor ? "Trigger" : "Muted");
+            else if (data.solos & (1u << i)) c.print("Solo");
+            else c.printf("%2u %s",n,n == 1 ? "step" : "steps");
             const int r = i == kick ? 14 : 15 + 42*(++outer)/(count - (kick < mixerChannels));
             c.drawCircle(cx,cy,r,uint16_t(focus_ == i ? color : 0x2228));
-            auto dot = [&](float step, int size, uint16_t shade) {
+            // Only the playback head moves. Cache step geometry across frames.
+            auto point = [&](float step) {
                 const float angle = 6.2831853f*step/n;
-                const int x = cx + int(std::sin(angle)*r), y0 = cy - int(std::cos(angle)*r);
-                c.fillCircle(x,y0,size,shade);
+                return Point{uint8_t(cx + int(std::sin(angle)*r)), uint8_t(cy - int(std::cos(angle)*r))};
             };
-            for (unsigned j=0; j<n; ++j) if (gateAt(t,j)) dot(j,1,color);
+            if (cache.radius != r || cache.length != n) {
+                cache.radius = r;
+                cache.length = n;
+                for (unsigned j=0; j<n; ++j) cache.dots[j] = point(j);
+            }
+            for (unsigned j=0; j<n; ++j) if (gateAt(t,j)) c.fillCircle(cache.dots[j].x,cache.dots[j].y,1,color);
             if (motion_) {
-                const float pos = (t.step-1)%n + (t.transport ? 0 : data.fraction);
-                dot(pos,pulse ? 4 : 2,color);
-                if (!faded) dot(pos,1,white);
+                const auto pos = point((t.step-1)%n + (t.transport ? 0 : data.fraction));
+                c.fillCircle(pos.x,pos.y,pulse ? 4 : 2,color);
+                if (!faded) c.fillCircle(pos.x,pos.y,1,white);
             }
             if (i == kick) {
                 c.fillCircle(cx,cy,pulse ? 11 : 9,color);
@@ -173,11 +203,22 @@ public:
             if (period/16 > 9999999) c.print(">9999999 bars");
             else c.printf("%s %u %s",fold_ ? "Fold" : "Full",unsigned(period/16),period == 16 ? "bar" : "bars");
         }
-        if (!rings) { text(6,110,mint); c.print("O Orbit   1-8 Focus   M Mute"); }
+        const char* mute = focus_ < mixerChannels && !mix.channels[focus_].performanceTarget ? "Unmute" : "Mute";
+        if (!rings) {
+            text(6,110,mint);
+            c.printf("O Orbit  1-8 Focus  M %s  P Motion",mute);
+        }
         text(5,124,white);
-        c.print(rings ? "1-8 Focus  M Mute  F Fold  T Line  Q" : "L Library   Space Pause   Q Exit");
+        if (rings) c.printf("1-8 Focus M %s F %s T Line Q Exit",mute,fold_ ? "Full" : "Fold");
+        else c.printf("L Library   Space %s   Q Exit",status.running ? "Pause" : "Play");
     }
 private:
+    struct Point { uint8_t x, y; };
+    struct Ring {
+        unsigned cycle, low, high, folded, length;
+        int radius;
+        Point dots[64];
+    } rings_[mixerChannels]{};
     unsigned bank_ = 0, pair_ = 0, focus_ = mixerChannels;
     bool fold_ = true, motion_ = true;
     uint8_t last_[mixerChannels]{};

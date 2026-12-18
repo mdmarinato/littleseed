@@ -21,7 +21,7 @@ enum class Reply {
     Analyzing, AnalysisFrozen, AnalysisArguments, DroneListening, QueueFull, LineTooLong,
     KeyArguments, TransposeArguments, StartRequired, StartHelp, SessionReady, Cleared,
     Paused, Resumed, TrackMuted, TrackUnmuted, TrackRequired, Tracks, Grooves,
-    GrooveUnavailable, GroovePartUnavailable, ChordArguments, PresetArguments, PresetStarted, StudioArguments, LocksFull
+    GrooveUnavailable, GroovePartUnavailable, ChordArguments, PresetArguments, PresetStarted, StudioArguments, LocksFull, SessionReset
 };
 
 const char* message(Reply reply);
@@ -86,6 +86,7 @@ struct MixerStatus {
     ChannelStatus channels[mixerChannels];
     unsigned masterLevel, sendLevel, masterPeak, sendPeak, delayMs, feedback;
     unsigned droneLevel, extraDroneLevel, extraDroneMuted;
+    unsigned solos = 0, waiting = 0;
 };
 
 struct GrooveList { char rows[grooveCount][42]{}; };
@@ -96,11 +97,20 @@ const char* soundName(unsigned sound);
 bool completeCommand(char (&line)[lineCapacity]);
 
 class Terminal {
+    friend bool completeCommand(char (&line)[lineCapacity]);
     friend class Session;
 public:
     constexpr explicit Terminal(unsigned sampleRate)
-        : rate_(sampleRate), stepPeriod_(sampleRate * 60), drone_(sampleRate), extraDrone_(sampleRate), keyAnalysis_(sampleRate),
-          attackSamples_(sampleRate / 500), pitchDecay_(1 - 55.0f / sampleRate) {}
+        : rate_(sampleRate), stepPeriod_(sampleRate * 60),
+          peakDecay_(1 - 5.0f / sampleRate), kickDecay_(1 - 14.0f / sampleRate), fadeStep_(200.0f / sampleRate),
+          drone_(sampleRate), extraDrone_(sampleRate), keyAnalysis_(sampleRate),
+          attackSamples_(sampleRate / 500), pitchDecay_(1 - 55.0f / sampleRate),
+          drumPitchDecay_(1 - 68.0f / sampleRate), nineDecay_(1 - 6.0f / sampleRate),
+          tonePole_(5600.0f / (sampleRate + 5600)), beaterPole_(15000.0f / (sampleRate + 15000)),
+          bodyPole_(8800.0f / (sampleRate + 8800)), metalPole_(18000.0f / (sampleRate + 18000)),
+          shellPole_(22500.0f / (sampleRate + 22500)), hatPole_(54000.0f / (sampleRate + 54000)),
+          milliseconds_(1000.0f / sampleRate), secondsPerFrame_(1.0f / sampleRate),
+          attackStep_(attackSamples_ ? 1.0f / attackSamples_ : 0) {}
     Reply submit(const char* line);
     float sample();
     unsigned untilBar() const {
@@ -127,6 +137,7 @@ public:
     GrooveList grooveList() const;
     DroneStatus droneStatus(bool extra = false) const { return (extra ? extraDrone_ : drone_).status(); }
     KeyStatus keyStatus() const { return keyAnalysis_.status(); }
+    unsigned waitingMask() const { return unsigned(droneWaiting_[0]) | (unsigned(droneWaiting_[1]) << 1); }
     bool droneWaiting() const { return droneWaiting_[0] || droneWaiting_[1]; }
 
 private:
@@ -181,6 +192,7 @@ private:
         unsigned target = 100, length = 0, elapsed = 0;
         float drive = 0, tremolo = 0;
         FilterMode mode = Off;
+        float lastCutoff = -1, pole = 0;
     };
     struct Action {
         Kind kind = Kind::Track;
@@ -207,7 +219,12 @@ private:
         float amount = 0, monitor = 1, attack = 0, release = 0, envelope = 0;
     };
     struct Voice {
-        float phase[3]{}, increment[3]{};
+        float phase[3]{}, increment[3]{}, metalGain[3]{};
+        float tune = 1, decayStep = 0, modStep = 0, releaseStep = 0;
+        float attackStep = 0, colorMix = 0, depth = 0, sustain = 0;
+        float pan = 0, punch = 0, blend = 0, detune = 1, fm = 0, width = 0;
+        float noisePole = 0, strikeDecay = 1, glideDecay = 0;
+
         float previous = 0, retrigger = 0, body = 0, sheen = 0;
         float envelope = 0, filter = 0, resonance = 0, pitch = 1;
         unsigned age = 0, notes = 0;
@@ -220,6 +237,7 @@ private:
         unsigned gate = 0;
         uint8_t values[ParamCount]{};
         uint32_t locked = 0;
+        bool needsEQ = false, hasEffects = false;
     };
     static constexpr unsigned queueCapacity = 8;
 #ifdef __wasm__
@@ -265,8 +283,8 @@ private:
     void applyRouting(const Action& action);
     void applyPerformance(const Action& action);
     void editEffects(unsigned layer, const EffectEdit& edit);
-    void updateSolo();
-    float processEffects(unsigned layer, float dry, float pulse);
+    void refreshRouting();
+    float processEffects(unsigned layer, float dry, unsigned stepPhase);
     void applyQueued();
     void triggerStep();
     void schedule(unsigned slot, bool anticipate);
@@ -295,6 +313,10 @@ private:
     float mix(const float (&inputs)[slotCount], float droneSignal);
 
     unsigned rate_, stepPeriod_;
+    float peakDecay_, kickDecay_, fadeStep_;
+    uint8_t renderSlots_[slotCount]{}, sidechainSlots_[slotCount]{};
+    uint8_t kickSlots_[mixerChannels]{};
+    unsigned renderCount_ = 0, sidechainCount_ = 0, kickCount_ = 0;
     Drone drone_, extraDrone_;
     KeyAnalysis keyAnalysis_;
     DroneSettings droneSlots_[2][10]{};
@@ -317,10 +339,11 @@ private:
     BusDSP bus_;
     float side_ = 0, kickFollower_ = 0;
     bool anticipated_ = false;
-    unsigned delayClock_ = 0;
+    unsigned delayClock_ = 0, delayStride_ = 1, delayFrames_ = 0;
+    unsigned lastSync_ = 0, lastTempo_ = 0, lastDelay_ = 0;
     float heldEcho_ = 0;
     Track tracks_[slotCount]{};
-    Voice voices_[slotCount]{};
+    alignas(32) Voice voices_[slotCount]{};
     Effects effects_[slotCount]{{40, 40, 0, 40, 0, 0, 0, 0, Lowpass}};
     GrooveRecipe defaultGroove_;
     GrooveRecipe grooves_[grooveCount]{{{}, {}, {}, true}};
@@ -345,7 +368,8 @@ private:
     Sound kit_ = Inherit;
     uint32_t noise_ = 1;
     unsigned attackSamples_;
-    float pitchDecay_;
+    float pitchDecay_, drumPitchDecay_, nineDecay_, tonePole_, beaterPole_;
+    float bodyPole_, metalPole_, shellPole_, hatPole_, milliseconds_, secondsPerFrame_, attackStep_;
 };
 
 } // namespace seed

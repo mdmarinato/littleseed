@@ -70,21 +70,39 @@ struct StudioData {
 
 struct ChannelDSP {
     float low = 0, high = 0, follower = 0, band = 0, base = 0, phase = 0, mod = 0;
+    unsigned eqRate = 0, toneRate = 0, toneCutoff = 0, toneResonance = 0;
+    float fixedG = 0, fixedK = 0, fixedDenominator = 0;
+    float lowPole = 0, highPole = 0, attack = 0, release = 0;
     float tone(float input, unsigned rate, const uint8_t* values, float envelope);
     float equalize(float input, unsigned rate, const uint8_t* values, float kick);
 };
 
 struct BusDSP {
+    struct Tap {
+        unsigned offset = 0;
+        float fraction = 0;
+        void set(float delay) {
+            offset = static_cast<unsigned>(delay);
+            fraction = delay - offset;
+        }
+    };
+    Tap reflections[4];
     DelaySample ring[4096]{};
     unsigned head = 0, filled = 0;
     float phase = 0, limiter = 1, side = 0;
+    unsigned cachedRate = 0;
+    float phaseStep = 0, bassPole = 0, dampingPole = 0, limiterRelease = 0;
     float roomLow = 0, widthLow = 0, roomDamped = 0, widthDamped = 0;
-    void reset() {
+    void clearRoom() {
         head = filled = 0;
-        roomLow = widthLow = roomDamped = widthDamped = phase = side = 0;
+        roomLow = widthLow = roomDamped = widthDamped = phase = 0;
+    }
+    void reset() {
+        clearRoom();
+        side = 0;
         limiter = 1;
     }
-    float process(float input, unsigned rate, const uint8_t* controls);
+    float process(float input, unsigned rate, const uint8_t* controls, float panned = 0);
 };
 
 } // namespace seed

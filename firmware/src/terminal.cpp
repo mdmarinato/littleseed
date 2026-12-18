@@ -1,4 +1,5 @@
 #include "terminal.h"
+#include "command_help.h"
 #include "reference_notes.h"
 #include "pitch.h"
 #include "numbered_patterns.h"
@@ -179,7 +180,7 @@ public:
     }
 
     bool minorSuffix() { if (*next_ != 'm') return false; ++next_; return true; }
-    bool betweenChords() const { return *next_ == ' ' || *next_ == '\t'; }
+    bool atSpace() const { return *next_ == ' ' || *next_ == '\t'; }
 
     bool noArguments() {
         return end() || (take("(") && take(")") && end());
@@ -463,8 +464,16 @@ bool completeCommand(char (&line)[lineCapacity]) {
         if (matches != 1) return;
         for (i = 0; (completion[i] = candidate[i]) != 0; ++i) {}
     };
-    if (!fields && start == 0) {
-        constexpr const char* commands[] = {"play", "pause", "stop", "mix", "kit", "help", "vol", "clip", "bind", "binds", "tempo", "clear", "analyze", "grooves", "chords", "preset", "save", "load"};
+    Input target(line);
+    unsigned channel, step;
+    if (!fields) {
+        constexpr const char* commands[] = {"play", "pause", "stop", "mix", "kit", "help", "vol", "clip",
+            "bind", "binds", "tempo", "clear", "analyze", "grooves", "chords", "preset", "save", "load",
+            "bus", "patch", "hit", "lock",
+#ifndef __wasm__
+            audioCommand, "chain", "genre", "study", "cross", "bank", "orbit", "timeline", "sample", "rhythm", "map", "answer",
+#endif
+        };
         for (const char* command : commands) offer(command);
         for (const char* name : grooveNames) offer(name);
         for (const char* name : instrumentNames) {
@@ -475,28 +484,95 @@ bool completeCommand(char (&line)[lineCapacity]) {
             offer(candidate);
         }
         offer(prefix > 5 && line[5] == '2' ? "drone2" : "drone1");
-    } else if (fields == 1) {
-        Input target(line);
-        if (target.word("preset")) {
-            offer("acid"); offer("house"); offer("dusk"); offer("empty");
-        } else if (target.word("chords")) {
-            offer("off");
-        } else if (readGrooveId(target)) {
-            offer("set");
-            offer("del");
-        } else {
-            constexpr const char* commands[] = {"level", "mute", "unmute", "pause", "stop", "play", "del", "follow",
-                                                 "send", "cutoff", "drive", "tremolo", "accent", "slide", "tune", "attack", "decay", "tone", "resonance", "step", "sound", "solo", "unsolo", "808", "303", "sub",
-                                                 "sine", "triangle", "pulse", "synth", "additive", "mutate", "save", "load"};
-            for (const char* command : commands) offer(command);
+    } else if (fields == 1 && target.word("help")) {
+        // Only offer command roots present on this platform.
+        for (const auto& card : cards) {
+            char word[22]{};
+            unsigned n = 0;
+            while (n + 1 < sizeof word && ((card.example[n] >= 'a' && card.example[n] <= 'z') || card.example[n] == '_')) {
+                word[n] = card.example[n];
+                ++n;
+            }
+            if (n && completion[0] && seed::matches(word, completion)) continue;
+            if (n) offer(word);
         }
-    } else {
-        for (const auto& pattern : numberedPatterns) offer(pattern.name);
-        for (const auto& scene : numberedDroneScenes) offer(scene.name);
-        for (const char* name : grooveNames) offer(name);
-        Input target(line);
-        if (fields == 2 && (target.word("drone1") || target.word("drone2")) && target.word("additive")) {
+#ifndef __wasm__
+    } else if (fields == 1 && target.word(audioCommand)) {
+        offer("reset");
+#endif
+    } else if (target.word("drone1") || target.word("drone2")) {
+        if (fields == 1) {
+            constexpr const char* choices[] = {"additive", "mutate", "save", "load", "level", "mute", "unmute",
+                              "pause", "play", "stop", "del"};
+            for (auto name : choices) offer(name);
+        } else if (fields == 2 && target.word("additive")) {
+            for (const auto& scene : numberedDroneScenes) offer(scene.name);
             for (unsigned mood = 0; *droneMoodName(mood); ++mood) offer(droneMoodName(mood));
+        }
+    } else if (readGrooveId(target)) {
+        unsigned family, variation;
+        if (fields == 1) { offer("set"); offer("del"); }
+        else if (target.word("set")) {
+            if (fields == 2) {
+                for (unsigned i = Terminal::Techno; i <= Terminal::Subculture; ++i) offer(patternNames[i]);
+            } else if (Terminal::readGrooveFamily(target, family)) {
+                if (fields == 3) for (auto name : variationNames) offer(name);
+                if (fields == 3 || (fields == 4 && Terminal::readVariation(target, variation))) offer("seed");
+            }
+        }
+    } else if (fields == 1 && target.word("kit")) {
+        for (const auto& pattern : numberedPatterns) offer(pattern.name);
+    } else if (fields == 1 && target.word("bus")) {
+        for (auto name : busNames) offer(name);
+    } else if (fields == 2 && target.word("patch") && target.number(channel, mixerChannels) && channel) {
+        for (unsigned i = 0; i < Tune; ++i) offer(parameterNames[i]);
+    } else if (fields == 3 && (target.word("hit") || target.word("lock")) &&
+               target.number(channel, mixerChannels) && channel && target.number(step, 64) && step) {
+        if (Input(line).word("hit")) {
+            constexpr const char* choices[] = {"note", "velocity", "gate", "chance", "shift", "clear"};
+            for (auto name : choices) offer(name);
+        } else for (auto name : parameterNames) offer(name);
+    } else if (fields == 1 && target.word("preset")) {
+        offer("acid"); offer("house"); offer("dusk"); offer("empty");
+    } else if (fields == 1 && target.word("chords")) {
+        offer("off");
+    } else if (fields == 1 && target.word("analyze")) {
+        offer("stop");
+    } else if (fields == 1 && target.word("vol")) {
+        offer("up"); offer("down");
+    } else if (fields == 1 && target.word("clip")) {
+        offer("hard"); offer("soft");
+#ifndef __wasm__
+    } else if (fields == 1 && target.word("chain")) {
+        offer("genre"); offer("study"); offer("cross");
+    } else if (fields == 1 && target.word("sample")) {
+        offer("capture"); offer("builtin");
+#endif
+    } else {
+        for (unsigned role = 0; role < Terminal::LayerCount; ++role) {
+            Input track(line);
+            if (!track.take(instrumentNames[role]) || !track.attachedNumber(channel, mixerChannels) ||
+                !channel || !track.atSpace()) continue;
+            const auto layer = static_cast<Terminal::Layer>(role);
+            if (fields == 1) {
+                constexpr const char* choices[] = {"level", "mute", "unmute", "pause", "stop", "play", "del", "follow",
+                                  "send", "cutoff", "drive", "tremolo", "tune", "attack", "decay", "tone",
+                                  "step", "sound", "solo", "unsolo"};
+                for (auto name : choices) offer(name);
+                if (role >= Terminal::Bass) offer("resonance");
+                if (role == Terminal::Bass) { offer("accent"); offer("slide"); }
+            }
+            if (fields == 1 || (fields == 2 && track.word("sound"))) {
+                constexpr const char* choices[] = {"808", "909", "303", "sub", "sine", "triangle", "pulse", "synth"};
+                for (auto name : choices) {
+                    Input sound(name);
+                    if (Terminal::readTrackSound(sound, layer) != Terminal::Inherit) offer(name);
+                }
+            } else if (fields == 2 && Terminal::readTrackSound(track, layer) != Terminal::Inherit) {
+                for (const auto& pattern : numberedPatterns) offer(pattern.name);
+                for (auto name : grooveNames) offer(name);
+            }
+            break;
         }
     }
     if (matches != 1) return false;
@@ -517,7 +593,7 @@ bool completeCommand(char (&line)[lineCapacity]) {
 const char* message(Reply reply) {
     switch (reply) {
         case Reply::ChordArguments: return "Use chords am f c g or chords off";
-        case Reply::PresetArguments: return "Use preset acid, house or dusk";
+        case Reply::PresetArguments: return "Use preset acid, house, dusk or empty";
         case Reply::PresetStarted: return "Preset playing";
         case Reply::Empty: return "";
         case Reply::Started: return "Playing on beat 1";
@@ -528,7 +604,7 @@ const char* message(Reply reply) {
         case Reply::Resumed: return "Playing";
         case Reply::TrackMuted: return "Muted";
         case Reply::TrackUnmuted: return "Unmuted";
-        case Reply::TrackRequired: return "Choose element.engine.pattern first";
+        case Reply::TrackRequired: return "Create a track: kick1 808 house1";
         case Reply::Tracks: return "Track settings";
         case Reply::Grooves: return "Groove recipes";
         case Reply::GrooveUnavailable: return "Groove slot is empty. Use grooves";
@@ -541,6 +617,7 @@ const char* message(Reply reply) {
         case Reply::KitArguments: return "Use kit(808) or kit(303)";
         case Reply::StudioArguments: return "Check channel, step and value";
         case Reply::LocksFull: return "128 locks in use. Clear a lock.";
+        case Reply::SessionReset: return "Session cleared";
         case Reply::Updated: return "Session updated";
         case Reply::CutoffArguments: return "Cutoff: 0-100, 1-300 seconds";
         case Reply::NeedsKick: return "Start a kick before sweeping cutoff";
@@ -720,7 +797,7 @@ bool Terminal::changeGroove(GrooveRecipe (&grooves)[grooveCount], Track (&tracks
         assignGroove(track, role, action.trackId, recipe);
         track.heldStep %= track.cycle;
         track.origin = step_;
-        if (apply) onsetDelay_[layer] = 0;
+        if (apply) onsetDelay_[layer] = earlyDelay_[layer] = 0;
     }
     return true;
 }
@@ -1040,7 +1117,7 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
         track.followsKit = false;
         track.heldStep %= track.cycle;
         track.origin = step_;
-        if (apply) onsetDelay_[slot] = 0;
+        if (apply) onsetDelay_[slot] = earlyDelay_[slot] = 0;
         return true;
     }
     if (slot == slotCount) return false;
@@ -1056,7 +1133,7 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
         case TrackOp::Resonance: track.synth.resonance = action.first; return true;
         case TrackOp::Solo: case TrackOp::Unsolo:
             track.synth.solo = action.trackOp == TrackOp::Solo;
-            if (apply) updateSolo();
+            if (apply) refreshRouting();
             return true;
         case TrackOp::Step:
             if (action.first > track.cycle) return false;
@@ -1064,23 +1141,22 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
             track.grooveId = 0;
             track.followsKit = false;
             track.pattern = Manual;
-            if (apply) onsetDelay_[slot] = 0;
+            if (apply) onsetDelay_[slot] = earlyDelay_[slot] = 0;
             return true;
         case TrackOp::Delete: {
             if (apply) {
                 studio_.clear(track.channel);
                 dsp_[track.channel - 1] = ChannelDSP{};
-                earlyDelay_[slot] = 0;
                 channels_[track.channel - 1] = Channel{};
                 voices_[slot] = Voice{};
                 effects_[slot] = Effects{};
                 performance_[slot] = Performance{};
                 sidechains_[slot] = Sidechain{};
                 for (auto& sidechain : sidechains_) sidechain.targets &= ~(1u << slot);
-                onsetDelay_[slot] = 0;
+                onsetDelay_[slot] = earlyDelay_[slot] = 0;
             }
             track = Track{};
-            if (apply) updateSolo();
+            if (apply) refreshRouting();
             return true;
         }
         case TrackOp::Pause:
@@ -1095,7 +1171,7 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
             if (apply) {
                 voices_[slot] = Voice{};
                 effects_[slot].low = 0;
-                onsetDelay_[slot] = 0;
+                onsetDelay_[slot] = earlyDelay_[slot] = 0;
             }
             return true;
         case TrackOp::Play: {
@@ -1106,6 +1182,7 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
             return true;
         }
         case TrackOp::Follow:
+            if (apply) onsetDelay_[slot] = earlyDelay_[slot] = 0;
             track.followsKit = true;
             track.steps = preset(action.layer, pattern).steps;
             track.cycle = 16;
@@ -1734,6 +1811,50 @@ void Terminal::syncControls(unsigned slot) {
     static_assert(ParamCount <= 32 && sizeof(base) / sizeof(*base) == ParamCount - Tune);
     for (unsigned i = 0; i < ParamCount; ++i)
         if (!(voice.locked & (1u << i))) voice.values[i] = i < Tune ? patch[i] : base[i - Tune];
+
+    // Resolve locks first, then calculate the steady part of each voice once.
+    const auto* v = voice.values;
+    const float x = (static_cast<int>(v[Tune]) - 50) * 0.02f;
+    voice.tune = 1 + x * (0.693147f + x * (0.240227f + x * (0.055504f + x * (0.009618f + x * 0.001333f))));
+    const float decayScale = 1.5f / (0.25f + 0.025f * v[Decay]);
+    const auto role = roleFor(slot, track);
+    if (role == Kick) {
+        voice.decayStep = decayScale * secondsPerFrame_;
+    } else if (role < Bass) {
+        constexpr float rates[] = {0, 22, 21, 67, 14, 48, 26};
+        voice.decayStep = 1 - rates[role] * decayScale / rate_;
+        const float corner = 9700 * voice.tune;
+        voice.noisePole = corner / (rate_ + corner);
+        if (role == ClosedHat || role == OpenHat) {
+            constexpr float partials[] = {4253, 6349, 8183};
+            for (unsigned i = 0; i < 3; ++i) {
+                const float inc = partials[i] * voice.tune * secondsPerFrame_;
+                const float rolloff = (0.49f - inc) * 10;
+                voice.increment[i] = inc;
+                voice.metalGain[i] = inc >= 0.49f ? 0 : rolloff < 1 ? rolloff : 1;
+            }
+        }
+    } else {
+        const float decay = role == Bass ? (voice.sound == Acid303 ? 13 : 10) : role == Lead ? 13 : 1.1f;
+        voice.decayStep = decay * decayScale / rate_;
+        const float scale = voice.sound == Drum808 ? 1200.0f : 4000.0f;
+        voice.glideDecay = 1 - scale / (rate_ * v[Slide] + scale);
+        voice.sustain = v[Sustain] * 0.01f;
+        voice.blend = v[Blend] * 0.01f;
+        voice.detune = 1 + 0.00058f * (int(v[Detune]) - 50);
+        voice.fm = 0.006f * v[FM];
+        voice.width = v[Width] * 0.02f - 1;
+    }
+    voice.hasEffects = v[Mode] || fx.mode != Off || fx.elapsed < fx.length || fx.drive || fx.tremolo ||
+                       (voice.locked & ((1u << Cutoff) | (1u << Drive) | (1u << Tremolo)));
+    voice.pan = v[Pan] * 0.02f - 1;
+    voice.punch = v[Punch] * 0.01f;
+    voice.colorMix = v[Tone] * 0.02f - 1;
+    voice.depth = v[Depth] * 0.01f;
+    voice.attackStep = v[Attack] ? 500.0f / (rate_ * v[Attack]) : 0;
+    voice.modStep = (0.05f + 0.0015f * v[Rate] * v[Rate]) / rate_;
+    voice.needsEQ = v[Low] != 50 || v[Mid] != 50 || v[High] != 50 || v[Comp] || v[Duck];
+    voice.releaseStep = 1.0f / ((0.003f + 0.00997f * v[Release]) * rate_);
 }
 
 Reply Terminal::submit(const char* line) {
@@ -1759,10 +1880,11 @@ Reply Terminal::submit(const char* line) {
     if (input.word("patch")) return studioCommand(input, 2);
     if (input.word("bus")) return studioCommand(input, 3);
     if (input.word("preset")) {
-        if (input.word("empty") && input.end()) {
+        if (input.word("empty")) {
+            if (!input.end()) return Reply::PresetArguments;
             resetSession();
             stopped_ = false;
-            return Reply::Updated;
+            return Reply::SessionReset;
         }
         const unsigned id = input.word("acid") ? 1 : input.word("house") ? 2 : input.word("dusk") ? 3 : 0;
         if (!id || !input.end()) return Reply::PresetArguments;
@@ -1776,13 +1898,13 @@ void Terminal::resetSession() {
     stop();
     clearStudio();
     for (auto& track : tracks_) track = Track{};
-    updateSolo();
     for (auto& voice : voices_) voice = Voice{};
     for (auto& channel : channels_) channel = Channel{};
     for (auto& fx : effects_) fx = Effects{};
     effects_[Kick] = Effects{40, 40, 0, 40, 0, 0, 0, 0, Lowpass};
     for (auto& cue : performance_) cue = Performance{};
     for (auto& chain : sidechains_) chain = Sidechain{};
+    refreshRouting();
     for (auto& groove : grooves_) groove = GrooveRecipe{};
     defaultGroove_ = grooves_[0] = makeGroove({});
     progression_ = Progression{};
@@ -1840,7 +1962,8 @@ Reply Terminal::submitLine(const char* line) {
     Input clear(input);
     if ((clear.word("clear") || clear.word("cls")) && clear.end()) return Reply::Cleared;
     if (input.word("help")) {
-        return input.end() || (input.take("(") && input.take(")") && input.end()) ? Reply::Help : Reply::Syntax;
+        if (lookupHelp(line) != noHelp) return Reply::Help;
+        return input.take("(") && input.take(")") && input.end() ? Reply::Help : Reply::Syntax;
     }
     if (input.word("tracks") || input.word("mix")) return input.end() ? Reply::Tracks : Reply::Syntax;
     if (input.word("grooves")) return input.end() ? Reply::Grooves : Reply::Syntax;
@@ -1862,7 +1985,7 @@ Reply Terminal::submitLine(const char* line) {
             // The original stop() command cleared the session.
             clearStudio();
             for (auto& track : tracks_) track = Track{};
-            updateSolo();
+            refreshRouting();
             for (auto& cue : performance_) cue = Performance{};
             drone_.silence();
             numberedDrone_ = false;
@@ -1988,7 +2111,7 @@ Reply Terminal::submitLine(const char* line) {
                     unsigned root;
                     if (plan.count == 8 || !input.pitchClass(root)) return Reply::ChordArguments;
                     plan.chords[plan.count++] = 1 + root + (input.minorSuffix() ? 12 : 0);
-                    if (!input.atCommandEnd() && !input.betweenChords()) return Reply::ChordArguments;
+                    if (!input.atCommandEnd() && !input.atSpace()) return Reply::ChordArguments;
                 } while (!input.atCommandEnd());
             }
             if (!input.atCommandEnd()) return Reply::ChordArguments;
@@ -2122,6 +2245,8 @@ void Terminal::applyQueued() {
             case Kind::SessionPattern:
                 sessionPattern_ = static_cast<Pattern>(action.first);
                 useSessionPattern(tracks_, sessionPattern_, step_);
+                for (unsigned slot = 0; slot < slotCount; ++slot)
+                    if (tracks_[slot].followsKit) onsetDelay_[slot] = earlyDelay_[slot] = 0;
                 break;
             case Kind::Track: {
                 const unsigned previousChannel = tracks_[action.layer].channel;
@@ -2130,7 +2255,7 @@ void Terminal::applyQueued() {
                     voices_[action.layer].envelope = 0;
                     performance_[action.layer] = Performance{};
                 }
-                onsetDelay_[action.layer] = 0;
+                onsetDelay_[action.layer] = earlyDelay_[action.layer] = 0;
                 editEffects(action.layer, action.effects);
                 if (previousChannel && previousChannel != tracks_[action.layer].channel) {
                     studio_.clear(previousChannel);
@@ -2186,7 +2311,7 @@ void Terminal::applyQueued() {
     queued_ = 0;
     queueAtBar_ = false;
     for (unsigned i = 0; i < slotCount; ++i) syncControls(i);
-    updateSolo();
+    refreshRouting();
 }
 
 void Terminal::applyPerformance(const Action& action) {
@@ -2277,7 +2402,7 @@ void Terminal::editEffects(unsigned layer, const EffectEdit& edit) {
     if (edit.tremolo >= 0) effects.tremolo = edit.tremolo * 0.01f;
 }
 
-float Terminal::processEffects(unsigned layer, float dry, float pulse) {
+SEED_HOT float Terminal::processEffects(unsigned layer, float dry, unsigned stepPhase) {
     auto& effects = effects_[layer];
     const auto& voice = voices_[layer];
     const auto* v = voice.values;
@@ -2286,9 +2411,14 @@ float Terminal::processEffects(unsigned layer, float dry, float pulse) {
         auto& dsp = dsp_[tracks_[layer].channel - 1];
         dry = dsp.tone(dry, rate_, v, voice.envelope);
     } else if ((effects.mode != Off || locked) && (dry != 0 || effects.low != 0)) {
-        const float scaled = (locked ? v[Cutoff] : effects.cutoff) * 0.01f;
-        const float angular = 6.2831853f * (35 + 16000 * scaled * scaled * scaled);
-        effects.low += angular / (rate_ + angular) * (dry - effects.low);
+        const float cutoff = locked ? v[Cutoff] : effects.cutoff;
+        if (cutoff != effects.lastCutoff) {
+            effects.lastCutoff = cutoff;
+            const float scaled = cutoff * 0.01f;
+            const float angular = 6.2831853f * (35 + 16000 * scaled * scaled * scaled);
+            effects.pole = angular / (rate_ + angular);
+        }
+        effects.low += effects.pole * (dry - effects.low);
         if (dry == 0 && effects.low > -0.000001f && effects.low < 0.000001f) effects.low = 0;
         dry = effects.mode == Highpass ? dry - effects.low : effects.low;
     }
@@ -2296,6 +2426,7 @@ float Terminal::processEffects(unsigned layer, float dry, float pulse) {
         const float fraction = static_cast<float>(++effects.elapsed) / effects.length;
         effects.cutoff = effects.from + (static_cast<float>(effects.target) - effects.from) * fraction;
     }
+    if (dry == 0) return 0; // The sweep and any filter tail have already advanced.
     const float drive = voice.locked & (1u << Drive) ? v[Drive] * 0.01f : effects.drive;
     const float tremolo = voice.locked & (1u << Tremolo) ? v[Tremolo] * 0.01f : effects.tremolo;
     if (drive > 0) {
@@ -2303,6 +2434,9 @@ float Terminal::processEffects(unsigned layer, float dry, float pulse) {
         const float magnitude = driven < 0 ? -driven : driven;
         dry += drive * (driven / (1 + magnitude) - dry);
     }
+    if (!tremolo) return dry;
+    const float phase = (step_ % 4 + static_cast<float>(stepPhase) / stepPeriod_) * 0.25f;
+    const float pulse = phase < 0.5f ? phase * 2 : 2 - phase * 2;
     return dry * (1 - tremolo * pulse);
 }
 
@@ -2377,7 +2511,6 @@ void Terminal::trigger(unsigned layer, unsigned step) {
     if (!track.channel || !track.enabled || step >= track.cycle) return;
     const auto& hit = studio_.lanes[track.channel - 1].steps[step];
     voice.locked = 0;
-    syncControls(layer);
     for (unsigned i = 0; i < studio_.count; ++i) {
         const auto& item = studio_.locks[i];
         if (item.channel == track.channel && item.step == step) {
@@ -2385,6 +2518,9 @@ void Terminal::trigger(unsigned layer, unsigned step) {
             voice.locked |= 1u << item.param;
         }
     }
+    const Sound previousSound = voice.sound;
+    voice.sound = trackSound(layer);
+    syncControls(layer);
 #ifndef __wasm__
     ++pulses_[track.channel - 1];
     for (auto& cursor : voice.cursor) cursor = 0;
@@ -2412,11 +2548,11 @@ void Terminal::trigger(unsigned layer, unsigned step) {
     const bool glideEnabled = voice.sound == Acid303 ||
                               (voice.sound == Drum808 && (voice.locked & (1u << Slide)));
     const bool slide = role == Bass && glideEnabled && voice.values[Slide] &&
-                       voice.notes && voice.envelope > 0.001f && trackSound(layer) == voice.sound;
+                       voice.notes && voice.envelope > 0.001f && previousSound == voice.sound;
     const float previousPitch = voice.increment[0] + voice.glide;
     voice.glide = voice.bright = 0;
     voice.accent = (step % 4 == 0 || step % 8 == 6) ? voice.values[Accent] * 0.01f : 0;
-    voice.sound = trackSound(layer);
+    voice.strikeDecay = 1 - 12.0f * (1 - voice.velocity) / rate_;
     voice.envelope = voice.pitch = 1;
     voice.age = 0;
     voice.notes = 0;
@@ -2524,6 +2660,11 @@ void Terminal::launchDrone(const DroneSettings& settings) {
 Reply Terminal::play() {
     if (paused_) {
         paused_ = false;
+        // A drone can pause the session before the first sequencer track exists.
+        if (!running_) {
+            for (const auto& track : tracks_) running_ |= track.enabled;
+            if (running_) triggerStep();
+        }
         return Reply::Resumed;
     }
     if (stopped_) {
@@ -2598,40 +2739,34 @@ float Terminal::noiseSample() {
     return static_cast<float>(noise_ & 65535u) / 32768 - 1;
 }
 
-float Terminal::layerSample(unsigned layer) {
+SEED_KERNEL float Terminal::layerSample(unsigned layer) {
     auto& voice = voices_[layer];
     const Layer role = roleFor(layer, tracks_[layer]);
-    if (voice.envelope < 0.001f) return voice.previous = 0;
-    const float attack = voice.age < attackSamples_ ? static_cast<float>(voice.age) / attackSamples_ : 1;
+    const float attack = voice.age < attackSamples_ ? voice.age * attackStep_ : 1;
     ++voice.age;
     const auto* v = voice.values;
     auto& dsp = dsp_[tracks_[layer].channel - 1];
     if (voice.gate && voice.age > voice.gate) {
-        const float release = 0.003f + 0.00997f * v[Release];
-        voice.level -= 1.0f / (release * rate_);
+        voice.level -= voice.releaseStep;
         if (voice.level <= 0) { voice.envelope = 0; return voice.previous = 0; }
     }
     dsp.mod = 0;
     if (v[Depth]) {
-        dsp.phase += (0.05f + 0.0015f * v[Rate] * v[Rate]) / rate_;
+        dsp.phase += voice.modStep;
         if (dsp.phase >= 1) --dsp.phase;
-        dsp.mod = v[Depth] * 0.01f * sine(dsp.phase);
+        dsp.mod = voice.depth * sine(dsp.phase);
     }
-    // A centered tune control spans one octave either side. Approximate 2^x.
-    const float x = (static_cast<int>(v[Tune]) - 50) * 0.02f;
-    float tune = 1 + x * (0.693147f + x * (0.240227f + x * (0.055504f + x * (0.009618f + x * 0.001333f))));
-    if (!v[Target]) tune *= 1 + dsp.mod * 0.18f;
-    const float decayScale = 1.5f / (0.25f + 0.025f * v[Decay]);
+    const float tune = !v[Target] ? voice.tune * (1 + dsp.mod * 0.18f) : voice.tune;
     const auto finish = [&](float value) {
         value *= voice.level * voice.velocity;
-        if (v[Target] == 2) value *= 1 - 0.5f * (v[Depth] * 0.01f - dsp.mod);
+        if (v[Target] == 2) value *= 1 - 0.5f * (voice.depth - dsp.mod);
         if (v[Attack]) {
-            const float ramp = static_cast<float>(voice.age) * 500 / (rate_ * v[Attack]);
+            const float ramp = voice.age * voice.attackStep;
             if (ramp < 1) value *= ramp;
         }
         if (v[Tone] != 50) {
-            voice.color += 5600.0f / (rate_ + 5600) * (value - voice.color);
-            value += (v[Tone] * 0.02f - 1) * (value - voice.color);
+            voice.color += tonePole_ * (value - voice.color);
+            value += voice.colorMix * (value - voice.color);
         }
         if (role >= Bass) value += (1 - attack) * voice.retrigger;
         return voice.previous = value;
@@ -2647,35 +2782,38 @@ float Terminal::layerSample(unsigned layer) {
             dry *= 1.1f - 0.22f * dry * dry;
         }
         if (drum && voice.age < rate_ / 100) {
-            const float transient = 1 - 100.0f * voice.age / rate_;
-            voice.body += 15000.0f / (rate_ + 15000) * (noiseSample() - voice.body);
+            const float transient = 1 - 100.0f * voice.age * secondsPerFrame_;
+            voice.body += beaterPole_ * (noiseSample() - voice.body);
             dry += (nine ? 0.24f : 0.09f) * transient * transient * voice.body;
         }
-        voice.phase[0] += tune * (nine ? 55 + 225 * voice.pitch * voice.pitch : drum ? 54 + 76 * voice.pitch + 115 * voice.pitch * voice.pitch : 49 + 107 * voice.pitch) / rate_;
+        voice.phase[0] += tune * (nine ? 55 + 225 * voice.pitch * voice.pitch : drum ? 54 + 76 * voice.pitch + 115 * voice.pitch * voice.pitch : 49 + 107 * voice.pitch) * secondsPerFrame_;
         if (voice.phase[0] >= 1) voice.phase[0] -= 1;
-        voice.pitch *= drum ? 1 - 68.0f / rate_ : pitchDecay_;
-        voice.envelope *= 1 - (drum ? 6.2f + 7.5f * voice.pitch : 16.0f) * decayScale / rate_;
+        voice.pitch *= drum ? drumPitchDecay_ : pitchDecay_;
+        voice.envelope *= 1 - (drum ? 6.2f + 7.5f * voice.pitch : 16.0f) * voice.decayStep;
         return finish(nine ? dry * (1 + 0.45f * voice.pitch) : dry);
     }
     if (role < Bass) {
-        constexpr float rates[] = {0, 22, 21, 67, 14, 48, 26};
         constexpr float levels[] = {0, 0.30f, 0.33f, 0.23f, 0.20f, 0.15f, 0.28f};
         const auto osc = [&](unsigned i, float hz) {
             auto& phase = voice.phase[i];
-            const float frequency = hz * tune;
-            if (frequency >= 0.49f * rate_) return 0.0f;
-            phase += frequency / rate_;
-            phase -= static_cast<unsigned>(phase);
-            const float rolloff = (0.49f - frequency / rate_) * 10;
+            const float increment = hz * tune * secondsPerFrame_;
+            if (increment >= 0.49f) return 0.0f;
+            phase += increment;
+            if (phase >= 1) phase -= 1;
+            const float rolloff = (0.49f - increment) * 10;
             return sine(phase) * (rolloff < 1 ? rolloff : 1);
         };
         const float noise = noiseSample();
-        const float corner = 9700 * tune;
-        voice.filter += corner / (rate_ + corner) * (noise - voice.filter);
+        float noisePole = voice.noisePole;
+        if (!v[Target] && v[Depth]) {
+            const float corner = 9700 * tune;
+            noisePole = corner / (rate_ + corner);
+        }
+        voice.filter += noisePole * (noise - voice.filter);
         // A band of noise excites the shell or the metal partials.
         // Keep the high shelf below Nyquist and give the shell a lower center.
-        const float bandwidth = role == Clap || role == Snare ? 22500.0f : 54000.0f;
-        voice.sheen += bandwidth / (rate_ + bandwidth) * (noise - voice.filter - voice.sheen);
+        const float pole = role == Clap || role == Snare ? shellPole_ : hatPole_;
+        voice.sheen += pole * (noise - voice.filter - voice.sheen);
         const float high = voice.sheen;
         float shape;
         if (role == Snare) {
@@ -2683,67 +2821,91 @@ float Terminal::layerSample(unsigned layer) {
             shape = 0.94f * high + shell * voice.envelope;
         } else if (role == Clap) {
             // Three closely spaced hand strikes followed by a diffuse tail.
-            const float ms = voice.age * (1000.0f / rate_);
+            const float ms = voice.age * milliseconds_;
             const float since = ms < 9 ? ms : ms < 23 ? ms - 9 : ms - 23;
             const float burst = 1 / (1 + 0.34f * since);
-            voice.body += 8800.0f / (rate_ + 8800) * (high - voice.body);
+            voice.body += bodyPole_ * (high - voice.body);
             shape = (high + 0.95f * voice.body) * (0.45f + burst);
         } else if (role == Percussion) {
             const float shell = 215 + 165 * tune;
             shape = 0.65f * osc(0, shell + 74 * voice.envelope) +
                     0.23f * osc(1, 1.51f * shell) + 0.28f * high;
         } else {
-            const float metal = (osc(0, 4253) + osc(1, 6349) + osc(2, 8183)) * 0.33f;
+            float metal = 0;
+            if (role != Shaker) {
+                if (!v[Target] && v[Depth]) {
+                    metal = (osc(0, 4253) + osc(1, 6349) + osc(2, 8183)) * 0.33f;
+                } else {
+                    for (unsigned i = 0; i < 3; ++i) {
+                        if (!voice.metalGain[i]) continue;
+                        auto& phase = voice.phase[i];
+                        phase += voice.increment[i];
+                        if (phase >= 1) phase -= 1;
+                        metal += sine(phase) * voice.metalGain[i];
+                    }
+                    metal *= 0.33f;
+                }
+            }
             // A light stroke excites less metal and rings for less time.
             const float strike = voice.velocity * voice.envelope;
             const float raw = role == Shaker ? high : 1.08f * high + (0.20f + 0.28f * strike) * metal;
-            voice.envelope *= 1 - 12.0f * (1 - voice.velocity) / rate_;
-            voice.bright += 18000.0f / (rate_ + 18000) * (raw - voice.bright);
+            voice.envelope *= voice.strikeDecay;
+            voice.bright += metalPole_ * (raw - voice.bright);
             shape = raw - voice.bright;
         }
         if (voice.sound == Drum909) {
             shape = 1.12f * shape + 0.32f * high * voice.envelope;
-            voice.envelope *= 1 - 6.0f / rate_;
+            voice.envelope *= nineDecay_;
         }
         const float sample = levels[role] * voice.envelope * shape;
-        voice.envelope *= 1 - rates[role] * decayScale / rate_;
+        voice.envelope *= voice.decayStep;
         return finish(sample);
     }
 
+    // A replacement oscillator never needs the stock oscillator underneath it.
+    const bool replace = v[Osc] || v[FM];
+    const float width = 0.5f + 0.43f * limited(voice.width + (v[Target] == 3 ? dsp.mod : 0));
     float tone = 0;
     for (unsigned i = 0; i < voice.notes; ++i) {
         const float phase = voice.phase[i];
-        float oscillator = sine(phase);
         const float increment = (voice.increment[i] + voice.glide) * tune;
-        if (voice.sound == Acid303) {
-            // Two polynomial edge corrections smooth the saw discontinuity.
-            oscillator = 2 * phase - 1;
-            if (phase < increment) {
-                const float edge = 1 - phase / increment;
-                oscillator += edge * edge;
-            } else if (phase > 1 - increment) {
-                const float edge = 1 - (1 - phase) / increment;
-                oscillator -= edge * edge;
-            }
-        }
-        else if (voice.sound == Triangle) oscillator = phase < 0.5f ? phase * 4 - 1 : 3 - phase * 4;
-        else if (voice.sound == Pulse) {
-            // Add odd harmonics below Nyquist for a rounded square wave.
-            oscillator *= 0.75f;
-            for (unsigned harmonic = 3; harmonic <= 7 && harmonic * increment < 0.5f; harmonic += 2) {
-                const float partial = phase * harmonic;
-                const float gain = (harmonic % 4 == 1 ? 0.75f : -0.75f) / harmonic;
-                oscillator += gain * sine(partial - static_cast<unsigned>(partial));
-            }
+        float oscillator = 0;
+        if (!replace) {
+            if (voice.sound == Acid303) {
+                oscillator = 2 * phase - 1;
+                if (phase < increment) {
+                    const float edge = 1 - phase / increment;
+                    oscillator += edge * edge;
+                } else if (phase > 1 - increment) {
+                    const float edge = 1 - (1 - phase) / increment;
+                    oscillator -= edge * edge;
+                }
+            } else if (voice.sound == Triangle) {
+                oscillator = phase < 0.5f ? phase * 4 - 1 : 3 - phase * 4;
+            } else if (voice.sound == Pulse) {
+                // Odd Chebyshev terms of -cos(phase) give the same partials
+                // without evaluating three more oscillators per chord note.
+                const float x = sine(phase);
+                oscillator = 0.75f * x;
+                if (3 * increment < 0.5f) {
+                    const float twice = 4 * x * x - 2;
+                    const float third = twice * x - x;
+                    oscillator -= 0.25f * third;
+                    if (5 * increment < 0.5f) {
+                        const float fifth = twice * third - x;
+                        oscillator += 0.15f * fifth;
+                        if (7 * increment < 0.5f) oscillator -= (0.75f / 7) * (twice * fifth - third);
+                    }
+                }
+            } else oscillator = sine(phase);
         }
 #ifndef __wasm__
         if (v[Osc] >= 6) {
             oscillator = sampler_.play(v[Osc] == 6, v[Width], voice.cursor[i], increment, rate_);
         } else
 #endif
-        if (v[Osc] || v[Blend] || v[FM]) {
+        if (replace || v[Blend]) {
             const float other = voice.secondary[i];
-            const float width = 0.5f + 0.43f * limited((v[Width] * 0.02f - 1) + (v[Target] == 3 ? dsp.mod : 0));
             auto wave = [&](unsigned shape, float p) {
                 if (shape == 0) return sine(p);
                 auto edge = [increment](float point) {
@@ -2765,21 +2927,26 @@ float Terminal::layerSample(unsigned layer) {
                 if (shape == 3) return p < 0.5f ? p * 4 - 1 : 3 - p * 4;
                 return noiseSample();
             };
-            const float b = wave(v[Second], other);
-            if (v[Osc] || v[FM]) {
-                const float modulated = 1 + phase + 0.006f * v[FM] * b;
-                oscillator = wave(v[Osc] ? v[Osc] - 1 : 0, modulated - unsigned(modulated));
+            // Keep advancing noise even when the second voice is inaudible.
+            const float b = (v[Blend] || v[FM] || v[Second] == 4) ? wave(v[Second], other) : 0;
+            if (replace) {
+                float position = phase;
+                if (v[FM]) {
+                    const float modulated = 1 + phase + voice.fm * b;
+                    position = modulated - unsigned(modulated);
+                }
+                oscillator = wave(v[Osc] ? v[Osc] - 1 : 0, position);
             }
-            oscillator += v[Blend] * 0.01f * (b - oscillator);
-            const float next = other + increment * (1 + 0.00058f * (int(v[Detune]) - 50));
-            voice.secondary[i] = next - unsigned(next);
+            oscillator += voice.blend * (b - oscillator);
+            const float next = other + increment * voice.detune;
+            voice.secondary[i] = next < 1 ? next : next - unsigned(next);
         }
         if (role == Bass && !v[Osc] && !v[FM]) {
             // Support the fundamental beneath the moving filter. A restrained
             // second harmonic keeps low notes audible on small speakers.
             if (voice.sound == Drum808 && increment < 0.22f) {
                 const float twice = 2 * phase;
-                oscillator += 0.16f * (1 - v[Blend] * 0.01f) * sine(twice - unsigned(twice));
+                oscillator += 0.16f * (1 - voice.blend) * sine(twice - unsigned(twice));
             }
             if (voice.sound == Acid303) {
                 const float shifted = phase + 0.75f;
@@ -2788,11 +2955,10 @@ float Terminal::layerSample(unsigned layer) {
         }
         tone += oscillator;
         voice.phase[i] += increment;
-        voice.phase[i] -= static_cast<unsigned>(voice.phase[i]);
+        if (voice.phase[i] >= 1) voice.phase[i] -= static_cast<unsigned>(voice.phase[i]);
     }
     if (voice.glide != 0) {
-        const float scale = voice.sound == Drum808 ? 1200.0f : 4000.0f;
-        voice.glide *= 1 - scale / (rate_ * v[Slide] + scale);
+        voice.glide *= voice.glideDecay;
         if (voice.glide > -1e-8f && voice.glide < 1e-8f) voice.glide = 0;
     }
     if (voice.sound == Acid303) {
@@ -2808,19 +2974,17 @@ float Terminal::layerSample(unsigned layer) {
         tone *= 1.1f - 0.14f * tone * tone;
     }
     const float level = role == Bass ? 0.34f : role == Lead ? 0.20f : 0.10f;
-    const float decay = role == Bass ? (voice.sound == Acid303 ? 13 : 10) : role == Lead ? 13 : 1.1f;
-    const float fade = role == Pad && voice.age < rate_ / 20 ? 20.0f * voice.age / rate_ : attack;
+    const float fade = role == Pad && voice.age < rate_ / 20 ? 20.0f * voice.age * secondsPerFrame_ : attack;
     const float sample = level * fade * voice.envelope * tone * (voice.notes > 1 ? 0.5f : 1);
-    const float sustain = v[Sustain] * 0.01f;
     if (!v[Attack] || voice.age * 500 >= rate_ * v[Attack])
-        voice.envelope += (sustain - voice.envelope) * decay * decayScale / rate_;
+        voice.envelope += (voice.sustain - voice.envelope) * voice.decayStep;
     return finish(sample);
 }
 
-float Terminal::sample() {
+SEED_HOT float Terminal::sample() {
     side_ = 0;
     if (paused_ || stopped_) return 0;
-    const float increment = 200.0f / rate_;
+    const float increment = fadeStep_;
     const auto renderDrone = [&](Drone& engine, bool muted, TrackTransport transport, float level, float& gain) {
         if (transport != Active || !engine.active()) return 0.0f;
         if (!muted && !soloMask_) gain = limited(gain + increment);
@@ -2848,21 +3012,26 @@ float Terminal::sample() {
         anticipated_ = true;
         for (unsigned slot = 0; slot < slotCount; ++slot) schedule(slot, true);
     }
-    const float phase = (step_ % 4 + static_cast<float>(stepPhase_) / stepPeriod_) * 0.25f;
+    const unsigned stepPhase = stepPhase_;
     stepPhase_ += bpm_ * 4;
-    const float pulse = phase < 0.5f ? phase * 2 : 2 - phase * 2;
     float inputs[slotCount];
-    for (unsigned layer = 0; layer < slotCount; ++layer) {
+    for (unsigned index = 0; index < renderCount_; ++index) {
+        const unsigned layer = renderSlots_[index];
         if (!tracks_[layer].enabled || tracks_[layer].transport != Active) {
             inputs[layer] = 0;
             if (!tracks_[layer].enabled && effects_[layer].elapsed < effects_[layer].length)
-                processEffects(layer, 0, pulse);
+                processEffects(layer, 0, stepPhase);
             continue;
         }
         const auto voice = layer;
         if (earlyDelay_[layer] && --earlyDelay_[layer] == 0 && tracks_[layer].enabled) trigger(voice, earlyStep_[layer]);
         if (onsetDelay_[layer] && --onsetDelay_[layer] == 0) trigger(voice, delayedStep_[layer]);
-        inputs[layer] = processEffects(voice, layerSample(voice), pulse);
+        auto& active = voices_[voice];
+        const float dry = active.envelope < 0.001f ? (active.previous = 0) : layerSample(voice);
+        // A restored sweep can start before a track's first note.
+        const auto& fx = effects_[voice];
+        inputs[layer] = voices_[voice].hasEffects || fx.elapsed < fx.length
+            ? processEffects(voice, dry, stepPhase) : dry;
     }
     const float output = mix(inputs, audibleDrone);
     if (droneWaiting()) {
@@ -2882,10 +3051,17 @@ float Terminal::sample() {
     return output;
 }
 
-void Terminal::updateSolo() {
-    soloMask_ = 0;
-    for (unsigned i = 0; i < slotCount; ++i)
+void Terminal::refreshRouting() {
+    // Cache sparse IDs when routing changes. Preserve summation order and
+    // advance legacy cutoff ramps even when their track is not yet playing.
+    renderCount_ = sidechainCount_ = kickCount_ = soloMask_ = 0;
+    for (unsigned i = 0; i < slotCount; ++i) {
+        if (tracks_[i].enabled || effects_[i].elapsed < effects_[i].length)
+            renderSlots_[renderCount_++] = i;
+        if (tracks_[i].enabled && roleFor(i, tracks_[i]) == Kick) kickSlots_[kickCount_++] = i;
+        if (sidechains_[i].targets) sidechainSlots_[sidechainCount_++] = i;
         if (tracks_[i].enabled && tracks_[i].synth.solo) soloMask_ |= 1u << i;
+    }
 }
 
 ChannelControls Terminal::controls(unsigned channel) const {
@@ -2898,18 +3074,18 @@ ChannelControls Terminal::controls(unsigned channel) const {
     return {};
 }
 
-float Terminal::mix(const float (&inputs)[slotCount], float droneSignal) {
+SEED_KERNEL float Terminal::mix(const float (&inputs)[slotCount], float droneSignal) {
     const auto magnitude = [](float value) { return value < 0 ? -value : value; };
     const auto peak = [&](float previous, float value) {
         const float current = magnitude(value);
-        previous *= 1 - 5.0f / rate_;
+        previous *= peakDecay_;
         return current > previous ? current : previous;
     };
     float gains[slotCount];
-    for (auto& gain : gains) gain = 1;
-    for (unsigned source = 0; source < slotCount; ++source) {
+    if (sidechainCount_) for (auto& gain : gains) gain = 1;
+    for (unsigned index = 0; index < sidechainCount_; ++index) {
+        const unsigned source = sidechainSlots_[index];
         auto& sidechain = sidechains_[source];
-        if (!sidechain.targets) continue;
         const float key = tracks_[source].channel ? magnitude(inputs[source]) : 0;
         const float coefficient = key > sidechain.envelope ? sidechain.attack : sidechain.release;
         sidechain.envelope += coefficient * (key - sidechain.envelope);
@@ -2919,12 +3095,15 @@ float Terminal::mix(const float (&inputs)[slotCount], float droneSignal) {
         }
     }
 
-    kickFollower_ *= 1 - 14.0f / rate_;
-    for (unsigned i = 0; i < slotCount; ++i)
-        if (tracks_[i].enabled && roleFor(i, tracks_[i]) == Kick && magnitude(inputs[i]) > kickFollower_)
-            kickFollower_ = magnitude(inputs[i]);
+    kickFollower_ *= kickDecay_;
+    for (unsigned index = 0; index < kickCount_; ++index) {
+        const float key = magnitude(inputs[kickSlots_[index]]);
+        if (key > kickFollower_) kickFollower_ = key;
+    }
+    const bool listening = keyAnalysis_.status().listening;
     float dry = 0, send = 0, pitched[3]{}, stereo = 0;
-    for (unsigned layer = 0; layer < slotCount; ++layer) {
+    for (unsigned index = 0; index < renderCount_; ++index) {
+        const unsigned layer = renderSlots_[index];
         const unsigned channel = tracks_[layer].channel;
         if (!channel) continue;
         auto& strip = channels_[channel - 1];
@@ -2938,21 +3117,29 @@ float Terminal::mix(const float (&inputs)[slotCount], float droneSignal) {
         }
         const bool isolated = soloMask_ && !(soloMask_ & (1u << layer));
         auto& attenuation = soloGain_[layer];
-        const float delta = 200.0f / rate_;
+        const float delta = fadeStep_;
         if (isolated) attenuation = limited(attenuation + delta);
         else if (attenuation > 0) attenuation = attenuation < delta ? 0 : attenuation - delta;
         const auto& voice = voices_[layer];
         const auto* v = voice.values;
+        // Keep fades, trigger signals and meters moving during silent steps.
+        // EQ and compressor state must still decay when the input is zero.
+        if (inputs[layer] == 0 && !voice.needsEQ) {
+            strip.peak = peak(strip.peak, 0);
+            continue;
+        }
         const float level = voice.locked & (1u << Level) ? v[Level] * 0.01f : strip.level;
         const float fx = voice.locked & (1u << Send) ? v[Send] * 0.01f : strip.send;
         float x = inputs[layer];
-        if (v[Punch]) x *= 1 + v[Punch] * 0.01f * voice.envelope;
-        if (voice.age) x = dsp_[channel - 1].equalize(x, rate_, v, kickFollower_);
-        const float signal = x * (1 - attenuation) * gains[layer] * level * sidechains_[layer].monitor * cue.gain;
-        stereo += signal * (v[Pan] * 0.02f - 1);
+        if (v[Punch]) x *= 1 + voice.punch * voice.envelope;
+        if (voice.age && voice.needsEQ) x = dsp_[channel - 1].equalize(x, rate_, v, kickFollower_);
+        const float signal = x * (1 - attenuation) * (sidechainCount_ ? gains[layer] : 1) * level * sidechains_[layer].monitor * cue.gain;
+        stereo += signal * voice.pan;
         dry += signal;
-        const Layer role = roleFor(layer, tracks_[layer]);
-        if (role >= Bass) pitched[role - Bass] += signal * masterLevel_;
+        if (listening) {
+            const Layer role = roleFor(layer, tracks_[layer]);
+            if (role >= Bass) pitched[role - Bass] += signal * masterLevel_;
+        }
         send += signal * fx;
         const float meter = sidechains_[layer].monitor == 0 ? inputs[layer] : signal;
         strip.peak = peak(strip.peak, meter);
@@ -2961,12 +3148,17 @@ float Terminal::mix(const float (&inputs)[slotCount], float droneSignal) {
     float wet = 0;
     if (send != 0 || delayFilled_) {
         const unsigned sync = studio_.bus[Sync];
-        const unsigned frames = sync ? rate_ * 60 / (bpm_ * (1u << (sync - 1))) :
-                                1 + (rate_ * delayMilliseconds_ - 1) / 1000;
-        const unsigned stride = 1 + frames / delayCapacity;
-        const unsigned wanted = frames / stride;
+        if (sync != lastSync_ || bpm_ != lastTempo_ || delayMilliseconds_ != lastDelay_) {
+            lastSync_ = sync;
+            lastTempo_ = bpm_;
+            lastDelay_ = delayMilliseconds_;
+            const unsigned frames = sync ? rate_ * 60 / (bpm_ * (1u << (sync - 1))) :
+                                    1 + (rate_ * delayMilliseconds_ - 1) / 1000;
+            delayStride_ = 1 + frames / delayCapacity;
+            delayFrames_ = frames / delayStride_;
+        }
         if (!delayClock_) {
-            const unsigned delay = wanted < delayCapacity ? wanted : delayCapacity - 1;
+            const unsigned delay = delayFrames_;
             const unsigned read = (delayWrite_ + delayCapacity - delay) % delayCapacity;
             const float echo = delayFilled_ >= delay ? delayLine_[read].read() : 0;
             delayLine_[delayWrite_].write(limited(send + echo * delayFeedback_));
@@ -2974,13 +3166,14 @@ float Terminal::mix(const float (&inputs)[slotCount], float droneSignal) {
             if (delayFilled_ < delayCapacity) ++delayFilled_;
             heldEcho_ = echo;
         }
-        if (++delayClock_ >= stride) delayClock_ = 0;
+        if (++delayClock_ >= delayStride_) delayClock_ = 0;
         wet = heldEcho_ * sendLevel_;
     }
-    keyAnalysis_.add(pitched[0], pitched[1], pitched[2]);
+    if (listening) keyAnalysis_.add(pitched[0], pitched[1], pitched[2]);
     sendPeak_ = peak(sendPeak_, wet);
-    const float mixed = bus_.process((dry + wet + droneSignal) * masterLevel_, rate_, studio_.bus);
-    side_ = stereo * masterLevel_ * (studio_.bus[Limit] ? bus_.limiter : 1) + bus_.side;
+    const float mixed = bus_.process((dry + wet + droneSignal) * masterLevel_, rate_, studio_.bus,
+                                     stereo * masterLevel_);
+    side_ = bus_.side;
     const float excess = magnitude(mixed) - 0.75f;
     const float output = softClip_ && excess > 0
         ? (mixed < 0 ? -1 : 1) * (0.75f + 0.25f * excess / (0.25f + excess))
@@ -3038,7 +3231,7 @@ MixerStatus Terminal::mixerStatus() const {
     const auto percent = [](float value) { return static_cast<unsigned>(limited(value) * 100 + 0.5f); };
     MixerStatus result{{}, percent(masterLevel_), percent(sendLevel_), percent(masterPeak_), percent(sendPeak_),
                        delayMilliseconds_, percent(delayFeedback_), percent(numberedDroneLevel_),
-                       percent(extraDroneLevel_), extraDroneMuted_};
+                       percent(extraDroneLevel_), extraDroneMuted_, 0, waitingMask()};
     for (unsigned layer = 0; layer < slotCount; ++layer) {
         const auto& track = tracks_[layer];
         const unsigned channel = track.channel;
@@ -3050,6 +3243,7 @@ MixerStatus Terminal::mixerStatus() const {
             if (!track.grooveId) pattern = grooveDisplay + grooveCount;
             else if (track.id) pattern = grooveDisplay + track.grooveId - 1;
         }
+        if (track.synth.solo) result.solos |= 1u << (channel - 1);
         result.channels[channel - 1] = {roleFor(layer, track) + 1u, percent(strip.level), percent(strip.send),
                                        percent(strip.peak), percent(sidechains_[layer].monitor),
                                        pattern, trackSound(layer), track.cycle,

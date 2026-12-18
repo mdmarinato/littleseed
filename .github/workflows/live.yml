@@ -19,8 +19,11 @@ jobs:
           persist-credentials: false
       - name: Compare public files with the recorded checksums
         env:
-          VERSION: v0.7.0
+          GH_TOKEN: ${{ github.token }}
         run: |
+          VERSION=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fq "/releases/download/$VERSION/littleseed.bin" README.md
           mkdir -p "$RUNNER_TEMP/assets"
           base="https://github.com/mdmarinato/littleseed/releases/download/$VERSION"
           curl -fsSL --retry 3 --max-time 45 "$base/SHA256SUMS.txt" -o "$RUNNER_TEMP/manifest"
