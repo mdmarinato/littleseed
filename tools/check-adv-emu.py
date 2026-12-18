@@ -200,6 +200,18 @@ def main():
                 view("library", lambda p: row_has_text(p, 26, 6, 60) and
                      any(all(lit(p, x, y) for x in range(10, 230)) for y in range(18, 22)))
                 session.input(b"back\n")
+            for address in ("A1", "A2"):
+                session.input(b"stop\n")
+                wait_for(lambda: quiet_cursor(session), "Playback did not stop before the genre test")
+                cursor = session.state()["audioCursor"]
+                session.input(f"genre {address}\n".encode())
+                wait_for(lambda: has_audio(session.state(cursor)), f"No audio from genre {address}")
+                if native:
+                    wait_for(lambda: row_has_text(session.monitor(lcd), 116, 124, 240),
+                             f"Missing eighth channel in genre {address}")
+                else:
+                    wait_for(lambda: "138 BPM" in session.state()["lcd"][1], "Uplifting tempo missing")
+            print(f"{transport}: both Uplifting variations produced PCM")
             session.input(b"chain cross b3 b4\n")
             if not native:
                 wait_for(lambda: "172 BPM" in session.state()["lcd"][1], "Crossover chain did not load")

@@ -6,11 +6,11 @@
 
 ## Roadmap
 
-**0.7.2 release blocker** · The first test build (`f5e25bf`) stuttered on a physical Cardputer ADV under light load. The revised speaker queue needs a device retest. No comparison with 0.7.0 on the same device is available yet.
+**0.7.2 release blocker** · A physical ADV running `39d6788` still slowed down occasionally on light mixes. Library playback overloaded the renderer. The [hardware measurements](docs/development.md#diagnose-audio-on-cardputer-adv) are the baseline for the next device test.
 
 | Order | Check | What to verify |
 | --- | --- | --- |
-| 1 | [Light-load audio](docs/development.md#diagnose-audio-on-cardputer-adv) | Run one kick, then Acid Bloom. Check the `audio` panel and listen with the panel closed and in ORBIT. Resolve any stutter before adding tracks. |
+| 1 | [Library playback](docs/development.md#diagnose-audio-on-cardputer-adv) | Retest both Uplifting variations and a second family. Compare with one kick and Acid Bloom. Check the `audio` panel and listen with the panel closed and in ORBIT. |
 | 2 | [Full-load audio](docs/development.md#verify-audio-under-full-load-on-cardputer-adv) | Compare the dry mix with filters, two oscillators, kick ducking and reverb. Run eight channels and two six-voice drones for one hour. Record interruptions, mean and worst service time, queue failures and minimum free heap. |
 | 3 | [Performance controls](docs/cardputer-library.md) | Check the prompt, help, hotkeys, stacked tracks, drones, transport and deletion. Try the library, both visualizers, resampling, notes, gate, swing, locks and preset changes. Repeat the chain test below. |
 | 4 | Installation and recovery | Test Launcher OTA, direct flashing and recovery. Verify a 0.4 slot before rewriting it. Check all four slots across power cycles and test low-space recovery. |

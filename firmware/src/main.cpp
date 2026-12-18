@@ -25,7 +25,7 @@ constexpr unsigned sampleRate = 22050;
 constexpr unsigned blockSize = seed::emulatorBlockSize;
 constexpr unsigned blockMicros = blockSize * 1000000 / sampleRate;
 static_assert(blockMicros == seed::audioBlockMicros);
-constexpr unsigned serviceGoalMicros = blockSize * 750000 / sampleRate;
+static_assert(blockSize * 750000 / sampleRate == seed::audioGoalMicros);
 constexpr unsigned speakerChannel = 0;
 constexpr unsigned columns = 36;
 constexpr unsigned promptY = 8;
@@ -88,7 +88,7 @@ void recall(bool older) {
 
 void play(void*) {
     // M5Unified can retain two blocks per channel while its speaker task plays them.
-    static int16_t buffers[3][blockSize];
+    alignas(32) static int16_t buffers[3][blockSize];
     unsigned slot = 0;
     unsigned revision = 0;
     auto reply = seed::Reply::Empty;
@@ -216,12 +216,12 @@ void reportAudio() {
     seed::AudioStats stats;
     if (xQueuePeek(audioReports, &stats, 0) != pdTRUE || stats.blocks == lastBlocks) return;
     lastBlocks = stats.blocks;
-    char text[256];
+    char text[320];
     const auto heap = static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
     const int length = std::snprintf(text, sizeof(text),
-        "littleseed audio blocks=%u mean_us=%u max_us=%u goal_us=%u block_us=%u primed=%u queue_underruns=%u rejected=%u late=%u empty=%u min_internal_heap_bytes=%u\n",
-        stats.blocks, stats.mean(), stats.serviceMax, serviceGoalMicros,
-        blockMicros, static_cast<unsigned>(stats.everPrimed), stats.queueUnderruns, stats.rejectedBlocks, stats.lateBlocks, stats.emptyBlocks, heap);
+        "littleseed audio blocks=%u mean_us=%u max_us=%u goal_us=%u block_us=%u primed=%u queue_underruns=%u rejected=%u late=%u empty=%u over_goal=%u min_internal_heap_bytes=%u\n",
+        stats.blocks, stats.mean(), stats.serviceMax, seed::audioGoalMicros,
+        blockMicros, static_cast<unsigned>(stats.everPrimed), stats.queueUnderruns, stats.rejectedBlocks, stats.lateBlocks, stats.emptyBlocks, stats.overGoal, heap);
     if (length > 0 && static_cast<unsigned>(length) < sizeof(text)) seed::writeHardwareReport(text, length);
 }
 
@@ -332,7 +332,15 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
     if (showAudio) {
         seed::AudioStats stats;
         xQueuePeek(audioReports, &stats, 0);
-        canvas.print("Audio  0.7.2 dev  /  22050 Hz");
+        canvas.print("Audio  0.7.2 dev  /  ");
+        const unsigned id = state.visual.current;
+        if (id == seed::noScene) canvas.print("22050 Hz");
+        else for (const auto& bank : seed::collections) {
+            if (id < bank.offset || id >= bank.offset + bank.count) continue;
+            const unsigned pos = id - bank.offset;
+            canvas.printf("%s %c%u", bank.command, 'A' + pos / 8, 1 + pos % 8);
+            break;
+        }
         canvas.setTextColor(white);
         canvas.setCursor(8, 73);
         canvas.printf("Blocks %u   Budget %u us", stats.blocks, blockMicros);
@@ -348,7 +356,11 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
         if (!stats.everPrimed && stats.blocks >= 32 && stats.emptyBlocks >= stats.blocks - 1) {
             canvas.setTextColor(amber);
             canvas.print("Queue inactive. Check speaker");
-        } else canvas.print(stats.everPrimed ? "Queue reached two blocks" : "Queue not yet primed");
+        } else {
+            canvas.printf("Queue %s  ", stats.everPrimed ? "primed" : "waiting");
+            canvas.setTextColor(stats.overGoal ? amber : mint);
+            canvas.printf(">=%u us %u", seed::audioGoalMicros, stats.overGoal);
+        }
         return;
     }
     canvas.printf("%u/%u  ", page + 1, count);

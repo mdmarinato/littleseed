@@ -4,7 +4,7 @@
 
 ## 0.7.2 (unreleased)
 
-- **Cardputer ADV audio remains a release blocker.** The first test build stuttered under light load. The revised firmware renders ahead, separates synthesis and display work across cores and skips unused tracks and sidechains. Use `audio` to check playback timing on the device. [Hardware retest](docs/development.md#diagnose-audio-on-cardputer-adv)
+- **Cardputer ADV audio remains a release blocker.** Multitrack playback exceeded the block deadline on hardware. The revised engine caches voice settings, skips unused oscillators and effect taps, and runs the voice and mixer loops in instruction RAM. The `audio` panel identifies library scenes and counts blocks that miss the headroom target. [Hardware retest](docs/development.md#diagnose-audio-on-cardputer-adv)
 - **Startup** shows a short leaf animation and the littleseed wordmark. Press Enter to skip straight to the console.
 - **Cardputer ADV** keeps the prompt fixed and the transport visible with eight channels and two drones. The main mixer shows levels or playback states. Open `mix` for channel numbers, engines, patterns, levels and sends. Backspace dismisses a panel when the prompt is empty. The keyboard tracks individual presses, including Fn+Space.
 - **Commands** now complete valid engine names for each instrument and suggest groove families, variations, kit patterns and step controls. Try `kick1 sound 9` followed by Tab. Clearing feedback keeps scene chains playing.

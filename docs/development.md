@@ -39,6 +39,8 @@ The host C++17 compiler builds [the score compiler](../tools/factory.cpp) agains
 
 `make test` renders every hardware scene at 22.05 kHz, checks the difference between A and B, tests chain boundaries, validates invalid edits and writes `build/library.bin`. The last step of `make check` verifies 96 records against the Studio engine and builds the portable genre, study and crossover projects. The extra eight studies use native features and stay in firmware.
 
+Run `make benchmark` to time all 104 scenes in 256-frame mono blocks at 22,050 Hz. The report in `build/benchmark.tsv` lists each command, PCM hash and host CPU seconds per second of audio. Compare repeated runs with the same compiler and workload. Use the board for deadline checks.
+
 ## Cardputer ADV firmware
 
 Use Arduino CLI 1.4.1, Espressif Arduino core 3.3.10, M5GFX 0.2.21, M5Unified 0.2.11 and M5Cardputer 1.2.0. Set `ARDUINO_CLI` to the executable if it is outside your path. Use `./tools/build-arduino.sh --libraries /path/to/libraries` if the libraries are outside the Arduino sketchbook. [Installation commands](../.github/workflows/ci.yml)
@@ -76,15 +78,26 @@ To use the public ADV-emu interface, add `--allow-pages` to the local runner com
 
 ### Diagnose audio on Cardputer ADV
 
-A physical ADV running the first 0.7.2 test build (`f5e25bf`) stuttered even under light load. The revised producer renders a third 256-sample block while M5Unified can still hold two. DSP runs on core 0. The speaker task on core 1 runs above the display loop. Synthesis stays at 22,050 Hz and the I2S output requests 44,100 Hz. The emulator bypasses the physical speaker queue.
+The first test build (`f5e25bf`) stuttered even on a single track. The next build (`39d6788`) improved light playback, with occasional slowdowns still audible. The device reported the following values at 22,050 Hz.
 
-1. Start from a fresh boot at low volume. Press Enter to start. Run `kick1 808 techno4`, then `audio`. Listen for 20 seconds. Photograph the counters.
-2. Close the panel with Backspace. Run `preset acid`, then `audio reset`. Listen for another 20 seconds and photograph the fresh counters. Also listen with the panel closed and in ORBIT. Record which output you used.
-3. If stuttering persists, report the exact build, both readings and whether the interface also freezes. Do this before adding more tracks.
+| Workload | Mean | Peak | Late | Empty | Underruns | Rejected |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Kick | 1.809 ms | 3.012 ms | 0 | 0 | 0 | 0 |
+| Acid Bloom | 5.384 ms | 9.053 ms | 0 | 0 | 0 | 0 |
+| Multitrack library playback | 14.233 ms | about 20 ms | 1,473 of 1,497 | 1,237 | 99 | 0 |
+
+The last reading exceeded the 11.609 ms budget on average. Uplifting Trance was one reported case. The exact variation in the capture is unknown.
+
+The firmware renders ahead of the two speaker slots on core 0. The speaker task runs above the display loop on core 1. The device uses an interpolated 1,024-point oscillator table and keeps voice rendering and mixing in instruction RAM. The 256-sample block size, synthesis rate and 44,100 Hz output request remain unchanged.
+
+1. Start at low volume. Run `genre A1` followed by `audio reset`. Listen for at least 30 seconds. Photograph the counters and record which output you used.
+2. Close the panel with Backspace. Repeat with `genre A2` and `genre B8` (Deep House). Reset after each launch to isolate steady playback. Also listen with the panel closed and in ORBIT.
+3. Compare with `kick1 808 techno4` in a fresh session and `preset acid`. Report audible slowdowns even when all counters stay at zero.
 
 | Panel | Interpretation |
 | --- | --- |
 | Mean / Max | Average and worst service time in microseconds over active blocks since boot or the most recent `audio reset`. |
+| >=8707 us | Blocks taking at least 75% of the budget, including late blocks. |
 | Late | Blocks taking more than 11,609 microseconds of service time. |
 | Empty | Active blocks where a queue check found no audio after the first active block. This can rise even if the queue never fills. |
 | Underruns | Times the queue emptied after reaching two blocks. The counter rearms when the queue fills again. |
@@ -120,7 +133,7 @@ Use `mix` to confirm eight active pads across three pages. Use `clear` to return
 
 During the run, page through `mix` and return with `clear`. Submit `drone1 mutate 35` and `drone2 mutate 35`. Run `analyze` while the pads and both drones play, then start a replacement scene with `drone2 additive cosmic2 voices 6 space 100 bloom 100 journey 1 key detected`. Confirm the existing scene continues while detection is pending. Run `analyze` again after the new scene starts to exercise ongoing analysis. Record when these actions occur alongside any audio interruption.
 
-Open the Cardputer USB Serial/JTAG port to capture the `littleseed audio` summaries. The firmware reports active block count, mean and maximum service time in microseconds, whether the speaker queue reached two blocks, queue underruns after it was primed, rejected submissions, and minimum free internal heap in bytes. Service time includes command processing, PCM rendering, speaker submission and publishing the UI snapshot. It excludes the intentional wait for a free speaker slot. Reports run outside the audio task. The counters cover the current boot.
+Open the Cardputer USB Serial/JTAG port to capture the `littleseed audio` summaries. The firmware reports active block count, mean and maximum service time in microseconds, whether the speaker queue reached two blocks, queue underruns after it was primed, rejected submissions, and minimum free internal heap in bytes. Service time includes command processing, PCM rendering, speaker submission and publishing the UI snapshot. It excludes the intentional wait for a free speaker slot. Reports run outside the audio task. Block counters start at boot or the last `audio reset`. The minimum free heap covers the entire boot.
 
 A 256-sample block at 22,050 Hz lasts about 11.61 ms. Target a worst service time below **8.707 ms**, about 75% of the interval. Record the mean and minimum heap with the test result. The software underrun counter measures the producer queue running empty after priming. Keep the one-hour check for uninterrupted audio at the actual output and require zero queue underruns and rejected submissions. The heap baseline and hardware result are pending.
 

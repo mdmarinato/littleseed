@@ -965,7 +965,15 @@ void audioStats() {
     stats.record(true, 0, 0, true, 1000);
     assert(stats.queueUnderruns == 2);
     assert(stats.emptyBlocks == 3 && stats.lateBlocks == 0);
-    assert(stats.mean() == 3000);
+    assert(stats.mean() == 3000 && !stats.overGoal);
+
+    seed::AudioStats margin;
+    margin.record(true, 1, 1, true, seed::audioGoalMicros - 1);
+    margin.record(true, 1, 1, true, seed::audioGoalMicros);
+    margin.record(true, 1, 1, true, seed::audioBlockMicros);
+    assert(margin.overGoal == 2 && !margin.lateBlocks);
+    margin = {};
+    assert(!margin.overGoal && !margin.blocks);
 
     // A slow producer can miss the budget without ever filling both slots.
     seed::AudioStats slow;

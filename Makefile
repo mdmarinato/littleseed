@@ -43,7 +43,7 @@ build/terminal-test: tests/terminal.cpp firmware/src/audio_stats.h $(CORE)
 
 build/audio-test: tests/audio.cpp $(CORE)
 	mkdir -p build
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/audio.cpp firmware/src/drone.cpp firmware/src/studio.cpp $(LDFLAGS) -o $@
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSEED_TEST_TABLE tests/audio.cpp firmware/src/drone.cpp firmware/src/studio.cpp $(LDFLAGS) -o $@
 
 build/render: tools/render.cpp $(CORE)
 	mkdir -p build
@@ -60,8 +60,8 @@ build/factory_data.h: build/factory
 	./build/factory $@.tmp
 	mv $@.tmp $@
 
-build/library-test: tests/library.cpp firmware/src/library.h firmware/src/visuals.h firmware/src/splash.h build/factory_data.h $(CORE)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild tests/library.cpp $(ENGINE) $(LDFLAGS) -o $@
+build/library-test: Makefile tests/library.cpp firmware/src/library.h firmware/src/visuals.h firmware/src/splash.h build/factory_data.h $(CORE)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSEED_TEST_TABLE -Ibuild tests/library.cpp $(ENGINE) $(LDFLAGS) -o $@
 
 .PHONY: soak
 soak: build/soak
@@ -70,3 +70,10 @@ soak: build/soak
 build/soak: tests/soak.cpp $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG tests/soak.cpp $(ENGINE) $(LDFLAGS) -o $@
+
+.PHONY: benchmark
+benchmark: build/benchmark
+	./build/benchmark
+
+build/benchmark: Makefile tools/benchmark.cpp firmware/src/library.h build/factory_data.h $(CORE)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSEED_TEST_TABLE -Ibuild tools/benchmark.cpp $(ENGINE) $(LDFLAGS) -o $@

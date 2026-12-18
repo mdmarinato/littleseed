@@ -71,6 +71,10 @@ double sceneRms(unsigned rate, bool noiseOnly) {
 } // namespace
 
 int main() {
+    for (unsigned i = 0; i <= 65536; ++i) {
+        const float phase = i / 65536.0f;
+        assert(std::abs(seed::sine(phase) - seed::sineCurve(phase)) < 0.000006f);
+    }
     const auto tone = sceneRms(22050, false);
     const auto air = sceneRms(22050, true);
     assert(tone > 0.0001 && air > 0.0001);
