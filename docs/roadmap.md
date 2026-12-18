@@ -4,6 +4,8 @@
 
 ## Device validation
 
+Preset playback and Orbit controls passed an initial check on the ADV with 0.7.2. The workloads and counter readings below still need a documented run.
+
 Older builds missed deadlines on dense mixes. The first five checks require a physical Cardputer ADV or an external controller. Keep results separate from offline renders.
 
 - [ ] **Speaker playback.** Check `genre A1`, `genre A2`, `genre B8`, `genre F6`, `study B5` and `study B6`. Compare one kick and `preset acid`. Run `audio reset` after each launch, then repeat in the console and Orbit. Listen for slowdowns and quiet tails. [Diagnostic procedure](development.md#diagnose-audio-on-cardputer-adv)

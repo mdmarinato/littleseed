@@ -32,7 +32,9 @@ A chain plays once in the given order. Supply 1–64 pads in one bank, or omit t
 
 Run `study A8`, then `orbit`. The kick anchors the center. Dots show the programmed rhythm and flashes follow actual triggers. Muted, paused and excluded tracks dim. **F** switches between the shortest repeating gate pattern and the full cycle. The period includes the 16-step bar. The 12-step part on C4 lines up every three bars. A matching rhythm can have different pitches or velocities.
 
-Run `timeline` to see each row scroll past a fixed playhead. Each colored block is a programmed gate. In either view, **1–8** highlights a channel, the same key clears focus, **M** toggles its mute and **P** toggles continuous motion. **Q** leaves the view without stopping playback. On the USB emulation console, `back` also restores the prompt. The UART0 fallback supports the music commands and text status. The graphical views require the board or the native panel.
+Run `timeline` to see each row scroll past a fixed playhead. Each colored block is a programmed gate. Try **1**, then **M** to mute the kick in this example. Press **M** again to restore it. Keys **1–8** move focus to a channel. Press the selected key again to clear focus. **M** needs a focused channel.
+
+**P** toggles visual motion. In Orbit it hides the moving dots and flashes. In Timeline it switches between continuous scrolling and step changes. Playback continues in both cases. Use **Space** to pause the music. **Q** leaves the view without stopping playback. On the USB emulation console, `back` also restores the prompt. The UART0 fallback supports the music commands and text status. The graphical views require the board or the native panel.
 
 ## Build your own variation
 

@@ -2,3 +2,15 @@
 /firmware/.pio/
 /simulator/node_modules/
 __pycache__/
+*.py[cod]
+.venv/
+
+# Keep local settings, credentials and private test files out of commits.
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+/private/
+.DS_Store
+Thumbs.db

@@ -33,13 +33,14 @@ Press **9**, then **M** to mute the drone. Press **M** again to bring it back. P
 | Prompt | **Enter** | Run the line. With an empty line, browse the library. |
 | Library | **1–3**, **W/S**, **A/B** | Choose a bank, browse a pair and launch one variation. **Enter** returns without loading. |
 | Library and live views | **O**, **T**, **L**, **Q** | Open Orbit, Timeline or Library, or return to the prompt. |
+| Orbit and Timeline | **1–8**, **M**, **P** | Focus a channel, toggle its mute or turn visual motion on and off. Playback continues. |
 | Playback | **Fn + Space**, **G0** | Pause or resume, or stop and rewind. |
 | Master | **Fn + =**, **Fn + -** | Raise or lower volume by five points. |
-| `help` | **1–8**, **Fn + ; / .**, **Tab** | Pick a topic, browse examples and copy one to edit. Try `help groove`. |
+| `help` | **1–8**, **Fn + ;** or **Fn + .**, **Tab** | Pick a topic, browse examples and copy one to edit. Try `help groove`. |
 | `mix` | **1–8**, **9/0**, **M** | Select a numbered track or either drone, then toggle mute. |
 | Editing | **Tab**, **Backspace**, **Fn + comma** or **Fn + slash** | Complete a prefix, erase a character or move the cursor. |
 
-**Save before loading a preset or scene.** `stop` keeps tracks. The legacy `stop()` command deletes them. Sample captures stay in RAM. A physical speaker retest is pending after earlier dropouts on dense mixes. [Check your device](docs/development.md#diagnose-audio-on-cardputer-adv)
+**Save before loading a preset or scene.** `stop` keeps tracks. The legacy `stop()` command deletes them. Sample captures stay in RAM. For dense mixes, check speaker timing with `audio reset` during playback. [Check your device](docs/development.md#diagnose-audio-on-cardputer-adv)
 
 ## Guides
 
@@ -52,6 +53,14 @@ Press **9**, then **M** to mute the drone. Press **M** again to bring it back. P
 
 ## Development
 
-Run `make setup` once, `make test` for native changes and `make check` for the complete software suite. [Build the firmware](docs/development.md#cardputer-adv-firmware) · [All guides](docs/) · [Contribute](.github/CONTRIBUTING.md) · [Report a bug](https://github.com/mdmarinato/littleseed/issues/new) · [Security](.github/SECURITY.md)
+Run `make setup` once, `make test` for native changes and `make check` for the complete software suite.
+
+[Build and test](docs/development.md) · [All guides](docs/README.md) · [Downloads](downloads/README.md)
+
+## Support and security
+
+[Report a bug](https://github.com/mdmarinato/littleseed/issues/new?template=bug_report.md) · [Contribute](.github/CONTRIBUTING.md) · [Security and privacy](.github/SECURITY.md)
+
+## Attribution and use
 
 Independent firmware by [mdmarinato](https://github.com/mdmarinato) · [MIT license](LICENSE) · [References and credits](docs/references.md) · [Simulator notices](simulator/vendor/adv-emu/)
