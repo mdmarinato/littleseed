@@ -26,7 +26,7 @@ constexpr Tables makeTables() {
     }
     return tables;
 }
-constexpr auto tables = makeTables();
+alignas(32) constexpr auto tables = makeTables();
 
 float wave(unsigned shape, float phase) {
     const float index = phase * tableSize;
@@ -198,7 +198,7 @@ void Drone::conduct() {
     if (!elapsed) mutate(45);
 }
 
-float Drone::reverberate(float input) {
+SEED_HOT float Drone::reverberate(float input) {
     float voice[4];
     for (unsigned i = 0; i < 4; ++i) {
         const float delayed = filled_ >= size_[i] ? delay_[i][write_[i]].read() : 0;
@@ -216,7 +216,7 @@ float Drone::reverberate(float input) {
     return (a + c) * 0.45f;
 }
 
-float Drone::sample() {
+SEED_HOT float Drone::sample() {
     if (!active_) return 0;
     if (stopping_ && gain_ <= 0) {
         if (pending_) begin(nextSettings_);

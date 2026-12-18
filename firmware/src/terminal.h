@@ -108,7 +108,8 @@ public:
           tonePole_(5600.0f / (sampleRate + 5600)), beaterPole_(15000.0f / (sampleRate + 15000)),
           bodyPole_(8800.0f / (sampleRate + 8800)), metalPole_(18000.0f / (sampleRate + 18000)),
           shellPole_(22500.0f / (sampleRate + 22500)), hatPole_(54000.0f / (sampleRate + 54000)),
-          milliseconds_(1000.0f / sampleRate) {}
+          milliseconds_(1000.0f / sampleRate), secondsPerFrame_(1.0f / sampleRate),
+          attackStep_(attackSamples_ ? 1.0f / attackSamples_ : 0) {}
     Reply submit(const char* line);
     float sample();
     unsigned untilBar() const {
@@ -217,7 +218,11 @@ private:
     };
     struct Voice {
         float phase[3]{}, increment[3]{};
-        float tune = 1, decayScale = 1, modStep = 0, releaseStep = 0;
+        float tune = 1, decayStep = 0, modStep = 0, releaseStep = 0;
+        float attackStep = 0, colorMix = 0, depth = 0, sustain = 0;
+        float pan = 0, punch = 0, blend = 0, detune = 1, fm = 0, width = 0;
+        float noisePole = 0, strikeDecay = 1, glideDecay = 0;
+
         float previous = 0, retrigger = 0, body = 0, sheen = 0;
         float envelope = 0, filter = 0, resonance = 0, pitch = 1;
         unsigned age = 0, notes = 0;
@@ -230,7 +235,7 @@ private:
         unsigned gate = 0;
         uint8_t values[ParamCount]{};
         uint32_t locked = 0;
-        bool needsEQ = false;
+        bool needsEQ = false, hasEffects = false;
     };
     static constexpr unsigned queueCapacity = 8;
 #ifdef __wasm__
@@ -308,7 +313,8 @@ private:
     unsigned rate_, stepPeriod_;
     float peakDecay_, kickDecay_, fadeStep_;
     uint8_t renderSlots_[slotCount]{}, sidechainSlots_[slotCount]{};
-    unsigned renderCount_ = 0, sidechainCount_ = 0;
+    uint8_t kickSlots_[mixerChannels]{};
+    unsigned renderCount_ = 0, sidechainCount_ = 0, kickCount_ = 0;
     Drone drone_, extraDrone_;
     KeyAnalysis keyAnalysis_;
     DroneSettings droneSlots_[2][10]{};
@@ -335,7 +341,7 @@ private:
     unsigned lastSync_ = 0, lastTempo_ = 0, lastDelay_ = 0;
     float heldEcho_ = 0;
     Track tracks_[slotCount]{};
-    Voice voices_[slotCount]{};
+    alignas(32) Voice voices_[slotCount]{};
     Effects effects_[slotCount]{{40, 40, 0, 40, 0, 0, 0, 0, Lowpass}};
     GrooveRecipe defaultGroove_;
     GrooveRecipe grooves_[grooveCount]{{{}, {}, {}, true}};
@@ -361,7 +367,7 @@ private:
     uint32_t noise_ = 1;
     unsigned attackSamples_;
     float pitchDecay_, drumPitchDecay_, nineDecay_, tonePole_, beaterPole_;
-    float bodyPole_, metalPole_, shellPole_, hatPole_, milliseconds_;
+    float bodyPole_, metalPole_, shellPole_, hatPole_, milliseconds_, secondsPerFrame_, attackStep_;
 };
 
 } // namespace seed

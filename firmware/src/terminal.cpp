@@ -1798,7 +1798,33 @@ void Terminal::syncControls(unsigned slot) {
     const auto* v = voice.values;
     const float x = (static_cast<int>(v[Tune]) - 50) * 0.02f;
     voice.tune = 1 + x * (0.693147f + x * (0.240227f + x * (0.055504f + x * (0.009618f + x * 0.001333f))));
-    voice.decayScale = 1.5f / (0.25f + 0.025f * v[Decay]);
+    const float decayScale = 1.5f / (0.25f + 0.025f * v[Decay]);
+    const auto role = roleFor(slot, track);
+    if (role == Kick) {
+        voice.decayStep = decayScale * secondsPerFrame_;
+    } else if (role < Bass) {
+        constexpr float rates[] = {0, 22, 21, 67, 14, 48, 26};
+        voice.decayStep = 1 - rates[role] * decayScale / rate_;
+        const float corner = 9700 * voice.tune;
+        voice.noisePole = corner / (rate_ + corner);
+    } else {
+        const float decay = role == Bass ? (voice.sound == Acid303 ? 13 : 10) : role == Lead ? 13 : 1.1f;
+        voice.decayStep = decay * decayScale / rate_;
+        const float scale = voice.sound == Drum808 ? 1200.0f : 4000.0f;
+        voice.glideDecay = 1 - scale / (rate_ * v[Slide] + scale);
+        voice.sustain = v[Sustain] * 0.01f;
+        voice.blend = v[Blend] * 0.01f;
+        voice.detune = 1 + 0.00058f * (int(v[Detune]) - 50);
+        voice.fm = 0.006f * v[FM];
+        voice.width = v[Width] * 0.02f - 1;
+    }
+    voice.hasEffects = v[Mode] || fx.mode != Off || fx.elapsed < fx.length || fx.drive || fx.tremolo ||
+                       (voice.locked & ((1u << Cutoff) | (1u << Drive) | (1u << Tremolo)));
+    voice.pan = v[Pan] * 0.02f - 1;
+    voice.punch = v[Punch] * 0.01f;
+    voice.colorMix = v[Tone] * 0.02f - 1;
+    voice.depth = v[Depth] * 0.01f;
+    voice.attackStep = v[Attack] ? 500.0f / (rate_ * v[Attack]) : 0;
     voice.modStep = (0.05f + 0.0015f * v[Rate] * v[Rate]) / rate_;
     voice.needsEQ = v[Low] != 50 || v[Mid] != 50 || v[High] != 50 || v[Comp] || v[Duck];
     voice.releaseStep = 1.0f / ((0.003f + 0.00997f * v[Release]) * rate_);
@@ -2347,7 +2373,7 @@ void Terminal::editEffects(unsigned layer, const EffectEdit& edit) {
     if (edit.tremolo >= 0) effects.tremolo = edit.tremolo * 0.01f;
 }
 
-float Terminal::processEffects(unsigned layer, float dry, unsigned stepPhase) {
+SEED_HOT float Terminal::processEffects(unsigned layer, float dry, unsigned stepPhase) {
     auto& effects = effects_[layer];
     const auto& voice = voices_[layer];
     const auto* v = voice.values;
@@ -2462,6 +2488,8 @@ void Terminal::trigger(unsigned layer, unsigned step) {
             voice.locked |= 1u << item.param;
         }
     }
+    const Sound previousSound = voice.sound;
+    voice.sound = trackSound(layer);
     syncControls(layer);
 #ifndef __wasm__
     ++pulses_[track.channel - 1];
@@ -2490,11 +2518,11 @@ void Terminal::trigger(unsigned layer, unsigned step) {
     const bool glideEnabled = voice.sound == Acid303 ||
                               (voice.sound == Drum808 && (voice.locked & (1u << Slide)));
     const bool slide = role == Bass && glideEnabled && voice.values[Slide] &&
-                       voice.notes && voice.envelope > 0.001f && trackSound(layer) == voice.sound;
+                       voice.notes && voice.envelope > 0.001f && previousSound == voice.sound;
     const float previousPitch = voice.increment[0] + voice.glide;
     voice.glide = voice.bright = 0;
     voice.accent = (step % 4 == 0 || step % 8 == 6) ? voice.values[Accent] * 0.01f : 0;
-    voice.sound = trackSound(layer);
+    voice.strikeDecay = 1 - 12.0f * (1 - voice.velocity) / rate_;
     voice.envelope = voice.pitch = 1;
     voice.age = 0;
     voice.notes = 0;
@@ -2681,11 +2709,11 @@ float Terminal::noiseSample() {
     return static_cast<float>(noise_ & 65535u) / 32768 - 1;
 }
 
-float Terminal::layerSample(unsigned layer) {
+SEED_KERNEL float Terminal::layerSample(unsigned layer) {
     auto& voice = voices_[layer];
     const Layer role = roleFor(layer, tracks_[layer]);
     if (voice.envelope < 0.001f) return voice.previous = 0;
-    const float attack = voice.age < attackSamples_ ? static_cast<float>(voice.age) / attackSamples_ : 1;
+    const float attack = voice.age < attackSamples_ ? voice.age * attackStep_ : 1;
     ++voice.age;
     const auto* v = voice.values;
     auto& dsp = dsp_[tracks_[layer].channel - 1];
@@ -2697,20 +2725,19 @@ float Terminal::layerSample(unsigned layer) {
     if (v[Depth]) {
         dsp.phase += voice.modStep;
         if (dsp.phase >= 1) --dsp.phase;
-        dsp.mod = v[Depth] * 0.01f * sine(dsp.phase);
+        dsp.mod = voice.depth * sine(dsp.phase);
     }
     const float tune = !v[Target] ? voice.tune * (1 + dsp.mod * 0.18f) : voice.tune;
-    const float decayScale = voice.decayScale;
     const auto finish = [&](float value) {
         value *= voice.level * voice.velocity;
-        if (v[Target] == 2) value *= 1 - 0.5f * (v[Depth] * 0.01f - dsp.mod);
+        if (v[Target] == 2) value *= 1 - 0.5f * (voice.depth - dsp.mod);
         if (v[Attack]) {
-            const float ramp = static_cast<float>(voice.age) * 500 / (rate_ * v[Attack]);
+            const float ramp = voice.age * voice.attackStep;
             if (ramp < 1) value *= ramp;
         }
         if (v[Tone] != 50) {
             voice.color += tonePole_ * (value - voice.color);
-            value += (v[Tone] * 0.02f - 1) * (value - voice.color);
+            value += voice.colorMix * (value - voice.color);
         }
         if (role >= Bass) value += (1 - attack) * voice.retrigger;
         return voice.previous = value;
@@ -2726,31 +2753,34 @@ float Terminal::layerSample(unsigned layer) {
             dry *= 1.1f - 0.22f * dry * dry;
         }
         if (drum && voice.age < rate_ / 100) {
-            const float transient = 1 - 100.0f * voice.age / rate_;
+            const float transient = 1 - 100.0f * voice.age * secondsPerFrame_;
             voice.body += beaterPole_ * (noiseSample() - voice.body);
             dry += (nine ? 0.24f : 0.09f) * transient * transient * voice.body;
         }
-        voice.phase[0] += tune * (nine ? 55 + 225 * voice.pitch * voice.pitch : drum ? 54 + 76 * voice.pitch + 115 * voice.pitch * voice.pitch : 49 + 107 * voice.pitch) / rate_;
+        voice.phase[0] += tune * (nine ? 55 + 225 * voice.pitch * voice.pitch : drum ? 54 + 76 * voice.pitch + 115 * voice.pitch * voice.pitch : 49 + 107 * voice.pitch) * secondsPerFrame_;
         if (voice.phase[0] >= 1) voice.phase[0] -= 1;
         voice.pitch *= drum ? drumPitchDecay_ : pitchDecay_;
-        voice.envelope *= 1 - (drum ? 6.2f + 7.5f * voice.pitch : 16.0f) * decayScale / rate_;
+        voice.envelope *= 1 - (drum ? 6.2f + 7.5f * voice.pitch : 16.0f) * voice.decayStep;
         return finish(nine ? dry * (1 + 0.45f * voice.pitch) : dry);
     }
     if (role < Bass) {
-        constexpr float rates[] = {0, 22, 21, 67, 14, 48, 26};
         constexpr float levels[] = {0, 0.30f, 0.33f, 0.23f, 0.20f, 0.15f, 0.28f};
         const auto osc = [&](unsigned i, float hz) {
             auto& phase = voice.phase[i];
-            const float frequency = hz * tune;
-            if (frequency >= 0.49f * rate_) return 0.0f;
-            phase += frequency / rate_;
-            phase -= static_cast<unsigned>(phase);
-            const float rolloff = (0.49f - frequency / rate_) * 10;
+            const float increment = hz * tune * secondsPerFrame_;
+            if (increment >= 0.49f) return 0.0f;
+            phase += increment;
+            if (phase >= 1) phase -= 1;
+            const float rolloff = (0.49f - increment) * 10;
             return sine(phase) * (rolloff < 1 ? rolloff : 1);
         };
         const float noise = noiseSample();
-        const float corner = 9700 * tune;
-        voice.filter += corner / (rate_ + corner) * (noise - voice.filter);
+        float noisePole = voice.noisePole;
+        if (!v[Target] && v[Depth]) {
+            const float corner = 9700 * tune;
+            noisePole = corner / (rate_ + corner);
+        }
+        voice.filter += noisePole * (noise - voice.filter);
         // A band of noise excites the shell or the metal partials.
         // Keep the high shelf below Nyquist and give the shell a lower center.
         const float pole = role == Clap || role == Snare ? shellPole_ : hatPole_;
@@ -2772,11 +2802,11 @@ float Terminal::layerSample(unsigned layer) {
             shape = 0.65f * osc(0, shell + 74 * voice.envelope) +
                     0.23f * osc(1, 1.51f * shell) + 0.28f * high;
         } else {
-            const float metal = (osc(0, 4253) + osc(1, 6349) + osc(2, 8183)) * 0.33f;
+            const float metal = role == Shaker ? 0 : (osc(0, 4253) + osc(1, 6349) + osc(2, 8183)) * 0.33f;
             // A light stroke excites less metal and rings for less time.
             const float strike = voice.velocity * voice.envelope;
             const float raw = role == Shaker ? high : 1.08f * high + (0.20f + 0.28f * strike) * metal;
-            voice.envelope *= 1 - 12.0f * (1 - voice.velocity) / rate_;
+            voice.envelope *= voice.strikeDecay;
             voice.bright += metalPole_ * (raw - voice.bright);
             shape = raw - voice.bright;
         }
@@ -2785,44 +2815,54 @@ float Terminal::layerSample(unsigned layer) {
             voice.envelope *= nineDecay_;
         }
         const float sample = levels[role] * voice.envelope * shape;
-        voice.envelope *= 1 - rates[role] * decayScale / rate_;
+        voice.envelope *= voice.decayStep;
         return finish(sample);
     }
 
+    // A replacement oscillator never needs the stock oscillator underneath it.
+    const bool replace = v[Osc] || v[FM];
+    const float width = 0.5f + 0.43f * limited(voice.width + (v[Target] == 3 ? dsp.mod : 0));
     float tone = 0;
     for (unsigned i = 0; i < voice.notes; ++i) {
         const float phase = voice.phase[i];
-        float oscillator = sine(phase);
         const float increment = (voice.increment[i] + voice.glide) * tune;
-        if (voice.sound == Acid303) {
-            // Two polynomial edge corrections smooth the saw discontinuity.
-            oscillator = 2 * phase - 1;
-            if (phase < increment) {
-                const float edge = 1 - phase / increment;
-                oscillator += edge * edge;
-            } else if (phase > 1 - increment) {
-                const float edge = 1 - (1 - phase) / increment;
-                oscillator -= edge * edge;
-            }
-        }
-        else if (voice.sound == Triangle) oscillator = phase < 0.5f ? phase * 4 - 1 : 3 - phase * 4;
-        else if (voice.sound == Pulse) {
-            // Add odd harmonics below Nyquist for a rounded square wave.
-            oscillator *= 0.75f;
-            for (unsigned harmonic = 3; harmonic <= 7 && harmonic * increment < 0.5f; harmonic += 2) {
-                const float partial = phase * harmonic;
-                const float gain = (harmonic % 4 == 1 ? 0.75f : -0.75f) / harmonic;
-                oscillator += gain * sine(partial - static_cast<unsigned>(partial));
-            }
+        float oscillator = 0;
+        if (!replace) {
+            if (voice.sound == Acid303) {
+                oscillator = 2 * phase - 1;
+                if (phase < increment) {
+                    const float edge = 1 - phase / increment;
+                    oscillator += edge * edge;
+                } else if (phase > 1 - increment) {
+                    const float edge = 1 - (1 - phase) / increment;
+                    oscillator -= edge * edge;
+                }
+            } else if (voice.sound == Triangle) {
+                oscillator = phase < 0.5f ? phase * 4 - 1 : 3 - phase * 4;
+            } else if (voice.sound == Pulse) {
+                // Odd Chebyshev terms of -cos(phase) give the same partials
+                // without evaluating three more oscillators per chord note.
+                const float x = sine(phase);
+                oscillator = 0.75f * x;
+                if (3 * increment < 0.5f) {
+                    const float twice = 4 * x * x - 2;
+                    const float third = twice * x - x;
+                    oscillator -= 0.25f * third;
+                    if (5 * increment < 0.5f) {
+                        const float fifth = twice * third - x;
+                        oscillator += 0.15f * fifth;
+                        if (7 * increment < 0.5f) oscillator -= (0.75f / 7) * (twice * fifth - third);
+                    }
+                }
+            } else oscillator = sine(phase);
         }
 #ifndef __wasm__
         if (v[Osc] >= 6) {
             oscillator = sampler_.play(v[Osc] == 6, v[Width], voice.cursor[i], increment, rate_);
         } else
 #endif
-        if (v[Osc] || v[Blend] || v[FM]) {
+        if (replace || v[Blend]) {
             const float other = voice.secondary[i];
-            const float width = 0.5f + 0.43f * limited((v[Width] * 0.02f - 1) + (v[Target] == 3 ? dsp.mod : 0));
             auto wave = [&](unsigned shape, float p) {
                 if (shape == 0) return sine(p);
                 auto edge = [increment](float point) {
@@ -2844,21 +2884,26 @@ float Terminal::layerSample(unsigned layer) {
                 if (shape == 3) return p < 0.5f ? p * 4 - 1 : 3 - p * 4;
                 return noiseSample();
             };
-            const float b = wave(v[Second], other);
-            if (v[Osc] || v[FM]) {
-                const float modulated = 1 + phase + 0.006f * v[FM] * b;
-                oscillator = wave(v[Osc] ? v[Osc] - 1 : 0, modulated - unsigned(modulated));
+            // Keep advancing noise even when the second voice is inaudible.
+            const float b = (v[Blend] || v[FM] || v[Second] == 4) ? wave(v[Second], other) : 0;
+            if (replace) {
+                float position = phase;
+                if (v[FM]) {
+                    const float modulated = 1 + phase + voice.fm * b;
+                    position = modulated - unsigned(modulated);
+                }
+                oscillator = wave(v[Osc] ? v[Osc] - 1 : 0, position);
             }
-            oscillator += v[Blend] * 0.01f * (b - oscillator);
-            const float next = other + increment * (1 + 0.00058f * (int(v[Detune]) - 50));
-            voice.secondary[i] = next - unsigned(next);
+            oscillator += voice.blend * (b - oscillator);
+            const float next = other + increment * voice.detune;
+            voice.secondary[i] = next < 1 ? next : next - unsigned(next);
         }
         if (role == Bass && !v[Osc] && !v[FM]) {
             // Support the fundamental beneath the moving filter. A restrained
             // second harmonic keeps low notes audible on small speakers.
             if (voice.sound == Drum808 && increment < 0.22f) {
                 const float twice = 2 * phase;
-                oscillator += 0.16f * (1 - v[Blend] * 0.01f) * sine(twice - unsigned(twice));
+                oscillator += 0.16f * (1 - voice.blend) * sine(twice - unsigned(twice));
             }
             if (voice.sound == Acid303) {
                 const float shifted = phase + 0.75f;
@@ -2867,11 +2912,10 @@ float Terminal::layerSample(unsigned layer) {
         }
         tone += oscillator;
         voice.phase[i] += increment;
-        voice.phase[i] -= static_cast<unsigned>(voice.phase[i]);
+        if (voice.phase[i] >= 1) voice.phase[i] -= static_cast<unsigned>(voice.phase[i]);
     }
     if (voice.glide != 0) {
-        const float scale = voice.sound == Drum808 ? 1200.0f : 4000.0f;
-        voice.glide *= 1 - scale / (rate_ * v[Slide] + scale);
+        voice.glide *= voice.glideDecay;
         if (voice.glide > -1e-8f && voice.glide < 1e-8f) voice.glide = 0;
     }
     if (voice.sound == Acid303) {
@@ -2887,16 +2931,14 @@ float Terminal::layerSample(unsigned layer) {
         tone *= 1.1f - 0.14f * tone * tone;
     }
     const float level = role == Bass ? 0.34f : role == Lead ? 0.20f : 0.10f;
-    const float decay = role == Bass ? (voice.sound == Acid303 ? 13 : 10) : role == Lead ? 13 : 1.1f;
-    const float fade = role == Pad && voice.age < rate_ / 20 ? 20.0f * voice.age / rate_ : attack;
+    const float fade = role == Pad && voice.age < rate_ / 20 ? 20.0f * voice.age * secondsPerFrame_ : attack;
     const float sample = level * fade * voice.envelope * tone * (voice.notes > 1 ? 0.5f : 1);
-    const float sustain = v[Sustain] * 0.01f;
     if (!v[Attack] || voice.age * 500 >= rate_ * v[Attack])
-        voice.envelope += (sustain - voice.envelope) * decay * decayScale / rate_;
+        voice.envelope += (voice.sustain - voice.envelope) * voice.decayStep;
     return finish(sample);
 }
 
-float Terminal::sample() {
+SEED_HOT float Terminal::sample() {
     side_ = 0;
     if (paused_ || stopped_) return 0;
     const float increment = fadeStep_;
@@ -2941,7 +2983,11 @@ float Terminal::sample() {
         const auto voice = layer;
         if (earlyDelay_[layer] && --earlyDelay_[layer] == 0 && tracks_[layer].enabled) trigger(voice, earlyStep_[layer]);
         if (onsetDelay_[layer] && --onsetDelay_[layer] == 0) trigger(voice, delayedStep_[layer]);
-        inputs[layer] = processEffects(voice, layerSample(voice), stepPhase);
+        const float dry = layerSample(voice);
+        // A restored sweep can start before a track's first note.
+        const auto& fx = effects_[voice];
+        inputs[layer] = voices_[voice].hasEffects || fx.elapsed < fx.length
+            ? processEffects(voice, dry, stepPhase) : dry;
     }
     const float output = mix(inputs, audibleDrone);
     if (droneWaiting()) {
@@ -2964,10 +3010,11 @@ float Terminal::sample() {
 void Terminal::refreshRouting() {
     // Cache sparse IDs when routing changes. Preserve summation order and
     // advance legacy cutoff ramps even when their track is not yet playing.
-    renderCount_ = sidechainCount_ = soloMask_ = 0;
+    renderCount_ = sidechainCount_ = kickCount_ = soloMask_ = 0;
     for (unsigned i = 0; i < slotCount; ++i) {
         if (tracks_[i].enabled || effects_[i].elapsed < effects_[i].length)
             renderSlots_[renderCount_++] = i;
+        if (tracks_[i].enabled && roleFor(i, tracks_[i]) == Kick) kickSlots_[kickCount_++] = i;
         if (sidechains_[i].targets) sidechainSlots_[sidechainCount_++] = i;
         if (tracks_[i].enabled && tracks_[i].synth.solo) soloMask_ |= 1u << i;
     }
@@ -2983,7 +3030,7 @@ ChannelControls Terminal::controls(unsigned channel) const {
     return {};
 }
 
-float Terminal::mix(const float (&inputs)[slotCount], float droneSignal) {
+SEED_KERNEL float Terminal::mix(const float (&inputs)[slotCount], float droneSignal) {
     const auto magnitude = [](float value) { return value < 0 ? -value : value; };
     const auto peak = [&](float previous, float value) {
         const float current = magnitude(value);
@@ -3005,10 +3052,9 @@ float Terminal::mix(const float (&inputs)[slotCount], float droneSignal) {
     }
 
     kickFollower_ *= kickDecay_;
-    for (unsigned index = 0; index < renderCount_; ++index) {
-        const unsigned i = renderSlots_[index];
-        if (tracks_[i].enabled && roleFor(i, tracks_[i]) == Kick && magnitude(inputs[i]) > kickFollower_)
-            kickFollower_ = magnitude(inputs[i]);
+    for (unsigned index = 0; index < kickCount_; ++index) {
+        const float key = magnitude(inputs[kickSlots_[index]]);
+        if (key > kickFollower_) kickFollower_ = key;
     }
     const bool listening = keyAnalysis_.status().listening;
     float dry = 0, send = 0, pitched[3]{}, stereo = 0;
@@ -3035,10 +3081,10 @@ float Terminal::mix(const float (&inputs)[slotCount], float droneSignal) {
         const float level = voice.locked & (1u << Level) ? v[Level] * 0.01f : strip.level;
         const float fx = voice.locked & (1u << Send) ? v[Send] * 0.01f : strip.send;
         float x = inputs[layer];
-        if (v[Punch]) x *= 1 + v[Punch] * 0.01f * voice.envelope;
+        if (v[Punch]) x *= 1 + voice.punch * voice.envelope;
         if (voice.age && voice.needsEQ) x = dsp_[channel - 1].equalize(x, rate_, v, kickFollower_);
         const float signal = x * (1 - attenuation) * (sidechainCount_ ? gains[layer] : 1) * level * sidechains_[layer].monitor * cue.gain;
-        stereo += signal * (v[Pan] * 0.02f - 1);
+        stereo += signal * voice.pan;
         dry += signal;
         if (listening) {
             const Layer role = roleFor(layer, tracks_[layer]);

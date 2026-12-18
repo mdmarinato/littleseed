@@ -70,11 +70,22 @@ struct StudioData {
 
 struct ChannelDSP {
     float low = 0, high = 0, follower = 0, band = 0, base = 0, phase = 0, mod = 0;
+    unsigned eqRate = 0;
+    float lowPole = 0, highPole = 0, attack = 0, release = 0;
     float tone(float input, unsigned rate, const uint8_t* values, float envelope);
     float equalize(float input, unsigned rate, const uint8_t* values, float kick);
 };
 
 struct BusDSP {
+    struct Tap {
+        unsigned offset = 0;
+        float fraction = 0;
+        void set(float delay) {
+            offset = static_cast<unsigned>(delay);
+            fraction = delay - offset;
+        }
+    };
+    Tap reflections[4];
     DelaySample ring[4096]{};
     unsigned head = 0, filled = 0;
     float phase = 0, limiter = 1, side = 0;

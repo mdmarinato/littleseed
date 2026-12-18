@@ -9,7 +9,7 @@ inline float wave(float p) { return p < 0.5f ? p * 4 - 1 : 3 - p * 4; }
 
 // Two-integrator state variable filter. The coefficient is capped for stability
 // even when envelope modulation and LFO both push the cutoff above its range.
-float ChannelDSP::tone(float x, unsigned rate, const uint8_t* v, float envelope) {
+SEED_HOT float ChannelDSP::tone(float x, unsigned rate, const uint8_t* v, float envelope) {
     if (!v[Mode]) return x;
     float f = v[Cutoff] * 0.01f + v[Env] * 0.008f * envelope;
     if (v[Target] == 1) f += mod * 0.48f;
@@ -23,15 +23,22 @@ float ChannelDSP::tone(float x, unsigned rate, const uint8_t* v, float envelope)
     return v[Mode] == 1 ? l : v[Mode] == 2 ? x - k * b - l : b;
 }
 
-float ChannelDSP::equalize(float x, unsigned rate, const uint8_t* v, float kick) {
+SEED_HOT float ChannelDSP::equalize(float x, unsigned rate, const uint8_t* v, float kick) {
+    if (eqRate != rate) {
+        eqRate = rate;
+        lowPole = 1300.0f / (rate + 1300);
+        highPole = 19500.0f / (rate + 19500);
+        attack = 600.0f / rate;
+        release = 10.0f / rate;
+    }
     if (v[Low] != 50 || v[Mid] != 50 || v[High] != 50) {
-        low += 1300.0f / (rate + 1300) * (x - low);
-        high += 19500.0f / (rate + 19500) * (x - high);
+        low += lowPole * (x - low);
+        high += highPole * (x - high);
         x = 0.02f * (v[Low] * low + v[Mid] * (high - low) + v[High] * (x - high));
     }
     if (v[Comp]) {
         const float peak = absf(x);
-        follower += (peak > follower ? 600.0f : 10.0f) / rate * (peak - follower);
+        follower += (peak > follower ? attack : release) * (peak - follower);
         float over = follower - (0.65f - 0.006f * v[Comp]);
         if (over > 0) x /= 1 + over * v[Comp] * 0.075f;
     }
@@ -39,13 +46,18 @@ float ChannelDSP::equalize(float x, unsigned rate, const uint8_t* v, float kick)
     return x;
 }
 
-float BusDSP::process(float x, unsigned rate, const uint8_t* v, float panned) {
+SEED_HOT float BusDSP::process(float x, unsigned rate, const uint8_t* v, float panned) {
     if (cachedRate != rate) {
         cachedRate = rate;
         phaseStep = 0.47f / rate;
         bassPole = 1100.0f / (rate + 1100);
         dampingPole = 45000.0f / (rate + 45000);
         limiterRelease = 12.0f / rate;
+        // Preserve the order of reflections when the rate exceeds ring capacity.
+        const float roomRate = rate > 66000 ? 66000.0f : float(rate);
+        constexpr float times[] = {29.7f, 37.1f, 53.3f, 61.9f};
+        for (unsigned i = 0; i < 4; ++i)
+            reflections[i].set(times[i] * roomRate * 0.001f);
     }
     side = panned;
     if (v[Distort]) {
@@ -55,23 +67,32 @@ float BusDSP::process(float x, unsigned rate, const uint8_t* v, float panned) {
     if (v[Chorus] || v[Flanger] || v[Verb]) {
         phase += phaseStep;
         if (phase >= 1) --phase;
-        // Fit the entire room in the ring at high rates. Scaling individual
-        // reflections independently can put a late echo before the first one.
-        const float roomRate = rate > 66000 ? 66000.0f : float(rate);
-        auto tap = [&](float ms) {
-            const float d = ms * roomRate * 0.001f;
-            const unsigned i = static_cast<unsigned>(d);
-            if (filled <= i) return 0.0f;
-            const unsigned pos = (head - i) & 4095;
+        const auto read = [&](const Tap& tap) {
+            if (filled <= tap.offset) return 0.0f;
+            const unsigned pos = (head - tap.offset) & 4095;
             const float first = ring[pos].read();
-            return first + (ring[(pos - 1) & 4095].read() - first) * (d - i);
+            return first + (ring[(pos - 1) & 4095].read() - first) * tap.fraction;
         };
-        const float a = wave(phase), b = wave(phase < 0.75f ? phase + 0.25f : phase - 0.75f);
-        const float l = tap(16 + 3 * a), r = tap(19 + 4 * b);
-        const float flange = tap(2.8f + 2.1f * a);
+        float l = 0, r = 0, flange = 0;
+        if (v[Chorus] || v[Flanger]) {
+            const float roomRate = rate > 66000 ? 66000.0f : float(rate);
+            auto modulated = [&](float ms) {
+                Tap t;
+                t.set(ms * roomRate * 0.001f);
+                return read(t);
+            };
+            const float a = wave(phase);
+            if (v[Chorus]) {
+                const float b = wave(phase < 0.75f ? phase + 0.25f : phase - 0.75f);
+                l = modulated(16 + 3 * a);
+                r = modulated(19 + 4 * b);
+            }
+            if (v[Flanger]) flange = modulated(2.8f + 2.1f * a);
+        }
         // Two orthogonal reflection patterns share the delay memory. Roll off
         // bass in the return and damp the top end on each trip through the room.
-        const float early = tap(29.7f), second = tap(37.1f), late = tap(53.3f), last = tap(61.9f);
+        const float early = read(reflections[0]), second = read(reflections[1]);
+        const float late = read(reflections[2]), last = read(reflections[3]);
         const auto reflect = [this](float input, float& low, float& damped) {
             low += bassPole * (input - low);
             damped += dampingPole * (input - low - damped);
