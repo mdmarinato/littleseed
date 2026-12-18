@@ -6,7 +6,7 @@ The ESP32-S3 application runs these commands in C++. Studio has its own genre se
 
 ## Play a scene
 
-Press **Enter** at the start prompt. Save your current work before launching a scene. Opening the library keeps your mix playing. Launching a pad immediately replaces it and restarts at bar one. Your four saved slots and keyboard bindings stay intact.
+Press **Enter** during the [opening animation](images/boot.gif) or at the start prompt. Save your current work before launching a scene. Opening the library keeps your mix playing. Launching a pad immediately replaces it and restarts at bar one. Your four saved slots and keyboard bindings stay intact.
 
 | Bank | Address range | Contents |
 | --- | --- | --- |
