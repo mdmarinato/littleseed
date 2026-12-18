@@ -35,12 +35,12 @@ orbit
 
 The device plays and captures 16-bit mono audio at 22.05 kHz. [Physical validation is pending](PROJECT.md#roadmap).
 
-[Library and sampler](docs/cardputer-library.md) · [Command guide](docs/commands.md) · [Emulate the firmware](docs/development.md#test-with-adv-emu)
+[Library and sampler](docs/cardputer-library.md) · [0.7.0 controls](https://github.com/mdmarinato/littleseed/blob/v0.7.0/docs/commands.md) · [Emulate the firmware](docs/development.md#test-with-adv-emu)
 
 ## Project
 
-[0.7.2 is in development](CHANGELOG.md). The downloads above are for 0.7.0.
+[0.7.2 is in development](CHANGELOG.md#072-unreleased). A test build stuttered on Cardputer ADV. The revised audio queue [awaits a hardware retest](PROJECT.md#roadmap).
 
-[Documentation](docs/README.md) · [Roadmap](PROJECT.md#roadmap) · [Build and test](docs/development.md) · [Contribute](.github/CONTRIBUTING.md) · [Report a bug](https://github.com/mdmarinato/littleseed/issues/new) · [Security](.github/SECURITY.md)
+[Documentation](docs/README.md) · [Development controls](docs/commands.md) · [Build and test](docs/development.md) · [Contribute](.github/CONTRIBUTING.md) · [Report a bug](https://github.com/mdmarinato/littleseed/issues/new) · [Security](.github/SECURITY.md)
 
 littleseed by [mdmarinato](https://github.com/mdmarinato) · [MIT license](LICENSE) · [References and credits](docs/references.md) · [Simulator panel notices](simulator/vendor/adv-emu/)

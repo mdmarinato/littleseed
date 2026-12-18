@@ -27,11 +27,17 @@ manifests = {
     file.parent.name: {row.split()[-1] for row in file.read_text().splitlines() if row.strip()}
     for file in (root / "downloads").glob("v*/SHA256SUMS.txt")
 }
+# Keep release guides, local digests and public assets on the same tag.
+public = {root / "README.md", root / "docs/install.md", root / "docs/README.md"}
 versions = set()
 for source, prose in sorted(pages.items()):
     for link in links.findall(prose):
         target = urlsplit(link)
-        if link.startswith(download) and source in (root / "README.md", root / "docs/install.md"):
+        if source in public:
+            manual = re.match(r"https://github\.com/mdmarinato/littleseed/(?:blob|tree)/(v[\d.]+)/docs", link)
+            if manual:
+                versions.add(manual[1])
+        if source in public and link.startswith(download):
             version, _, asset = link[len(download):].partition("/")
             versions.add(version)
             if version not in manifests or asset not in {"SHA256SUMS.txt", *manifests[version]}:
@@ -41,12 +47,14 @@ for source, prose in sorted(pages.items()):
         path = unquote(target.path)
         base = root if path.startswith("/") else source.parent
         destination = (base / path.lstrip("/")).resolve() if path else source
+        if source in public and destination.parent.parent == root / "downloads":
+            versions.add(destination.parent.name)
         fragment = unquote(target.fragment)
         if not destination.exists() or (fragment and destination in pages and fragment not in anchors[destination]):
             errors.append(f"{source.relative_to(root)}: {link}")
 
 if len(versions) != 1:
-    errors.append(f"Expected one public download version in README and install guide, found {sorted(versions)}")
+    errors.append(f"Expected one release version across downloads, checksums and manuals, found {sorted(versions)}")
 if errors:
     raise SystemExit("Invalid references:\n" + "\n".join(errors))
 print("Local Markdown links and public download references verified.")

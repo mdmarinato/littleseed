@@ -4,10 +4,11 @@
 
 ## 0.7.2 (unreleased)
 
-- **ADV audio under investigation**. The producer prepares the next block while two can still be queued. Synthesis and display work run on separate cores. The mixer skips unused tracks and sidechains. Use `audio` on the device to check playback timing. [Hardware retest](docs/development.md#diagnose-audio-on-cardputer-adv)
+- **Cardputer ADV audio remains a release blocker.** The first test build stuttered under light load. The revised firmware renders ahead, separates synthesis and display work across cores and skips unused tracks and sidechains. Use `audio` to check playback timing on the device. [Hardware retest](docs/development.md#diagnose-audio-on-cardputer-adv)
+- **Startup** shows a short leaf animation and the littleseed wordmark. Press Enter to skip straight to the console.
 - **Cardputer ADV** keeps the prompt fixed and the transport visible with eight channels and two drones. The main mixer shows levels or playback states. Open `mix` for channel numbers, engines, patterns, levels and sends. Backspace dismisses a panel when the prompt is empty. The keyboard tracks individual presses, including Fn+Space.
 - **Commands** now complete valid engine names for each instrument and suggest groove families, variations, kit patterns and step controls. Try `kick1 sound 9` followed by Tab. Clearing feedback keeps scene chains playing.
-- **Playback** starts a sequencer added to a paused drone session and discards stale early hits on track rewind. Studio keeps the song position through invalid preset commands and supports both spellings of pause and play. Live pattern changes and stereo exports smooth the transition between parts without shifting MIDI events.
+- **Playback** starts a sequencer added to a paused drone session and discards stale early hits on track rewind. Studio keeps the song position through invalid preset commands and accepts `pause`, `pause()`, `play` and `play()`. Live pattern changes and stereo exports smooth the transition between parts without shifting MIDI events.
 - **Audio** links the limiter across both stereo channels after panning. Disabling all room effects clears old echoes. Drone filters and air levels track the Cardputer reference more closely across sample rates. Scene timing now follows elapsed samples.
 - **Verification** adds audio regression tests, an offline endurance render, matched audition clips, MIDI reconnect checks and stronger checks for documentation links and release files. [Development guide](docs/development.md) · [Remaining checks](PROJECT.md#roadmap)
 
