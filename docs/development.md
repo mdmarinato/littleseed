@@ -2,6 +2,17 @@
 
 Run the commands from the repository root unless specified otherwise.
 
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| [firmware/src](../firmware/src/) | Engine, parser, storage and Cardputer display |
+| [simulator](../simulator/) | Browser Studio, WebAssembly bridge and integration tests |
+| [data](../data/) | Source rhythm patterns and transcription data |
+| [tools](../tools/) · [tests](../tests/) | Generation, benchmarking, verification and regression tests |
+| [downloads](../downloads/) | Current application image, release notes and checksums |
+| [docs](README.md) | Controls, installation, performance results and remaining checks |
+
 ## Development loop
 
 Use Make, a C++17 compiler, Python 3 with `venv`, Node.js 22 with npm, and Chrome or Chromium. Run the same checks as the native and browser job in [CI](../.github/workflows/ci.yml).
@@ -156,7 +167,7 @@ A 256-sample block at 22,050 Hz lasts about 11.61 ms. Target a worst service tim
 
 The native renderer and WebAssembly share the step scheduler, pitch resolver, oscillator and effects code. The device uses the mono mix. The browser combines the mid and side signals for stereo playback. `make check` builds the offline simulator, renders Night Garden and tests both views in Chromium. The integration test imports a slot captured with the published 0.4.0 browser bundle (`tests/acid-v04.b64`, Acid Bloom with resonance 84), edits notes and locks, exercises history, plays two sections, checks MIDI events, verifies both WAV headers and compares the 24-bit samples with the float master within 1.5 quantization steps, and imports the downloaded project.
 
-The WebAssembly suite checks every sample in a one-bar float master against the direct stereo output and verifies reproducible PCM dither. It stores and reloads 64 distinct patterns, checks the song and project limits, then stresses the stereo effects at 22.05, 44.1, 48 and 96 kHz. A separate browser check used a simulated MIDI input for note launch, CC7 and stop. A physical MIDI controller and the Cardputer's actual speaker and flash remain on the [hardware checklist](../PROJECT.md#roadmap).
+The WebAssembly suite checks every sample in a one-bar float master against the direct stereo output and verifies reproducible PCM dither. It stores and reloads 64 distinct patterns, checks the song and project limits, then stresses the stereo effects at 22.05, 44.1, 48 and 96 kHz. A separate browser check used a simulated MIDI input for note launch, CC7 and stop. A physical MIDI controller and the Cardputer's actual speaker and flash remain on the [hardware checklist](roadmap.md).
 
 Run `node simulator/demo.mjs` after `make simulator` to reproduce `build/night-garden.seed`, `build/night-garden.wav`, `build/night-garden-master.wav` and `build/night-garden.mid`. The release bundles these with the two native renders and the three portable banks in `demos.zip`. [Studio manual](studio.md)
 

@@ -1,8 +1,8 @@
 # littleseed documentation
 
-[Home](../README.md) · [Releases](https://github.com/mdmarinato/littleseed/releases) · [Changelog](../CHANGELOG.md) · [Roadmap](../PROJECT.md#roadmap)
+[Home](../README.md) · [Releases](https://github.com/mdmarinato/littleseed/releases) · [Changelog](../CHANGELOG.md) · [Roadmap](roadmap.md)
 
-For the current release, see the [0.7.0 manuals](https://github.com/mdmarinato/littleseed/tree/v0.7.0/docs). Development guides below include changes planned for 0.7.2.
+[0.7.2 downloads](../downloads/) · [Keyboard shortcuts](commands.md#keyboard) · [Software verification](qualification.md)
 
 | Task | Guide |
 | --- | --- |

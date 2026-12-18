@@ -1,0 +1,24 @@
+# Roadmap
+
+[0.7.2 results](qualification.md) · [Build and test](development.md) · [Commands](commands.md)
+
+## Device validation
+
+Older builds missed deadlines on dense mixes. The first five checks require a physical Cardputer ADV or an external controller. Keep results separate from offline renders.
+
+- [ ] **Speaker playback.** Check `genre A1`, `genre A2`, `genre B8`, `genre F6`, `study B5` and `study B6`. Compare one kick and `preset acid`. Run `audio reset` after each launch, then repeat in the console and Orbit. Listen for slowdowns and quiet tails. [Diagnostic procedure](development.md#diagnose-audio-on-cardputer-adv)
+- [ ] **Sustained load.** Run eight sequencer channels, two six-voice drones, pitch analysis, edits and screen changes for an hour. Aim for worst service time below 8,707 µs per 256 frames, uninterrupted playback and zero late, empty, rejected and underrun events after priming. Record the mean, p99 bound, worst block, queue failures and minimum free heap. [Full workload](development.md#verify-audio-under-full-load-on-cardputer-adv)
+- [ ] **Controls.** Switch between Library, Orbit and Timeline. Check **Fn + Space** while editing, both drone mutes, help shortcuts and hotkeys. Confirm `chain study A7 A8` advances during `clear` and stops after `preset empty`. Listen at the transition.
+- [ ] **Storage and recovery.** Test M5Launcher OTA, direct flashing, recovery and low storage. Read a 0.4 mix before rewriting it. Verify all four slots across power cycles.
+- [ ] **External MIDI.** Check hotplug, notes 36–99, CC7, CC74 and transport on a physical controller in Studio.
+- [ ] **Emulator startup.** Investigate the intermittent second ROM boot seen in one USB run. Compare multiple cold starts with and without concurrent host load. Keep the one-boot assertion enabled.
+
+Record the firmware digest, Launcher version, output path, available storage and test duration with [the results](https://github.com/mdmarinato/littleseed/issues/new). Remove personal paths and identifiers from logs.
+
+## Later work
+
+Use hardware timings to decide whether synthesis and mixing need separate instrumented builds. Profile the full chain switch before considering a second scene buffer. Keep eight sequencer tracks and both drones available.
+
+Explore ties across patterns, editable pad voicings, persistent captures, song storage and stereo hardware. Compare drum transients and acid filter response with recordings and finish [rhythm transcriptions](references.md) when sources permit. Test [UART0 on Windows](https://github.com/mdmarinato/adv-emu/blob/v0.5.6/docs/install.md).
+
+Before [LauncherHub submission](https://github.com/bmorcelli/Launcher/issues/485), publish the physical results, installation and recovery procedure and supported board revision.
