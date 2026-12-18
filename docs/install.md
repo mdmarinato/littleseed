@@ -1,21 +1,21 @@
-# Install and verify littleseed 0.7.0
+# Install and verify littleseed 0.7.2
 
-[Documentation](README.md) · [0.7.0 commands](https://github.com/mdmarinato/littleseed/blob/v0.7.0/docs/commands.md) · [Release notes](../downloads/v0.7.0/README.md)
+[Documentation](README.md) · [0.7.2 commands](commands.md) · [Release notes](../downloads/v0.7.2/README.md)
 
 ## Browser
 
-[Play online](https://mdmarinato.github.io/adv-emu/littleseed/) or open the verified [offline file](#verify-the-files) in Chrome or Chromium. Press **Play** for a live mix or choose **Cardputer** for the command prompt. Both views share the WebAssembly engine. [Studio manual](https://github.com/mdmarinato/littleseed/blob/v0.7.0/docs/studio.md)
+[Play online](https://mdmarinato.github.io/adv-emu/littleseed/) or open the verified [offline file](#verify-the-files) in Chrome or Chromium. Press **Play** for a live mix or choose **Cardputer** for the command prompt. Both views share the WebAssembly engine. [Studio manual](studio.md)
 
 ## Verify the files
 
 | Download | Use |
 | --- | --- |
-| [littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.7.0/littleseed.bin) | [Launcher OTA](#cardputer-adv) or local firmware emulation |
-| [simulator.html](https://github.com/mdmarinato/littleseed/releases/download/v0.7.0/simulator.html) | Offline Studio and virtual Cardputer |
-| [flash-profile.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.7.0/flash-profile.zip) | Bootloader and partition table for [ADV-emu](development.md#test-with-adv-emu) |
-| [demos.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.7.0/demos.zip) | [Editable projects and audio examples](#demo-pack) |
+| [littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/littleseed.bin) | [Launcher OTA](#cardputer-adv) or local firmware emulation |
+| [simulator.html](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/simulator.html) | Offline Studio and virtual Cardputer |
+| [flash-profile.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/flash-profile.zip) | Bootloader and partition table for [ADV-emu](development.md#test-with-adv-emu) |
+| [demos.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/demos.zip) | [Editable projects and audio examples](#demo-pack) |
 
-For one file, compare its SHA-256 with the [recorded digest](../downloads/v0.7.0/SHA256SUMS.txt). Replace the filename below as needed. Stop if the digest differs.
+For one file, compare its SHA-256 with the [recorded digest](../downloads/v0.7.2/SHA256SUMS.txt). Replace the filename below as needed. Stop if the digest differs.
 
 | System | Command |
 | --- | --- |
@@ -23,15 +23,15 @@ For one file, compare its SHA-256 with the [recorded digest](../downloads/v0.7.0
 | macOS | `shasum -a 256 littleseed.bin` |
 | Windows PowerShell | `Get-FileHash .\littleseed.bin -Algorithm SHA256` |
 
-For the complete set, save [SHA256SUMS.txt](https://github.com/mdmarinato/littleseed/releases/download/v0.7.0/SHA256SUMS.txt) alongside the four files and run `sha256sum -c SHA256SUMS.txt`. Expect four `OK` results.
+For the complete set, save [SHA256SUMS.txt](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/SHA256SUMS.txt) alongside the four files and run `sha256sum -c SHA256SUMS.txt`. Expect four `OK` results.
 
 ## Cardputer ADV
 
 1. Open **WUI** in [M5Launcher 3.0.0](https://github.com/bmorcelli/Launcher/tree/3.0.0) and visit the address on the display.
 2. Select **Menu → OTA**, choose the verified `littleseed.bin` application and press **Start Update**.
-3. Press **Enter** at the start prompt. Start at a low speaker volume. Try `study A8`, then `orbit`. Press **Q** to return and **G0** to stop. [Library guide](https://github.com/mdmarinato/littleseed/blob/v0.7.0/docs/cardputer-library.md)
+3. Press **Enter** at the start prompt. Start at a low speaker volume. Try `study A8`, then `orbit`. Press **Q** to return and **G0** to stop. [Library guide](cardputer-library.md)
 
-Physical validation of 0.7.0 remains pending. [Hardware status](../PROJECT.md#roadmap)
+Earlier firmware sometimes stuttered during multitrack playback. The updated speaker queue still needs a physical test. Back up any projects you need before updating. [Hardware status](roadmap.md)
 
 ## Demo pack
 

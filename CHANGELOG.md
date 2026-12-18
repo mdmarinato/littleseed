@@ -1,8 +1,10 @@
 # littleseed changelog
 
-[Install and verify](docs/install.md) · [Roadmap](PROJECT.md#roadmap)
+[Install and verify](docs/install.md) · [Roadmap](docs/roadmap.md)
 
-## 0.7.2 (unreleased)
+## 0.7.2
+
+[Download and install](downloads/v0.7.2/README.md) · [Verification](docs/qualification.md)
 
 - **Help** has eight topics. Ask for `help kick`, `help groove`, `help drone` or `help audio` on the ADV. Tab copies one example for editing.
 - **Library** opens on the active pair. Enter returns without loading, A and B launch. The detailed mixer includes both drones and waiting states. Use 1–8 or 9/0 to select a slot and M to toggle mute.
@@ -14,7 +16,7 @@
 - **Commands** now complete valid engine names for each instrument and suggest groove families, variations, kit patterns and step controls. Try `kick1 sound 9` followed by Tab. Clearing feedback keeps scene chains playing.
 - **Playback** starts a sequencer added to a paused drone session and discards stale early hits on track rewind. Studio keeps the song position through invalid preset commands and accepts `pause`, `pause()`, `play` and `play()`. Live pattern changes and stereo exports smooth the transition between parts without shifting MIDI events.
 - **Audio** links the limiter across both stereo channels after panning. Disabling all room effects clears old echoes. Drone filters and air levels track the Cardputer reference more closely across sample rates. Scene timing now follows elapsed samples.
-- **Verification** adds audio regression tests, an offline endurance render, matched audition clips, MIDI reconnect checks and stronger checks for documentation links and release files. [Development guide](docs/development.md) · [Remaining checks](PROJECT.md#roadmap)
+- **Verification** adds audio regression tests, an offline endurance render, matched audition clips, MIDI reconnect checks and stronger checks for documentation links and release files. [Development guide](docs/development.md) · [Remaining checks](docs/roadmap.md)
 
 ## 0.7.0
 
@@ -22,14 +24,12 @@
 - [Studio](docs/studio.md) unifies starters and genre styles in Library. The A/B buttons name each variation and history restores the mix title.
 - Live playback requests 48 kHz and displays the actual rate. Studio exports stereo 48 kHz WAV as dithered 24-bit PCM or 32-bit float. The demo pack includes both Night Garden renders.
 - [Cardputer ADV](docs/cardputer-library.md) records the post-mixer signal in 16 bits. The native output remains mono at 22.05 kHz.
-- [Verification and release files](downloads/v0.7.0/README.md) · [Checksums](downloads/v0.7.0/SHA256SUMS.txt) · [Audio measurements](docs/references.md#sound-and-calibration)
 
 ## 0.6.0
 
 - [Cardputer ADV](docs/cardputer-library.md) gains a keyboard library, one-shot chains, ORBIT and a scrolling Timeline. The C++ score compiler builds 60 genre presets, 32 study pads and 12 crossovers.
 - `rhythm`, `map` and `answer` edit cycles, repeated parameters, timing and response patterns. New native oscillators play grains or slices from a generated vowel or a short post-mixer capture. Captured audio stays in RAM.
 - [Studio](docs/studio.md) adds Genres, ORBIT and 12 pairs of listening exercises. The demo archive contains three portable banks with 96 sessions verified against the firmware. Both engines support per-step 808 glide.
-- [Verification and release files](downloads/v0.6.0/README.md) · [Checksums](downloads/v0.6.0/SHA256SUMS.txt) · [Source videos and observations](docs/rhythm-studies.md)
 
 ## 0.5.0
 
@@ -37,8 +37,6 @@
 - The shared engine adds 909-style drums, paired oscillators, envelopes, filter modes, LFO, PWM, FM, three-band EQ, compression, ducking and master effects. The browser has stereo output. Firmware retains the mono speaker path.
 - Studio stores 64 pattern snapshots, up to 64 song sections, 16 local timbres and 32 recent edits. Launch pads with Web MIDI and export editable projects, stereo WAV or MIDI.
 - The release includes Night Garden and two native demos. The new loader accepts 0.4 sessions. Physical performance, flash capacity and external MIDI hardware remain unverified.
-
-[Release notes](downloads/v0.5.0/README.md) · [Checksums](downloads/v0.5.0/SHA256SUMS.txt) · [Downloads](https://github.com/mdmarinato/littleseed/releases/tag/v0.5.0)
 
 ## 0.4.0
 
@@ -49,13 +47,9 @@
 - The emulated Cardputer yields to the keyboard and display between PCM blocks when audio falls behind. The physical speaker path is unchanged.
 - [Development checks](docs/development.md#development-loop) now cover an eight-pad mix with both drones, browser audio after pause and G0, and pause and resume on both ADV-emu consoles. Use `make setup` once and `make check` for the native and browser checks.
 
-[Release notes](downloads/v0.4.0/README.md) · [Checksums](downloads/v0.4.0/SHA256SUMS.txt) · [Downloads](https://github.com/mdmarinato/littleseed/releases/tag/v0.4.0)
-
 ## 0.3.0
 
 Four numbered groove recipes drive linked tracks. Both drones support scene controls. Lead and pad add sine, triangle and pulse. USB diagnostics report audio timing, queue underruns and heap use. The full-load test on a physical Cardputer ADV remains pending.
-
-[Release notes](downloads/v0.3.0/README.md) · [Checksums](downloads/v0.3.0/SHA256SUMS.txt) · [Downloads](https://github.com/mdmarinato/littleseed/releases/tag/v0.3.0)
 
 ## 0.2.0
 

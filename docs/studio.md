@@ -1,6 +1,6 @@
 # littleseed Studio 0.7
 
-[Play online](https://mdmarinato.github.io/adv-emu/littleseed/) · [Install](install.md) · [Terminal](commands.md) · [Project status](../PROJECT.md)
+[Play online](https://mdmarinato.github.io/adv-emu/littleseed/) · [Install](install.md) · [Terminal](commands.md) · [Project status](roadmap.md)
 
 [Genre library, ORBIT and listening studies](rhythm-studies.md)
 
