@@ -40,13 +40,20 @@ float ChannelDSP::equalize(float x, unsigned rate, const uint8_t* v, float kick)
 }
 
 float BusDSP::process(float x, unsigned rate, const uint8_t* v, float panned) {
+    if (cachedRate != rate) {
+        cachedRate = rate;
+        phaseStep = 0.47f / rate;
+        bassPole = 1100.0f / (rate + 1100);
+        dampingPole = 45000.0f / (rate + 45000);
+        limiterRelease = 12.0f / rate;
+    }
     side = panned;
     if (v[Distort]) {
         const float y = x * (1 + 0.09f * v[Distort]);
         x += 0.01f * v[Distort] * (y / (1 + absf(y)) - x);
     }
     if (v[Chorus] || v[Flanger] || v[Verb]) {
-        phase += 0.47f / rate;
+        phase += phaseStep;
         if (phase >= 1) --phase;
         // Fit the entire room in the ring at high rates. Scaling individual
         // reflections independently can put a late echo before the first one.
@@ -65,9 +72,9 @@ float BusDSP::process(float x, unsigned rate, const uint8_t* v, float panned) {
         // Two orthogonal reflection patterns share the delay memory. Roll off
         // bass in the return and damp the top end on each trip through the room.
         const float early = tap(29.7f), second = tap(37.1f), late = tap(53.3f), last = tap(61.9f);
-        const auto reflect = [rate](float input, float& low, float& damped) {
-            low += 1100.0f / (rate + 1100) * (input - low);
-            damped += 45000.0f / (rate + 45000) * (input - low - damped);
+        const auto reflect = [this](float input, float& low, float& damped) {
+            low += bassPole * (input - low);
+            damped += dampingPole * (input - low - damped);
             return damped;
         };
         const float room = reflect((early + second + late - last) * 0.25f, roomLow, roomDamped);
@@ -84,7 +91,7 @@ float BusDSP::process(float x, unsigned rate, const uint8_t* v, float panned) {
         // hard-panned hit stays in its original channel.
         const float peak = absf(x) + absf(side);
         const float target = peak > ceiling ? ceiling / peak : 1;
-        limiter += (target < limiter ? 1 : 12.0f / rate) * (target - limiter);
+        limiter += (target < limiter ? 1 : limiterRelease) * (target - limiter);
         side *= limiter;
         x *= limiter;
     } else limiter = 1;

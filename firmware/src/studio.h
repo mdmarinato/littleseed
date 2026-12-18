@@ -78,6 +78,8 @@ struct BusDSP {
     DelaySample ring[4096]{};
     unsigned head = 0, filled = 0;
     float phase = 0, limiter = 1, side = 0;
+    unsigned cachedRate = 0;
+    float phaseStep = 0, bassPole = 0, dampingPole = 0, limiterRelease = 0;
     float roomLow = 0, widthLow = 0, roomDamped = 0, widthDamped = 0;
     void clearRoom() {
         head = filled = 0;

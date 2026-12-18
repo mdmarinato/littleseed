@@ -103,7 +103,12 @@ public:
         : rate_(sampleRate), stepPeriod_(sampleRate * 60),
           peakDecay_(1 - 5.0f / sampleRate), kickDecay_(1 - 14.0f / sampleRate), fadeStep_(200.0f / sampleRate),
           drone_(sampleRate), extraDrone_(sampleRate), keyAnalysis_(sampleRate),
-          attackSamples_(sampleRate / 500), pitchDecay_(1 - 55.0f / sampleRate) {}
+          attackSamples_(sampleRate / 500), pitchDecay_(1 - 55.0f / sampleRate),
+          drumPitchDecay_(1 - 68.0f / sampleRate), nineDecay_(1 - 6.0f / sampleRate),
+          tonePole_(5600.0f / (sampleRate + 5600)), beaterPole_(15000.0f / (sampleRate + 15000)),
+          bodyPole_(8800.0f / (sampleRate + 8800)), metalPole_(18000.0f / (sampleRate + 18000)),
+          shellPole_(22500.0f / (sampleRate + 22500)), hatPole_(54000.0f / (sampleRate + 54000)),
+          milliseconds_(1000.0f / sampleRate) {}
     Reply submit(const char* line);
     float sample();
     unsigned untilBar() const {
@@ -184,6 +189,7 @@ private:
         unsigned target = 100, length = 0, elapsed = 0;
         float drive = 0, tremolo = 0;
         FilterMode mode = Off;
+        float lastCutoff = -1, pole = 0;
     };
     struct Action {
         Kind kind = Kind::Track;
@@ -211,6 +217,7 @@ private:
     };
     struct Voice {
         float phase[3]{}, increment[3]{};
+        float tune = 1, decayScale = 1, modStep = 0, releaseStep = 0;
         float previous = 0, retrigger = 0, body = 0, sheen = 0;
         float envelope = 0, filter = 0, resonance = 0, pitch = 1;
         unsigned age = 0, notes = 0;
@@ -223,6 +230,7 @@ private:
         unsigned gate = 0;
         uint8_t values[ParamCount]{};
         uint32_t locked = 0;
+        bool needsEQ = false;
     };
     static constexpr unsigned queueCapacity = 8;
 #ifdef __wasm__
@@ -269,7 +277,7 @@ private:
     void applyPerformance(const Action& action);
     void editEffects(unsigned layer, const EffectEdit& edit);
     void refreshRouting();
-    float processEffects(unsigned layer, float dry, float pulse);
+    float processEffects(unsigned layer, float dry, unsigned stepPhase);
     void applyQueued();
     void triggerStep();
     void schedule(unsigned slot, bool anticipate);
@@ -323,7 +331,8 @@ private:
     BusDSP bus_;
     float side_ = 0, kickFollower_ = 0;
     bool anticipated_ = false;
-    unsigned delayClock_ = 0;
+    unsigned delayClock_ = 0, delayStride_ = 1, delayFrames_ = 0;
+    unsigned lastSync_ = 0, lastTempo_ = 0, lastDelay_ = 0;
     float heldEcho_ = 0;
     Track tracks_[slotCount]{};
     Voice voices_[slotCount]{};
@@ -351,7 +360,8 @@ private:
     Sound kit_ = Inherit;
     uint32_t noise_ = 1;
     unsigned attackSamples_;
-    float pitchDecay_;
+    float pitchDecay_, drumPitchDecay_, nineDecay_, tonePole_, beaterPole_;
+    float bodyPole_, metalPole_, shellPole_, hatPole_, milliseconds_;
 };
 
 } // namespace seed
