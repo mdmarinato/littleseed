@@ -26,6 +26,7 @@ public:
         panelConfig.offset_x = 52;
         panelConfig.offset_y = 40;
         panelConfig.invert = true;
+        panelConfig.rgb_order = true;  // The virtual ST7789 takes RGB pixel data.
         panelConfig.readable = false;
         panel_.config(panelConfig);
         setPanel(&panel_);

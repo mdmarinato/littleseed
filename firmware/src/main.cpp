@@ -14,6 +14,7 @@
 #include "native_panel.h"
 #include "command_help.h"
 #include "visuals.h"
+#include "splash.h"
 
 // The UART runner parses full command batches on the Arduino loop task.
 SET_LOOP_TASK_STACK_SIZE(16384);
@@ -97,6 +98,7 @@ void play(void*) {
     bool pendingRecipes = false;
     seed::AudioStats stats;
     unsigned consecutiveBusy = 0;
+    unsigned lastRevision = 0, untilSnapshot = 0;
 
     for (;;) {
         const auto depthBefore = emulated ? 0u : M5Cardputer.Speaker.isPlaying(speakerChannel);
@@ -112,6 +114,12 @@ void play(void*) {
                 xQueueOverwrite(slotResults, &success);
                 reply = seed::Reply::Empty;
                 ++revision;
+                continue;
+            }
+            if (!emulated && !std::strcmp(command.line, "audio reset")) {
+                stats = {};
+                ++revision;
+                xQueueOverwrite(audioReports, &stats);
                 continue;
             }
             reply = player.submit(terminal,command.line);
@@ -169,17 +177,24 @@ void play(void*) {
             accepted = M5Cardputer.Speaker.playRaw(block, blockSize, sampleRate, false, 1, speakerChannel);
             if (accepted) slot = (slot + 1) % 3;
         }
-        ScreenState state{terminal.status(), reply, revision, terminal.mixerStatus(), terminal.droneStatus(), terminal.keyStatus(), recipes};
-        state.visual.update(terminal,player);
-        xQueueOverwrite(screenStates, &state);
+        // The fastest live view draws at 20 Hz. Sample at ~29 Hz on the
+        // board, but always publish commands and transport changes immediately.
+        const auto status = terminal.status();
+        if (emulated || !untilSnapshot || revision != lastRevision || status.running != stats.playing) {
+            ScreenState state{status, reply, revision, terminal.mixerStatus(), terminal.droneStatus(), terminal.keyStatus(), recipes};
+            state.visual.update(terminal,player);
+            xQueueOverwrite(screenStates, &state);
+            lastRevision = revision;
+            untilSnapshot = 2;
+        } else --untilSnapshot;
         if (emulated) {
             // A slow QEMU host can miss every PCM deadline. Let the lower-priority
             // keyboard and LCD loop run even when there is no time left to wait.
             vTaskDelay(1);
         } else {
-            const bool stopped = stats.playing && !state.status.running;
+            const bool stopped = stats.playing && !status.running;
             const unsigned previousUnderruns = stats.queueUnderruns;
-            stats.record(state.status.running, depthBefore, depthAfter, accepted, micros() - serviceStart - waitMicros);
+            stats.record(status.running, depthBefore, depthAfter, accepted, micros() - serviceStart - waitMicros);
             if (stopped || (stats.playing && (stats.blocks % 32 == 1 || stats.queueUnderruns != previousUnderruns))) {
                 xQueueOverwrite(audioReports, &stats);
             }
@@ -330,7 +345,10 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
         canvas.printf("Underruns %u   Rejected %u", stats.queueUnderruns, stats.rejectedBlocks);
         canvas.setCursor(8, 125);
         canvas.setTextColor(grey);
-        canvas.print(stats.everPrimed ? "Queue reached two blocks" : "Queue not yet primed");
+        if (!stats.everPrimed && stats.blocks >= 32 && stats.emptyBlocks >= stats.blocks - 1) {
+            canvas.setTextColor(amber);
+            canvas.print("Queue inactive. Check speaker");
+        } else canvas.print(stats.everPrimed ? "Queue reached two blocks" : "Queue not yet primed");
         return;
     }
     canvas.printf("%u/%u  ", page + 1, count);
@@ -502,7 +520,12 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
         setLine(startup.ready() ? "" : seed::startCommand);
         return;
     }
-    showAudio = !emulated && !std::strcmp(text, "audio");
+    const bool reset = !emulated && !std::strcmp(text, "audio reset");
+    if (reset && !queue(text)) {
+        busy = true;
+        return;
+    }
+    showAudio = reset || (!emulated && !std::strcmp(text, "audio"));
     if (showAudio || visuals.open(text)) {
         feedback = nullptr;
         busy = false;
@@ -581,7 +604,7 @@ void loop() {
         feedbackSince = millis();
         redraw = true;
     }
-    bool stopPressed = false;
+    bool stopPressed = false, receivedCommand = false;
     if (emulated) {
         auto& keyboard = M5Cardputer.Keyboard;
         keyboard.updateKeyList();
@@ -592,6 +615,7 @@ void loop() {
         g0Held = pressed;
         bool tooLong;
         if (const char* command = seed::readEmulatorCommand(tooLong)) {
+            receivedCommand = true;
             if (tooLong) {
                 queueBusy = false;
                 padFeedback = seed::message(startup.ready() ? seed::Reply::LineTooLong : seed::Reply::StartRequired);
@@ -616,6 +640,17 @@ void loop() {
     const auto positionBit = [](const auto& pos) { return uint64_t{1} << (14 * pos.y + pos.x); };
     uint64_t held = 0;
     for (const auto& position : M5Cardputer.Keyboard.keyList()) held |= positionBit(position);
+    static seed::Splash splash;
+    const int frame = splash.advance(millis(), held || stopPressed || receivedCommand);
+    if (frame != seed::Splash::finished) {
+        if (frame >= 0) {
+            seed::Splash::draw(canvas, frame);
+            auto* display = emulated ? static_cast<lgfx::LGFX_Device*>(&nativePanel) : &M5Cardputer.Display;
+            canvas.pushSprite(display, 0, 0);
+        }
+        delay(2);
+        return;
+    }
     if (held != previousKeys) {
         const auto pressed = held & ~previousKeys;
         previousKeys = held;
@@ -721,7 +756,7 @@ void loop() {
     }
 
     const unsigned previousRevision = screen.revision;
-    xQueuePeek(screenStates, &screen, 0);
+    xQueueReceive(screenStates, &screen, 0);
     if (screen.revision != previousRevision) {
         if (!hotkeys.isListing(padFeedback)) helpPage = 0;
         closedPage = false;

@@ -79,16 +79,18 @@ To use the public ADV-emu interface, add `--allow-pages` to the local runner com
 A physical ADV running the first 0.7.2 test build (`f5e25bf`) stuttered even under light load. The revised producer renders a third 256-sample block while M5Unified can still hold two. DSP runs on core 0. The speaker task on core 1 runs above the display loop. Synthesis stays at 22,050 Hz and the I2S output requests 44,100 Hz. The emulator bypasses the physical speaker queue.
 
 1. Start from a fresh boot at low volume. Press Enter to start. Run `kick1 808 techno4`, then `audio`. Listen for 20 seconds. Photograph the counters.
-2. Close the panel with Backspace. Run `preset acid` and repeat. Compare the two readings. Also listen with the panel closed and in ORBIT. Record which output you used.
+2. Close the panel with Backspace. Run `preset acid`, then `audio reset`. Listen for another 20 seconds and photograph the fresh counters. Also listen with the panel closed and in ORBIT. Record which output you used.
 3. If stuttering persists, report the exact build, both readings and whether the interface also freezes. Do this before adding more tracks.
 
 | Panel | Interpretation |
 | --- | --- |
-| Mean / Max | Average and worst service time in microseconds over active blocks since boot. |
+| Mean / Max | Average and worst service time in microseconds over active blocks since boot or the most recent `audio reset`. |
 | Late | Blocks taking more than 11,609 microseconds of service time. |
 | Empty | Active blocks where a queue check found no audio after the first active block. This can rise even if the queue never fills. |
 | Underruns | Times the queue emptied after reaching two blocks. The counter rearms when the queue fills again. |
 | Rejected | Submissions refused by the speaker library. |
+
+If the panel reports **Queue inactive**, the queue has never reached two blocks and every check after the first active block has seen an empty slot before or after rendering. Record this even if Rejected stays at zero.
 
 These counters describe the producer and its software queue. They cannot detect every interruption at the DAC. The diagnostic view refreshes less often than the mixer.
 

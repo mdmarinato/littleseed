@@ -32,8 +32,8 @@ inline constexpr HelpPage commandHelp[] = {
         {"Q or Backspace exits a view", "Use Backspace on an empty line to close help, mix, grooves or binds."},
     }},
     {"Speaker diagnostics", {
-        {"preset acid", "Save the mix before loading the preset."},
         {"audio", "Open timing and queue counters on a physical Cardputer ADV."},
+        {"audio reset", "Restart the counters without stopping playback."},
         {"Late: over 11609 us", "Count blocks over the render budget."},
         {"Empty: no queued audio", "Check for increases while listening. Backspace closes the panel."},
     }},

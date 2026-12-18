@@ -64,7 +64,7 @@ Use `chords am f c g` for a four-bar loop. Enter one to eight space-separated ro
 
 ## Start playing
 
-On the Cardputer or in its simulator view, press **Enter** at `> littleseed start`. Launch tracks with `track_id engine pattern`. The terminal supplies the `> ` prompt.
+On the Cardputer ADV, the opening animation lasts just under a second. Any key skips it and still performs its usual action. Press Enter during startup to start immediately. In the simulator view, press **Enter** at `> littleseed start`. Launch tracks with `track_id engine pattern`. The terminal supplies the `> ` prompt.
 
 ```text
 kick1 808 techno4
@@ -162,7 +162,7 @@ A new drone stays silent while it waits for pitch. On the ADV, use `clear` to le
 
 | Command | Result |
 | --- | --- |
-| `audio` | Physical ADV only. Show timing, late blocks and speaker queue counters since boot. Backspace closes the panel. [Check playback](development.md#diagnose-audio-on-cardputer-adv) |
+| `audio` / `audio reset` | Physical ADV only. Show timing, late blocks and speaker queue counters since boot or the last reset. Use `audio reset` to start a fresh measurement without interrupting playback. Backspace closes the panel. [Check playback](development.md#diagnose-audio-on-cardputer-adv) |
 | `mix` / `tracks` | On the ADV, browse three occupied sequencer channels per page. Each entry shows the channel number, track, engine, pattern, level, send and playback state. Drones appear in the main mixer. |
 | `tempo 140` | Set a tempo between 40 and 240 BPM. |
 | `vol 80` | Set the master level to 80%. For relative changes, use `vol up 3` or `vol down 5`. |

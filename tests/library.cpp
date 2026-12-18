@@ -1,4 +1,5 @@
 #include "../firmware/src/visuals.h"
+#include "../firmware/src/splash.h"
 #include <cassert>
 #include <cmath>
 #include <cstring>
@@ -16,6 +17,24 @@ Session save(Terminal& engine) {
     out.packKeys(keys);
     assert(out.save(engine));
     return out;
+}
+void startup() {
+    Splash boot;
+    constexpr uint32_t start = UINT32_MAX - 200;
+    assert(boot.advance(start, false) == 0);
+    assert(boot.advance(start + 39, false) == Splash::hold);
+    assert(boot.advance(start + 40, false) == 1);
+    assert(boot.advance(start + 473, false) == 11);
+    assert(boot.advance(start + 480, false) == 12);
+    assert(boot.advance(start + 959, false) == Splash::hold);
+    assert(boot.advance(start + 960, false) == Splash::finished);
+    assert(boot.advance(start, false) == Splash::finished);
+    for (unsigned ms : {0u, 160u, 700u}) {
+        Splash skipped;
+        if (ms) skipped.advance(0, false);
+        assert(skipped.advance(ms, true) == Splash::finished);
+        assert(skipped.advance(ms + 1, false) == Splash::finished);
+    }
 }
 void library() {
     Terminal t(rate);
@@ -150,4 +169,4 @@ void commands() {
     std::puts("Rhythm: reusable maps, overflow, 64-step rotations, pulse suppression and capture verified.");
 }
 }
-int main() { commands(); transport(); library(); }
+int main() { startup(); commands(); transport(); library(); }
