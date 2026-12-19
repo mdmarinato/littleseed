@@ -31,7 +31,7 @@ For the complete set, save [SHA256SUMS.txt](https://github.com/mdmarinato/little
 2. Select **Menu → OTA**, choose the verified `littleseed.bin` application and press **Start Update**.
 3. Press **Enter** at the start prompt. Start at a low speaker volume. Try `study A8`, then `orbit`. Press **Q** to return and **G0** to stop. [Library guide](cardputer-library.md)
 
-Earlier firmware sometimes stuttered during multitrack playback. The updated speaker queue still needs a physical test. Back up any projects you need before updating. [Hardware status](roadmap.md)
+Earlier firmware sometimes stuttered during multitrack playback. The [full-load checks](roadmap.md#device-validation) remain open. Back up your projects before updating.
 
 ## Demo pack
 

@@ -201,6 +201,7 @@ A new drone stays silent while it waits for pitch. On the ADV, use `clear` to le
 | **Enter** | Submit the line. With an empty ADV prompt, open the library. Press again to return without loading a scene. |
 | **G0** / **Esc** | Stop and rewind. Keep the configured tracks. |
 | **Fn + =** / **Fn + -** | Raise or lower master volume by five points by default. Use **Alt** in Studio. |
+| **1–8**, **M**, **P** | In [Orbit or Timeline](cardputer-library.md), select a channel before muting it with M. P toggles visual motion. |
 | **Fn + Space** / **Alt + Space** | Toggle pause and play on Cardputer / browser where available. |
 | **Tab** | Copy a help example or complete a unique prefix at the end of the command. Try `kick1 sound 9` for `909`, `groove1 set house rol` for `rolling` or `hit 3 12 vel` for `velocity`. A prefix like `tech` matches five patterns and stays unchanged. |
 | **Backspace** | On the ADV, close a view or dismiss `help`, `mix`, `grooves` or `binds` when the prompt is empty. With text in the prompt, delete the previous character. |

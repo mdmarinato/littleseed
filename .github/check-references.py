@@ -1,6 +1,7 @@
 """Check local Markdown paths, heading links and public download references."""
 
 from pathlib import Path
+import hashlib
 import re
 import subprocess
 from urllib.parse import unquote, urlsplit
@@ -50,11 +51,26 @@ for source, prose in sorted(pages.items()):
         if source in public and destination.parent.parent == root / "downloads":
             versions.add(destination.parent.name)
         fragment = unquote(target.fragment)
-        if not destination.exists() or (fragment and destination in pages and fragment not in anchors[destination]):
+        if not destination.is_relative_to(root) or not destination.exists() or (
+            fragment and destination in pages and fragment not in anchors[destination]
+        ):
             errors.append(f"{source.relative_to(root)}: {link}")
 
 if len(versions) != 1:
     errors.append(f"Expected one release version across downloads, checksums and manuals, found {sorted(versions)}")
+else:
+    version = next(iter(versions))
+    folder = root / "downloads" / version
+    firmware = folder / "littleseed.bin"
+    sums = folder / "SHA256SUMS.txt"
+    if not firmware.is_file() or not sums.is_file():
+        errors.append(f"{version}: missing firmware or checksums")
+    else:
+        expected = hashlib.sha256(firmware.read_bytes()).hexdigest() + "  littleseed.bin"
+        entries = [line for line in sums.read_text().splitlines() if line.endswith("  littleseed.bin")]
+        if entries != [expected]:
+            errors.append(f"{version}: firmware checksum mismatch or duplicate entry")
+
 if errors:
     raise SystemExit("Invalid references:\n" + "\n".join(errors))
 print("Local Markdown links and public download references verified.")

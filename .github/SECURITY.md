@@ -1,9 +1,11 @@
 # Security and privacy
 
-Verify [the release checksums](../docs/install.md) before installing firmware. If a digest differs, stop and record the version and filename.
+[Check the SHA-256 digest](../docs/install.md#verify-the-files) before opening the offline simulator or installing firmware. If it differs, stop and download a fresh copy from the official release.
 
-Saved mixes and shortcut bindings stay in browser local storage or Cardputer NVS. Clearing site data or erasing flash can remove saved sessions. Exported projects contain mix data and shortcut commands. Review shortcuts before using a shared project. Avoid storing sensitive information in commands. MIDI input is optional and requires browser permission.
+Browser slots stay in local storage. Device slots stay in Cardputer NVS. Clearing site data or erasing flash can remove saved sessions. Exported projects include the mix and keyboard shortcuts. Review bindings before using a shared project and keep credentials out of commands. Grant MIDI input access only when you plan to use a controller.
 
-For a sensitive report, use **Security → Report a vulnerability** if available. Otherwise request a private contact through [Issues](https://github.com/mdmarinato/littleseed/issues) without posting exploit details or personal files.
+## Report a security concern
 
-Remove device identifiers, local paths and private recordings from logs before sharing them.
+Use **Security → Report a vulnerability** when available. If it is unavailable, [request a private contact](https://github.com/mdmarinato/littleseed/issues/new) using only a short request for a secure channel. Keep technical details, files and logs out of the public issue.
+
+Share the littleseed version, platform, impact and minimum steps privately. Remove credentials, personal paths and identifiers. For ordinary bugs, see [Contributing](CONTRIBUTING.md).
