@@ -1,8 +1,8 @@
-# littleseed 0.7.2
+# littleseed 0.7.2 for M5Stack Cardputer ADV
 
-For M5Stack Cardputer ADV and browser Studio. Start at low volume.
+**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/littleseed.bin)** · Stable 0.7.2 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/SHA256SUMS.txt) · [Verify and install with M5Launcher](https://github.com/mdmarinato/littleseed/blob/main/docs/install.md)
 
-[Download firmware](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/littleseed.bin) · [Play online](https://mdmarinato.github.io/adv-emu/littleseed/) · [Install and verify](https://github.com/mdmarinato/littleseed/blob/main/docs/install.md)
+Back up your projects and verify `littleseed.bin` against SHA256SUMS.txt. In M5Launcher, open **WUI → Menu → OTA**, select the application image and press **Start Update**. Start at low volume.
 
 ## Try the controls
 
@@ -11,20 +11,16 @@ For M5Stack Cardputer ADV and browser Studio. Start at low volume.
 - Type `mix`. Select a track with **1–8** or either drone with **9/0**. **M** toggles mute on a numbered track. **Backspace** returns to the prompt.
 - `preset empty` now cancels any pending chain even with extra whitespace. `clear` only clears feedback.
 
-The engine renders ahead and skips silent filter tails. Studio smooths pattern changes and links the stereo limiter after pan.
-
-## Downloads
-
-| File | Purpose |
-| --- | --- |
-| [littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/littleseed.bin) | Application image for M5Launcher WUI → Menu → OTA |
-| [simulator.html](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/simulator.html) | Offline Studio for Chrome or Chromium |
-| [demos.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/demos.zip) | Editable projects, MIDI and audio renders |
-| [flash-profile.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/flash-profile.zip) | Bootloader and partitions for ADV-emu |
-| [SHA256SUMS.txt](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/SHA256SUMS.txt) | SHA-256 of all four files |
+The engine renders ahead and skips silent filter tails.
 
 ## Hardware status
 
 The 104 factory scenes matched the previous development build in host PCM tests. Earlier dense mixes missed deadlines on a physical ADV. The revised speaker path still needs a board retest. Run `audio reset` during playback and check Late, Empty, Underruns and Rejected.
 
 [Device checklist](https://github.com/mdmarinato/littleseed/blob/main/docs/roadmap.md) · [Software measurements](https://github.com/mdmarinato/littleseed/blob/main/docs/qualification.md) · [Command guide](https://github.com/mdmarinato/littleseed/blob/main/docs/commands.md)
+
+## Optional tools
+
+[Studio online](https://mdmarinato.github.io/adv-emu/littleseed/) · [Offline Studio](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/simulator.html) · [Demo projects](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/demos.zip) · [ADV-emu profile](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/flash-profile.zip)
+
+Studio smooths pattern changes and links the stereo limiter after pan. The flash profile supplies bootloader and partition files for emulation.

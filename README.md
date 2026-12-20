@@ -3,13 +3,14 @@
 [![Build and tests](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml)
 [![Latest stable release](https://img.shields.io/github/v/release/mdmarinato/littleseed?label=version)](https://github.com/mdmarinato/littleseed/releases/latest)
 [![Project license, MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Hosted simulator](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml)
 
-Make music on the M5Stack Cardputer ADV or in [Studio](docs/studio.md). Sequence eight tracks, layer two drones and arrange patterns into songs.
+**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/littleseed.bin)** · Stable 0.7.2 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/SHA256SUMS.txt) · [Verify and install with M5Launcher](docs/install.md)
+
+Back up your projects. In [M5Launcher](docs/install.md#cardputer-adv), open **WUI → Menu → OTA** and select the verified application image. Start at low volume.
+
+Sequence eight tracks, layer two drones and arrange patterns into songs on the M5Stack Cardputer ADV.
 
 [Quick start](#first-groove) · [Guides](docs/README.md) · [Developer setup](docs/development.md#development-loop) · [Contribute](.github/CONTRIBUTING.md) · [Security](.github/SECURITY.md)
-
-**[Play Studio online](https://mdmarinato.github.io/adv-emu/littleseed/)** · **[Download firmware 0.7.2](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/littleseed.bin)** · [Offline Studio](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/simulator.html) · [Install and verify](docs/install.md) · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/SHA256SUMS.txt)
 
 | Library | Orbit | Mixer |
 | --- | --- | --- |
@@ -19,9 +20,7 @@ Make music on the M5Stack Cardputer ADV or in [Studio](docs/studio.md). Sequence
 
 ## First groove
 
-**In Studio** press **Play** to hear Acid Bloom. Open **Library → Tech House → Minimal** and try variations **A** and **B**. Adjust a note in **Piano roll**, then export a 48 kHz stereo WAV or MIDI file from **Project**. [Studio manual](docs/studio.md) · [Demo projects](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/demos.zip)
-
-**On Cardputer ADV** install the [application image](docs/install.md#cardputer-adv) through M5Launcher. Press **Enter** to start. Type these lines one at a time at the `>` prompt, starting at low volume.
+After installation, press **Enter** to start. Type these lines one at a time at the `>` prompt, starting at low volume.
 
 ```text
 vol 25
@@ -53,10 +52,16 @@ Press **9**, then **M** to mute the drone. Press **M** again to bring it back. P
 
 | Task | Guide |
 | --- | --- |
-| Install or update | [M5Launcher](docs/install.md) · [Firmware and checksums](downloads/) · [ADV-emu](docs/development.md#test-with-adv-emu) |
+| Install or update | [M5Launcher](docs/install.md) · [Firmware and checksums](downloads/) |
 | Learn the instrument | [Commands](docs/commands.md) · [104 scenes and sampling](docs/cardputer-library.md) · [Rhythm studies](docs/rhythm-studies.md) |
-| Produce a song | [Studio](docs/studio.md) · [Sessions](docs/commands.md#presets-and-sessions) · [Demos](docs/install.md#demo-pack) |
+| Save a mix | [Presets and sessions](docs/commands.md#presets-and-sessions) · [Compatibility](docs/install.md#session-compatibility) |
 | Follow development | [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [Verification](docs/qualification.md) |
+
+## Optional tools
+
+[Studio online](https://mdmarinato.github.io/adv-emu/littleseed/) · [Offline Studio](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/simulator.html) · [Demo projects](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/demos.zip) · [Studio manual](docs/studio.md) · [ADV-emu](docs/development.md#test-with-adv-emu)
+
+[![Hosted simulator](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml)
 
 ## Development
 
