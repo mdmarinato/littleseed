@@ -9,14 +9,63 @@
 </head>
 <body>
 <header class="mast">
-  <h1><svg viewBox="0 0 38 36" aria-hidden="true"><path d="M19 32V18C8 18 3 13 3 3c10 0 16 5 16 15C19 9 25 6 35 6c0 10-6 15-16 15" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>littleseed<small>0.7</small></h1>
-  <nav aria-label="Workspace"><button id="studio-view" aria-pressed="true">Studio</button><button id="device-view" aria-pressed="false">Cardputer</button></nav>
-  <button id="guide">Commands <kbd>?</kbd></button>
+  <h1><svg viewBox="0 0 38 36" aria-hidden="true"><path d="M19 32V18C8 18 3 13 3 3c10 0 16 5 16 15C19 9 25 6 35 6c0 10-6 15-16 15" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>littleseed<small>Cardputer ADV</small></h1>
+  <nav aria-label="Workspace"><button id="device-view" aria-pressed="true">Cardputer via ADV-emu</button><button id="studio-view" aria-pressed="false">Controls</button></nav>
+  <div class="firmware">
+    <nav class="project-links" aria-label="Project links">
+    <a href="https://github.com/mdmarinato/littleseed/blob/main/docs/install.md">Setup</a>
+    <a href="https://github.com/mdmarinato/littleseed/releases/latest">Downloads</a>
+    <a href="https://github.com/mdmarinato/littleseed">Source</a>
+  </nav>
+    <a class="download" href="https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/littleseed.bin">↓ littleseed.bin · 0.7.2</a>
+  </div>
 </header>
-<section id="studio" inert aria-label="Music studio">
+<main class="workbench">
+  <section class="device" aria-label="Virtual Cardputer ADV">
+    <!-- ADV_EMU_BOARD -->
+  </section>
+  <section class="terminal" aria-label="littleseed terminal">
+    <div class="command-heading">
+      <strong>Command line</strong>
+      <button id="guide" aria-controls="help">Commands <kbd>?</kbd></button>
+    </div>
+    <form id="prompt">
+      <label for="command" aria-label="Command">&gt;</label>
+      <input id="command" maxlength="255" value="littleseed start" type="text" enterkeyhint="go" spellcheck="false" autocapitalize="off" autocomplete="off">
+      <button id="run" type="submit">Run ↵</button>
+    </form>
+    <div id="feedback" role="status" hidden></div>
+    <div class="status" hidden>
+      <span id="transport" class="transport"></span>
+      <span id="position"></span>
+      <span id="master-setting"></span>
+      <span id="cutoff"></span>
+    </div>
+    <div id="key-analysis" hidden></div>
+    <section id="drone-session" aria-label="Drone session" hidden>
+      <p id="drone-details"></p>
+      <p id="extra-drone" hidden></p>
+      <label id="drone-meter-label">Drone <meter id="drone-meter" min="0" max="100" value="0"></meter></label>
+    </section>
+    <section id="mixer-feedback" aria-label="Mixer playback" hidden>
+      <ol id="mixer-channels"></ol>
+      <div class="mixer-buses">
+        <label>Master <meter id="master-meter" min="0" max="100" value="0"></meter></label>
+        <label>Send return <meter id="send-meter" min="0" max="100" value="0"></meter></label>
+      </div>
+    </section>
+    <div id="help" hidden>
+      <h2>Command guide</h2>
+      <div id="help-categories"></div>
+      <p><a href="https://mdmarinato.github.io/adv-emu/">ADV-emu firmware runner</a></p>
+      <details class="licenses"><summary>Third-party notices</summary><pre><!-- LICENSES --></pre></details>
+    </div>
+  </section>
+</main>
+<section id="studio" hidden inert aria-label="Browser controls">
   <div class="rack transport-bar">
     <button id="library-toggle" aria-expanded="false" aria-controls="library-tools">
-      <small>Library</small><span id="current-mix">Acid Bloom</span>
+      <small>Current preset</small><span id="current-mix">Acid Bloom</span>
     </button>
     <div class="cluster"><button id="play" class="primary">Play</button><button id="stop" aria-label="Stop">■</button></div>
     <label class="tempo"><input id="tempo" aria-label="Tempo" type="number" min="40" max="240" value="136"> BPM</label>
@@ -24,17 +73,17 @@
     <span id="live-rate" title="Audio engine">48 kHz · Float32</span>
     <div class="cluster slots"><select id="slot" aria-label="Session slot"></select><button id="save">Save</button><button id="load">Load</button></div>
   </div>
-  <section class="rack" id="library-tools" hidden aria-label="Mix library">
+  <section class="rack" id="library-tools" hidden aria-label="Preset browser">
     <div class="inline">
-      <label>Collection <select id="library-group"><option value="starters">Starters</option><optgroup label="Genres"></optgroup></select></label>
-      <label><span id="style-label">Mix</span> <select id="library-style"></select></label>
+      <label>Bank <select id="library-group"><option value="starters">Starter presets</option><optgroup label="Genres"></optgroup></select></label>
+      <label><span id="style-label">Preset</span> <select id="library-style"></select></label>
       <button id="mix-a"></button><button id="mix-b" hidden></button>
       <span id="library-tempo"></span>
     </div>
-    <small>Browse without changing playback. Undo restores the previous mix. Stored pads stay in Song.</small>
+    <small>Browse freely. Loading replaces the current tracks. Undo restores them.</small>
   </section>
   <div class="studio-tools">
-    <nav id="pages" aria-label="Studio tools">
+    <nav id="pages" aria-label="Controls">
       <button data-page="seq" aria-pressed="true">SEQ</button><button data-page="synth">SYNTH</button><button data-page="mixer">MIXER</button><button data-page="song">SONG</button><button data-page="live">LIVE</button><button data-page="orbit">ORBIT</button>
     </nav>
     <span id="notice" role="status"></span>
@@ -144,44 +193,6 @@
     </section>
   </div>
 </section>
-<main class="workbench studio-mode">
-  <section hidden class="device" aria-label="Virtual Cardputer ADV">
-    <!-- ADV_EMU_BOARD -->
-  </section>
-  <section class="terminal" aria-label="littleseed terminal">
-    <form id="prompt">
-      <label for="command" aria-label="Command">&gt;</label>
-      <input id="command" maxlength="255" value="littleseed start" type="text" enterkeyhint="go" spellcheck="false" autocapitalize="off" autocomplete="off">
-      <button id="run" type="submit">Run ↵</button>
-    </form>
-    <div id="feedback" role="status" hidden></div>
-    <div class="status" hidden>
-      <span id="transport" class="transport"></span>
-      <span id="position"></span>
-      <span id="master-setting"></span>
-      <span id="cutoff"></span>
-    </div>
-    <div id="key-analysis" hidden></div>
-    <section id="drone-session" aria-label="Drone session" hidden>
-      <p id="drone-details"></p>
-      <p id="extra-drone" hidden></p>
-      <label id="drone-meter-label">Drone <meter id="drone-meter" min="0" max="100" value="0"></meter></label>
-    </section>
-    <section id="mixer-feedback" aria-label="Mixer playback" hidden>
-      <ol id="mixer-channels"></ol>
-      <div class="mixer-buses">
-        <label>Master <meter id="master-meter" min="0" max="100" value="0"></meter></label>
-        <label>Send return <meter id="send-meter" min="0" max="100" value="0"></meter></label>
-      </div>
-    </section>
-    <div id="help" hidden>
-      <h2>Command guide</h2>
-      <div id="help-categories"></div>
-      <p><a href="https://mdmarinato.github.io/adv-emu/">ADV-emu firmware runner</a></p>
-      <details class="licenses"><summary>Third-party notices</summary><pre><!-- LICENSES --></pre></details>
-    </div>
-  </section>
-</main>
 <script type="module">// SIMULATOR_BUNDLE</script>
 </body>
 </html>

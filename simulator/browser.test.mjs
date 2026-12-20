@@ -60,6 +60,21 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   });
   assert.equal((await page.goto(url)).status(), 200);
 
+  assert.match(await page.getAttribute('.download', 'href'), /releases\/download\/v[.0-9]+\/littleseed\.bin$/);
+  assert.equal(await page.textContent('#device-view'), 'Cardputer via ADV-emu');
+  assert.equal(await page.getAttribute('#device-view', 'aria-pressed'), 'true');
+  assert.ok(await page.locator('.device').isVisible());
+  assert.ok(await page.locator('#studio').isHidden());
+  assert.deepEqual(await page.locator('.project-links a').allTextContents(), ['Setup', 'Downloads', 'Source']);
+  await page.click('#studio-view');
+  for (const width of [360, 1366]) {
+    await page.setViewportSize({ width, height: 640 });
+    const prompt = await page.locator('#prompt').boundingBox();
+    const tools = await page.locator('#studio').boundingBox();
+    assert.ok(prompt.y + prompt.height < tools.y && prompt.y + prompt.height < 320);
+    assert.ok(prompt.x >= 0 && prompt.x + prompt.width <= width);
+  }
+
   const byName = name => page.getByLabel(name, {exact: true});
   const pressed = (name, active) => page.locator(`[aria-label="${name}"][aria-pressed="${active}"]`).waitFor();
   await pressed('Kick step 1', true);
@@ -79,6 +94,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await page.click('#save');
   await page.locator('#studio').getByText('Saved to slot 1', {exact: true}).waitFor();
   await page.reload();
+  await page.click("#studio-view");
   await page.click('#load');
   await page.locator('#studio').getByText('Loaded slot 1. Press Play.', {exact: true}).waitFor();
   await pressed('Kick step 1', false);
@@ -104,6 +120,8 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
     await page.selectOption('#library-style', id);
     await page.click('#mix-a');
   };
+  assert.equal(await page.textContent('#library-tempo'), 'preset acid');
+  assert.equal(await page.textContent('#mix-a'), 'Load preset');
   await starter('house');
   await page.locator('.strip').nth(5).waitFor();
   await starter('dusk');
@@ -121,6 +139,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await page.locator('#steps .empty').waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
+  await page.click("#studio-view");
   await pressed('Kick step 1', true);
   await page.click('#library-toggle');
   await page.selectOption('#library-group','UK Underground');
@@ -148,7 +167,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await page.click('#library-toggle');
   await page.selectOption('#library-group','House');
   assert.equal(await page.inputValue('#tempo'),'140');
-  assert.equal(await page.textContent('#current-mix'),'Custom mix');
+  assert.equal(await page.textContent('#current-mix'),'Custom session');
   await page.click('#mix-b');
   await page.waitForFunction(() => document.querySelector('#tempo').value === '125');
   assert.equal(await page.textContent('#current-mix'),'House · Classic B');
@@ -161,9 +180,10 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   assert.equal(await page.getAttribute('#mix-b','aria-pressed'),'true');
   await page.click('#undo');
   await page.waitForFunction(() => document.querySelector('#tempo').value === '140');
-  assert.equal(await page.textContent('#current-mix'),'Custom mix');
+  assert.equal(await page.textContent('#current-mix'),'Custom session');
   await pressed('Mute Percussion', true);
   await page.reload();
+  await page.click("#studio-view");
   await pressed('Kick step 1', true);
 
   // Start from a real 0.4 slot, then build and exchange a two-part song.
@@ -267,6 +287,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
     assert.ok(Math.abs(wav.readIntLE(44 + i * 3,3) - sample * 8388608) <= 1.5);
   }
   await page.reload();
+  await page.click("#studio-view");
   await page.click('#files');
   await page.setInputFiles('#project-file', { name:'mix.seed', mimeType:'application/json', buffer:project });
   await notice('Loaded project');
@@ -318,8 +339,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   }
   await page.setViewportSize({ width:1366, height:654 });
   await page.reload();
-
-  await page.click('#device-view');
+  assert.ok(await page.locator(".device").isVisible());
   const board = page.locator('.board');
   const boardBox = await board.boundingBox();
   const screenBox = await page.locator('#screen').boundingBox();
@@ -559,7 +579,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   const mobileBoard = await board.boundingBox();
   const mobileTerminal = await page.locator('.terminal').boundingBox();
   assert.ok(mobileBoard.width >= 360, 'mobile board should use the available width');
-  assert.ok(mobileTerminal.y >= mobileBoard.y + mobileBoard.height, 'mobile terminal should stack below the board');
+  assert.ok(mobileTerminal.y + mobileTerminal.height <= mobileBoard.y, 'mobile terminal should precede the board');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(externalRequests, []);
   assert.deepEqual(errors, []);
