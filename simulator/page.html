@@ -10,14 +10,18 @@
 <body>
 <header class="mast">
   <h1><svg viewBox="0 0 38 36" aria-hidden="true"><path d="M19 32V18C8 18 3 13 3 3c10 0 16 5 16 15C19 9 25 6 35 6c0 10-6 15-16 15" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>littleseed<small>Cardputer ADV</small></h1>
-  <nav aria-label="Workspace"><button id="studio-view" aria-pressed="true">Controls</button><button id="device-view" aria-pressed="false">Cardputer via ADV-emu</button></nav>
+  <nav aria-label="Workspace"><button id="device-view" aria-pressed="true">Cardputer via ADV-emu</button><button id="studio-view" aria-pressed="false">Controls</button></nav>
   <div class="firmware">
-    <a href="https://github.com/mdmarinato/littleseed/blob/main/docs/install.md" target="_blank" rel="noopener">Install guide</a>
+    <nav class="project-links" aria-label="Project links">
+    <a href="https://github.com/mdmarinato/littleseed/blob/main/docs/install.md">Setup</a>
+    <a href="https://github.com/mdmarinato/littleseed/releases/latest">Downloads</a>
+    <a href="https://github.com/mdmarinato/littleseed">Source</a>
+  </nav>
     <a class="download" href="https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/littleseed.bin">↓ littleseed.bin · 0.7.2</a>
   </div>
 </header>
-<main class="workbench studio-mode">
-  <section hidden class="device" aria-label="Virtual Cardputer ADV">
+<main class="workbench">
+  <section class="device" aria-label="Virtual Cardputer ADV">
     <!-- ADV_EMU_BOARD -->
   </section>
   <section class="terminal" aria-label="littleseed terminal">
@@ -58,7 +62,7 @@
     </div>
   </section>
 </main>
-<section id="studio" inert aria-label="Browser controls">
+<section id="studio" hidden inert aria-label="Browser controls">
   <div class="rack transport-bar">
     <button id="library-toggle" aria-expanded="false" aria-controls="library-tools">
       <small>Current preset</small><span id="current-mix">Acid Bloom</span>

@@ -8,7 +8,7 @@
 
 ## First performance
 
-Run `littleseed start` in **Command line**. Open **Commands** for examples. Press **Play** to start Acid Bloom. Switch between SEQ, SYNTH, MIXER, SONG, LIVE and ORBIT without interrupting playback. **Cardputer via ADV-emu** opens the virtual keyboard and display on the same engine. Start in the Cardputer tab before using Controls if you want a blank terminal.
+Run `littleseed start` in **Command line**. Open **Commands** for examples. Press **Play** to start Acid Bloom. Switch between SEQ, SYNTH, MIXER, SONG, LIVE and ORBIT without interrupting playback. **Cardputer via ADV-emu** opens the virtual keyboard and display on the same engine. The page starts on Cardputer. Choose **Controls** for the sequencer.
 
 Open **Current preset** above the sequencer. Choose **Bank → Starter presets**, then select a preset and press **Load preset**. The equivalent commands are `preset acid` (Acid Bloom), `preset house` (House Lights), `preset dusk` (Dusk Drift) and `preset empty` (empty session). For a genre, choose **Tech House → Minimal**, then press **A · Short bass** or **B · Extra clicks**. Browsing leaves playback alone. The name above the grid follows the loaded mix. Switching mixes replaces the current tracks and settings. Undo restores the last mix and its name. Save a project to keep your edits.
 
