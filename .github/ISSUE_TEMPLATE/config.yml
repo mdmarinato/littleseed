@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability privately
+    url: https://github.com/mdmarinato/littleseed/security/advisories/new
+    about: Share sensitive details with the maintainers through GitHub.
+  - name: Documentation
+    url: https://github.com/mdmarinato/littleseed/blob/main/docs/README.md
+    about: Find installation, usage and development guides.

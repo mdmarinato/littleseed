@@ -13,5 +13,5 @@
 | Sequence tracks and control drones | [Commands](commands.md) · [Legacy commands](legacy-commands.md) |
 | Build and test the engine, simulator and firmware | [Development](development.md) · [ADV-emu](development.md#test-with-adv-emu) |
 | Investigate Cardputer playback interruptions | [Audio diagnostics](development.md#diagnose-audio-on-cardputer-adv) · [Full-load test](development.md#verify-audio-under-full-load-on-cardputer-adv) |
-| Check sources and audio calibration | [References and credits](references.md) · [Measurements](references.md#sound-and-calibration) |
+| Check sources and audio calibration | [References and credits](references.md) · [Licenses](licenses.md) · [Measurements](references.md#sound-and-calibration) |
 | Submit changes or report a problem | [Contributing](../.github/CONTRIBUTING.md) · [Security](../.github/SECURITY.md) |

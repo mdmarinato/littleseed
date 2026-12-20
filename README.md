@@ -1,14 +1,21 @@
 # littleseed for M5Stack Cardputer ADV
 
-Build a groove from the keyboard, layer two drones over eight sequencer tracks and turn patterns into songs in the browser.
+[![Build and tests](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml)
+[![Latest stable release](https://img.shields.io/github/v/release/mdmarinato/littleseed?label=version)](https://github.com/mdmarinato/littleseed/releases/latest)
+[![Project license, MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Hosted simulator](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml)
 
-**[Play Studio online](https://mdmarinato.github.io/adv-emu/littleseed/)** · **[Download firmware 0.7.2](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/littleseed.bin)** · [Offline Studio](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/simulator.html) · [Install and verify](docs/install.md) · [Release notes](downloads/v0.7.2/README.md)
+Make music on the M5Stack Cardputer ADV or in [Studio](docs/studio.md). Sequence eight tracks, layer two drones and arrange patterns into songs.
+
+[Quick start](#first-groove) · [Guides](docs/README.md) · [Developer setup](docs/development.md#development-loop) · [Contribute](.github/CONTRIBUTING.md) · [Security](.github/SECURITY.md)
+
+**[Play Studio online](https://mdmarinato.github.io/adv-emu/littleseed/)** · **[Download firmware 0.7.2](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/littleseed.bin)** · [Offline Studio](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/simulator.html) · [Install and verify](docs/install.md) · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/SHA256SUMS.txt)
 
 | Library | Orbit | Mixer |
 | --- | --- | --- |
 | ![Library showing the current variation](docs/screens/library.png) | ![Six tracks in Orbit](docs/screens/orbit.png) | ![Drone 2 selected and muted](docs/screens/mute.png) |
 
-**New in 0.7.2** · Browse without losing edits, copy a help example with Tab and mute either drone from the mixer. The engine spends less time processing silence. [Performance results and hardware limits](docs/qualification.md)
+**[New in 0.7.2](downloads/v0.7.2/README.md)** · Browse without losing edits, copy a help example with Tab and mute either drone from the mixer. The engine spends less time processing silence. [Performance results and hardware limits](docs/qualification.md)
 
 ## First groove
 
@@ -55,7 +62,7 @@ Press **9**, then **M** to mute the drone. Press **M** again to bring it back. P
 
 Run `make setup` once, `make test` for native changes and `make check` for the complete software suite.
 
-[Build and test](docs/development.md) · [All guides](docs/README.md) · [Downloads](downloads/README.md)
+[Build and test](docs/development.md) · [Source layout](docs/development.md#repository-layout) · [Release files](downloads/README.md)
 
 ## Support and security
 
@@ -63,4 +70,4 @@ Run `make setup` once, `make test` for native changes and `make check` for the c
 
 ## Attribution and use
 
-Independent firmware by [mdmarinato](https://github.com/mdmarinato) · [MIT license](LICENSE) · [References and credits](docs/references.md) · [Simulator notices](simulator/vendor/adv-emu/)
+Independent firmware by [mdmarinato](https://github.com/mdmarinato) · [MIT license](LICENSE) · [References and credits](docs/references.md) · [Third-party notices](docs/licenses.md)
