@@ -91,7 +91,7 @@ kbd { color: var(--text); }
 }
 .mast button { font-weight:500; background:transparent; border-color:transparent; color:var(--muted); }
 .mast button[aria-pressed=true] { color:var(--accent); background:#263931; }
-.mast kbd { display:inline-block; padding:2px 6px; margin-left:4px; border-radius:4px; border:1px solid #50585b; font:12px var(--mono); }
+#guide kbd { display:inline-block; padding:2px 6px; margin-left:4px; border-radius:4px; border:1px solid #50585b; font:12px var(--mono); }
 #studio :is(button,select):hover, .mast button:hover, #run:hover { filter:brightness(1.25); color:white; }
 #studio button:disabled { opacity:.45; cursor:default; }
 #studio label { padding:0; font-size:12px; color:var(--muted); }
@@ -190,10 +190,10 @@ h2 { font-size:16px; font-weight:630; letter-spacing:-.3px; margin:0 auto 0 0; }
   .transport-bar { gap:10px; }
 }
 @media(max-width:740px) {
-  .mast { height:64px; }
+  .mast { min-height:64px; }
   .mast h1 { font-size:18px; }
   .mast svg { width:23px; }
-  .mast small,.mast kbd,#clock { display:none; }
+  .mast small,#guide kbd,#clock { display:none; }
   .mast button { padding:0 7px; font-size:12px; }
   .desk { display:flex; flex-direction:column; }
   .rack { padding:12px; }
@@ -202,7 +202,7 @@ h2 { font-size:16px; font-weight:630; letter-spacing:-.3px; margin:0 auto 0 0; }
   .tempo { gap:0; }
   #studio #play { width:76px; }
   .harmony>span { min-width:auto; }
-  .mast #guide { font-size:11px; padding:0; }
+
   .workbench { gap:10px; }
   .console { order:2; }
   .output { order:3; }
@@ -365,4 +365,35 @@ h2 { font-size:16px; font-weight:630; letter-spacing:-.3px; margin:0 auto 0 0; }
   #studio #library-toggle { font-size:15px; width:100%; }
   #studio #audio-export strong { width:100%; }
   #live-rate { font-size:11px; }
+}
+
+/* Firmware and command entry stay above the optional controls. */
+.mast small { align-self:center; padding:0; }
+.firmware, .command-heading { display:flex; align-items:center; gap:16px; }
+.firmware a, #guide { color:var(--muted); font:13px var(--sans); text-underline-offset:3px; }
+.firmware .download, #run { color:#101715; background:var(--accent); font-weight:700; }
+.firmware .download { padding:10px 14px; border-radius:7px; text-decoration:none; }
+.command-heading { justify-content:space-between; margin-bottom:8px; font:14px var(--sans); }
+#guide { border:0; background:none; padding:3px 0; cursor:pointer; }
+#guide:hover, .firmware a:first-child:hover { color:var(--accent); }
+.studio-mode { max-width:1280px; padding-bottom:14px; }
+.studio-mode #prompt { border-color:#45695d; font-size:16px; }
+.studio-mode #prompt:focus-within { border-color:var(--accent); }
+@media(max-width:980px) {
+  .mast { height:auto; flex-wrap:wrap; gap:12px; padding-block:14px; }
+  .mast nav { order:1; }
+  .mast small { display:none; }
+}
+@media(max-width:800px) {
+  .terminal { grid-row:1; }
+  .mast nav { width:100%; }
+  .mast nav button { flex:auto; }
+}
+@media(max-width:520px) {
+  .firmware { gap:8px; }
+  .firmware a { font-size:12px; }
+  .firmware .download { padding:8px; }
+  .mast h1 { width:100%; }
+  .mast small { display:inline; }
+  .firmware { width:100%; justify-content:space-between; }
 }

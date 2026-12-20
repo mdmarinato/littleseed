@@ -4,7 +4,7 @@
 
 ## Choose a mix
 
-On the board each row below occupies two pads, starting at A1/A2 and ending at H3/H4. After A7/A8 comes B1/B2. In Studio, open **Library**, choose a genre under **Collection**, then select a style. Press **A** for the base groove or **B** for its variation. Each button describes the part to listen for. Both restart at bar one. Undo restores the previous mix. Stored pads stay in the bank. To keep a variation, use **Song → Store mix** and save the project. The tempo range is a suggestion. The transport still accepts manual BPM changes.
+On the board each row below occupies two pads, starting at A1/A2 and ending at H3/H4. After A7/A8 comes B1/B2. In the browser, open **Current preset**, choose a genre under **Bank**, then select a style. Press **A** for the base groove or **B** for its variation. Each button describes the part to listen for. Both restart at bar one. Undo restores the previous mix. Stored pads stay in the bank. To keep a variation, use **Song → Store mix** and save the project. The tempo range is a suggestion. The transport still accepts manual BPM changes.
 
 | Family | Style | Range | BPM | A | B |
 | --- | --- | --- | --- | --- | --- |

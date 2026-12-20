@@ -60,6 +60,16 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   });
   assert.equal((await page.goto(url)).status(), 200);
 
+  assert.match(await page.getAttribute('.download', 'href'), /releases\/download\/v[.0-9]+\/littleseed\.bin$/);
+  assert.equal(await page.textContent('#device-view'), 'Cardputer via ADV-emu');
+  for (const width of [360, 1366]) {
+    await page.setViewportSize({ width, height: 640 });
+    const prompt = await page.locator('#prompt').boundingBox();
+    const tools = await page.locator('#studio').boundingBox();
+    assert.ok(prompt.y + prompt.height < tools.y && prompt.y + prompt.height < 320);
+    assert.ok(prompt.x >= 0 && prompt.x + prompt.width <= width);
+  }
+
   const byName = name => page.getByLabel(name, {exact: true});
   const pressed = (name, active) => page.locator(`[aria-label="${name}"][aria-pressed="${active}"]`).waitFor();
   await pressed('Kick step 1', true);
@@ -104,6 +114,8 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
     await page.selectOption('#library-style', id);
     await page.click('#mix-a');
   };
+  assert.equal(await page.textContent('#library-tempo'), 'preset acid');
+  assert.equal(await page.textContent('#mix-a'), 'Load preset');
   await starter('house');
   await page.locator('.strip').nth(5).waitFor();
   await starter('dusk');
@@ -148,7 +160,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await page.click('#library-toggle');
   await page.selectOption('#library-group','House');
   assert.equal(await page.inputValue('#tempo'),'140');
-  assert.equal(await page.textContent('#current-mix'),'Custom mix');
+  assert.equal(await page.textContent('#current-mix'),'Custom session');
   await page.click('#mix-b');
   await page.waitForFunction(() => document.querySelector('#tempo').value === '125');
   assert.equal(await page.textContent('#current-mix'),'House · Classic B');
@@ -161,7 +173,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   assert.equal(await page.getAttribute('#mix-b','aria-pressed'),'true');
   await page.click('#undo');
   await page.waitForFunction(() => document.querySelector('#tempo').value === '140');
-  assert.equal(await page.textContent('#current-mix'),'Custom mix');
+  assert.equal(await page.textContent('#current-mix'),'Custom session');
   await pressed('Mute Percussion', true);
   await page.reload();
   await pressed('Kick step 1', true);
@@ -559,7 +571,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   const mobileBoard = await board.boundingBox();
   const mobileTerminal = await page.locator('.terminal').boundingBox();
   assert.ok(mobileBoard.width >= 360, 'mobile board should use the available width');
-  assert.ok(mobileTerminal.y >= mobileBoard.y + mobileBoard.height, 'mobile terminal should stack below the board');
+  assert.ok(mobileTerminal.y + mobileTerminal.height <= mobileBoard.y, 'mobile terminal should precede the board');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(externalRequests, []);
   assert.deepEqual(errors, []);

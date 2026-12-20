@@ -556,9 +556,9 @@ export function mountLibrary({ module, transport, command, notify }) {
     }
     function describe() {
         const item = genres[group.value]?.[style.selectedIndex];
-        $('style-label').textContent = item ? 'Style' : 'Mix';
-        $('library-tempo').textContent = item ? item.bpm + ' BPM (' + item.low + '–' + item.high + ')' : '';
-        a.textContent = item ? 'A · ' + item.base : style.value === 'empty' ? 'Start empty' : 'Play mix';
+        $('style-label').textContent = item ? 'Style' : 'Preset';
+        $('library-tempo').textContent = item ? item.bpm + ' BPM (' + item.low + '–' + item.high + ')' : 'preset ' + style.value;
+        a.textContent = item ? 'A · ' + item.base : style.value === 'empty' ? 'Start empty' : 'Load preset';
         b.hidden = !item;
         if (item) b.textContent = 'B · ' + item.change;
         a.setAttribute('aria-pressed', current === (item ? title('A') : style.value));
@@ -577,7 +577,7 @@ export function mountLibrary({ module, transport, command, notify }) {
     // Browsing leaves the live mix alone. Only the audio processor confirms a load.
     function setMix(mix) {
         current = mix;
-        $('current-mix').textContent = starters[mix] || (mix === 'custom' ? 'Custom mix' : mix);
+        $('current-mix').textContent = starters[mix] || (mix === 'custom' ? 'Custom session' : mix);
         if (starters[mix]) {
             group.value = 'starters';
             refresh(mix);

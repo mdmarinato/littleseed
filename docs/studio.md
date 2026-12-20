@@ -1,16 +1,16 @@
-# littleseed Studio 0.7
+# Browser controls for littleseed
 
-[Play online](https://mdmarinato.github.io/adv-emu/littleseed/) · [Install](install.md) · [Terminal](commands.md) · [Project status](roadmap.md)
+[Install the firmware](install.md) · [Try commands online](https://mdmarinato.github.io/adv-emu/littleseed/) · [Terminal](commands.md) · [Project status](roadmap.md)
 
 [Genre library, ORBIT and listening studies](rhythm-studies.md)
 
-The browser Cardputer tab uses WebAssembly. For the native C++ sampler, scene chains, Timeline and keyboard views, use the [board application](cardputer-library.md).
+**Cardputer via ADV-emu** uses the virtual board and a WebAssembly engine. For the native C++ sampler, scene chains, Timeline and keyboard views, use the [board application](cardputer-library.md).
 
 ## First performance
 
-Press **Play** to start Acid Bloom. Switch between SEQ, SYNTH, MIXER, SONG, LIVE and ORBIT without interrupting playback. **Cardputer** opens the virtual keyboard and display on the same engine. Start in Cardputer before touching Studio if you want a blank terminal.
+Run `littleseed start` in **Command line**. Open **Commands** for examples. Press **Play** to start Acid Bloom. Switch between SEQ, SYNTH, MIXER, SONG, LIVE and ORBIT without interrupting playback. **Cardputer via ADV-emu** opens the virtual keyboard and display on the same engine. Start in the Cardputer tab before using Controls if you want a blank terminal.
 
-Open **Library** above the sequencer. Choose **Starters** for Acid Bloom, House Lights, Dusk Drift or an empty session. For a genre, choose **Tech House → Minimal**, then press **A · Short bass** or **B · Extra clicks**. Browsing leaves playback alone. The name above the grid follows the loaded mix. Switching mixes replaces the current tracks and settings. Undo restores the last mix and its name. Save a project to keep your edits.
+Open **Current preset** above the sequencer. Choose **Bank → Starter presets**, then select a preset and press **Load preset**. The equivalent commands are `preset acid` (Acid Bloom), `preset house` (House Lights), `preset dusk` (Dusk Drift) and `preset empty` (empty session). For a genre, choose **Tech House → Minimal**, then press **A · Short bass** or **B · Extra clicks**. Browsing leaves playback alone. The name above the grid follows the loaded mix. Switching mixes replaces the current tracks and settings. Undo restores the last mix and its name. Save a project to keep your edits.
 
 Try **SONG → Load demo → Play song** for *Night Garden*. The demo replaces your current bank after confirmation. Save a project first. It runs at 124 BPM across four editable patterns.
 
