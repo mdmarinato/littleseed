@@ -1,5 +1,9 @@
 # Contributing to littleseed
 
+[Developer setup](../docs/development.md#development-loop) · [CI checks](workflows/ci.yml) · [Security reports](SECURITY.md) · [License](../LICENSE)
+
+For documentation changes, stage new files and run `python3 .github/check-references.py` and `git diff --cached --check` from the repository root.
+
 Start from `main`. Keep public text and code comments in English. For a bug report, include the version, browser or device, the shortest command sequence that triggers the problem and what you expected to hear or see. [Report a bug](https://github.com/mdmarinato/littleseed/issues/new?template=bug_report.md) · [Security and privacy](SECURITY.md)
 
 ## Changes

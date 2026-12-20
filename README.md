@@ -1,20 +1,26 @@
 # littleseed for M5Stack Cardputer ADV
 
-Build a groove from the keyboard, layer two drones over eight sequencer tracks and turn patterns into songs in the browser.
+[![Build and tests](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml)
+[![Latest stable release](https://img.shields.io/github/v/release/mdmarinato/littleseed?label=version)](https://github.com/mdmarinato/littleseed/releases/latest)
+[![Project license, MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**[Play Studio online](https://mdmarinato.github.io/adv-emu/littleseed/)** · **[Download firmware 0.7.2](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/littleseed.bin)** · [Offline Studio](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/simulator.html) · [Install and verify](docs/install.md) · [Release notes](downloads/v0.7.2/README.md)
+**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/littleseed.bin)** · Stable 0.7.2 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/SHA256SUMS.txt) · [Verify and install with M5Launcher](docs/install.md)
+
+Back up your projects. In [M5Launcher](docs/install.md#cardputer-adv), open **WUI → Menu → OTA** and select the verified application image. Start at low volume.
+
+Sequence eight tracks, layer two drones and arrange patterns into songs on the M5Stack Cardputer ADV.
+
+[Quick start](#first-groove) · [Guides](docs/README.md) · [Developer setup](docs/development.md#development-loop) · [Contribute](.github/CONTRIBUTING.md) · [Security](.github/SECURITY.md)
 
 | Library | Orbit | Mixer |
 | --- | --- | --- |
 | ![Library showing the current variation](docs/screens/library.png) | ![Six tracks in Orbit](docs/screens/orbit.png) | ![Drone 2 selected and muted](docs/screens/mute.png) |
 
-**New in 0.7.2** · Browse without losing edits, copy a help example with Tab and mute either drone from the mixer. The engine spends less time processing silence. [Performance results and hardware limits](docs/qualification.md)
+**[New in 0.7.2](downloads/v0.7.2/README.md)** · Browse without losing edits, copy a help example with Tab and mute either drone from the mixer. The engine spends less time processing silence. [Performance results and hardware limits](docs/qualification.md)
 
 ## First groove
 
-**In Studio** press **Play** to hear Acid Bloom. Open **Library → Tech House → Minimal** and try variations **A** and **B**. Adjust a note in **Piano roll**, then export a 48 kHz stereo WAV or MIDI file from **Project**. [Studio manual](docs/studio.md) · [Demo projects](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/demos.zip)
-
-**On Cardputer ADV** install the [application image](docs/install.md#cardputer-adv) through M5Launcher. Press **Enter** to start. Type these lines one at a time at the `>` prompt, starting at low volume.
+After installation, press **Enter** to start. Type these lines one at a time at the `>` prompt, starting at low volume.
 
 ```text
 vol 25
@@ -46,16 +52,22 @@ Press **9**, then **M** to mute the drone. Press **M** again to bring it back. P
 
 | Task | Guide |
 | --- | --- |
-| Install or update | [M5Launcher](docs/install.md) · [Firmware and checksums](downloads/) · [ADV-emu](docs/development.md#test-with-adv-emu) |
+| Install or update | [M5Launcher](docs/install.md) · [Firmware and checksums](downloads/) |
 | Learn the instrument | [Commands](docs/commands.md) · [104 scenes and sampling](docs/cardputer-library.md) · [Rhythm studies](docs/rhythm-studies.md) |
-| Produce a song | [Studio](docs/studio.md) · [Sessions](docs/commands.md#presets-and-sessions) · [Demos](docs/install.md#demo-pack) |
+| Save a mix | [Presets and sessions](docs/commands.md#presets-and-sessions) · [Compatibility](docs/install.md#session-compatibility) |
 | Follow development | [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [Verification](docs/qualification.md) |
+
+## Optional tools
+
+[Studio online](https://mdmarinato.github.io/adv-emu/littleseed/) · [Offline Studio](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/simulator.html) · [Demo projects](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/demos.zip) · [Studio manual](docs/studio.md) · [ADV-emu](docs/development.md#test-with-adv-emu)
+
+[![Hosted simulator](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml)
 
 ## Development
 
 Run `make setup` once, `make test` for native changes and `make check` for the complete software suite.
 
-[Build and test](docs/development.md) · [All guides](docs/README.md) · [Downloads](downloads/README.md)
+[Build and test](docs/development.md) · [Source layout](docs/development.md#repository-layout) · [Release files](downloads/README.md)
 
 ## Support and security
 
@@ -63,4 +75,4 @@ Run `make setup` once, `make test` for native changes and `make check` for the c
 
 ## Attribution and use
 
-Independent firmware by [mdmarinato](https://github.com/mdmarinato) · [MIT license](LICENSE) · [References and credits](docs/references.md) · [Simulator notices](simulator/vendor/adv-emu/)
+Independent firmware by [mdmarinato](https://github.com/mdmarinato) · [MIT license](LICENSE) · [References and credits](docs/references.md) · [Third-party notices](docs/licenses.md)
