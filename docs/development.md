@@ -188,7 +188,15 @@ Open `build/simulator.html` locally in Chrome or Chromium. The second command co
 
 ## Hosted simulator
 
-Download `littleseed-simulator` from a passing CI run and verify it with `sha256sum -c simulator.sha256`. Use that HTML as `littleseed/index.html` in the ADV-emu repository. Its existing GitHub Pages site serves that file after the update lands. The online and offline downloads use the same tested bundle. [Live simulator](https://mdmarinato.github.io/adv-emu/littleseed/) · [ADV-emu repository](https://github.com/mdmarinato/adv-emu)
+[![Hosted simulator](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml)
+
+[Studio online](https://mdmarinato.github.io/adv-emu/littleseed/) runs the bundle from [CI run 50698335860](https://github.com/mdmarinato/littleseed/actions/runs/50698335860), published in [ADV-emu 514a791](https://github.com/mdmarinato/adv-emu/commit/514a79195624ae7eb26b09397f94dcd10f38c67c). GitHub Pages serves the ADV-emu main branch. Changes here do not publish the site.
+
+The [live check](../.github/workflows/live.yml) verifies the four offline release files against their published manifest and the online simulator against [its own checksum](../simulator/hosted.sha256). Follow these steps to update the online build.
+
+1. Download `littleseed-simulator` from the selected passing CI run. Extract it and run `sha256sum -c simulator.sha256` in that directory.
+2. Publish the verified HTML as `littleseed/index.html` in ADV-emu. Compare the deployed page with that build before changing the pin.
+3. Copy the verified `simulator.sha256` to `simulator/hosted.sha256` here and update the two source links above. Keep the offline release manifest intact.
 
 ## Release package
 

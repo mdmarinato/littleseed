@@ -1,4 +1,4 @@
-# littleseed for M5Stack Cardputer ADV
+# littleseed firmware for M5Stack Cardputer ADV
 
 [![Build and tests](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml)
 [![Latest stable release](https://img.shields.io/github/v/release/mdmarinato/littleseed?label=version)](https://github.com/mdmarinato/littleseed/releases/latest)
@@ -56,12 +56,6 @@ Press **9**, then **M** to mute the drone. Press **M** again to bring it back. P
 | Learn the instrument | [Commands](docs/commands.md) · [104 scenes and sampling](docs/cardputer-library.md) · [Rhythm studies](docs/rhythm-studies.md) |
 | Save a mix | [Presets and sessions](docs/commands.md#presets-and-sessions) · [Compatibility](docs/install.md#session-compatibility) |
 | Follow development | [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [Verification](docs/qualification.md) |
-
-## Optional tools
-
-[Studio online](https://mdmarinato.github.io/adv-emu/littleseed/) · [Offline Studio](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/simulator.html) · [Demo projects](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/demos.zip) · [Studio manual](docs/studio.md) · [ADV-emu](docs/development.md#test-with-adv-emu)
-
-[![Hosted simulator](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml)
 
 ## Development
 

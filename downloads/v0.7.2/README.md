@@ -19,8 +19,6 @@ The 104 factory scenes matched the previous development build in host PCM tests.
 
 [Device checklist](https://github.com/mdmarinato/littleseed/blob/main/docs/roadmap.md) · [Software measurements](https://github.com/mdmarinato/littleseed/blob/main/docs/qualification.md) · [Command guide](https://github.com/mdmarinato/littleseed/blob/main/docs/commands.md)
 
-## Optional tools
+## Credits and source
 
-[Studio online](https://mdmarinato.github.io/adv-emu/littleseed/) · [Offline Studio](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/simulator.html) · [Demo projects](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/demos.zip) · [ADV-emu profile](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/flash-profile.zip)
-
-Studio smooths pattern changes and links the stereo limiter after pan. The flash profile supplies bootloader and partition files for emulation.
+Independent firmware by [mdmarinato](https://github.com/mdmarinato) for M5Stack Cardputer ADV. [Source for 0.7.2](https://github.com/mdmarinato/littleseed/tree/v0.7.2) · [MIT license](https://github.com/mdmarinato/littleseed/blob/v0.7.2/LICENSE) · [References and credits](https://github.com/mdmarinato/littleseed/blob/v0.7.2/docs/references.md)
