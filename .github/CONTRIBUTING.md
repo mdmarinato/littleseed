@@ -4,7 +4,19 @@
 
 For documentation changes, stage new files and run `python3 .github/check-references.py` and `git diff --cached --check` from the repository root.
 
-Start from `main`. Keep public text and code comments in English. For a bug report, include the version, browser or device, the shortest command sequence that triggers the problem and what you expected to hear or see. [Report a bug](https://github.com/mdmarinato/littleseed/issues/new?template=bug_report.md) · [Security and privacy](SECURITY.md)
+Keep public text and code comments in English. For a bug report, include the version, browser or device, the shortest command sequence that triggers the problem and what you expected to hear or see. [Report a bug](https://github.com/mdmarinato/littleseed/issues/new?template=bug_report.md) · [Security and privacy](SECURITY.md)
+
+## Start a development branch
+
+Use a clean checkout. Keep any work in progress on its own branch. Replace `feature/my-change` with a short name for the change.
+
+```sh
+git status --short
+git fetch origin main
+git switch --no-track -c feature/my-change origin/main
+```
+
+Follow the developer setup linked above. Use the repository's `.editorconfig` and keep formatting changes limited to the files you edit. Before opening a pull request, run the relevant tests and check the staged changes with `git diff --cached --check`.
 
 ## Changes
 
