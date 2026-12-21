@@ -8,8 +8,10 @@ If you cannot access the form, [request a private channel](https://github.com/md
 
 ## Protect your project
 
-[Check the SHA-256 digest](../docs/install.md#verify-the-files) before opening the offline simulator or installing firmware. If it differs, stop and download a fresh copy from the official release.
+[Check the SHA-256 digest](../docs/install.md#verify-the-files) before installing firmware. Match the digest to the exact file name and release tag. If it differs, stop and download a fresh copy from the official release.
 
-Browser slots stay in local storage. Device slots stay in Cardputer NVS. Clearing site data or erasing flash can remove saved sessions. Exported projects include the mix and keyboard shortcuts. Review bindings before using a shared project and keep credentials out of commands. Grant MIDI input access only when you plan to use a controller.
+Back up your sessions before updating. Erasing flash can remove Cardputer NVS slots. Avoid sharing full flash dumps or serial logs that contain private commands.
+
+Clearing browser storage can remove local slots. Exported projects include the mix and keyboard shortcuts. Review bindings before using a shared project and keep credentials out of commands. Grant MIDI input access only when you plan to use a controller.
 
 [Latest release](https://github.com/mdmarinato/littleseed/releases/latest) · [Report an ordinary bug](https://github.com/mdmarinato/littleseed/issues/new?template=bug_report.md) · [Contributing](CONTRIBUTING.md)
