@@ -188,6 +188,8 @@ Open `build/simulator.html` locally in Chrome or Chromium. The second command co
 
 ## Hosted simulator
 
+[![Hosted simulator](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/live.yml)
+
 [Studio online](https://mdmarinato.github.io/adv-emu/littleseed/) runs the bundle from [CI run 50698335860](https://github.com/mdmarinato/littleseed/actions/runs/50698335860), published in [ADV-emu 514a791](https://github.com/mdmarinato/adv-emu/commit/514a79195624ae7eb26b09397f94dcd10f38c67c). GitHub Pages serves the ADV-emu main branch. Changes here do not publish the site.
 
 The [live check](../.github/workflows/live.yml) verifies the four offline release files against their published manifest and the online simulator against [its own checksum](../simulator/hosted.sha256). Follow these steps to update the online build.
