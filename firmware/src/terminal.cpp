@@ -2173,6 +2173,18 @@ Reply Terminal::submitLine(const char* line) {
         applyRouting(actions[0]);
         return Reply::Updated;
     }
+    // A single performance edit targets the currently sounding part, not
+    // the staged arrangement. It does not consume a slot in the bar queue.
+    const auto& first = actions[0];
+    const bool liveNumbered = count == 1 && running_ && first.kind == Kind::Numbered &&
+                              !atBar && first.trackOp != TrackOp::Delete;
+    if (liveNumbered && first.trackOp != TrackOp::Step) {
+        const auto slot = numberedSlot(tracks_, first);
+        if (slot != slotCount && editNumbered(tracks_, first, sessionPattern_, grooves_, true)) {
+            syncControls(slot);
+            return Reply::Updated;
+        }
+    }
     if (count > queueCapacity - queued_) return Reply::QueueFull;
 
     Track staged[slotCount];
@@ -2217,11 +2229,14 @@ Reply Terminal::submitLine(const char* line) {
     }
     if (needsKick && !staged[Kick].enabled) return Reply::NeedsKick;
 
-    if (count == 1 && running_ && actions[0].kind == Kind::Numbered && !atBar &&
-        numberedSlot(tracks_, actions[0]) != slotCount && actions[0].trackOp != TrackOp::Delete) {
-        editNumbered(tracks_, actions[0], sessionPattern_, grooves_, true);
-        syncControls(numberedSlot(tracks_, actions[0]));
-        return Reply::Updated;
+    // A step was validated against the staged pattern. If a bar change is
+    // pending, apply it after that change rather than edit the old pattern.
+    if (liveNumbered && first.trackOp == TrackOp::Step && !queueAtBar_) {
+        const auto slot = numberedSlot(tracks_, first);
+        if (slot != slotCount && editNumbered(tracks_, first, sessionPattern_, grooves_, true)) {
+            syncControls(slot);
+            return Reply::Updated;
+        }
     }
     for (unsigned i = 0; i < count; ++i) queue_[queued_++] = actions[i];
     queueAtBar_ |= atBar;

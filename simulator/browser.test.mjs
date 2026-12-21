@@ -303,6 +303,19 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   const sendMidi = (...data) => page.evaluate(data => window.controller.port.onmidimessage({data}), data);
   await sendMidi(144,36,100);
   await notice('Pattern playing');
+  await page.waitForFunction(() => window.readPeak?.() > 0.01);
+  const damaged = JSON.parse(project);
+  const bytes = Buffer.from(damaged.current, 'base64');
+  bytes[bytes.length - 1] ^= 1;
+  damaged.current = bytes.toString('base64');
+  await page.setInputFiles('#project-file', {
+    name: 'damaged.seed', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(damaged))
+  });
+  await notice('Invalid session');
+  assert.equal(await page.locator('#pads button:enabled').count(), 2);
+  // Do not count the tail of a block that had already reached the worklet.
+  await page.waitForTimeout(700);
+  await page.waitForFunction(() => window.readPeak?.() > 0.01);
   const sent = Date.now();
   await sendMidi(178,7,64);
   await page.waitForFunction(() => document.querySelector('#volume').value === '50');

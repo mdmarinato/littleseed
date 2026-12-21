@@ -832,6 +832,96 @@ void studioSessions() {
     assert(engine.submit("drone1 load 2") == Reply::DroneStarted);
 }
 
+void liveEditsWithPendingArrangement() {
+    Terminal live(rate);
+    assert(live.submit("preset acid") == Reply::PresetStarted);
+    for (unsigned bpm = 141; bpm <= 148; ++bpm) {
+        const auto command = std::string("tempo ") + std::to_string(bpm);
+        assert(live.submit(command.c_str()) == Reply::QueuedBar);
+    }
+    assert(live.submit("kick1 level 23") == Reply::Updated);
+    assert(live.submit("kick1 mute") == Reply::Updated);
+    assert(live.submit("bass1 cutoff 19") == Reply::Updated);
+    assert(live.mixerStatus().channels[0].level == 23);
+    assert(live.mixerStatus().channels[0].performanceTarget == 0);
+    assert(live.controls(4).cutoff == 19);
+    assert(live.status().queued && live.status().bpm == 136);
+    assert(live.submit("tempo 151") == Reply::QueueFull);
+    assert(live.submit("kick1 level 45; tempo 151") == Reply::QueueFull);
+    assert(live.mixerStatus().channels[0].level == 23);
+    assert(render(live, 3 * rate) > 0.01f);
+    assert(!live.status().queued && live.status().bpm == 148);
+
+    Terminal edited(rate), reference(rate);
+    for (auto* engine : {&edited, &reference}) {
+        assert(engine->submit("groove1 set techno rolling seed 42; percussion1 808 groove1") == Reply::Started);
+        assert(engine->mixerStatus().channels[0].cycle == 12);
+        assert(engine->submit("percussion1 808 house1") == Reply::QueuedBar);
+    }
+    assert(edited.submit("percussion1 step 15") == Reply::QueuedBar);
+    assert(edited.mixerStatus().channels[0].cycle == 12);
+    render(edited, 3 * rate);
+    render(reference, 3 * rate);
+    const auto changed = edited.mixerStatus().channels[0];
+    const auto normal = reference.mixerStatus().channels[0];
+    assert(changed.cycle == 16 && !edited.status().queued);
+    assert(changed.stepsLow == (normal.stepsLow ^ (1u << 14)));
+    std::puts("Live edits: full structural queue leaves mixer responsive; step edits follow a pending pattern.");
+}
+
+void rejectedSessionKeepsLiveGroove() {
+    Terminal candidate(rate), untouched(rate), saved(rate);
+    seed::Session good;
+    seed::Hotkeys keys;
+    assert(saved.submit("preset acid") == Reply::PresetStarted);
+    assert(saved.submit("lock 4 3 cutoff 24") == Reply::Updated);
+    good.packKeys(keys);
+    assert(good.save(saved));
+
+    auto badChecksum = good;
+    badChecksum.bytes[badChecksum.size - 1] ^= 1;
+    auto truncated = good;
+    --truncated.size;
+    auto invalidLock = good;
+    // The sole v2 lock's cutoff value immediately precedes the checksum.
+    const unsigned end = invalidLock.size - 4;
+    assert(invalidLock.bytes[end - 1] == 24);
+    invalidLock.bytes[end - 1] = 255;
+    // Require validation to reject the semantic error even with a valid checksum.
+    uint32_t hash = 2166136261u;
+    for (unsigned i = 0; i < end; ++i) hash = (hash ^ invalidLock.bytes[i]) * 16777619u;
+    for (unsigned i = 0; i < 4; ++i) invalidLock.bytes[end + i] = hash >> (i * 8);
+
+    for (auto* engine : {&candidate, &untouched}) {
+        assert(engine->submit("preset acid") == Reply::PresetStarted);
+        assert(engine->submit("chords am f c g") == Reply::QueuedBar);
+    }
+    auto compare = [&](unsigned frames) {
+        float peak = 0;
+        for (unsigned i = 0; i < frames; ++i) {
+            const auto sample = candidate.sample();
+            assert(sample == untouched.sample());
+            if (std::abs(sample) > peak) peak = std::abs(sample);
+        }
+        assert(peak > 0.01f);
+    };
+    compare(512);
+    for (auto* damaged : {&badChecksum, &truncated, &invalidLock}) {
+        assert(!damaged->load(candidate));
+        assert(candidate.status().running && candidate.status().queued);
+    }
+    compare(3 * rate);  // Cross the bar boundary, including queued chord changes.
+    assert(!candidate.status().queued && candidate.status().chordCount == 4);
+    assert(candidate.status().bar == untouched.status().bar);
+
+    assert(good.load(candidate) && good.load(untouched));
+    assert(!candidate.status().running && render(candidate, 256) == 0);
+    assert(candidate.submit("play") == Reply::Resumed);
+    assert(untouched.submit("play") == Reply::Resumed);
+    compare(rate);
+    std::puts("Session recovery: three rejected loads left live PCM and queued chords unchanged; valid load resumed.");
+}
+
 void performanceStudio() {
     Terminal drums(rate);
     assert(drums.submit("tempo 120; kick1 909 house2") == Reply::Started);
@@ -1011,6 +1101,8 @@ int main() {
     numberedGrooves();
     fullLoadSession();
     studioSessions();
+    rejectedSessionKeepsLiveGroove();
+    liveEditsWithPendingArrangement();
     audibleControls();
     performanceStudio();
     liveEdits();

@@ -19,6 +19,8 @@ Type `help` on the Cardputer ADV and press a number. Try `help kick`, `help groo
 
 Studio shows the same groups for supported commands. Click an example to copy it, or type `help kick` and press **Tab** at the empty prompt. Speaker timing, native scenes and sample capture require the ADV application. For MIDI, see the [Studio guide](studio.md).
 
+Use the [live performance timing guide](live-performance.md) to choose between immediate mixer moves and next-bar changes.
+
 ## Cardputer performance tools
 
 Open [Library and performance commands](cardputer-library.md) for the 104 native scenes, all sixteen editable exercises, ORBIT, Timeline, sample capture and pad chains. Start with `genre A1`, `study D2` or `cross B4`. The browser uses [Library and ORBIT](rhythm-studies.md) and the three demo projects.
@@ -93,7 +95,7 @@ drone2 additive cosmic2
 
 Give each layer its own ID. Each sequenced instrument accepts IDs 1–8, with eight mixer channels shared across all sequenced tracks. Drones have two dedicated slots. Use `;` to group sequencer actions, as in `kick1 808 techno4; kick2 sub techno4`. Both `;` and `&&` work for numbered and legacy sequencer actions, including a mix of the two. Submit drone commands on their own lines.
 
-The queue holds eight actions, including those already pending. If a batch exceeds the space left, the terminal rejects the whole batch with `Queue full. Try after the next bar`. Previously queued actions stay in place.
+The queue holds eight actions, including those already pending. A single live control such as `kick1 level 35` on an existing track does not need a queue slot. If a batch exceeds the space left, the terminal rejects the whole batch with `Queue full. Try after the next bar`. Previously queued actions stay in place.
 
 ## Tracks and transport
 
