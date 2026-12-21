@@ -32,7 +32,7 @@ mix
 
 Press **9**, then **M** to mute the drone. Press **M** again to bring it back. Press **Backspace** to return to the prompt.
 
-**Choose a slot you can overwrite.** Use `save 1` through `save 4` before loading another mix. To recall slot 1, type `load 1`, then `play`. [Local slots](docs/commands.md#presets-and-sessions) do not sync between the Cardputer and the browser.
+**Choose a slot you can overwrite.** Pick one of the four local slots (1–4) before loading another mix. For example, `save 1` replaces the contents of slot 1. To recall that mix, type `load 1`, then `play`. [Local slots](docs/commands.md#presets-and-sessions) do not sync between the Cardputer and the browser.
 
 ## Cardputer controls
 
