@@ -30,4 +30,6 @@ Keep download links on the published release. Update the [online checksum](../do
 
 1. Select a passing [CI run](workflows/ci.yml) for the exact tagged commit. Use the [packaging workflow](workflows/release.yml) with that run ID and the existing draft release tag.
 2. Verify all [release assets](../docs/development.md#release-package). Keep the release notes and SHA-256 manifest together under `downloads/vX.Y.Z/`.
-3. When publishing, update the README, [installation guide](../docs/install.md), changelog and [hardware status](../docs/roadmap.md). Sync the [hosted simulator](../docs/development.md#hosted-simulator) with the tested HTML and confirm the [public file check](workflows/live.yml) passes.
+3. Lead the README and release notes with the firmware, checksum, backup and device instructions. Link to the matching source tag, [credits](../docs/references.md) and [licenses](../docs/licenses.md). Check dependency versions against CI.
+4. Review the [device screenshots](../docs/screens/), [installation guide](../docs/install.md), changelog and [hardware status](../docs/roadmap.md). Replace screenshots when the controls change. Document optional tools in the technical guides.
+5. Confirm that the [public file check](workflows/live.yml) passes for both the release assets and the independently published page.

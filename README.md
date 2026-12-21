@@ -59,7 +59,7 @@ Press **9**, then **M** to mute the drone. Press **M** again to bring it back. P
 
 ## Development
 
-Run `make setup` once, `make test` for native changes and `make check` for the complete software suite.
+Start a [development branch](.github/CONTRIBUTING.md#start-a-development-branch). Run `make setup` once, `make test` for native changes and `make check` for the complete software suite.
 
 [Build and test](docs/development.md) · [Source layout](docs/development.md#repository-layout) · [Release files](downloads/README.md)
 
