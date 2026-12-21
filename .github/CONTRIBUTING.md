@@ -26,7 +26,7 @@ Follow the developer setup linked above. Use the repository's `.editorconfig` an
 
 ## Releases
 
-Keep download links and hosted checks on the published version during development.
+Keep download links on the published release. Update the [online checksum](../docs/development.md#hosted-simulator) only when the hosted Studio changes.
 
 1. Select a passing [CI run](workflows/ci.yml) for the exact tagged commit. Use the [packaging workflow](workflows/release.yml) with that run ID and the existing draft release tag.
 2. Verify all [release assets](../docs/development.md#release-package). Keep the release notes and SHA-256 manifest together under `downloads/vX.Y.Z/`.

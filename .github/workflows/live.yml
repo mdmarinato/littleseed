@@ -33,5 +33,9 @@ jobs:
             curl -fsSL --retry 3 --max-time 45 "$base/$file" -o "$file"
           done
           sha256sum -c "$RUNNER_TEMP/manifest"
-          curl -fsSL --retry 3 --max-time 45 'https://mdmarinato.github.io/adv-emu/littleseed/' -o hosted.html
-          cmp simulator.html hosted.html
+      - name: Verify the separately published Studio build
+        run: |
+          mkdir -p "$RUNNER_TEMP/hosted"
+          cd "$RUNNER_TEMP/hosted"
+          curl -fsSL --retry 3 --max-time 45 'https://mdmarinato.github.io/adv-emu/littleseed/' -o simulator.html
+          sha256sum -c "$GITHUB_WORKSPACE/simulator/hosted.sha256"
