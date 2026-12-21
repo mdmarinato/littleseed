@@ -11,7 +11,7 @@ The [firmware build](../.github/workflows/ci.yml) pins these upstream components
 | Arduino core for ESP32 | [Espressif 3.3.10](https://github.com/espressif/arduino-esp32/tree/3.3.10) | [LGPL 2.1](https://github.com/espressif/arduino-esp32/blob/3.3.10/LICENSE.md) |
 | M5GFX | [M5Stack 0.2.21](https://github.com/m5stack/M5GFX/tree/0.2.21) | [MIT](https://github.com/m5stack/M5GFX/blob/0.2.21/LICENSE) |
 | M5Unified | [M5Stack 0.2.11](https://github.com/m5stack/M5Unified/tree/0.2.11) | [MIT](https://github.com/m5stack/M5Unified/blob/0.2.11/LICENSE) |
-| M5Cardputer | [M5Stack 1.2.0](https://github.com/m5stack/M5Cardputer/tree/1.2.0) | This tag has no top-level license file. Check upstream terms before redistribution. |
+| M5Cardputer | [M5Stack 1.2.0](https://github.com/m5stack/M5Cardputer/tree/1.2.0) | MIT in the [device header](https://github.com/m5stack/M5Cardputer/blob/1.2.0/src/M5Cardputer.h) and [implementation](https://github.com/m5stack/M5Cardputer/blob/1.2.0/src/M5Cardputer.cpp) |
 
 ## Studio
 
