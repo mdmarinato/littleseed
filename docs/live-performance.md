@@ -9,7 +9,7 @@ Use one numbered target for a live gesture: `kick1 level 35`, `bass1 cutoff 52`,
 | Command family | When it applies | Performance rule |
 | --- | --- | --- |
 | `play`, `pause`, `stop` | On command; Fn+Space toggles pause/play, G0 stops on the ADV. | Pause holds the groove. Stop rewinds and keeps tracks. Legacy `stop()` clears tracks; do not use as a mute. |
-| Numbered `level`, `send`, `cutoff`, `drive`, `tremolo` | A single command changes the current track without waiting for the arrangement queue. | 0–100. The value may update before the effect is audible: a silent track, existing envelope or step lock still matters. |
+| Numbered `level`, `send`, `cutoff`, `drive`, `tremolo` | A single command changes the current track without waiting for the arrangement queue. | 0–100. Level, Send and Cutoff also take `up N` / `down N`, where N is 1–100 points, clamped at the endpoints. The value may update before the effect is audible: a silent track, existing envelope or step lock still matters. |
 | Numbered `mute`, `unmute`, `solo`, `unsolo` | Single live commands; optional mute fades take 1–300 s. | Mute does not stop rhythm. Solo combines tracks but does not cancel mutes. |
 | Numbered `pause`, `play`, `stop` | Current track, separately from master transport. | Hold, resume or rewind one part. Do not substitute `del`: it frees a channel and removes settings. |
 | Numbered `sound`, `tune`, `attack`, `decay`, `tone`, `resonance`, `accent`, `slide` | Control changes now; listen for the next hit or the corresponding synth event. | Load an engine without relaunching an existing pattern. Tune centers at 50. Accent and slide require a voice or step that uses them. |
@@ -26,7 +26,7 @@ Use one numbered target for a live gesture: `kick1 level 35`, `bass1 cutoff 52`,
 
 ## A short live pass
 
-Start with `preset acid`. Over the groove, enter `kick1 level 65`, `bass1 cutoff 42`, `bass1 send 22`, then `drone1 additive cosmic1` and `drone1 level 25`. Queue `tempo 140; chords am f c g`, then move `bass1 cutoff 58` while the change waits. Pause only the bass with `bass1 pause`; return with `bass1 play`. Use `mix` and Backspace to check routing without breaking playback.
+Start with `preset acid`. Over the groove, enter `kick1 level 65`, `bass1 cutoff 42`, `bass1 send 22`, then `drone1 additive cosmic1` and `drone1 level 25`. Queue `tempo 140; chords am f c g`, then move `bass1 cutoff up 5` while the change waits. For repeatable keyboard moves, bind `bind fn 4 bass1 cutoff up 5` and `bind fn 5 bass1 cutoff down 5` as a pair. Fn+4/5 fills the prompt; Fn+Ctrl+4/5 executes directly. The same commands also work at the prompt. Pause only the bass with `bass1 pause`; return with `bass1 play`. Use `mix` and Backspace to check routing without breaking playback.
 
 ## Software measurements
 

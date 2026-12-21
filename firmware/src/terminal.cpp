@@ -568,6 +568,8 @@ bool completeCommand(char (&line)[lineCapacity]) {
                     Input sound(name);
                     if (Terminal::readTrackSound(sound, layer) != Terminal::Inherit) offer(name);
                 }
+            } else if (fields == 2 && (track.word("level") || track.word("send") || track.word("cutoff"))) {
+                offer("up"); offer("down");
             } else if (fields == 2 && Terminal::readTrackSound(track, layer) != Terminal::Inherit) {
                 for (const auto& pattern : numberedPatterns) offer(pattern.name);
                 for (auto name : grooveNames) offer(name);
@@ -1016,6 +1018,14 @@ Terminal::Pattern Terminal::readNumberedPattern(Input& input) {
     return Default;
 }
 
+enum PercentMove : unsigned { AbsolutePercent, RaisePercent, LowerPercent };
+
+static unsigned movePercent(unsigned amount, unsigned move, int current) {
+    if (move == AbsolutePercent) return amount;
+    const int next = current + (move == RaisePercent ? static_cast<int>(amount) : -static_cast<int>(amount));
+    return next < 0 ? 0 : next > 100 ? 100 : static_cast<unsigned>(next);
+}
+
 bool Terminal::parseNumbered(Input& input, Action& action) {
     struct Edit { const char* name; TrackOp op; };
     constexpr Edit edits[] = {
@@ -1040,7 +1050,12 @@ bool Terminal::parseNumbered(Input& input, Action& action) {
             return (action.layer == Bass || (edit.op == TrackOp::Resonance && action.layer > Bass))
                    && input.number(action.first, 100) && input.atCommandEnd();
         }
-        if ((edit.op >= TrackOp::Tune && edit.op <= TrackOp::Tone) || edit.op == TrackOp::Level || edit.op == TrackOp::Send || edit.op == TrackOp::Cutoff ||
+        if (edit.op == TrackOp::Level || edit.op == TrackOp::Send || edit.op == TrackOp::Cutoff) {
+            action.second = input.word("up") ? RaisePercent : input.word("down") ? LowerPercent : AbsolutePercent;
+            return input.number(action.first, 100) && (action.second == AbsolutePercent || action.first) &&
+                   input.atCommandEnd();
+        }
+        if ((edit.op >= TrackOp::Tune && edit.op <= TrackOp::Tone) ||
             edit.op == TrackOp::Drive || edit.op == TrackOp::Tremolo) {
             return input.number(action.first, 100) && input.atCommandEnd();
         }
@@ -1195,9 +1210,12 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
             break;
     }
     if (!apply) return true;
-    if (action.trackOp == TrackOp::Level) channels_[track.channel - 1].level = action.first * 0.01f;
-    else if (action.trackOp == TrackOp::Send) channels_[track.channel - 1].send = action.first * 0.01f;
-    else if (action.trackOp == TrackOp::Mute || action.trackOp == TrackOp::Unmute) {
+    if (action.trackOp == TrackOp::Level || action.trackOp == TrackOp::Send) {
+        auto& channel = channels_[track.channel - 1];
+        float& value = action.trackOp == TrackOp::Level ? channel.level : channel.send;
+        const int current = action.second == AbsolutePercent ? 0 : static_cast<int>(value * 100 + 0.5f);
+        value = movePercent(action.first, action.second, current) * 0.01f;
+    } else if (action.trackOp == TrackOp::Mute || action.trackOp == TrackOp::Unmute) {
         Action cue;
         cue.kind = action.trackOp == TrackOp::Mute ? (action.attack ? Kind::FadeOut : Kind::Mute) : Kind::Return;
         cue.attack = action.attack;
@@ -1205,7 +1223,7 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
         applyPerformance(cue);
     } else {
         EffectEdit effect;
-        if (action.trackOp == TrackOp::Cutoff) effect.cutoff = action.first;
+        if (action.trackOp == TrackOp::Cutoff) effect.cutoff = movePercent(action.first, action.second, effects_[slot].target);
         if (action.trackOp == TrackOp::Drive) effect.drive = action.first;
         if (action.trackOp == TrackOp::Tremolo) effect.tremolo = action.first;
         editEffects(slot, effect);

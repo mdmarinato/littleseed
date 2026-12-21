@@ -2,9 +2,9 @@
 
 [Install and verify](docs/install.md) · [Roadmap](docs/roadmap.md)
 
-## Unreleased
+## 0.8.2-rc (unpublished)
 
-- **Live mixer:** a single performance control on an existing numbered track no longer needs space in the arrangement queue. A step edit follows a pending pattern instead of silently editing the old cycle.
+- **Live mixer:** a single performance control on an existing numbered track no longer needs space in the arrangement queue. A step edit follows a pending pattern instead of silently editing the old cycle. Level, Send and Cutoff support relative up/down moves and tab completion.
 - **Recovery:** test damaged session rejection during live playback, including corrupt checksums, truncated saves and invalid parameters.
 - **Startup:** ease the leaf animation and reveal “it's just a littleseed” and “by mdmarinato” without extending startup or changing the skip gesture.
 - **Verification:** add a controlled ADV-emu cold-boot probe and a [live command timing guide](docs/live-performance.md).

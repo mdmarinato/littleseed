@@ -19,6 +19,30 @@ test('WebAssembly renders the terminal transport and validates chains', async t 
     const { instance, module } = await WebAssembly.instantiate(wasm);
     await t.test('64 patterns survive recall and invalid projects fail safely', () => checkProjectCapacity(module));
     await t.test('Stereo effects respect the limiter at four rates', () => checkStereo(module));
+    await t.test('relative live moves match absolute levels and preserve the next-bar queue', () => {
+      const relative = new SeedEngine(module, 48000);
+      const absolute = new SeedEngine(module, 48000);
+      for (const engine of [relative, absolute]) {
+        assert.equal(engine.command('preset acid'), 'Preset playing');
+        assert.equal(engine.command('bass1 cutoff 44'), 'Session updated');
+        for (let i = 0; i < 8; ++i) assert.equal(engine.command('tempo 140'), 'Queued for next bar');
+      }
+      for (const [move, fixed] of [
+        ['kick1 level down 15', 'kick1 level 85'],
+        ['kick1 send up 20', 'kick1 send 20'],
+        ['bass1 cutoff up 10', 'bass1 cutoff 54']
+      ]) {
+        assert.equal(relative.command(move), 'Session updated');
+        assert.equal(absolute.command(fixed), 'Session updated');
+      }
+      assert.equal(relative.bpm(), 136);
+      for (let i = 0; i < 750; ++i) {
+        relative.render(); absolute.render();
+        assert.deepEqual(relative.left, absolute.left);
+        assert.deepEqual(relative.right, absolute.right);
+      }
+      assert.equal(relative.bpm(), 140);
+    });
     await t.test('Orbit folds repeated gates and preserves high step bits', () => {
       assert.equal(rhythmLength({cycle:64,stepsLow:0x11111111,stepsHigh:0x11111111}),4);
       assert.equal(rhythmLength({cycle:64,stepsLow:0,stepsHigh:0x80000000}),64);

@@ -102,7 +102,7 @@ The queue holds eight actions, including those already pending. A single live co
 | Command | Result |
 | --- | --- |
 | `kick2 sub techno4` | Create Kick 2 or update its engine and pattern. |
-| `kick2 level 35` | Set the level of Kick 2 to 35%. |
+| `kick2 level 35` | Set the level of Kick 2 to 35%. Try `kick2 level up 5` or `kick2 level down 5` for a relative move. |
 | `kick2 mute` / `kick2 unmute` | Silence or restore output while the pattern advances. Sequenced tracks also accept fades such as `kick2 mute 2s` (1–300 seconds). |
 | `kick2 pause` / `kick2 play` | Hold or resume the track. |
 | `kick2 stop` | Stop and rewind the track. Use `kick2 play` to start it again. |
@@ -186,8 +186,8 @@ A new drone stays silent while it waits for pitch. On the ADV, use `clear` to le
 | `tempo 140` | Set a tempo between 40 and 240 BPM. |
 | `vol 80` | Set the master level to 80%. For relative changes, use `vol up 3` or `vol down 5`. |
 | `clip hard` / `clip soft` | Select hard or soft clipping on the master output. |
-| `kick1 send 20` | Set the sequencer track's send to the shared delay, from 0 to 100. |
-| `kick1 cutoff 45` | Adjust the track's cutoff, from 0 to 100. |
+| `kick1 send 20` | Set the sequencer track's send to the shared delay, from 0 to 100. Also accepts `up` or `down`. |
+| `kick1 cutoff 45` | Adjust the track's cutoff, from 0 to 100. Relative moves start from the current cutoff target. |
 | `kick1 drive 20` / `kick1 tremolo 15` | Adjust the track's drive or tremolo, from 0 to 100. |
 | `binds` | List the current shortcuts. |
 | `bind fn + vol up 3` | Set the volume-up shortcut. The `+` selects the `=` key. Use `bind fn + kick2 play` to bind a track action. |

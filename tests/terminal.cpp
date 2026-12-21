@@ -849,6 +849,22 @@ void liveEditsWithPendingArrangement() {
     assert(live.submit("tempo 151") == Reply::QueueFull);
     assert(live.submit("kick1 level 45; tempo 151") == Reply::QueueFull);
     assert(live.mixerStatus().channels[0].level == 23);
+    seed::Hotkeys keys;
+    assert(std::string(keys.configure("bind fn 4 kick1 level up 5")) == "Hotkey saved");
+    const auto fader = keys.match(seed::Hotkeys::Function | seed::Hotkeys::Control, '4');
+    assert(fader.execute && fader.command);
+    assert(live.submit(fader.command) == Reply::Updated);
+    assert(live.mixerStatus().channels[0].level == 28);
+    assert(live.submit("kick1 level down 40") == Reply::Updated);
+    assert(live.mixerStatus().channels[0].level == 0);
+    assert(live.submit("kick1 level up 101") == Reply::LayerArguments);
+    assert(live.submit("kick1 level down 0") == Reply::LayerArguments);
+    assert(live.submit("kick1 send 90") == Reply::Updated);
+    assert(live.submit("kick1 send up 15") == Reply::Updated);
+    assert(live.mixerStatus().channels[0].send == 100);
+    assert(live.submit("bass1 cutoff down 5") == Reply::Updated);
+    assert(live.controls(4).cutoff == 14 && live.status().queued);
+    assert(live.submit("kick1 level 45") == Reply::Updated);
     assert(render(live, 3 * rate) > 0.01f);
     assert(!live.status().queued && live.status().bpm == 148);
 
@@ -1018,6 +1034,8 @@ void completion() {
         assert(seed::completeCommand(line) == !expected.empty());
         assert(line == (expected.empty() ? input : expected));
     };
+    check("bass1 cutoff d", "bass1 cutoff down ");
+    check("kick1 mute; bass1 send u", "kick1 mute; bass1 send up ");
     check("aud", "audio ");
     check("audio re", "audio reset ");
     check("help aud", "help audio ");

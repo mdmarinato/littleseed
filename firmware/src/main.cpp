@@ -364,7 +364,7 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
         if (emulated) { canvas.print("Speaker timing needs a physical ADV"); return; }
         seed::AudioStats stats;
         xQueuePeek(audioReports, &stats, 0);
-        canvas.print("Audio  0.7.2  /  ");
+        canvas.print("Audio 0.8.2-rc / ");
         const unsigned id = state.visual.current;
         if (id == seed::noScene) canvas.print("22050 Hz");
         else for (const auto& bank : seed::collections) {

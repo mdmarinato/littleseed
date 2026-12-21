@@ -41,7 +41,7 @@ inline constexpr HelpCard cards[] = {
     {Sound, "patch 4 osc 2", "Use the stock engine (0), sine (1), saw (2), pulse (3), triangle (4) or noise (5)."},
     {Sound, "patch 4 blend 30", "Blend in oscillator two from 0 to 100. Try detune, width or fm."},
     {Sound, "patch 4 mode 1", "Filter modes are legacy (0), low (1), high (2) and band (3)."},
-    {Sound, "kick1 cutoff 45", "Set cutoff from 0 to 100. Drive and tremolo use the same range."},
+    {Sound, "kick1 cutoff 45", "Set cutoff from 0 to 100. Try kick1 cutoff down 5 while playing."},
 #ifndef __wasm__
     {Sound, "sample capture", "Record 8192 output samples. Use sample builtin to restore the vowel."},
     {Sound, "patch 5 osc 6", "Choose grains (6) or slices (7). Try map 5 position 8 76."},
@@ -66,7 +66,7 @@ inline constexpr HelpCard cards[] = {
     {Rhythm, "key(f#,minor)", "Set a major or minor key. Use key(off) to restore original pitches."},
     {Rhythm, "transpose(-12)", "Set an absolute pitch shift from -24 to +24 semitones."},
     {Mix, "mix", "Inspect levels, sends and playback states for tracks and drones."},
-    {Mix, "kick1 level 35", "Set a track level from 0 to 100. Use kick1 send 20 for delay."},
+    {Mix, "kick1 level 35", "Set level from 0 to 100. Try kick1 level up 5 or kick1 send down 5."},
     {Mix, "kick1 mute", "Mute while the rhythm advances. Use kick1 unmute to restore."},
     {Mix, "kick1 solo", "Isolate tracks together. Use kick1 unsolo to release one."},
     {Mix, "vol 80", "Set the master from 0 to 100. Try vol up 3 or vol down 5."},
