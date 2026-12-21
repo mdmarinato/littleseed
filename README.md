@@ -30,7 +30,9 @@ drone1 additive cosmic1
 mix
 ```
 
-Press **9**, then **M** to mute the drone. Press **M** again to bring it back. Press **Backspace** to return to the prompt. Type `save 1` to overwrite local slot 1 before loading another mix. Use `load 1`, then `play` to recall it.
+Press **9**, then **M** to mute the drone. Press **M** again to bring it back. Press **Backspace** to return to the prompt.
+
+**Choose a slot you can overwrite.** Use `save 1` through `save 4` before loading another mix. To recall slot 1, type `load 1`, then `play`. [Local slots](docs/commands.md#presets-and-sessions) do not sync between the Cardputer and the browser.
 
 ## Cardputer controls
 
