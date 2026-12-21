@@ -20,6 +20,29 @@ Session save(Terminal& engine) {
     assert(out.save(engine));
     return out;
 }
+struct SplashCanvas {
+    const char* lines[3]{};
+    int x = 0, y = 0, size = 0, bottom = 0;
+    unsigned labels = 0;
+    void fillScreen(unsigned) {}
+    void drawFastHLine(int, int, int, unsigned) {}
+    void fillCircle(int, int, int, unsigned) {}
+    void fillRect(int, int, int, int, unsigned) {}
+    void fillTriangle(int, int, int, int, int, int, unsigned) {}
+    void drawLine(int, int, int, int, unsigned) {}
+    void setTextColor(unsigned) {}
+    void setTextSize(int value) { size = value; }
+    void setCursor(int left, int top) { x = left; y = top; }
+    void print(const char* text) {
+        assert(labels < 3 && size > 0);
+        // The default LCD bitmap font advances 6x8 pixels at 1×.
+        assert(x >= 0 && x + static_cast<int>(std::strlen(text)) * 6 * size <= 240);
+        assert(y >= bottom && y + 8 * size <= 135);
+        bottom = y + 8 * size;
+        lines[labels++] = text;
+    }
+};
+
 void startup() {
     Splash boot;
     constexpr uint32_t start = UINT32_MAX - 200;
@@ -31,6 +54,14 @@ void startup() {
     assert(boot.advance(start + 959, false) == Splash::hold);
     assert(boot.advance(start + 960, false) == Splash::finished);
     assert(boot.advance(start, false) == Splash::finished);
+    for (int frame = 0; frame <= 12; ++frame) {
+        SplashCanvas canvas;
+        Splash::draw(canvas, frame);
+        assert(canvas.labels == (frame < 7 ? 1u : frame < 9 ? 2u : 3u));
+        assert(!std::strcmp(canvas.lines[0], "littleseed"));
+        if (frame >= 7) assert(!std::strcmp(canvas.lines[1], "it's just a littleseed"));
+        if (frame >= 9) assert(!std::strcmp(canvas.lines[2], "by mdmarinato"));
+    }
     for (unsigned ms : {0u, 160u, 700u}) {
         Splash skipped;
         if (ms) skipped.advance(0, false);

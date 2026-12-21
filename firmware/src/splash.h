@@ -26,8 +26,10 @@ public:
 
     template<class Canvas>
     static void draw(Canvas& c, int frame) {
-        constexpr int x = 56, ground = 112;
-        const int y = ground - (frame < 5 ? frame * 7 : 35);
+        constexpr int x = 52, ground = 112, copyX = 104;
+        // Ease the stem into its final position using the same frame budget.
+        constexpr uint8_t rise[] = {0, 3, 8, 15, 23, 29, 33, 35, 35, 35, 35, 35, 35};
+        const int y = ground - rise[frame];
         c.fillScreen(0);
         c.drawFastHLine(x - 40, ground, 81, 0x3963);
         c.fillCircle(x, ground + 3, 4, 0xe6ad);
@@ -63,12 +65,18 @@ public:
 
         c.setTextColor(0xf7de);
         c.setTextSize(2);
-        c.setCursor(107, 50);
+        c.setCursor(copyX, 46);
         c.print("littleseed");
         c.setTextSize(1);
         if (frame >= 7) {
-            c.setTextColor(0xe6ad);
-            c.setCursor(127, 76);
+            c.setTextColor(0xa78e);
+            c.setCursor(copyX, 69);
+            c.print("it's just a littleseed");
+        }
+        if (frame >= 9) {
+            c.drawFastHLine(copyX, 84, 18, 0x3963);
+            c.setTextColor(0xa514);
+            c.setCursor(copyX, 91);
             c.print("by mdmarinato");
         }
     }
