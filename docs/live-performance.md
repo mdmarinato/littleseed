@@ -28,6 +28,12 @@ Use one numbered target for a live gesture: `kick1 level 35`, `bass1 cutoff 52`,
 
 Start with `preset acid`. Over the groove, enter `kick1 level 65`, `bass1 cutoff 42`, `bass1 send 22`, then `drone1 additive cosmic1` and `drone1 level 25`. Queue `tempo 140; chords am f c g`, then move `bass1 cutoff 58` while the change waits. Pause only the bass with `bass1 pause`; return with `bass1 play`. Use `mix` and Backspace to check routing without breaking playback.
 
+## Software measurements
+
+Run `make benchmark-live` to time 300,000 single fader commands on an existing kick while six tempo changes wait. For a baseline, copy `tools/benchmark-live-command.cpp` to the equivalent `tools/` directory of a separate `8658abb` checkout and compile it with C++17, `-O2` and the five shared engine sources from its Makefile. On one pinned x86-64 host CPU, six alternating runs per revision gave median **0.784 → 0.316 µs per command** (about **60% less command CPU time**). All commands were accepted in this benchmark. The full-queue case is a separate regression test.
+
+Six alternating [scene benchmark](development.md#native-library) rounds matched frame counts and mono PCM fingerprints for all 104 scenes against the same base. Render medians were 2.8440 s and 2.9059 s. This does **not** establish a rendering speedup or the ESP32-S3 speaker margin; only the command path showed a measured host gain.
+
 ## Next optimization gate
 
 1. Measure frozen baselines on both speaker and headphones. Record `audio reset`, service max and p99, command/render/snapshot time, minimum internal heap and rejected/empty/underrun counts. Inspect a dense mix and an ordinary Acid Bloom groove before deciding what to optimize.

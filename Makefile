@@ -77,3 +77,12 @@ benchmark: build/benchmark
 
 build/benchmark: Makefile tools/benchmark.cpp firmware/src/library.h build/factory_data.h $(CORE)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSEED_TEST_TABLE -Ibuild tools/benchmark.cpp $(ENGINE) $(LDFLAGS) -o $@
+
+
+.PHONY: benchmark-live
+benchmark-live: build/benchmark-live
+	./build/benchmark-live
+
+build/benchmark-live: tools/benchmark-live-command.cpp $(CORE)
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG tools/benchmark-live-command.cpp $(ENGINE) $(LDFLAGS) -o $@
