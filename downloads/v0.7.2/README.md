@@ -1,8 +1,10 @@
 # littleseed 0.7.2 for M5Stack Cardputer ADV
 
-**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/littleseed.bin)** · Stable 0.7.2 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/SHA256SUMS.txt) · [Verify and install with M5Launcher](https://github.com/mdmarinato/littleseed/blob/main/docs/install.md)
+**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/littleseed.bin)** · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/SHA256SUMS.txt)
 
-Back up your projects and verify `littleseed.bin` against SHA256SUMS.txt. In M5Launcher, open **WUI → Menu → OTA**, select the application image and press **Start Update**. Start at low volume.
+This is an archived release for Cardputer ADV. For a new installation, use the [current stable release](https://github.com/mdmarinato/littleseed/releases/latest). To install exactly 0.7.2, use the firmware and checksum linked above.
+
+Back up your projects and verify `littleseed.bin` against SHA256SUMS.txt. In M5Launcher, open **WUI → Menu → OTA**, select only the verified `littleseed.bin` application and press **Start Update**. Start at low volume.
 
 ## Try the controls
 
@@ -17,7 +19,7 @@ The engine renders ahead and skips silent filter tails.
 
 The 104 factory scenes matched the previous development build in host PCM tests. Earlier dense mixes missed deadlines on a physical ADV. The revised speaker path still needs a board retest. Run `audio reset` during playback and check Late, Empty, Underruns and Rejected.
 
-[Device checklist](https://github.com/mdmarinato/littleseed/blob/main/docs/roadmap.md) · [Software measurements](https://github.com/mdmarinato/littleseed/blob/main/docs/qualification.md) · [Command guide](https://github.com/mdmarinato/littleseed/blob/main/docs/commands.md)
+[Current device checklist](https://github.com/mdmarinato/littleseed/blob/main/docs/roadmap.md) · [0.7.2 software measurements](https://github.com/mdmarinato/littleseed/blob/v0.8.5/docs/qualification.md#playback-comparison) · [Command guide](https://github.com/mdmarinato/littleseed/blob/v0.7.2/docs/commands.md)
 
 ## Credits and source
 
