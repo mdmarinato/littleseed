@@ -1,11 +1,12 @@
 # Little Seed · 0.8.5 release checkpoint
 
-The 0.8.5 source promotes the consolidated RC5, with the diagnostic version label updated and no further audio changes. The older public app remains the download target until a verified 0.8.5 release exists. The PR and main CI results for this source, not the RC5 ZIP, determine the release artifacts.
+[0.8.5](downloads/v0.8.5/README.md) promotes RC5 with an updated diagnostic version label and no further audio changes. [PR #32](https://github.com/mdmarinato/littleseed/pull/32) merged at `f2ac66c`. [Main CI](https://github.com/mdmarinato/littleseed/actions/runs/50952980084) supplied the assets for the [release workflow](https://github.com/mdmarinato/littleseed/actions/runs/50954356085). All four assets passed [SHA-256 verification](downloads/v0.8.5/SHA256SUMS.txt).
 
-1. Integrate via PR #32 without rewriting the RC3/RC5 refs.
-2. Use the successful main CI run at the intended tag, create a draft, and run [Package Launcher release](.github/workflows/release.yml).
-3. Verify the four downloadable files against the generated manifest, then set the draft to Latest. Update the download index and stable guides using those exact published assets and checksums.
-4. Keep device and emulator results separate. No physical RC5/0.8.5 passes are inferred from RC3 user tests.
+Keep device and emulator results separate. Physical checks on RC3 do not qualify RC5 or 0.8.5. See the [board checklist](docs/roadmap.md#device-validation).
+
+## Prompt de retomada
+
+> Retome o Little Seed pela `main` atual e compare com a tag `v0.8.5`. Confira a release e os hashes antes de mexer no código. Leia o checklist de bancada em `docs/roadmap.md`. Priorize falhas reproduzíveis, preserve os projetos salvos e teste cada correção. Rode `make check` e `make soak`, registre o commit e separe resultados de host, emulador e Cardputer ADV. Não marque áudio no alto-falante, MIDI físico ou persistência em SD como aprovados sem evidências da placa.
 
 The following entries are historical, including the previous scope and pre-release checksums.
 

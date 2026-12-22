@@ -4,7 +4,7 @@
 [![Latest stable release](https://img.shields.io/github/v/release/mdmarinato/littleseed?label=version)](https://github.com/mdmarinato/littleseed/releases/latest)
 [![Project license, MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/littleseed.bin)** · Stable 0.7.2 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/SHA256SUMS.txt) · [Verify and install with M5Launcher](docs/install.md)
+**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/littleseed.bin)** · Stable 0.8.5 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/SHA256SUMS.txt) · [Verify and install with M5Launcher](docs/install.md)
 
 Back up your projects. In [M5Launcher](docs/install.md#cardputer-adv), open **WUI → Menu → OTA** and select the verified application image. Start at low volume.
 
@@ -16,11 +16,11 @@ Sequence eight tracks, layer two drones and arrange patterns into songs on the M
 | --- | --- | --- |
 | ![Library showing the current variation](docs/screens/library.png) | ![Six tracks in Orbit](docs/screens/orbit.png) | ![Drone 2 selected and muted](docs/screens/mute.png) |
 
-**[New in 0.7.2](downloads/v0.7.2/README.md)** · Browse without losing edits, copy a help example with Tab and mute either drone from the mixer. The engine spends less time processing silence. [Performance results and hardware limits](docs/qualification.md)
+**[New in 0.8.5](downloads/v0.8.5/README.md)** · Try the guided Acid Bloom session, undo a live edit and preview a saved factory chain. [Hardware checks](docs/roadmap.md#device-validation)
 
 ## First groove
 
-After installation, press **Enter** to start. Type these lines one at a time at the `>` prompt, starting at low volume.
+At the ADV welcome screen, press **Tab** for the Acid Bloom walkthrough or **Enter** to go straight to the console. Type these lines one at a time at the `>` prompt, starting at low volume.
 
 ```text
 vol 25

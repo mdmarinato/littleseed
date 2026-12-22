@@ -1,6 +1,6 @@
 # littleseed documentation
 
-**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/littleseed.bin)** · Stable 0.7.2 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/SHA256SUMS.txt) · [Verify and install with M5Launcher](../docs/install.md)
+**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/littleseed.bin)** · Stable 0.8.5 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/SHA256SUMS.txt) · [Verify and install with M5Launcher](../docs/install.md)
 
 [Home](../README.md) · [Releases](https://github.com/mdmarinato/littleseed/releases) · [Changelog](../CHANGELOG.md) · [Roadmap](roadmap.md)
 
