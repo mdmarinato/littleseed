@@ -60,7 +60,9 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   });
   assert.equal((await page.goto(url)).status(), 200);
 
-  assert.match(await page.getAttribute('.download', 'href'), /releases\/download\/v[.0-9]+\/littleseed\.bin$/);
+  assert.equal(await page.getAttribute('.download', 'href'),
+    'https://github.com/mdmarinato/littleseed/releases/latest/download/littleseed.bin');
+  assert.equal(await page.textContent('.download'), '↓ littleseed.bin · Latest');
   assert.equal(await page.textContent('#device-view'), 'Cardputer via ADV-emu');
   assert.equal(await page.getAttribute('#device-view', 'aria-pressed'), 'true');
   assert.ok(await page.locator('.device').isVisible());

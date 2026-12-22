@@ -2,6 +2,11 @@
 
 [Install and verify](docs/install.md) · [Roadmap](docs/roadmap.md)
 
+## 0.8.6
+
+- Studio’s firmware button now downloads the latest stable application. The offline 0.8.5 simulator linked to 0.7.2. For a specific version use that release’s application and matching checksum manifest.
+- The ADV audio diagnostics display 0.8.6. The audio engine, controls, saved projects and flash layout are unchanged.
+
 ## 0.8.5
 
 - The native welcome screen offers an optional guided Acid Bloom demo. Enter still takes players straight to the console. Feedback now distinguishes applied changes, queued beat/bar changes and rejected commands.

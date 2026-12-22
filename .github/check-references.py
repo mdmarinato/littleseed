@@ -62,8 +62,8 @@ else:
     version = next(iter(versions))
     folder = root / "downloads" / version
     simulator = (root / "simulator/page.html").read_text()
-    if f'href="{download}{version}/littleseed.bin"' not in simulator:
-        errors.append(f"simulator/page.html: expected firmware link for {version}")
+    if 'href="https://github.com/mdmarinato/littleseed/releases/latest/download/littleseed.bin"' not in simulator:
+        errors.append("simulator/page.html: expected the latest stable firmware link")
     firmware = folder / "littleseed.bin"
     sums = folder / "SHA256SUMS.txt"
     if not firmware.is_file() or not sums.is_file():
