@@ -36,7 +36,7 @@ Run `study A8`, then `orbit`. The kick anchors the center. Dots show the program
 
 Run `timeline` to see each row scroll past a fixed playhead. Each colored block is a programmed gate. Try **1**, then **M** to mute the kick in this example. Press **M** again to restore it. Keys **1–8** move focus to a channel. Press the selected key again to clear focus. **M** needs a focused channel.
 
-**P** toggles visual motion. In Orbit it hides the moving dots and flashes. In Timeline it switches between continuous scrolling and step changes. Playback continues in both cases. Use **Space** to pause the music. **Q** leaves the view without stopping playback. On the USB emulation console, `back` also restores the prompt. The UART0 fallback supports the music commands and text status. The graphical views require the board or the native panel.
+**P** toggles visual motion in both views. The footer shows **P Still** when motion is on and **P Move** when it is off; the setting is shared between views. **F** folds repeats only in Orbit. In Orbit it hides the moving dots and flashes. In Timeline it switches between continuous scrolling and step changes. Playback continues in both cases. Use **Space** to pause the music. **Q** leaves the view without stopping playback. On the USB emulation console, `back` also restores the prompt. The UART0 fallback supports the music commands and text status. The graphical views require the board or the native panel.
 
 ## Build your own variation
 

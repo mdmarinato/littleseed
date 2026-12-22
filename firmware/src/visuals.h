@@ -71,7 +71,7 @@ public:
                 std::snprintf(command_,sizeof command_,"%s %c%u",bank.command,'A'+pos/8,1+pos%8);
                 return command_;
             }
-        } else if (k == 'f') fold_ = !fold_;
+        } else if (k == 'f' && page == Orbit) fold_ = !fold_;
         else if (k == 'p') motion_ = !motion_;
         else if (k >= '1' && k <= '8') {
             const unsigned ch = k - '1';
@@ -198,6 +198,11 @@ public:
                 text(cx-5,cy-3,0x0861); c.print("KD");
             }
         }
+        const char* motion = motion_ ? "Still" : "Move";
+        if (rings) {
+            text(5,110,mint);
+            c.printf("P %s  L Bank",motion);
+        }
         if (rings && count) {
             text(126,108,grey);
             if (period/16 > 9999999) c.print(">9999999 bars");
@@ -206,7 +211,7 @@ public:
         const char* mute = focus_ < mixerChannels && !mix.channels[focus_].performanceTarget ? "Unmute" : "Mute";
         if (!rings) {
             text(6,110,mint);
-            c.printf("O Orbit  1-8 Focus  M %s  P Motion",mute);
+            c.printf("O Orbit 1-8 Focus M %s P %s",mute,motion);
         }
         text(5,124,white);
         if (rings) c.printf("1-8 Focus M %s F %s T Line Q Exit",mute,fold_ ? "Full" : "Fold");

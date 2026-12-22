@@ -474,4 +474,58 @@ void consoleWalkthrough() {
     std::puts("Walkthrough: optional demo, confirmed steps, rejection, exit and display feedback passed.");
 }
 
-int main() { consoleWalkthrough(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); library(); }
+struct MotionCanvas {
+    unsigned heads = 0;
+    int firstX = -1, y = 0;
+    std::string footer;
+    void setCursor(int, int row) { y = row; }
+    void setTextColor(unsigned) {}
+    template<typename... A> void drawCircle(A...) {}
+    template<typename... A> void drawFastHLine(A...) {}
+    template<typename... A> void drawFastVLine(A...) {}
+    void drawPixel(int x,int,unsigned) { if (firstX < 0) firstX = x; }
+    void fillRoundRect(int x,int row,int,int,int,unsigned) {
+        if (row == 18 && firstX < 0) firstX = x;
+    }
+    void fillCircle(int,int,int r,unsigned) { heads += r == 2 || r == 4; }
+    void print(const char* str) { if (y >= 108) { footer += str; footer += '\n'; } }
+    template<typename... A> void printf(const char* fmt,A... a) {
+        char line[96];
+        std::snprintf(line,sizeof line,fmt,a...);
+        print(line);
+    }
+};
+
+void visualMotion() {
+    Terminal t(rate);
+    assert(t.submit("kick1 808 house1") == Reply::Started);
+    const auto status = t.status();
+    const auto mix = t.mixerStatus();
+    Visuals v;
+    VisualState data;
+    data.fraction = 0.5f;
+    auto draw = [&] {
+        MotionCanvas canvas;
+        v.draw(canvas,data,status,mix,100);
+        return canvas;
+    };
+    v.open("orbit");
+    const auto orbit = draw();
+    assert(orbit.heads && orbit.footer.find("P Still") != std::string::npos);
+    assert(!v.key('p',status,mix));
+    const auto still = draw();
+    assert(!still.heads && still.footer.find("P Move") != std::string::npos);
+    v.key('t',status,mix);
+    const auto stepped = draw();
+    assert(stepped.firstX == 59 && stepped.footer.find("P Move") != std::string::npos);
+    assert(!v.key('f',status,mix));
+    assert(!v.key('p',status,mix));
+    const auto scroll = draw();
+    assert(scroll.firstX == 64 && scroll.footer.find("P Still") != std::string::npos);
+    v.key('o',status,mix);
+    assert(draw().footer.find("Fold ") != std::string::npos);
+    v.key('f',status,mix);
+    assert(draw().footer.find("Full ") != std::string::npos);
+}
+
+int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); library(); }
