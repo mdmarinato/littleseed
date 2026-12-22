@@ -86,6 +86,31 @@ test('WebAssembly renders the terminal transport and validates chains', async t 
       }
       assert.equal(actual.bpm(), 140);
     });
+    await t.test('gesture commands record, replay and yield to manual control', () => {
+      const guest = new SeedEngine(module, 48000);
+      const send = () => readStatus(guest.core, address => guest.text(address)).mixer.channels[0].send;
+      const tick = count => { for (let i = 0; i < count; ++i) guest.render(); };
+      assert.equal(guest.command('tempo 240; kick1 808 house1'), 'Playing on beat 1');
+      assert.equal(guest.command('gesture kick1 rec 1'), 'Gesture records from next bar');
+      tick(376);
+      assert.equal(guest.command('gesture kick1'), 'Gesture recording');
+      tick(48);
+      assert.equal(guest.command('kick1 send up 43'), 'Session updated');
+      tick(327);
+      assert.equal(guest.command('gesture kick1'), 'Gesture ready. Use gesture ... play');
+      assert.equal(guest.command('gesture kick1 play'), 'Gesture plays from next bar');
+      tick(375);
+      assert.equal(send(), 0);
+      tick(48);
+      assert.equal(send(), 43);
+      assert.equal(guest.command('kick1 send down 19'), 'Session updated');
+      tick(375);
+      assert.equal(send(), 24);
+      const saved = guest.save();
+      assert.ok(saved);
+      assert.ok(guest.load(saved));
+      assert.equal(guest.command('gesture kick1'), 'No gesture for this track');
+    });
     await t.test('Orbit folds repeated gates and preserves high step bits', () => {
       assert.equal(rhythmLength({cycle:64,stepsLow:0x11111111,stepsHigh:0x11111111}),4);
       assert.equal(rhythmLength({cycle:64,stepsLow:0,stepsHigh:0x80000000}),64);

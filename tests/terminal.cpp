@@ -1191,6 +1191,85 @@ void audioStats() {
     assert(slow.blocks == 3 && slow.emptyBlocks == 2 && slow.lateBlocks == 2);
 }
 
+void liveGestureLoop() {
+    // 9600 Hz at 240 BPM makes each sixteenth exactly 600 sample frames.
+    constexpr unsigned samplesPerStep = 600, bar = 16 * samplesPerStep;
+    Terminal t(9600);
+    auto level = [&]() { return t.mixerStatus().channels[0].level; };
+    auto send = [&]() { return t.mixerStatus().channels[0].send; };
+    auto cutoff = [&]() { return t.controls(1).cutoff; };
+    assert(t.submit("gesture bass1 rec 1") == Reply::TrackRequired);
+    assert(t.submit("tempo 240; bass1 303 house1; kick1 808 house1") == Reply::Started);
+    assert(t.submit("bass1 level 45") == Reply::Updated);
+    assert(t.submit("bass1 send 15") == Reply::Updated);
+    assert(t.submit("bass1 cutoff 55") == Reply::Updated);
+    assert(t.submit("gesture bass1 rec 0") == Reply::GestureArguments);
+    assert(t.submit("gesture bass1 rec 5") == Reply::GestureArguments);
+    assert(t.submit("gesture bass1rec 1") == Reply::GestureArguments);
+    assert(t.submit("gesture bass1 rec 1") == Reply::GestureArmed);
+    assert(t.submit("gesture bass1 clear play") == Reply::GestureArguments);
+    assert(t.submit("gesture bass1") == Reply::GestureArmed);
+    render(t, bar + 1);
+    assert(t.submit("gesture bass1") == Reply::GestureRecording);
+    render(t, 2 * samplesPerStep);
+    for (unsigned i = 0; i < 8; ++i) assert(t.submit("tempo 240") == Reply::QueuedBar);
+    assert(t.submit("bass1 level up 10") == Reply::Updated);
+    assert(t.submit("bass1 level 70") == Reply::Updated);
+    assert(t.submit("bass1 cutoff down 20") == Reply::Updated);
+    assert(t.submit("bass1 send up 20") == Reply::Updated);
+    assert(level() == 70 && cutoff() == 35 && send() == 35);
+    assert(t.submit("pause") == Reply::Paused);
+    assert(render(t, bar) == 0);
+    assert(t.submit("bass1 level 90") == Reply::Updated);
+    assert(t.submit("play") == Reply::Resumed);
+    render(t, bar - 2 * samplesPerStep);
+    assert(t.submit("gesture bass1") == Reply::GestureReady);
+    assert(level() == 90);
+    assert(t.submit("gesture bass1 play") == Reply::GestureQueued);
+    render(t, bar);
+    assert(t.submit("gesture bass1") == Reply::GesturePlaying);
+    assert(level() == 45 && cutoff() == 55 && send() == 15);
+    render(t, 2 * samplesPerStep - 1);
+    assert(level() == 45 && cutoff() == 55 && send() == 15);
+    render(t, 1);
+    assert(level() == 70 && cutoff() == 35 && send() == 35);
+    assert(t.submit("bass1 cutoff 80") == Reply::Updated);
+    assert(t.submit("tempo 120") == Reply::QueuedBar);
+    render(t, bar - 2 * samplesPerStep);
+    assert(t.status().bpm == 120 && level() == 45 && cutoff() == 80 && send() == 15);
+    render(t, 4 * samplesPerStep - 1);
+    assert(level() == 45 && cutoff() == 80 && send() == 15);
+    render(t, 1);
+    assert(level() == 70 && cutoff() == 80 && send() == 35);
+    assert(t.submit("gesture bass1 play") == Reply::GestureQueued);
+    render(t, 2 * (bar - 2 * samplesPerStep));
+    assert(level() == 45 && cutoff() == 55 && send() == 15);
+    assert(t.submit("gesture bass1 off") == Reply::GestureReady);
+    render(t, 4 * samplesPerStep);
+    assert(level() == 45 && cutoff() == 55 && send() == 15);
+
+    seed::Session slot;
+    seed::Hotkeys keys;
+    slot.packKeys(keys);
+    assert(slot.save(t));
+    auto invalid = slot;
+    invalid.bytes[invalid.size - 1] ^= 1;
+    assert(!invalid.load(t) && t.submit("gesture bass1") == Reply::GestureReady);
+    assert(slot.load(t) && t.submit("gesture bass1") == Reply::GestureEmpty);
+    assert(t.submit("play") == Reply::Resumed);
+    assert(t.submit("gesture bass1 rec 1") == Reply::GestureArmed);
+    render(t, 2 * bar + 1);
+    assert(t.submit("bass1 send 36") == Reply::Updated);
+    render(t, 2 * bar);
+    assert(t.submit("gesture bass1") == Reply::GestureReady);
+    assert(t.submit("bass1 del") == Reply::Queued);
+    render(t, 2 * bar);
+    assert(t.submit("bass1 303 house1") == Reply::QueuedBar);
+    render(t, 2 * bar);
+    assert(t.submit("gesture bass1") == Reply::GestureEmpty);
+    std::puts("Gestures: capture, quantized loop, tempo, pause, override, recall and delete passed.");
+}
+
 int main() {
     parser();
     startupPrompt();
@@ -1210,6 +1289,7 @@ int main() {
     liveEditsWithPendingArrangement();
     liveStepsWithPendingBeat();
     oneLiveUndo();
+    liveGestureLoop();
     audibleControls();
     performanceStudio();
     liveEdits();

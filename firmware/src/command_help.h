@@ -68,6 +68,7 @@ inline constexpr HelpCard cards[] = {
     {Rhythm, "transpose(-12)", "Set an absolute pitch shift from -24 to +24 semitones."},
     {Mix, "mix", "Inspect levels, sends and playback states for tracks and drones."},
     {Mix, "kick1 level 35", "Set level from 0 to 100. Try kick1 level up 5 or kick1 send down 5."},
+    {Mix, "gesture bass1 rec 1", "Capture numbered level, send and cutoff next bar. Use gesture bass1 play."},
     {Mix, "kick1 mute", "Mute while the rhythm advances. Use kick1 unmute to restore."},
     {Mix, "kick1 solo", "Isolate tracks together. Use kick1 unsolo to release one."},
     {Mix, "vol 80", "Set the master from 0 to 100. Try vol up 3 or vol down 5."},

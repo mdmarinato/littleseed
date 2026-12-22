@@ -612,6 +612,13 @@ bool completeCommand(char (&line)[lineCapacity]) {
 
 const char* message(Reply reply) {
     switch (reply) {
+        case Reply::GestureArguments: return "Use gesture bass1 rec 1, play or off";
+        case Reply::GestureEmpty: return "No gesture for this track";
+        case Reply::GestureReady: return "Gesture ready. Use gesture ... play";
+        case Reply::GestureArmed: return "Gesture records from next bar";
+        case Reply::GestureRecording: return "Gesture recording";
+        case Reply::GestureQueued: return "Gesture plays from next bar";
+        case Reply::GesturePlaying: return "Gesture looping";
         case Reply::ChordArguments: return "Use chords am f c g or chords off";
         case Reply::PresetArguments: return "Use preset acid, house, dusk or empty";
         case Reply::PresetStarted: return "Preset playing";
@@ -1193,6 +1200,7 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
             return true;
         case TrackOp::Delete: {
             if (apply) {
+                if (gesture_.mode != GestureMode::Empty && gesture_.slot == slot) gesture_ = {};
                 studio_.clear(track.channel);
                 dsp_[track.channel - 1] = ChannelDSP{};
                 channels_[track.channel - 1] = Channel{};
@@ -1909,6 +1917,156 @@ void Terminal::syncControls(unsigned slot) {
     voice.releaseStep = 1.0f / ((0.003f + 0.00997f * v[Release]) * rate_);
 }
 
+bool Terminal::gestureTrack(Input& input, Action& action) {
+    for (unsigned role = 0; role < LayerCount; ++role) {
+        Input track(input);
+        unsigned id;
+        if (!track.take(instrumentNames[role]) || !track.attachedNumber(id, mixerChannels) || !id) continue;
+        action.layer = static_cast<Layer>(role);
+        action.trackId = id;
+        input = track;
+        return true;
+    }
+    return false;
+}
+
+Reply Terminal::gestureCommand(Input& input) {
+    Action track;
+    if (!gestureTrack(input, track) || (!input.atSpace() && !input.end())) return Reply::GestureArguments;
+    const auto slot = numberedSlot(tracks_, track);
+    if (slot == slotCount) return Reply::TrackRequired;
+    const bool same = gesture_.mode != GestureMode::Empty && gesture_.slot == slot;
+    if (input.end()) {
+        if (!same) return Reply::GestureEmpty;
+        switch (gesture_.mode) {
+            case GestureMode::Armed: return Reply::GestureArmed;
+            case GestureMode::Recording: return Reply::GestureRecording;
+            case GestureMode::Queued: return Reply::GestureQueued;
+            case GestureMode::Playing: return gesture_.restart ? Reply::GestureQueued : Reply::GesturePlaying;
+            default: return Reply::GestureReady;
+        }
+    }
+    if (input.word("rec")) {
+        unsigned bars;
+        if (!input.number(bars, Gesture::capacity / stepsPerBar) || !bars || !input.end())
+            return Reply::GestureArguments;
+        if (!running_ || paused_ || stopped_) return Reply::TrackRequired;
+        gesture_ = {};
+        gesture_.slot = static_cast<uint8_t>(slot);
+        gesture_.length = static_cast<uint8_t>(bars * stepsPerBar);
+        gesture_.mode = GestureMode::Armed;
+        return Reply::GestureArmed;
+    }
+    if (input.word("off")) {
+        if (!input.end()) return Reply::GestureArguments;
+        if (!same) return Reply::GestureEmpty;
+        haltGesture();
+        return gesture_.mode == GestureMode::Empty ? Reply::GestureEmpty : Reply::GestureReady;
+    }
+    if (input.word("clear")) {
+        if (!input.end()) return Reply::GestureArguments;
+        if (!same) return Reply::GestureEmpty;
+        gesture_ = {};
+        return Reply::GestureEmpty;
+    }
+    if (input.word("play")) {
+        if (!input.end()) return Reply::GestureArguments;
+        if (!same || gesture_.mode == GestureMode::Armed || gesture_.mode == GestureMode::Recording)
+            return Reply::GestureEmpty;
+        if (!running_ || paused_ || stopped_) return Reply::TrackRequired;
+        if (gesture_.mode == GestureMode::Playing) gesture_.restart = true;
+        else gesture_.mode = GestureMode::Queued;
+        return Reply::GestureQueued;
+    }
+    return Reply::GestureArguments;
+}
+
+uint8_t Terminal::gestureValue(unsigned param) const {
+    const auto slot = gesture_.slot;
+    if (param == 2) return static_cast<uint8_t>(effects_[slot].target);
+    const auto& ch = channels_[tracks_[slot].channel - 1];
+    return static_cast<uint8_t>((param == 0 ? ch.level : ch.send) * 100 + 0.5f);
+}
+
+void Terminal::captureGesture(const char* line) {
+    if (gesture_.mode != GestureMode::Recording && gesture_.mode != GestureMode::Playing) return;
+    Input input(line);
+    Action edit;
+    if (!gestureTrack(input, edit) || !parseNumbered(input, edit) || !input.end() ||
+        numberedSlot(tracks_, edit) != gesture_.slot) return;
+    const unsigned p = edit.trackOp == TrackOp::Level ? 0 : edit.trackOp == TrackOp::Send ? 1 :
+                       edit.trackOp == TrackOp::Cutoff ? 2 : Gesture::params;
+    if (p == Gesture::params) return;
+    if (gesture_.mode == GestureMode::Playing) gesture_.overridden |= 1u << p;
+    else if (!paused_ && step_ - gesture_.start < gesture_.length) {
+        const auto pos = step_ - gesture_.start;
+        gesture_.points[pos][p] = gestureValue(p);
+        gesture_.recorded |= 1u << p;
+        if (!pos && p == 2) gesture_.zeroCutoffChanged = true;
+    }
+}
+
+void Terminal::haltGesture() {
+    if (gesture_.mode == GestureMode::Armed || gesture_.mode == GestureMode::Recording) gesture_ = {};
+    else if (gesture_.mode != GestureMode::Empty) {
+        gesture_.mode = GestureMode::Ready;
+        gesture_.restart = false;
+    }
+}
+
+void Terminal::gestureStep() {
+    if (gesture_.mode == GestureMode::Empty || gesture_.mode == GestureMode::Ready) return;
+    if (!tracks_[gesture_.slot].enabled) {
+        gesture_ = {};
+        return;
+    }
+    if (gesture_.mode == GestureMode::Armed || gesture_.mode == GestureMode::Queued) {
+        if (step_ % stepsPerBar) return;
+        gesture_.start = step_;
+        if (gesture_.mode == GestureMode::Armed) {
+            for (auto& row : gesture_.points) for (auto& point : row) point = Gesture::absent;
+            for (unsigned p = 0; p < Gesture::params; ++p) gesture_.points[0][p] = gestureValue(p);
+            gesture_.initialFilter = effects_[gesture_.slot].mode;
+            gesture_.mode = GestureMode::Recording;
+            return;
+        }
+        gesture_.overridden = 0;
+        gesture_.mode = GestureMode::Playing;
+    }
+
+    if (gesture_.restart && step_ % stepsPerBar == 0) {
+        gesture_.start = step_;
+        gesture_.overridden = 0;
+        gesture_.restart = false;
+    }
+    const auto position = step_ - gesture_.start;
+    if (gesture_.mode == GestureMode::Recording) {
+        if (position >= gesture_.length) {
+            if (gesture_.recorded) gesture_.mode = GestureMode::Ready;
+            else gesture_ = {};
+        }
+        return;
+    }
+    const auto phase = position % gesture_.length;
+    const auto& row = gesture_.points[phase];
+    const auto slot = gesture_.slot;
+    auto& ch = channels_[tracks_[slot].channel - 1];
+    bool changed = false;
+    for (unsigned p = 0; p < Gesture::params; ++p) {
+        if (row[p] == Gesture::absent || !((gesture_.recorded & ~gesture_.overridden) & (1u << p))) continue;
+        if (p == 0) ch.level = row[p] * 0.01f;
+        else if (p == 1) ch.send = row[p] * 0.01f;
+        else {
+            EffectEdit fx;
+            fx.cutoff = row[p];
+            if (!phase && !gesture_.zeroCutoffChanged) fx.mode = gesture_.initialFilter;
+            editEffects(slot, fx);
+        }
+        changed = true;
+    }
+    if (changed) syncControls(slot);
+}
+
 Reply Terminal::submit(const char* line) {
     unsigned length = 0;
     while (line[length]) {
@@ -1932,6 +2090,7 @@ Reply Terminal::submit(const char* line) {
     if (input.word("lock")) return studioCommand(input, 1);
     if (input.word("patch")) return studioCommand(input, 2);
     if (input.word("bus")) return studioCommand(input, 3);
+    if (input.word("gesture")) return gestureCommand(input);
     if (input.word("preset")) {
         if (input.word("empty")) {
             if (!input.end()) return Reply::PresetArguments;
@@ -1943,11 +2102,14 @@ Reply Terminal::submit(const char* line) {
         if (!id || !input.end()) return Reply::PresetArguments;
         return startPreset(id);
     }
-    return submitLine(line);
+    const auto reply = submitLine(line);
+    if (reply == Reply::Updated) captureGesture(line);
+    return reply;
 }
 
 void Terminal::resetSession() {
     borrowedAtStep_ = 0;
+    gesture_ = {};
     queued_ = 0;
     stop();
     clearStudio();
@@ -2044,6 +2206,7 @@ Reply Terminal::submitLine(const char* line, const SceneRhythm* rhythm) {
             stop();
             if (legacy) {
                 // The original stop() command cleared the session.
+                gesture_ = {};
                 clearStudio();
                 for (auto& track : tracks_) track = Track{};
                 refreshRouting();
@@ -2409,6 +2572,7 @@ void Terminal::applyQueued() {
                 const unsigned previousChannel = tracks_[action.layer].channel;
                 editTrack(tracks_, action, step_, grooves_[0]);
                 if (!tracks_[action.layer].enabled) {
+                    if (gesture_.mode != GestureMode::Empty && gesture_.slot == action.layer) gesture_ = {};
                     voices_[action.layer].envelope = 0;
                     performance_[action.layer] = Performance{};
                 }
@@ -2847,6 +3011,7 @@ Reply Terminal::play() {
 void Terminal::stop() {
     undo_.slot = slotCount;
     applyQueued();
+    haltGesture();
     paused_ = false;
     stopped_ = true;
     keyAnalysis_.freeze();
@@ -3165,6 +3330,7 @@ SEED_HOT float Terminal::sample() {
         ++step_;
         const unsigned boundary = queueAtBar_ ? stepsPerBar : 4;
         if (queued_ && step_ % boundary == 0) applyQueued();
+        gestureStep();
         triggerStep();
     }
     if (!anticipated_ && stepPhase_ >= stepPeriod_ / 2) {

@@ -21,7 +21,8 @@ enum class Reply {
     Analyzing, AnalysisFrozen, AnalysisArguments, DroneListening, QueueFull, LineTooLong,
     KeyArguments, TransposeArguments, StartRequired, StartHelp, SessionReady, Cleared,
     Paused, Resumed, TrackMuted, TrackUnmuted, TrackRequired, Tracks, Grooves,
-    GrooveUnavailable, GroovePartUnavailable, ChordArguments, PresetArguments, PresetStarted, StudioArguments, LocksFull, SessionReset, LiveEditUndone, NoLiveEdit
+    GrooveUnavailable, GroovePartUnavailable, ChordArguments, PresetArguments, PresetStarted, StudioArguments, LocksFull, SessionReset, LiveEditUndone, NoLiveEdit,
+    GestureArguments, GestureEmpty, GestureReady, GestureArmed, GestureRecording, GestureQueued, GesturePlaying
 };
 
 const char* message(Reply reply);
@@ -154,6 +155,7 @@ private:
                       Mute, Fade, FadeOut, FadeIn, Return, Key, Transpose, Numbered, SessionPattern, GrooveDelete, Chords };
     enum class TrackOp { Launch, Level, Mute, Unmute, Pause, Stop, Play, Delete, Follow, Send, Cutoff, Drive, Tremolo, Accent, Slide, Tune, Attack, Decay, Tone, Resonance, Solo, Unsolo, Step, Engine, BorrowRhythm };
     enum TrackTransport { Active, Held, Parked };
+    enum class GestureMode : uint8_t { Empty, Armed, Recording, Ready, Queued, Playing };
     static constexpr unsigned slotCount = LayerCount + mixerChannels;
     enum FilterMode { Unchanged, Off, Lowpass, Highpass };
     enum Pattern : unsigned { Default, Techno, House, Garage, Psytrance, Subculture, SubcultureAlt, Quantized, Shifted, ThreeAgainstFour, Groove, Manual, FirstNumbered };
@@ -225,6 +227,17 @@ private:
         unsigned slot = slotCount, grooveId = 0;
         bool followsKit = false;
     };
+    struct Gesture {
+        static constexpr unsigned params = 3, capacity = 64;
+        static constexpr uint8_t absent = 255;
+        uint8_t points[capacity][params]{};
+        unsigned start = 0;
+        uint8_t slot = 0, length = 0, overridden = 0, recorded = 0;
+        FilterMode initialFilter = Off;
+        bool zeroCutoffChanged = false, restart = false;
+        GestureMode mode = GestureMode::Empty;
+    };
+    static_assert(sizeof(Gesture) <= 224);
     struct Channel { float level = 1, send = 0, peak = 0; };
     struct Performance {
         float gain = 1, target = 1, increment = 0, saved = 1;
@@ -313,6 +326,12 @@ private:
     uint8_t pulses_[mixerChannels]{};
 #endif
     Reply studioCommand(class Input& input, unsigned kind);
+    Reply gestureCommand(class Input& input);
+    static bool gestureTrack(class Input& input, Action& action);
+    void captureGesture(const char* line);
+    uint8_t gestureValue(unsigned param) const;
+    void gestureStep();
+    void haltGesture();
     void triggerTrack(unsigned slot);
     unsigned pitches(unsigned layer, unsigned step, uint8_t* notes) const;
     void trigger(unsigned layer, unsigned step);
@@ -384,6 +403,7 @@ private:
     Action queue_[queueCapacity]{};
     LiveUndo undo_;
     unsigned queued_ = 0;
+    Gesture gesture_;
     unsigned earlyDelay_[slotCount]{}, earlyStep_[slotCount]{};
     unsigned onsetDelay_[slotCount]{}, delayedStep_[slotCount]{};
     Sound kit_ = Inherit;

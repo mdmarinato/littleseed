@@ -29,6 +29,15 @@ Use one numbered target for a live gesture: `kick1 level 35`, `bass1 cutoff 52`,
 
 Start with `preset acid`. Over the groove, enter `kick1 level 65`, `bass1 cutoff 42`, `bass1 send 22`, then `drone1 additive cosmic1` and `drone1 level 25`. Queue `tempo 140; chords am f c g`, then move `bass1 cutoff up 5` while the change waits. For repeatable keyboard moves, bind `bind fn 4 bass1 cutoff up 5` and `bind fn 5 bass1 cutoff down 5` as a pair. Fn+4/5 fills the prompt; Fn+Ctrl+4/5 executes directly. The same commands also work at the prompt. Pause only the bass with `bass1 pause`; return with `bass1 play`. Use `mix` and Backspace to check routing without breaking playback.
 
+## Record and loop a live mix gesture
+
+1. Start a mix with the target already playing. Enter `gesture bass1 rec 1` to arm one bar; any length from one to four bars works. Recording starts on the next bar and replaces the previous take.
+2. During that bar, move `bass1 level`, `bass1 send`, or `bass1 cutoff` with their normal absolute or relative commands. The controls respond live. The take stores the resulting values on the shared sixteenth-note grid; the last accepted edit for each control on a step wins. A silent recording with no moves is discarded.
+3. After the capture ends, use `gesture bass1 play` to loop from the next bar. Move a recorded control manually to take it back; the other recorded controls keep looping. Issue `gesture bass1 play` again to restart and hand all recorded controls back at the next bar. `gesture bass1` reports its status.
+4. Use `gesture bass1 off` to stop automation and hold the current control settings, or `gesture bass1 clear` to erase it. Master Pause freezes phase; Stop rewinds the song and turns automation off. The clock follows tempo changes without shifting the recorded steps.
+
+One numbered track can have a take at a time. Recording is session-only: normal saves retain the current control values and bindings, not the take. Deleting the track or replacing the mix clears it. Grouped commands, master volume, step locks and legacy filter sweeps are not recorded.
+
 ## Software measurements
 
 Run `make benchmark-live` to time 300,000 single fader commands on an existing kick while six tempo changes wait. For a baseline, copy `tools/benchmark-live-command.cpp` to the equivalent `tools/` directory of a separate `8658abb` checkout and compile it with C++17, `-O2` and the five shared engine sources from its Makefile. On one pinned x86-64 host CPU, six alternating runs per revision gave median **0.659 → 0.265 µs per command** (about **60% less command CPU time**). All commands were accepted in this benchmark. The full-queue case is a separate regression test.
