@@ -2,7 +2,7 @@
 #include <Preferences.h>
 #include "session.h"
 #include <M5Cardputer.h>
-#include <utility/Keyboard/KeyboardReader/TCA8418.h>
+#include "emulated_keyboard.h"
 #include <freertos/queue.h>
 #include <esp_heap_caps.h>
 #include <cstdio>
@@ -621,7 +621,7 @@ void setup() {
             while (true) delay(1000);
         }
         m5::In_I2C.begin(I2C_NUM_0, 8, 9);
-        M5Cardputer.Keyboard.begin(std::make_unique<TCA8418KeyboardReader>());
+        M5Cardputer.Keyboard.begin(std::make_unique<seed::EmulatedKeyboard>());
         pinMode(0, INPUT_PULLUP);
     } else {
         auto config = M5.config();
