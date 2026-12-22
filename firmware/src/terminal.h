@@ -234,7 +234,7 @@ private:
         unsigned start = 0;
         uint8_t slot = 0, length = 0, overridden = 0, recorded = 0;
         FilterMode initialFilter = Off;
-        bool zeroCutoffChanged = false, restart = false;
+        bool restart = false;
         GestureMode mode = GestureMode::Empty;
     };
     static_assert(sizeof(Gesture) <= 224);
@@ -328,7 +328,10 @@ private:
     Reply studioCommand(class Input& input, unsigned kind);
     Reply gestureCommand(class Input& input);
     static bool gestureTrack(class Input& input, Action& action);
-    void captureGesture(const char* line);
+    static constexpr unsigned gestureParam(TrackOp op) {
+        return op == TrackOp::Level ? 0 : op == TrackOp::Send ? 1 : op == TrackOp::Cutoff ? 2 : Gesture::params;
+    }
+    void captureGesture(unsigned slot, TrackOp op);
     uint8_t gestureValue(unsigned param) const;
     void gestureStep();
     void haltGesture();

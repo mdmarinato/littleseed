@@ -1988,21 +1988,17 @@ uint8_t Terminal::gestureValue(unsigned param) const {
     return static_cast<uint8_t>((param == 0 ? ch.level : ch.send) * 100 + 0.5f);
 }
 
-void Terminal::captureGesture(const char* line) {
-    if (gesture_.mode != GestureMode::Recording && gesture_.mode != GestureMode::Playing) return;
-    Input input(line);
-    Action edit;
-    if (!gestureTrack(input, edit) || !parseNumbered(input, edit) || !input.end() ||
-        numberedSlot(tracks_, edit) != gesture_.slot) return;
-    const unsigned p = edit.trackOp == TrackOp::Level ? 0 : edit.trackOp == TrackOp::Send ? 1 :
-                       edit.trackOp == TrackOp::Cutoff ? 2 : Gesture::params;
+void Terminal::captureGesture(unsigned slot, TrackOp op) {
+    if (gesture_.slot != slot ||
+        (gesture_.mode != GestureMode::Recording && gesture_.mode != GestureMode::Playing)) return;
+    const unsigned p = gestureParam(op);
     if (p == Gesture::params) return;
     if (gesture_.mode == GestureMode::Playing) gesture_.overridden |= 1u << p;
     else if (!paused_ && step_ - gesture_.start < gesture_.length) {
         const auto pos = step_ - gesture_.start;
         gesture_.points[pos][p] = gestureValue(p);
         gesture_.recorded |= 1u << p;
-        if (!pos && p == 2) gesture_.zeroCutoffChanged = true;
+        if (!pos && p == 2) gesture_.initialFilter = effects_[slot].mode;
     }
 }
 
@@ -2054,12 +2050,13 @@ void Terminal::gestureStep() {
     bool changed = false;
     for (unsigned p = 0; p < Gesture::params; ++p) {
         if (row[p] == Gesture::absent || !((gesture_.recorded & ~gesture_.overridden) & (1u << p))) continue;
+        if (undo_.slot == slot && gestureParam(undo_.op) == p) undo_.slot = slotCount;
         if (p == 0) ch.level = row[p] * 0.01f;
         else if (p == 1) ch.send = row[p] * 0.01f;
         else {
             EffectEdit fx;
             fx.cutoff = row[p];
-            if (!phase && !gesture_.zeroCutoffChanged) fx.mode = gesture_.initialFilter;
+            if (!phase) fx.mode = gesture_.initialFilter;
             editEffects(slot, fx);
         }
         changed = true;
@@ -2102,9 +2099,7 @@ Reply Terminal::submit(const char* line) {
         if (!id || !input.end()) return Reply::PresetArguments;
         return startPreset(id);
     }
-    const auto reply = submitLine(line);
-    if (reply == Reply::Updated) captureGesture(line);
-    return reply;
+    return submitLine(line);
 }
 
 void Terminal::resetSession() {
@@ -2433,6 +2428,7 @@ Reply Terminal::submitLine(const char* line, const SceneRhythm* rhythm) {
                 rememberLiveEdit(slot, first.trackOp);
                 if (!editNumbered(tracks_, first, sessionPattern_, grooves_, true)) return Reply::LayerArguments;
                 syncControls(slot);
+                captureGesture(slot, first.trackOp);
                 return Reply::Updated;
             }
         }
@@ -2551,6 +2547,7 @@ Reply Terminal::undoLiveEdit() {
         default: return Reply::NoLiveEdit;
     }
     syncControls(slot);
+    captureGesture(slot, undo_.op);
     return Reply::LiveEditUndone;
 }
 
