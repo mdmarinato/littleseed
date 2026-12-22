@@ -444,30 +444,62 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
         bindingLines(feedback, page);
     } else if (showMixer || state.reply == seed::Reply::Tracks) {
         const seed::MixerRows rows(state.status, state.mixer, state.drone.active);
-        canvas.print("Mix   1-8 Tracks  9/0 Drones");
+        canvas.print("MIX");
+        canvas.setCursor(65, 59);
+        canvas.setTextColor(white);
+        canvas.printf("%u BPM", state.status.bpm);
+        canvas.setCursor(119, 59);
+        canvas.printf("Master %u%%", state.mixer.masterLevel);
+        canvas.setCursor(187, 59);
+        canvas.setTextColor(state.status.paused ? amber : grey);
+        if (state.status.paused) canvas.print("Paused");
+        else if (state.status.running) {
+            if (state.status.bar <= 99999) canvas.printf("%u.%u", state.status.bar, state.status.beat);
+            else canvas.printf("Beat %u", state.status.beat);
+        }
+        else canvas.print("Stopped");
         for (unsigned i = page * trackRows; i < rows.count && i < (page + 1) * trackRows; ++i) {
             const auto& row = rows.rows[i];
             const unsigned y = 72 + i % trackRows * 21;
-            canvas.setCursor(8, y);
-            canvas.setTextColor(selectedKey == row.key() ? mint : white);
-            canvas.printf("%c%c %s", selectedKey == row.key() ? '>' : ' ', row.key(), row.name);
+            const bool selected = selectedKey == row.key();
+            const auto ink = selected ? mint : white;
+            if (selected) canvas.fillRect(7, y, 11, 8, mint);
+            canvas.setCursor(10, y);
+            canvas.setTextColor(selected ? 0x0861 : grey);
+            canvas.write(row.key());
+            canvas.setCursor(24, y);
+            canvas.setTextColor(ink);
+            for (const char* c = row.name; *c; ++c) canvas.write(*c == '_' ? ' ' : *c);
             if (row.id) canvas.printf("%u", row.id);
-            if (row.drone()) canvas.print(" additive");
+            canvas.setCursor(105, y);
+            canvas.setTextColor(white);
+            if (row.drone()) canvas.print("Additive");
             else {
                 const auto& ch = state.mixer.channels[row.slot];
-                canvas.printf(" %s %s", seed::soundName(ch.sound), seed::patternName(ch.pattern));
+                char detail[23];
+                const int width = std::snprintf(detail, sizeof detail, "%s %s",
+                                                seed::soundName(ch.sound), seed::patternName(ch.pattern));
+                if (width >= int(sizeof detail)) std::memcpy(detail + sizeof detail - 4, "...", 4);
+                for (const char* c = detail; *c; ++c) canvas.write(*c == '_' ? ' ' : *c);
             }
             canvas.setTextColor(grey);
-            canvas.setCursor(20, y + 9);
-            canvas.printf("Level %u%%", row.level);
-            if (!row.drone()) canvas.printf("  Send %u%%", state.mixer.channels[row.slot].send);
+            canvas.setCursor(24, y + 9);
+            canvas.printf("Level %3u%%", row.level);
+            if (!row.drone()) {
+                canvas.setCursor(105, y + 9);
+                canvas.printf("Send %3u%%", state.mixer.channels[row.slot].send);
+            }
             canvas.setCursor(170, y + 9);
-            canvas.setTextColor(amber);
-            canvas.print(row.label);
+            canvas.setTextColor(*row.label ? amber : grey);
+            canvas.print(*row.label ? row.label : "On");
         }
         if (!rows.count) {
             canvas.setCursor(8, 76);
-            canvas.print("No channels. Try kick1 808 house1");
+            canvas.setTextColor(white);
+            canvas.print("No tracks yet.");
+            canvas.setCursor(8, 89);
+            canvas.setTextColor(grey);
+            canvas.print("Try kick1 808 house1");
         }
     } else {
         canvas.print(state.status.queued ? "Grooves (changes pending)" : "Groove recipes");
@@ -584,7 +616,11 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
     else if (showMixer) {
         const seed::MixerRows rows(state.status, state.mixer, state.drone.active);
         const auto sel = rows.find(selectedKey);
-        canvas.printf("Fn+;/. Page  M %s  Bksp Exit", sel >= 0 && rows.rows[sel].muted ? "Unmute" : "Mute");
+        if (sel >= 0 && rows.rows[sel].id) {
+            canvas.printf("0-9 Select  M %s  Bksp Exit", rows.rows[sel].muted ? "Unmute" : "Mute");
+        } else if (rows.count) {
+            canvas.print(pages > 1 ? "0-9 Select  Fn+;/. Page  Bksp Exit" : "0-9 Select  Bksp Exit");
+        } else canvas.print("Bksp Exit");
     }
     else if (pages) canvas.print(pages > 1 ? "Fn+; / Fn+.  Page      Backspace Exit" : "Backspace Exit");
     else if (state.reply != seed::Reply::Empty && state.reply != seed::Reply::Stopped) {

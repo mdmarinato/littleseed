@@ -219,12 +219,17 @@ def main():
                 session.input(b"drone1 additive cosmic1\n")
                 session.input(b"drone2 additive cosmic2\n")
                 session.input(b"mix\n")
-                view("mixer", lambda p: at_prompt(p) and row_has_text(p, 102, 24, 94) and row_has_text(p, 81, 105, 160))
+                view("mixer", lambda p: at_prompt(p) and row_has_text(p, 102, 24, 94) and row_has_text(p, 81, 105, 164))
                 session.monitor(lambda directory: native_key(directory, "0"))
                 view("drones", lambda p: at_prompt(p) and row_has_text(p, 72, 8, 104) and
-                     row_has_text(p, 93, 8, 104) and not row_has_text(p, 81, 105, 160))
+                     row_has_text(p, 93, 8, 104) and not row_has_text(p, 81, 105, 164))
+                def drone_state(pixels):
+                    return b"".join(pixels[(y * 240 + 170) * 3:(y * 240 + 225) * 3]
+                                    for y in range(102, 110))
+                before_mute = drone_state(session.monitor(lcd))
                 session.monitor(lambda directory: native_key(directory, "m"))
-                view("mute", lambda p: at_prompt(p) and row_has_text(p, 102, 170, 225))
+                view("mute", lambda p: at_prompt(p) and row_has_text(p, 102, 170, 225) and
+                     drone_state(p) != before_mute)
                 session.monitor(lambda directory: native_key(directory, "backspace"))
             for address in ("A1", "A2"):
                 session.input(b"stop\n")
