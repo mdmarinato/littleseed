@@ -2,7 +2,7 @@
 
 **[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/littleseed.bin)** · Stable 0.8.6 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/SHA256SUMS.txt) · [M5Launcher OTA](#cardputer-adv) · [Release notes](../downloads/v0.8.6/README.md)
 
-**Back up your projects before updating.** Download only the application image and checksum file for the device.
+**Back up your projects before updating.** For M5Launcher OTA, download only the application `littleseed.bin` and its checksum. Use `simulator.html` in the browser; it is not a firmware image.
 
 ## Verify the files
 
@@ -39,7 +39,7 @@ The Studio firmware button follows the latest stable version. For exactly 0.8.6,
 | Download | Use |
 | --- | --- |
 | [simulator.html](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/simulator.html) | Offline Studio and virtual Cardputer |
-| [flash-profile.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/flash-profile.zip) | Bootloader and partition table for [ADV-emu](development.md#test-with-adv-emu) |
+| [flash-profile.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/flash-profile.zip) | Bootloader and partition table for [ADV-emu](development.md#test-with-adv-emu); not an OTA file or a full-flash image |
 | [demos.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/demos.zip) | [Editable projects and audio examples](#demo-pack) |
 
 To verify the firmware and all three optional downloads, save [SHA256SUMS.txt](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/SHA256SUMS.txt) alongside the four files and run `sha256sum -c SHA256SUMS.txt`. Expect four `OK` results.
