@@ -4,7 +4,7 @@
 [![Latest stable release](https://img.shields.io/github/v/release/mdmarinato/littleseed?label=version)](https://github.com/mdmarinato/littleseed/releases/latest)
 [![Project license, MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/littleseed.bin)** · Stable 0.8.5 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/SHA256SUMS.txt) · [Verify and install with M5Launcher](docs/install.md)
+**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/littleseed.bin)** · Stable 0.8.6 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/SHA256SUMS.txt) · [Verify and install with M5Launcher](docs/install.md)
 
 Back up your projects. In [M5Launcher](docs/install.md#cardputer-adv), open **WUI → Menu → OTA** and select the verified application image. Start at low volume.
 
@@ -16,7 +16,7 @@ Sequence eight tracks, layer two drones and arrange patterns into songs on the M
 | --- | --- | --- |
 | ![Library showing the current variation](docs/screens/library.png) | ![Six tracks in Orbit](docs/screens/orbit.png) | ![Drone 2 selected and muted](docs/screens/mute.png) |
 
-**[New in 0.8.5](downloads/v0.8.5/README.md)** · Try the guided Acid Bloom session, undo a live edit and preview a saved factory chain. [Hardware checks](docs/roadmap.md#device-validation)
+**[New in 0.8.6](downloads/v0.8.6/README.md)** · Studio’s firmware button now follows the latest stable application. You can update the offline simulator without reflashing your ADV. [Hardware checks](docs/roadmap.md#device-validation)
 
 ## First groove
 
@@ -57,7 +57,7 @@ Press **9**, then **M** to mute the drone. Press **M** again to bring it back. P
 | Install or update | [M5Launcher](docs/install.md) · [Firmware and checksums](downloads/) |
 | Learn the instrument | [Commands](docs/commands.md) · [104 scenes and sampling](docs/cardputer-library.md) · [Rhythm studies](docs/rhythm-studies.md) |
 | Save a mix | [Presets and sessions](docs/commands.md#presets-and-sessions) · [Compatibility](docs/install.md#session-compatibility) |
-| Follow development | [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [0.8.5 checks](downloads/v0.8.5/README.md#verification-and-limits) · [0.7.2 measurements](docs/qualification.md) |
+| Follow development | [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [0.8.6 checks](downloads/v0.8.6/README.md#verification-and-limits) · [0.7.2 measurements](docs/qualification.md) |
 
 ## Development
 

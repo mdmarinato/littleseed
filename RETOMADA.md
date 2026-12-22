@@ -1,16 +1,18 @@
-# Little Seed · 0.8.5 release checkpoint
+# Little Seed · 0.8.6 release checkpoint
 
-[0.8.5](downloads/v0.8.5/README.md) promotes RC5 with an updated diagnostic version label and no further audio changes. [PR #32](https://github.com/mdmarinato/littleseed/pull/32) merged at `f2ac66c`. [Main CI](https://github.com/mdmarinato/littleseed/actions/runs/50952980084) supplied the assets for the [release workflow](https://github.com/mdmarinato/littleseed/actions/runs/50954356085). All four assets passed [SHA-256 verification](downloads/v0.8.5/SHA256SUMS.txt).
+[0.8.6](downloads/v0.8.6/README.md) fixes the Studio firmware link and changes only the ADV diagnostic version label on the board. [PR #34](https://github.com/mdmarinato/littleseed/pull/34) merged at `841bfc3`. [Main CI](https://github.com/mdmarinato/littleseed/actions/runs/50957745254) supplied the [release workflow](https://github.com/mdmarinato/littleseed/actions/runs/50958073287). All four assets passed [SHA-256 verification](downloads/v0.8.6/SHA256SUMS.txt). The [hosted simulator](docs/development.md#hosted-simulator) matched the release HTML.
 
-The [hosted simulator](docs/development.md#hosted-simulator) matches the tested 0.8.5 build. Only the download label and target differ from the archived simulator, which still offers 0.7.2. Use the 0.8.5 binary from the release.
-
-Keep device and emulator results separate. Physical checks on RC3 do not qualify RC5 or 0.8.5. See the [board checklist](docs/roadmap.md#device-validation).
+Use ADV-emu to check USB, UART0, cold boots and storage recovery. Physical speaker timing, MIDI and SD remain on the [board checklist](docs/roadmap.md#device-validation).
 
 ## Prompt de retomada
 
-> Retome o Little Seed pela `main` atual e compare com a tag `v0.8.5`. Confira a release e os hashes antes de mexer no código. Leia o checklist de bancada em `docs/roadmap.md`. Priorize falhas reproduzíveis, preserve os projetos salvos e teste cada correção. Rode `make check` e `make soak`, registre o commit e separe resultados de host, emulador e Cardputer ADV. Não marque áudio no alto-falante, MIDI físico ou persistência em SD como aprovados sem evidências da placa.
+> Retome o Little Seed pela `main` atual e compare com a tag `v0.8.6`. Confira a release e os hashes antes de mexer no código. Leia o checklist de bancada em `docs/roadmap.md`. Priorize falhas reproduzíveis, preserve os projetos salvos e teste cada correção. Rode `make check` e `make soak`, registre o commit e separe resultados de host, emulador e Cardputer ADV. Não marque áudio no alto-falante, MIDI físico ou persistência em SD como aprovados sem evidências da placa.
 
 The following entries are historical, including the previous scope and pre-release checksums.
+
+# Little Seed · 0.8.5 release checkpoint
+
+[0.8.5](downloads/v0.8.5/README.md) promotes RC5 with an updated diagnostic version label and no further audio changes. [PR #32](https://github.com/mdmarinato/littleseed/pull/32) merged at `f2ac66c`. [Main CI](https://github.com/mdmarinato/littleseed/actions/runs/50952980084) supplied the assets for the [release workflow](https://github.com/mdmarinato/littleseed/actions/runs/50954356085). All four assets passed [SHA-256 verification](downloads/v0.8.5/SHA256SUMS.txt).
 
 # Little Seed · 0.8.2-rc5 checkpoint
 
