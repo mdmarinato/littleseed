@@ -71,6 +71,7 @@ inline constexpr HelpCard cards[] = {
     {Mix, "kick1 solo", "Isolate tracks together. Use kick1 unsolo to release one."},
     {Mix, "vol 80", "Set the master from 0 to 100. Try vol up 3 or vol down 5."},
     {Mix, "clip soft", "Choose soft or hard clipping at the master output."},
+    {Mix, "undo", "Restore the last live step, level, send or cutoff without rewinding."},
     {Mix, "bus swing 30", "Delay even steps. Try verb, chorus, flanger, distort and limit."},
     {Mix, "send_master(level=65,delay=90)", "Adjust the shared delay return and delay time in milliseconds."},
     {Mix, "filter((kick,bass),cutoff=45)", "Legacy filter routing. Target one instrument, a list or all."},

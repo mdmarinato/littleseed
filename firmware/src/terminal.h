@@ -21,7 +21,7 @@ enum class Reply {
     Analyzing, AnalysisFrozen, AnalysisArguments, DroneListening, QueueFull, LineTooLong,
     KeyArguments, TransposeArguments, StartRequired, StartHelp, SessionReady, Cleared,
     Paused, Resumed, TrackMuted, TrackUnmuted, TrackRequired, Tracks, Grooves,
-    GrooveUnavailable, GroovePartUnavailable, ChordArguments, PresetArguments, PresetStarted, StudioArguments, LocksFull, SessionReset
+    GrooveUnavailable, GroovePartUnavailable, ChordArguments, PresetArguments, PresetStarted, StudioArguments, LocksFull, SessionReset, LiveEditUndone, NoLiveEdit
 };
 
 const char* message(Reply reply);
@@ -208,6 +208,15 @@ private:
         unsigned attack = 0, release = 0, delay = 0;
         bool changesPattern = false, changesCycle = false, changesNotes = false, legacyBeat = false;
     };
+    struct LiveUndo {
+        uint64_t steps = 0;
+        float value = 0;
+        Pattern pattern = Default;
+        FilterMode filter = Unchanged;
+        TrackOp op = TrackOp::Launch;
+        unsigned slot = slotCount, grooveId = 0;
+        bool followsKit = false;
+    };
     struct Channel { float level = 1, send = 0, peak = 0; };
     struct Performance {
         float gain = 1, target = 1, increment = 0, saved = 1;
@@ -300,6 +309,8 @@ private:
     unsigned pitches(unsigned layer, unsigned step, uint8_t* notes) const;
     void trigger(unsigned layer, unsigned step);
     Reply submitLine(const char* line);
+    void rememberLiveEdit(unsigned slot, TrackOp op);
+    Reply undoLiveEdit();
     Reply startPreset(unsigned preset);
     void resetSession();
     unsigned chordIndex() const;
@@ -362,6 +373,7 @@ private:
     float soloGain_[slotCount]{};
     float masterPeak_ = 0, sendPeak_ = 0;
     Action queue_[queueCapacity]{};
+    LiveUndo undo_;
     unsigned queued_ = 0;
     unsigned earlyDelay_[slotCount]{}, earlyStep_[slotCount]{};
     unsigned onsetDelay_[slotCount]{}, delayedStep_[slotCount]{};

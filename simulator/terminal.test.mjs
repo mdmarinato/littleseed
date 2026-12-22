@@ -68,6 +68,24 @@ test('WebAssembly renders the terminal transport and validates chains', async t 
       assert.equal(edited.bpm(), 140);
       assert.equal(mask(edited), mask(reference) ^ 2);
     });
+    await t.test('live undo preserves transport, queued changes and PCM', () => {
+      const actual = new SeedEngine(module, 48000);
+      const reference = new SeedEngine(module, 48000);
+      for (const engine of [actual, reference]) {
+        assert.equal(engine.command('preset acid'), 'Preset playing');
+        assert.equal(engine.command('tempo 140'), 'Queued for next bar');
+      }
+      assert.equal(actual.command('bass1 cutoff down 17'), 'Session updated');
+      assert.equal(actual.command('undo'), 'Live edit undone');
+      assert.equal(actual.command('undo'), 'No live edit to undo');
+      for (let i = 0; i < 750; ++i) {
+        actual.render();
+        reference.render();
+        assert.deepEqual(actual.left, reference.left);
+        assert.deepEqual(actual.right, reference.right);
+      }
+      assert.equal(actual.bpm(), 140);
+    });
     await t.test('Orbit folds repeated gates and preserves high step bits', () => {
       assert.equal(rhythmLength({cycle:64,stepsLow:0x11111111,stepsHigh:0x11111111}),4);
       assert.equal(rhythmLength({cycle:64,stepsLow:0,stepsHigh:0x80000000}),64);

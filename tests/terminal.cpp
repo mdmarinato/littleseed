@@ -916,6 +916,62 @@ void liveStepsWithPendingBeat() {
     std::puts("Live steps: effect-only queues do not block edits; legacy pattern changes keep them on the incoming beat.");
 }
 
+void oneLiveUndo() {
+    Terminal actual(rate), reference(rate);
+    for (auto* t : {&actual, &reference}) {
+        assert(t->submit("preset acid") == Reply::PresetStarted);
+        assert(t->submit("tempo 140") == Reply::QueuedBar);
+    }
+    assert(actual.submit("undo") == Reply::NoLiveEdit);
+    assert(actual.submit("kick1 level down 19") == Reply::Updated);
+    assert(actual.mixerStatus().channels[0].level == 81);
+    assert(actual.submit("mix") == Reply::Tracks);
+    assert(actual.submit("undo nonsense") == Reply::Syntax);
+    assert(actual.submit("undo") == Reply::LiveEditUndone);
+    assert(actual.mixerStatus().channels[0].level == 100);
+    assert(actual.submit("undo") == Reply::NoLiveEdit);
+    assert(actual.submit("bass1 send up 20") == Reply::Updated);
+    assert(actual.submit("undo") == Reply::LiveEditUndone);
+    assert(actual.mixerStatus().channels[3].send == 18);
+    const auto cutoff = actual.controls(4).cutoff;
+    assert(actual.submit("bass1 cutoff down 11") == Reply::Updated);
+    assert(actual.submit("undo") == Reply::LiveEditUndone);
+    assert(actual.controls(4).cutoff == cutoff);
+    for (unsigned i = 0; i < 3 * rate; ++i) assert(actual.sample() == reference.sample());
+    assert(actual.status().bpm == 140 && !actual.status().queued);
+
+    assert(actual.submit("kick1 level 65") == Reply::Updated);
+    assert(actual.submit("tempo 145") == Reply::QueuedBar);
+    render(actual, 3 * rate);
+    assert(actual.submit("undo") == Reply::NoLiveEdit);
+    assert(actual.mixerStatus().channels[0].level == 65);
+
+    Terminal linked(rate);
+    assert(linked.submit("groove1 set techno rolling seed 42; percussion1 808 groove1") == Reply::Started);
+    const auto original = linked.mixerStatus().channels[0];
+    assert(linked.submit("percussion1 step 5") == Reply::Updated);
+    assert(linked.mixerStatus().channels[0].stepsLow == (original.stepsLow ^ 16));
+    assert(linked.submit("percussion1 step 64") == Reply::LayerArguments);
+    assert(linked.submit("undo") == Reply::LiveEditUndone);
+    const auto restored = linked.mixerStatus().channels[0];
+    assert(restored.stepsLow == original.stepsLow && restored.pattern == original.pattern);
+    assert(linked.submit("percussion1 step 6") == Reply::Updated);
+    assert(linked.submit("stop") == Reply::Stopped);
+    assert(linked.submit("undo") == Reply::NoLiveEdit);
+    assert(linked.submit("preset acid") == Reply::PresetStarted);
+    assert(linked.submit("kick1 level 55") == Reply::Updated);
+    assert(linked.submit("preset empty") == Reply::SessionReset);
+    assert(linked.submit("undo") == Reply::NoLiveEdit);
+
+    char complete[seed::lineCapacity] = "und";
+    assert(seed::completeCommand(complete) && std::string(complete) == "undo ");
+    seed::Hotkeys keys;
+    assert(std::string(keys.configure("bind fn 6 undo")) == "Hotkey saved");
+    const auto bound = keys.match(seed::Hotkeys::Function | seed::Hotkeys::Control, '6');
+    assert(bound.execute && bound.command && std::string(bound.command) == "undo");
+    std::puts("Undo: live mixer settings and linked rhythm restored without rewinding, including hotkey and queue barriers.");
+}
+
 void rejectedSessionKeepsLiveGroove() {
     Terminal candidate(rate), untouched(rate), saved(rate);
     seed::Session good;
@@ -1153,6 +1209,7 @@ int main() {
     rejectedSessionKeepsLiveGroove();
     liveEditsWithPendingArrangement();
     liveStepsWithPendingBeat();
+    oneLiveUndo();
     audibleControls();
     performanceStudio();
     liveEdits();

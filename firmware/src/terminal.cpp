@@ -468,7 +468,7 @@ bool completeCommand(char (&line)[lineCapacity]) {
     unsigned channel, step;
     if (!fields) {
         constexpr const char* commands[] = {"play", "pause", "stop", "mix", "kit", "help", "vol", "clip",
-            "bind", "binds", "tempo", "clear", "analyze", "grooves", "chords", "preset", "save", "load",
+            "bind", "binds", "tempo", "clear", "undo", "analyze", "grooves", "chords", "preset", "save", "load",
             "bus", "patch", "hit", "lock",
 #ifndef __wasm__
             audioCommand, "chain", "genre", "study", "cross", "bank", "orbit", "timeline", "sample", "rhythm", "map", "answer",
@@ -621,6 +621,8 @@ const char* message(Reply reply) {
         case Reply::LocksFull: return "128 locks in use. Clear a lock.";
         case Reply::SessionReset: return "Session cleared";
         case Reply::Updated: return "Session updated";
+        case Reply::LiveEditUndone: return "Live edit undone";
+        case Reply::NoLiveEdit: return "No live edit to undo";
         case Reply::CutoffArguments: return "Cutoff: 0-100, 1-300 seconds";
         case Reply::NeedsKick: return "Start a kick before sweeping cutoff";
         case Reply::EffectArguments: return "Check targets, filter or effects";
@@ -1679,6 +1681,7 @@ Reply Terminal::rhythmCommand(Input& input, unsigned kind) {
             for (unsigned i = 0; i < cycle; ++i)
                 if (source.steps & (uint64_t{1} << i)) steps |= uint64_t{1} << ((i + delay) % cycle);
         }
+        undo_.slot = slotCount;
         auto& track = tracks_[slot];
         track.steps = steps;
         track.cycle = cycle;
@@ -1893,6 +1896,7 @@ Reply Terminal::submit(const char* line) {
         return Reply::Updated;
     }
 #endif
+    if (input.word("undo")) return input.end() ? undoLiveEdit() : Reply::Syntax;
     if (input.word("hit")) return studioCommand(input, 0);
     if (input.word("lock")) return studioCommand(input, 1);
     if (input.word("patch")) return studioCommand(input, 2);
@@ -2214,6 +2218,8 @@ Reply Terminal::submitLine(const char* line) {
         if (useCurrent) {
             const auto slot = numberedSlot(tracks_, first);
             if (slot != slotCount) {
+                if (first.trackOp == TrackOp::Step && first.first > tracks_[slot].cycle) return Reply::LayerArguments;
+                rememberLiveEdit(slot, first.trackOp);
                 if (!editNumbered(tracks_, first, sessionPattern_, grooves_, true)) return Reply::LayerArguments;
                 syncControls(slot);
                 return Reply::Updated;
@@ -2276,7 +2282,64 @@ Reply Terminal::submitLine(const char* line) {
     return Reply::Started;
 }
 
+void Terminal::rememberLiveEdit(unsigned slot, TrackOp op) {
+    const auto& track = tracks_[slot];
+    const auto& channel = channels_[track.channel - 1];
+    const auto& fx = effects_[slot];
+    undo_.slot = slotCount;
+    switch (op) {
+        case TrackOp::Level: undo_.value = channel.level; break;
+        case TrackOp::Send: undo_.value = channel.send; break;
+        case TrackOp::Cutoff:
+            // Changing the target during a time-based sweep stops that sweep.
+            // Do not pretend undo can restore the elapsed audio history.
+            if (fx.elapsed < fx.length) return;
+            undo_.value = static_cast<float>(fx.target);
+            undo_.filter = fx.mode;
+            break;
+        case TrackOp::Step:
+            undo_.steps = track.steps;
+            undo_.grooveId = track.grooveId;
+            undo_.pattern = track.pattern;
+            undo_.followsKit = track.followsKit;
+            break;
+        default: return;
+    }
+    undo_.slot = slot;
+    undo_.op = op;
+}
+
+Reply Terminal::undoLiveEdit() {
+    const auto slot = undo_.slot;
+    if (slot == slotCount) return Reply::NoLiveEdit;
+    undo_.slot = slotCount;
+    auto& track = tracks_[slot];
+    auto& channel = channels_[track.channel - 1];
+    switch (undo_.op) {
+        case TrackOp::Level: channel.level = undo_.value; break;
+        case TrackOp::Send: channel.send = undo_.value; break;
+        case TrackOp::Cutoff: {
+            EffectEdit effect;
+            effect.cutoff = static_cast<int>(undo_.value);
+            effect.mode = undo_.filter;
+            editEffects(slot, effect);
+            break;
+        }
+        case TrackOp::Step:
+            track.steps = undo_.steps;
+            track.pattern = undo_.pattern;
+            track.grooveId = undo_.grooveId;
+            track.followsKit = undo_.followsKit;
+            onsetDelay_[slot] = earlyDelay_[slot] = 0;
+            break;
+        default: return Reply::NoLiveEdit;
+    }
+    syncControls(slot);
+    return Reply::LiveEditUndone;
+}
+
 void Terminal::applyQueued() {
+    if (queued_) undo_.slot = slotCount;
     for (unsigned i = 0; i < queued_; ++i) {
         const auto& action = queue_[i];
         switch (action.kind) {
@@ -2728,6 +2791,7 @@ Reply Terminal::play() {
 }
 
 void Terminal::stop() {
+    undo_.slot = slotCount;
     applyQueued();
     paused_ = false;
     stopped_ = true;
