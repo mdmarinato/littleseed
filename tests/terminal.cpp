@@ -1273,6 +1273,8 @@ void liveGestureLoop() {
     for (unsigned i = 0; i < 8; ++i) assert(t.submit("tempo 240") == Reply::QueuedBar);
     assert(t.submit("bass1 level up 10") == Reply::Updated);
     assert(t.submit("bass1 level 70") == Reply::Updated);
+    assert(t.submit("bass1 level 77") == Reply::Updated);
+    assert(t.submit("undo") == Reply::LiveEditUndone);
     assert(t.submit("bass1 cutoff down 20") == Reply::Updated);
     assert(t.submit("bass1 send up 20") == Reply::Updated);
     assert(level() == 70 && cutoff() == 35 && send() == 35);

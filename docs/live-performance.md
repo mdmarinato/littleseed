@@ -38,6 +38,8 @@ Start with `preset acid`. Over the groove, enter `kick1 level 65`, `bass1 cutoff
 
 One numbered track can have a take at a time. Recording is session-only: normal saves retain the current control values and bindings, not the take. Deleting the track or replacing the mix clears it. Grouped commands, master volume, step locks and legacy filter sweeps are not recorded.
 
+Undo while recording writes the restored setting at the current step. Undoing a manual override while a take plays restores the value, but leaves that control in your hands until you re-arm playback.
+
 ## Software measurements
 
 Run `make benchmark-live` to time 300,000 single fader commands on an existing kick while six tempo changes wait. For a baseline, copy `tools/benchmark-live-command.cpp` to the equivalent `tools/` directory of a separate `8658abb` checkout and compile it with C++17, `-O2` and the five shared engine sources from its Makefile. On one pinned x86-64 host CPU, six alternating runs per revision gave median **0.659 → 0.265 µs per command** (about **60% less command CPU time**). All commands were accepted in this benchmark. The full-queue case is a separate regression test.
