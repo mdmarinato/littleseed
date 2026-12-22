@@ -1,6 +1,6 @@
 # Install littleseed on M5Stack Cardputer ADV
 
-**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/littleseed.bin)** · Stable 0.8.5 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/SHA256SUMS.txt) · [M5Launcher OTA](#cardputer-adv) · [Release notes](../downloads/v0.8.5/README.md)
+**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/littleseed.bin)** · Stable 0.8.6 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/SHA256SUMS.txt) · [M5Launcher OTA](#cardputer-adv) · [Release notes](../downloads/v0.8.6/README.md)
 
 **Back up your projects before updating.** Download only the application image and checksum file for the device.
 
@@ -28,13 +28,15 @@ Firmware slots use local flash. Browser slots are local to the site. Sample capt
 
 ## Optional downloads
 
+The Studio firmware button follows the latest stable version. For exactly 0.8.6, use the direct firmware and checksum links at the top of this page.
+
 | Download | Use |
 | --- | --- |
-| [simulator.html](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/simulator.html) | Offline Studio and virtual Cardputer |
-| [flash-profile.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/flash-profile.zip) | Bootloader and partition table for [ADV-emu](development.md#test-with-adv-emu) |
-| [demos.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/demos.zip) | [Editable projects and audio examples](#demo-pack) |
+| [simulator.html](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/simulator.html) | Offline Studio and virtual Cardputer |
+| [flash-profile.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/flash-profile.zip) | Bootloader and partition table for [ADV-emu](development.md#test-with-adv-emu) |
+| [demos.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/demos.zip) | [Editable projects and audio examples](#demo-pack) |
 
-To verify the firmware and all three optional downloads, save [SHA256SUMS.txt](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/SHA256SUMS.txt) alongside the four files and run `sha256sum -c SHA256SUMS.txt`. Expect four `OK` results.
+To verify the firmware and all three optional downloads, save [SHA256SUMS.txt](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/SHA256SUMS.txt) alongside the four files and run `sha256sum -c SHA256SUMS.txt`. Expect four `OK` results.
 
 ## Browser
 
