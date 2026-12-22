@@ -94,6 +94,10 @@ inline constexpr HelpCard cards[] = {
     {Drones, "drone2 save 0", "Save a drone in slot 0 to 9 for this session. Recall with drone2 load 0."},
     {Sessions, "save 1", "Overwrite local slot 1 to 4. Wait for pending changes to finish first."},
     {Sessions, "load 1", "Replace the mix from slot 1 to 4. Type play to start from bar one."},
+#ifndef __wasm__
+    {Sessions, "song save 1 genre A1 B2", "Save a factory chain recipe in song slot 1 to 4 without replacing the mix."},
+    {Sessions, "song play 1", "Replace the mix and play the saved factory chain. Save the mix first."},
+#endif
     {Sessions, "clear", "Clear feedback and keep the music, including any running chain."},
     {Sessions, "preset empty", "Erase the current mix and cancel the chain. Save first."},
     {Sessions, "stop()", "Legacy command. Deletes all tracks. Use stop to keep them."},

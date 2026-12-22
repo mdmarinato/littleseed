@@ -28,6 +28,8 @@ chain cross
 
 A chain plays once in the given order. Supply 1–64 pads in one bank, or omit the pads to play that bank in full. Repeating an address repeats that scene. Each change loads the next session at a bar boundary, including its tempo and mixer settings. Effect tails reset. Individual scenes loop when launched without `chain`. Use `stop` to end a chain. A slot saves the current mix, excluding the chain, live audio and screen state.
 
+On the Cardputer ADV and native USB emulator, `song save 1 genre A1 B2` stores just the factory addresses in a separate song slot (1–4). It overwrites that song slot, not the current mix or a mix slot, and does not start playback. `song play 1` explicitly replaces the current mix and plays the saved chain once; save your mix first. Empty, invalid and unreadable recipes leave the current mix playing. A song recipe does not include user patterns, edited mixes, playback position or captured audio. UART0 fallback and the browser do not have these native song slots; the browser retains its own editable project songs. For an emulator build, add `--songs` to the [disposable NVS check](../tools/check-adv-emu-nvs.py) to verify that recipe and mix slots survive a cold restart independently.
+
 ## Watch and edit
 
 Run `study A8`, then `orbit`. The kick anchors the center. Dots show the programmed rhythm and flashes follow actual triggers. Muted, paused and excluded tracks dim. **F** switches between the shortest repeating gate pattern and the full cycle. The period includes the 16-step bar. The 12-step part on C4 lines up every three bars. A matching rhythm can have different pitches or velocities.

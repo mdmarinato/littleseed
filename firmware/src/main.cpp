@@ -279,6 +279,36 @@ const char* finishSlot(bool success) {
     return count == sessionSlot.size ? "Session saved" : "Save failed. Check NVS space";
 }
 
+// Recipes use a separate namespace. Storage and validation stay on the UI
+// task; only a validated ordinary chain command reaches the audio queue.
+const char* requestSong(const char* text) {
+    using Song = seed::SongRecipe;
+    unsigned slot = 0;
+    const char* recipe = nullptr;
+    const auto op = Song::request(text, slot, recipe);
+    if (op == Song::Operation::Invalid) return "Use song save/play 1-4";
+    const bool save = op == Song::Operation::Save;
+    uint8_t bytes[Song::recordCapacity];
+    unsigned size = save ? Song::pack(recipe, bytes) : 0;
+    if (save && !size) return "Invalid song recipe";
+    Preferences bank;
+    if (!bank.begin("seed-songs", !save)) return save ? "Song storage unavailable" : "Song slot empty or unavailable";
+    char key[] = "song1";
+    key[4] = static_cast<char>('0' + slot);
+    if (save) {
+        const auto written = bank.putBytes(key, bytes, size);
+        bank.end();
+        return written == size ? "Song saved" : "Song save failed. Check space";
+    }
+    const auto length = bank.getBytesLength(key);
+    if (length && length <= sizeof bytes) size = bank.getBytes(key, bytes, length);
+    bank.end();
+    if (!length) return "Song slot empty or unavailable";
+    char command[seed::lineCapacity];
+    if (size != length || !Song::open(bytes, size, command)) return "Invalid song recipe";
+    return queue(command) ? "Song queued" : "Audio queue busy";
+}
+
 void put(char character) {
     if (length + 1 == seed::lineCapacity) return;
     std::memmove(line + cursor + 1, line + cursor, length - cursor + 1);
@@ -598,6 +628,8 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
     }
     if (!std::strncmp(text, "save ", 5) || !std::strncmp(text, "load ", 5)) {
         feedback = requestSlot(text);
+    } else if (!std::strcmp(text, "song") || !std::strncmp(text, "song ", 5)) {
+        feedback = requestSong(text);
     } else feedback = hotkeys.configure(text);
     busy = !feedback && !queue(text);
     if (busy) return;

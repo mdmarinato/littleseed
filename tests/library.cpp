@@ -102,6 +102,55 @@ void library() {
     assert(records);
     std::puts("Library: 104 editable scenes, all 52 mono A/B renders differ.");
 }
+void factorySongRecipes() {
+    using Song = seed::SongRecipe;
+    unsigned slot = 0;
+    const char* recipe = nullptr;
+    assert(Song::request("song save  4 study A7 A8", slot, recipe) == Song::Operation::Save);
+    assert(slot == 4 && !std::strcmp(recipe, "study A7 A8"));
+    uint8_t record[Song::recordCapacity]{};
+    const auto size = Song::pack(recipe, record);
+    assert(size);
+    assert(Song::request("song play 4 ", slot, recipe) == Song::Operation::Play && slot == 4);
+    for (auto text : {"song", "song save 1", "song play 10", "song play 1 kick1 mute",
+                      "song play 0", "song play 5", "song save 3B", "song delete 2"}) {
+        assert(Song::request(text, slot, recipe) == Song::Operation::Invalid);
+    }
+
+    uint8_t unused[Song::recordCapacity]{};
+    for (auto bad : {"alien A1", "study A7 H8", "cross B5", "genre A1; kick1 mute", "genre A1x"})
+        assert(!Song::pack(bad, unused));
+    std::string longest = "genre";
+    for (unsigned i = 0; i < 64; ++i) longest += " A1";
+    assert(Song::pack(longest.c_str(), unused) && !Song::pack((longest + " A1").c_str(), unused));
+    assert(Song::pack("cross", unused));
+
+    Terminal terminal(rate);
+    Player player;
+    assert(player.submit(terminal, "chain genre A1 A2") == Reply::PresetStarted);
+    player.prepare(terminal);
+    const auto initial = terminal.status();
+    char command[lineCapacity];
+    // Only a successfully recovered chain command may reach the transport.
+    assert(!Song::open(record, 0, command));
+    assert(!Song::open(record, size - 1, command));
+    record[1] ^= 0x20;
+    assert(!Song::open(record, size, command));
+    record[1] ^= 0x20;
+    assert(player.current == 0 && terminal.status().running && terminal.status().bpm == initial.bpm);
+    assert(Song::open(record, size, command) && !std::strcmp(command, "chain study A7 A8"));
+    assert(player.submit(terminal, command) == Reply::PresetStarted);
+    assert(player.current == 66 && terminal.status().running);
+
+    char top[lineCapacity] = "son";
+    assert(completeCommand(top) && !std::strcmp(top, "song "));
+    char sub[lineCapacity] = "song pl";
+    assert(completeCommand(sub) && !std::strcmp(sub, "song play "));
+    char bank[lineCapacity] = "song save 1 ge";
+    assert(completeCommand(bank) && !std::strcmp(bank, "song save 1 genre "));
+    std::puts("Native song recipes: validated separate records and playback admission.");
+}
+
 void transport() {
     Terminal t(rate);
     Player player;
@@ -312,4 +361,4 @@ void layerScene() {
     assert(current.submit(engine, request.c_str()) == Reply::StudioArguments);
     std::puts("Layer scenes: rhythm-only launch, exact bar, live mixer, pause and chain guard passed.");
 }
-int main() { layerScene(); startup(); controls(); commands(); transport(); library(); }
+int main() { layerScene(); startup(); controls(); commands(); transport(); factorySongRecipes(); library(); }

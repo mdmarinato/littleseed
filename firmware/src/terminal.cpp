@@ -472,7 +472,7 @@ bool completeCommand(char (&line)[lineCapacity]) {
             "bind", "binds", "tempo", "clear", "undo", "analyze", "grooves", "chords", "preset", "save", "load",
             "bus", "patch", "hit", "lock",
 #ifndef __wasm__
-            audioCommand, "scene", "chain", "genre", "study", "cross", "bank", "orbit", "timeline", "sample", "rhythm", "map", "answer",
+            audioCommand, "scene", "chain", "song", "genre", "study", "cross", "bank", "orbit", "timeline", "sample", "rhythm", "map", "answer",
 #endif
         };
         for (const char* command : commands) offer(command);
@@ -544,6 +544,10 @@ bool completeCommand(char (&line)[lineCapacity]) {
     } else if (fields == 1 && target.word("clip")) {
         offer("hard"); offer("soft");
 #ifndef __wasm__
+    } else if (fields == 1 && target.word("song")) {
+        offer("save"); offer("play");
+    } else if (fields == 3 && target.word("song") && target.word("save") && target.number(channel, 4) && channel) {
+        offer("genre"); offer("study"); offer("cross");
     } else if (fields == 1 && target.word("chain")) {
         offer("genre"); offer("study"); offer("cross");
     } else if (target.word("scene")) {
