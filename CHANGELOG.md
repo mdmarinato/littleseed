@@ -6,6 +6,8 @@
 
 - **Native pad ties:** opt into carrying a held, matching pad chord across a borrowed layer rhythm's downbeat without restarting the envelope or oscillator. The default remains off.
 
+- **Song preview (ADV):** read a saved factory recipe without writing to storage or changing the running mix.
+- **Captures (host):** round-trip the native sampler as lossless mono PCM16 WAV. Device SD access remains out of scope for this candidate.
 - **Tools:** run the ADV-emu UART0 smoke test independently of the native LCD path, including from the Windows validation recipe.
 
 ## 0.8.2-rc (unpublished)

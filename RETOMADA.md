@@ -1,4 +1,41 @@
-# Little Seed · 0.8.2-rc checkpoint
+# Little Seed · 0.8.2-rc3 checkpoint
+
+**Private development candidate.** The released 0.7.2 app and consolidated 0.8.2-rc draft were left intact. RC3 is isolated on `work/littleseed-dot-rc3`, starting from `a9571194724dbf218ced3031b3470e6473094ac5`. Do not auto-promote, flash or change published assets.
+
+## Advances
+
+| Surface | RC3 increment |
+| --- | --- |
+| Cardputer console | `pad1 tie on` carries a still-held, identical pad chord across a borrowed layer rhythm's first downbeat. Different chords, gaps, existing locks and a shifted onset retain the normal attack. No change to defaults, saved mixes, whole-song chains or MIDI. |
+| Song slots | `song show 1` previews the validated factory-scene recipe without starting/stopping transport or writing to NVS. Backspace closes it; `song play 1` remains explicit. |
+| Capture on host | `make build/capture-wav` creates a canonical 22,050 Hz PCM16 mono WAV from the native sampler. The round-trip preserves all 8,192 samples. Invalid reads leave the existing take unchanged. The CLI never overwrites an existing file. There is no device SD I/O yet. |
+| Emulator tooling | `--console uart0` runs the serial path without native LCD/QMP; default remains both console paths. [Development procedure](docs/development.md#test-with-adv-emu) includes a Windows command. Windows itself is not qualified here. |
+
+## Fingerprint and host evidence
+
+ESP32-S3 application: **969,744 bytes**. SHA-256: `e622dc4cb39c4476f7fee054be52cfecb841090ba1b6f2ae87fd89ad909a2866`. Firmware code commit `085f4f38479bb5d4d8378f25ebde42f067d3263c`; subsequent changes only add tests/docs. Pinned build: Arduino CLI 1.4.1, ESP32 core 3.3.10 and the same board libraries as the consolidated RC. Link size: 969,591 bytes of program storage and 164,404 bytes static RAM. The remaining 163,276 bytes are linker budget, not observed heap.
+
+`make check` passed in native C++, WebAssembly and Chromium. A direct Player regression verified the borrowed pad downbeat, no retrigger when tied, and normal attacks for gaps, changed chords, disabled tie and locks. All 104 untouched factory scenes matched the previous candidate's frame counts and PCM hashes. The host WAV CLI independently round-tripped a non-silent capture and rejected truncated input and overwrites.
+
+## Exact build qualification
+
+- ADV-emu 0.5.6: native USB Serial/JTAG and the independent UART0 invocation passed, including command feedback for pad ties, borrowed rhythms, gestures, voicing and undo. Captured the final splash and verified the native song preview layout.
+- Native emulated NVS: valid and empty song previews left flash unchanged, did not start stopped audio, and did not interrupt a playing song. All four mix slots and both saved song recipes produced identical opening PCM after a cold emulator restart.
+- Cold USB boots on Linux: 10/10 with no injected load and 10/10 with one worker on the same core, one ROM banner each and zero guest assertions. Check window: four seconds after bridge detection.
+- Offline stress: 79,380,000 frames from eight pads and two six-voice drones, peak 0.32581 and no full-scale samples. The physical speaker deadline and heap remain unmeasured.
+
+## Remaining gates
+
+1. Back up the real Cardputer and validate the packaged RC3 following the [development checks](docs/development.md#verify-audio-under-full-load-on-cardputer-adv). Record actual sound interruptions, queue counters, minimum heap, safe restart, four mix slots and external MIDI separately. Native emulation and offline rendering are not physical results.
+2. Prototype SD capture import/export only after confirming board SPI wiring and the mount path on the actual hardware. Keep file I/O on the UI side, PCM ownership on the audio side, and leave the mix slot format alone. Test absent/full/removed media and interruption recovery before enabling the user command.
+3. Arbitrary saved-mix chains need validated immutable references, a bounded preflight buffer and an exact transition proof; do not move NVS reads into the render loop. Extend pad ties to wider pattern transitions and MIDI only after resolving onset/note-off semantics.
+4. Keep stereo routing, Windows UART0, reference transcriptions and LauncherHub as separate qualification work. No release, tag, merge or flash without a separate instruction.
+
+## Prior checkpoint
+
+The following records the original and consolidated 0.8.2-rc builds. Do not use their digests to identify RC3.
+
+## Previous 0.8.2-rc checkpoint
 
 **Development candidate only. Do not promote yet.** Public stable remains [0.7.2](downloads/v0.7.2/README.md). This branch starts from `8658abb6b3213d8c9287ad33dac93568e2d2f007` on `main`. Changes belong on `work/littleseed-dot`, via a draft PR only. No merge, tag, release, flash or change to public binaries and checksums is authorized by this checkpoint.
 
