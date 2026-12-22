@@ -239,6 +239,31 @@ def main():
                 wait_for(lambda: "172 BPM" in session.state()["lcd"][1], "Crossover chain did not load")
             cursor = session.state()["audioCursor"]
             wait_for(lambda: has_audio(session.state(cursor)), "Crossover produced no PCM")
+            if not native:
+                def reply(command, expected):
+                    session.input((command + "\n").encode())
+                    wait_for(lambda: session.state()["lcd"][2] == expected, f"{command}: expected {expected}")
+                def gesture_state(expected):
+                    session.input(b"gesture kick1\n")
+                    time.sleep(0.10)
+                    return session.state()["lcd"][2] == expected
+
+                reply("preset empty", "Session cleared")
+                reply("tempo 240; kick1 808 house1; pad1 sine house1", "Playing on beat 1")
+                reply("kick1 level down 15", "Session updated")
+                reply("undo", "Live edit undone")
+                reply("pad1 voicing open", "Session updated")
+                reply("scene kick1 genre A1 ch1", "Queued for next bar")
+                wait_for(lambda: "[QUEUED]" not in session.state()["lcd"][1], "Layer scene did not apply")
+                reply("gesture kick1 rec 1", "Gesture records from next bar")
+                wait_for(lambda: gesture_state("Gesture recording"), "Gesture never began recording")
+                reply("kick1 level 55", "Session updated")
+                wait_for(lambda: gesture_state("Gesture ready. Use gesture ... play"), "Gesture did not finish")
+                reply("gesture kick1 play", "Gesture plays from next bar")
+                wait_for(lambda: gesture_state("Gesture looping"), "Gesture did not loop")
+                cursor = session.state()["audioCursor"]
+                wait_for(lambda: has_audio(session.state(cursor)), "Live tools did not keep PCM flowing")
+                print(f"{transport}: undo, pad voicing, layer scene and recorded gesture commands verified")
             state = session.state()
             assert state["running"] and state["romBoots"] == 1 and state["guestAssertions"] == 0
             print(f"{transport}: fixed prompt, PCM, pause, resume, stop, Acid lock, study mapping and crossover PCM verified")
