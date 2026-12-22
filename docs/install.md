@@ -22,6 +22,12 @@ Compare the result below with the `littleseed.bin` entry in `SHA256SUMS.txt`. St
 
 Earlier firmware sometimes stuttered during multitrack playback. The [full-load checks](roadmap.md#device-validation) remain open.
 
+## M5Burner and Launcher catalog
+
+littleseed 0.8.6 for **Cardputer ADV only** was submitted to [M5Burner](https://burner.m5stack.com/device/cardputer-adv) for public review on December 22, 2026. Until the listing is approved and imported into the Launcher catalog, use the verified application OTA above.
+
+The submitted full flash image includes the bootloader and partition table. It is not the `littleseed.bin` OTA file. Back up your projects before flashing either one; a full flash installation can replace the Launcher and erase local data. The submitted image's SHA-256 is `18694b51d8f499fa1bd944933795664b2fc904081df5ff195a5aae1e99acc00d`.
+
 ## Session compatibility
 
 Firmware slots use local flash. Browser slots are local to the site. Sample captures stay in RAM. Version 0.7 reads 0.4–0.6 mixes. Existing sessions keep their settings and may sound different. Oscillators 6 and 7 require firmware 0.6 or newer.
