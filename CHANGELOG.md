@@ -2,7 +2,17 @@
 
 [Install and verify](docs/install.md) · [Roadmap](docs/roadmap.md)
 
-## 0.8.2-rc5 (unpublished)
+## 0.8.5
+
+- The native welcome screen offers an optional guided Acid Bloom demo. Enter still takes players straight to the console. Feedback now distinguishes applied changes, queued beat/bar changes and rejected commands.
+- The native MIX, Orbit and Timeline panels have clearer labels and selection. Motion can be toggled on both rhythm views; Fold belongs to Orbit only.
+- The live mixer supports relative moves, one-edit undo, rhythm-only factory scenes, short recordable gestures and generated pad voicings. A matching held pad chord can tie across a borrowed downbeat. Native song slots can preview saved factory chains without interrupting a mix.
+- Parser scratch space is kept off simple command paths. DSP, sample rate, buffers and saved mix formats are unchanged by the RC5 refinements.
+- Expanded host, emulator and recovery checks. Cardputer speaker timing, physical MIDI and SD persistence remain separate qualification work; the lossless WAV capture utility runs on the host.
+
+The following entry records the last private release candidate before this version.
+
+### 0.8.2-rc5 checkpoint
 
 - **First play (ADV):** Tab starts the optional Acid Bloom walkthrough; Enter goes straight to the regular console. Learn a level move, undo and a next-bar rhythm change without leaving the mix.
 - **Command feedback (ADV):** distinguish applied, next beat, next bar and rejected commands without changing the protocol or legacy syntax.

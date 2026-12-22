@@ -1,3 +1,14 @@
+# Little Seed · 0.8.5 release checkpoint
+
+The 0.8.5 source promotes the consolidated RC5, with the diagnostic version label updated and no further audio changes. The older public app remains the download target until a verified 0.8.5 release exists. The PR and main CI results for this source, not the RC5 ZIP, determine the release artifacts.
+
+1. Integrate via PR #32 without rewriting the RC3/RC5 refs.
+2. Use the successful main CI run at the intended tag, create a draft, and run [Package Launcher release](.github/workflows/release.yml).
+3. Verify the four downloadable files against the generated manifest, then set the draft to Latest. Update the download index and stable guides using those exact published assets and checksums.
+4. Keep device and emulator results separate. No physical RC5/0.8.5 passes are inferred from RC3 user tests.
+
+The following entries are historical, including the previous scope and pre-release checksums.
+
 # Little Seed · 0.8.2-rc5 checkpoint
 
 **Private development candidate.** RC5 starts from the physically tried RC3 at `82c8180c1e5f99f22b4af6f482332ec500d1a0b0`. There is no intermediate RC4 package. The RC5 branch contains main, the sole active draft PR #32's original head, the validated RC3, and the RC5 work. No active independent memory patch was omitted. Historical PRs and branches were not rewritten, merged or deleted; older equivalent and obsolete patch sets were not replayed.
