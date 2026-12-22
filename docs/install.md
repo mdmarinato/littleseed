@@ -1,6 +1,6 @@
 # Install littleseed on M5Stack Cardputer ADV
 
-**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/littleseed.bin)** · Stable 0.7.2 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/SHA256SUMS.txt) · [M5Launcher OTA](#cardputer-adv) · [Release notes](../downloads/v0.7.2/README.md)
+**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/littleseed.bin)** · Stable 0.8.5 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/SHA256SUMS.txt) · [M5Launcher OTA](#cardputer-adv) · [Release notes](../downloads/v0.8.5/README.md)
 
 **Back up your projects before updating.** Download only the application image and checksum file for the device.
 
@@ -18,7 +18,7 @@ Compare the result below with the `littleseed.bin` entry in `SHA256SUMS.txt`. St
 
 1. Open **WUI** in [M5Launcher 3.0.0](https://github.com/bmorcelli/Launcher/tree/3.0.0) and visit the address on the display.
 2. Select **Menu → OTA**, choose the verified `littleseed.bin` application and press **Start Update**.
-3. Press **Enter** at the start prompt. Start at a low speaker volume. Try `study A8`, then `orbit`. Press **Q** to return and **G0** to stop. [Library guide](cardputer-library.md)
+3. Start at low volume. Press **Tab** for the guided demo or **Enter** for the console. Try `study A8`, then `orbit`. Press **Q** to return and **G0** to stop. [Library guide](cardputer-library.md)
 
 Earlier firmware sometimes stuttered during multitrack playback. The [full-load checks](roadmap.md#device-validation) remain open.
 
@@ -30,11 +30,11 @@ Firmware slots use local flash. Browser slots are local to the site. Sample capt
 
 | Download | Use |
 | --- | --- |
-| [simulator.html](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/simulator.html) | Offline Studio and virtual Cardputer |
-| [flash-profile.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/flash-profile.zip) | Bootloader and partition table for [ADV-emu](development.md#test-with-adv-emu) |
-| [demos.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/demos.zip) | [Editable projects and audio examples](#demo-pack) |
+| [simulator.html](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/simulator.html) | Offline Studio and virtual Cardputer |
+| [flash-profile.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/flash-profile.zip) | Bootloader and partition table for [ADV-emu](development.md#test-with-adv-emu) |
+| [demos.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/demos.zip) | [Editable projects and audio examples](#demo-pack) |
 
-To verify the firmware and all three optional downloads, save [SHA256SUMS.txt](https://github.com/mdmarinato/littleseed/releases/download/v0.7.2/SHA256SUMS.txt) alongside the four files and run `sha256sum -c SHA256SUMS.txt`. Expect four `OK` results.
+To verify the firmware and all three optional downloads, save [SHA256SUMS.txt](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/SHA256SUMS.txt) alongside the four files and run `sha256sum -c SHA256SUMS.txt`. Expect four `OK` results.
 
 ## Browser
 

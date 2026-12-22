@@ -29,7 +29,7 @@ manifests = {
     for file in (root / "downloads").glob("v*/SHA256SUMS.txt")
 }
 # Keep release guides, local digests and public assets on the same tag.
-public = {root / "README.md", root / "docs/install.md", root / "docs/README.md"}
+public = {root / "README.md", root / "downloads/README.md", root / "docs/install.md", root / "docs/README.md"}
 versions = set()
 for source, prose in sorted(pages.items()):
     for link in links.findall(prose):
@@ -61,6 +61,9 @@ if len(versions) != 1:
 else:
     version = next(iter(versions))
     folder = root / "downloads" / version
+    simulator = (root / "simulator/page.html").read_text()
+    if f'href="{download}{version}/littleseed.bin"' not in simulator:
+        errors.append(f"simulator/page.html: expected firmware link for {version}")
     firmware = folder / "littleseed.bin"
     sums = folder / "SHA256SUMS.txt"
     if not firmware.is_file() or not sums.is_file():
