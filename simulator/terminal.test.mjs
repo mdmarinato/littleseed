@@ -111,6 +111,33 @@ test('WebAssembly renders the terminal transport and validates chains', async t 
       assert.ok(guest.load(saved));
       assert.equal(guest.command('gesture kick1'), 'No gesture for this track');
     });
+    await t.test('pad voicing keeps piano roll and generated MIDI together without changing saves', () => {
+      const engine = new SeedEngine(module, 48000);
+      const keys = () => {
+        const address = engine.core.seed_piano(1);
+        const notes = new Uint8Array(engine.core.memory.buffer, address, 64 * 3);
+        for (let i = 0; i < notes.length; i += 3) {
+          if (notes[i] !== 128) return Array.from(notes.subarray(i, i + 3));
+        }
+        return [];
+      };
+      assert.equal(engine.command('chords cm; pad1 sine house1'), 'Playing on beat 1');
+      assert.deepEqual(keys(), [60, 63, 67]);
+      const initial = engine.save();
+      assert.equal(engine.command('pad1 voicing open'), 'Session updated');
+      assert.deepEqual(keys(), [60, 67, 75]);
+      assert.deepEqual(engine.save(), initial);
+      engine.events();
+      let notes = [];
+      for (let i = 0; i < 800 && notes.length === 0; ++i) {
+        engine.render();
+        const events = engine.events();
+        for (let j = 0; j < events.length; j += 6) notes.push(events[j + 3]);
+      }
+      assert.deepEqual(notes.slice(0, 3), [60, 67, 75]);
+      assert.ok(engine.load(initial));
+      assert.deepEqual(keys(), [60, 63, 67]);
+    });
     await t.test('Orbit folds repeated gates and preserves high step bits', () => {
       assert.equal(rhythmLength({cycle:64,stepsLow:0x11111111,stepsHigh:0x11111111}),4);
       assert.equal(rhythmLength({cycle:64,stepsLow:0,stepsHigh:0x80000000}),64);

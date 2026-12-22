@@ -227,6 +227,7 @@ const char* const instrumentNames[] = {"kick", "clap", "snare", "closed_hat", "o
 const char* const patternNames[] = {"default", "techno", "house", "garage", "psytrance", "subculture",
                                     "subculture_alt", "quantized", "shifted", "three_against_four", "groove", "manual"};
 constexpr const char* grooveNames[] = {"groove1", "groove2", "groove3", "groove4"};
+constexpr const char* voicingNames[] = {"root", "first", "second", "open"};
 constexpr const char* variationNames[] = {"straight", "rolling", "broken"};
 constexpr unsigned numberedCount = sizeof numberedPatterns / sizeof *numberedPatterns;
 constexpr unsigned grooveDisplay = sizeof patternNames / sizeof *patternNames + numberedCount;
@@ -579,6 +580,7 @@ bool completeCommand(char (&line)[lineCapacity]) {
                 for (auto name : choices) offer(name);
                 if (role >= Terminal::Bass) offer("resonance");
                 if (role == Terminal::Bass) { offer("accent"); offer("slide"); }
+                if (role == Terminal::Pad) offer("voicing");
             }
             if (fields == 1 || (fields == 2 && track.word("sound"))) {
                 constexpr const char* choices[] = {"808", "909", "303", "sub", "sine", "triangle", "pulse", "synth"};
@@ -586,6 +588,8 @@ bool completeCommand(char (&line)[lineCapacity]) {
                     Input sound(name);
                     if (Terminal::readTrackSound(sound, layer) != Terminal::Inherit) offer(name);
                 }
+            } else if (fields == 2 && role == Terminal::Pad && track.word("voicing")) {
+                for (auto name : voicingNames) offer(name);
             } else if (fields == 2 && (track.word("level") || track.word("send") || track.word("cutoff"))) {
                 offer("up"); offer("down");
             } else if (fields == 2 && Terminal::readTrackSound(track, layer) != Terminal::Inherit) {
@@ -1061,7 +1065,7 @@ bool Terminal::parseNumbered(Input& input, Action& action) {
         {"unmute", TrackOp::Unmute}, {"pause", TrackOp::Pause}, {"sound", TrackOp::Engine}, {"tune", TrackOp::Tune}, {"attack", TrackOp::Attack}, {"decay", TrackOp::Decay},
         {"tone", TrackOp::Tone}, {"resonance", TrackOp::Resonance}, {"step", TrackOp::Step},
         {"solo", TrackOp::Solo}, {"unsolo", TrackOp::Unsolo}, {"accent", TrackOp::Accent}, {"slide", TrackOp::Slide}, {"stop", TrackOp::Stop},
-        {"play", TrackOp::Play}, {"del", TrackOp::Delete}, {"follow", TrackOp::Follow},
+        {"play", TrackOp::Play}, {"del", TrackOp::Delete}, {"follow", TrackOp::Follow}, {"voicing", TrackOp::Voicing},
     };
     for (const auto& edit : edits) {
         if (!input.word(edit.name)) continue;
@@ -1069,6 +1073,17 @@ bool Terminal::parseNumbered(Input& input, Action& action) {
         if (edit.op == TrackOp::Engine) {
             action.track.sound = readTrackSound(input, action.layer);
             return action.track.sound != Inherit && input.atCommandEnd();
+        }
+        if (edit.op == TrackOp::Voicing) {
+            static_assert(sizeof voicingNames / sizeof *voicingNames == static_cast<unsigned>(Voicing::Count));
+            if (action.layer != Pad) return false;
+            for (unsigned i = 0; i < static_cast<unsigned>(Voicing::Count); ++i) {
+                if (input.word(voicingNames[i])) {
+                    action.first = i;
+                    return input.atCommandEnd();
+                }
+            }
+            return false;
         }
         if (edit.op == TrackOp::Step) {
             return input.number(action.first, 64) && action.first && input.atCommandEnd();
@@ -1166,6 +1181,7 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
     auto& track = tracks[slot];
     switch (action.trackOp) {
         case TrackOp::Engine: track.sound = action.track.sound; return true;
+        case TrackOp::Voicing: track.voicing = static_cast<Voicing>(action.first); return true;
         case TrackOp::Accent: track.synth.accent = action.first; return true;
         case TrackOp::Slide: track.synth.slide = action.first; return true;
         case TrackOp::Tune: track.synth.tune = action.first; return true;
@@ -2954,9 +2970,12 @@ unsigned Terminal::pitches(unsigned layer, unsigned step, uint8_t* result) const
             for (const auto& note : subculturePad) if (note.step == step) addNote(note.midi);
         } else {
             const unsigned root = sessionRoot(57);
-            addNote(root);
-            addNote(root + third);
-            addNote(root + 7);
+            switch (track.voicing) {
+                case Voicing::First: addNote(root + third); addNote(root + 7); addNote(root + 12); break;
+                case Voicing::Second: addNote(root + 7); addNote(root + 12); addNote(root + third + 12); break;
+                case Voicing::Open: addNote(root); addNote(root + 7); addNote(root + third + 12); break;
+                default: addNote(root); addNote(root + third); addNote(root + 7); break;
+            }
         }
     } else {
         const unsigned index = step % 3;

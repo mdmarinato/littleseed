@@ -153,7 +153,8 @@ private:
     enum Layer { Kick, Clap, Snare, ClosedHat, OpenHat, Shaker, Percussion, Bass, Lead, Pad, LayerCount };
     enum class Kind { Track, Tempo, Kit, Filter, Effects, Groove, Mixer, Master, SendMaster, Send, Sidechain,
                       Mute, Fade, FadeOut, FadeIn, Return, Key, Transpose, Numbered, SessionPattern, GrooveDelete, Chords };
-    enum class TrackOp { Launch, Level, Mute, Unmute, Pause, Stop, Play, Delete, Follow, Send, Cutoff, Drive, Tremolo, Accent, Slide, Tune, Attack, Decay, Tone, Resonance, Solo, Unsolo, Step, Engine, BorrowRhythm };
+    enum class TrackOp { Launch, Level, Mute, Unmute, Pause, Stop, Play, Delete, Follow, Send, Cutoff, Drive, Tremolo, Accent, Slide, Tune, Attack, Decay, Tone, Resonance, Solo, Unsolo, Step, Engine, BorrowRhythm, Voicing };
+    enum class Voicing : uint8_t { Root, First, Second, Open, Count };
     enum TrackTransport { Active, Held, Parked };
     enum class GestureMode : uint8_t { Empty, Armed, Recording, Ready, Queued, Playing };
     static constexpr unsigned slotCount = LayerCount + mixerChannels;
@@ -191,6 +192,7 @@ private:
         int note = -1;
         Notes notes;
         bool enabled = false;
+        Voicing voicing = Voicing::Root; // Live only; v1/v2 sessions recall root.
     };
     struct EffectEdit {
         int cutoff = -1, from = -1, to = -1, drive = -1, tremolo = -1;

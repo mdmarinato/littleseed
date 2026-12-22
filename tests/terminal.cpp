@@ -1,6 +1,7 @@
 #include "../firmware/src/session.h"
 #include "../firmware/src/audio_stats.h"
 
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -276,6 +277,63 @@ void instruments() {
     assert(cycles.status().hits == 4);
     cycles.sample();
     assert(cycles.status().hits == 5 && cycles.status().bar == 4);
+}
+
+void padVoicings() {
+    Terminal player(rate);
+    using Chord = std::array<unsigned, 3>;
+    auto pitches = [&](unsigned channel, unsigned step) -> Chord {
+        uint8_t notes[64 * 3];
+        player.piano(channel, notes);
+        return {notes[3 * step], notes[3 * step + 1], notes[3 * step + 2]};
+    };
+
+    assert(player.submit("chords c; pad1 sine house1; pad2 sine house1") == Reply::Started);
+    const auto step = player.mixerStatus().channels[0].stepsLow;
+    assert(step);
+    unsigned hit = 0;
+    while (!(step & (1u << hit))) ++hit;
+    const Chord root{60, 64, 67};
+    assert(pitches(1, hit) == root && pitches(2, hit) == root);
+    seed::Hotkeys keys;
+    seed::Session before, after;
+    before.packKeys(keys);
+    assert(before.save(player));
+
+    assert(player.submit("pad1 voicing first") == Reply::Updated);
+    assert((pitches(1, hit) == Chord{64, 67, 72}));
+    assert(pitches(2, hit) == root);
+    assert(player.submit("pad1 voicing second") == Reply::Updated);
+    assert((pitches(1, hit) == Chord{67, 72, 76}));
+    assert(player.submit("pad1 voicing open") == Reply::Updated);
+    assert((pitches(1, hit) == Chord{60, 67, 76}));
+    assert(player.submit("pad1 voicing lower") == Reply::LayerArguments);
+    assert(player.submit("bass1 voicing first") == Reply::LayerArguments);
+    assert((pitches(1, hit) == Chord{60, 67, 76}));
+
+    after.packKeys(keys);
+    assert(after.save(player));
+    assert(before.size == after.size);
+    for (unsigned i = 0; i < before.size; ++i) assert(before.bytes[i] == after.bytes[i]);
+    const auto overrideNote = "hit 1 " + std::to_string(hit + 1) + " note 71";
+    assert(player.submit(overrideNote.c_str()) == Reply::Updated);
+    assert((pitches(1, hit) == Chord{71, 128, 128}));
+    assert(after.load(player));
+    assert(pitches(1, hit) == root);
+    assert(player.submit("chords cm") == Reply::Updated);
+    assert(player.submit("pad1 voicing open") == Reply::Updated);
+    assert((pitches(1, hit) == Chord{60, 67, 75}));
+    assert(player.submit("pad1 voicing root") == Reply::Updated);
+    assert((pitches(1, hit) == Chord{60, 63, 67}));
+    assert(player.submit("pad1 voicing first") == Reply::Updated);
+    assert(player.submit("pad1 del") == Reply::Updated);
+    assert(player.submit("pad1 sine house1") == Reply::Updated);
+    assert((pitches(1, hit) == Chord{60, 63, 67}));
+
+    char command[seed::lineCapacity] = "pad1 voi";
+    assert(seed::completeCommand(command) && std::string(command) == "pad1 voicing ");
+    char value[seed::lineCapacity] = "pad1 voicing fi";
+    assert(seed::completeCommand(value) && std::string(value) == "pad1 voicing first ");
 }
 
 void pitchedEngines() {
@@ -1277,6 +1335,7 @@ int main() {
     automation();
     instruments();
     pitchedEngines();
+    padVoicings();
     numberedDroneScenes();
     sessionTransport();
     independentTracks();

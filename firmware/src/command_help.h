@@ -35,6 +35,7 @@ inline constexpr HelpCard cards[] = {
     {Sound, "bass1 303 house5", "Add a 303 or 808 bass. Try bass1 resonance 65, accent 85 or slide 60."},
     {Sound, "lead1 pulse techno1", "Start a melody. Lead and pad support sine, triangle and pulse."},
     {Sound, "pad1 triangle techno1", "Play chords on a pad. Add pad2 for another layer."},
+    {Sound, "pad1 voicing first", "Reorder generated chord tones. Try root, first, second or open. Not saved."},
     {Sound, "clap1 808 house5", "Clap, snare, hats, shaker and percussion accept 808 and 909."},
     {Sound, "closed_hat1 909 house5", "Each track plays its own part of the shared pattern."},
     {Sound, "snare1 808 techno1", "Try house1 to house5 or techno1 to techno5."},

@@ -81,6 +81,8 @@ chords am f c g
 
 Use `chords am f c g` for a four-bar loop. Enter one to eight space-separated roots with optional `#` or `b` and a lowercase `m` for minor. The first chord enters at the next bar during playback. Each lasts one bar. Generated bass, lead and pad parts follow the harmony. Explicit notes and reference transcriptions keep their pitches. Use `chords off` to return to the session key.
 
+For an existing pad, use `pad1 voicing root` for the original root–third–fifth, `first` for third–fifth–upper root, `second` for fifth–upper root–upper third, or `open` for root–fifth–upper third. The next generated pad hit uses the voicing; sustained notes, explicit notes and reference transcriptions are unchanged. The chord name and progression do not change. This is a live setting: it stays with that track until you delete it or replace the session; saved mixes still recall with root voicing.
+
 ## Start playing
 
 On the Cardputer ADV, the opening animation lasts just under a second. Any key skips it and still performs its usual action. Press Enter during startup to start immediately. In the simulator view, press **Enter** at `> littleseed start`. Launch tracks with `track_id engine pattern`. The terminal supplies the `> ` prompt.
