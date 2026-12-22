@@ -96,6 +96,14 @@ python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.6 --build-dir /path/to/relea
 
 To use the public ADV-emu interface, add `--allow-pages` to the local runner command above. In the hosted interface, select **ESP32-S3 binary**, click **Connect to local ADV-emu**, and allow local network access if the browser asks. [Hosted ADV-emu](https://mdmarinato.github.io/adv-emu/)
 
+The console-only Windows check can use an installed ESP32-S3 QEMU executable without the native LCD/QMP path. From PowerShell, with an extracted runner and build directory:
+
+```powershell
+py -3.12 tools/check-adv-emu.py C:\path\to\adv-emu --qemu C:\path\to\qemu-system-xtensa.exe --build-dir build --console uart0
+```
+
+Use Python 3.12 or newer for pipe support. A pass qualifies only the tested UART0 console, command feedback and PCM path. It does not test keyboard scan, native LCD, NVS, physical USB or Windows drivers. The default without `--console` still requires both emulator paths. See [ADV-emu installation](https://github.com/mdmarinato/adv-emu/blob/v0.5.6/docs/install.md) for runner setup.
+
 For a disposable NVS persistence check across two emulator boots, run:
 
 ```sh

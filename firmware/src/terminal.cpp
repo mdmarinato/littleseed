@@ -585,6 +585,9 @@ bool completeCommand(char (&line)[lineCapacity]) {
                 if (role >= Terminal::Bass) offer("resonance");
                 if (role == Terminal::Bass) { offer("accent"); offer("slide"); }
                 if (role == Terminal::Pad) offer("voicing");
+#ifndef __wasm__
+                if (role == Terminal::Pad) offer("tie");
+#endif
             }
             if (fields == 1 || (fields == 2 && track.word("sound"))) {
                 constexpr const char* choices[] = {"808", "909", "303", "sub", "sine", "triangle", "pulse", "synth"};
@@ -594,6 +597,10 @@ bool completeCommand(char (&line)[lineCapacity]) {
                 }
             } else if (fields == 2 && role == Terminal::Pad && track.word("voicing")) {
                 for (auto name : voicingNames) offer(name);
+#ifndef __wasm__
+            } else if (fields == 2 && role == Terminal::Pad && track.word("tie")) {
+                offer("on"); offer("off");
+#endif
             } else if (fields == 2 && (track.word("level") || track.word("send") || track.word("cutoff"))) {
                 offer("up"); offer("down");
             } else if (fields == 2 && Terminal::readTrackSound(track, layer) != Terminal::Inherit) {
@@ -1070,6 +1077,9 @@ bool Terminal::parseNumbered(Input& input, Action& action) {
         {"tone", TrackOp::Tone}, {"resonance", TrackOp::Resonance}, {"step", TrackOp::Step},
         {"solo", TrackOp::Solo}, {"unsolo", TrackOp::Unsolo}, {"accent", TrackOp::Accent}, {"slide", TrackOp::Slide}, {"stop", TrackOp::Stop},
         {"play", TrackOp::Play}, {"del", TrackOp::Delete}, {"follow", TrackOp::Follow}, {"voicing", TrackOp::Voicing},
+#ifndef __wasm__
+        {"tie", TrackOp::Tie},
+#endif
     };
     for (const auto& edit : edits) {
         if (!input.word(edit.name)) continue;
@@ -1088,6 +1098,12 @@ bool Terminal::parseNumbered(Input& input, Action& action) {
                 }
             }
             return false;
+        }
+        if (edit.op == TrackOp::Tie) {
+            if (action.layer != Pad) return false;
+            if (input.word("on")) action.first = 1;
+            else if (!input.word("off")) return false;
+            return input.atCommandEnd();
         }
         if (edit.op == TrackOp::Step) {
             return input.number(action.first, 64) && action.first && input.atCommandEnd();
@@ -1186,6 +1202,7 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
     switch (action.trackOp) {
         case TrackOp::Engine: track.sound = action.track.sound; return true;
         case TrackOp::Voicing: track.voicing = static_cast<Voicing>(action.first); return true;
+        case TrackOp::Tie: track.tie = action.first != 0; return true;
         case TrackOp::Accent: track.synth.accent = action.first; return true;
         case TrackOp::Slide: track.synth.slide = action.first; return true;
         case TrackOp::Tune: track.synth.tune = action.first; return true;
@@ -2849,6 +2866,31 @@ void Terminal::trigger(unsigned layer, unsigned step) {
     const Layer role = roleFor(layer, tracks_[layer]);
     if (!track.channel || !track.enabled || step >= track.cycle) return;
     const auto& hit = studio_.lanes[track.channel - 1].steps[step];
+#ifndef __wasm__
+    // An opt-in native pad can carry one still-held chord onto the borrowed
+    // downbeat. Neither a released tail nor a new chord is silently tied.
+    if (role == Pad && track.tie && step == 0 && (borrowedAtStep_ & (1u << layer)) &&
+        voice.notes && voice.envelope > 0.001f && voice.level > 0 && voice.gate &&
+        voice.age <= voice.gate && !voice.locked && voice.sound == trackSound(layer)) {
+        bool match = true;
+        for (unsigned i = 0; i < studio_.count; ++i) {
+            const auto& lock = studio_.locks[i];
+            if (lock.channel == track.channel && lock.step == step) { match = false; break; }
+        }
+        if (match) {
+            uint8_t notes[3];
+            const auto count = pitches(layer, step, notes);
+            match = count == voice.notes;
+            for (unsigned i = 0; match && i < count; ++i)
+                match = voice.increment[i] == midiFrequency(notes[i]) / rate_;
+            if (match) {
+                const unsigned duration = stepPeriod_ / (bpm_ * 4);
+                voice.gate = voice.age + (hit.gate ? hit.gate * duration / 100 : duration);
+                return;
+            }
+        }
+    }
+#endif
     voice.locked = 0;
     for (unsigned i = 0; i < studio_.count; ++i) {
         const auto& item = studio_.locks[i];

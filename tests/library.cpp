@@ -315,6 +315,31 @@ void commands() {
     std::puts("Rhythm: reusable maps, overflow, 64-step rotations, pulse suppression and capture verified.");
 }
 }
+void borrowedPadTie() {
+    constexpr unsigned bar = 9600;
+    for (unsigned variant = 0; variant < 5; ++variant) {
+        Terminal t(bar);
+        const auto commands = variant == 2 ? "tempo 240; chords am f; pad1 sine house1" :
+                                            "tempo 240; chords am am; pad1 sine house1";
+        assert(t.submit(commands) == Reply::Started);
+        assert(t.submit("patch 1 sustain 100") == Reply::Updated);
+        assert(t.submit("patch 1 release 100") == Reply::Updated);
+        assert(t.submit(variant == 1 ? "rhythm 1 16 15" : "rhythm 1 16 16") == Reply::Updated);
+        if (variant != 3) assert(t.submit("pad1 tie on") == Reply::Updated);
+        if (variant == 4) assert(t.submit("lock 1 1 cutoff 25") == Reply::Updated);
+        assert(t.borrowRhythm("pad1", SceneRhythm{1, 0, 10, 16}) == Reply::QueuedBar);
+        for (unsigned frame = 0; frame < bar; ++frame) t.sample();
+        const auto before = t.pulse(0);
+        const auto sample = t.sample();
+        assert(t.status().bar == 2 && !t.status().queued && std::isfinite(sample));
+        assert(t.pulse(0) == before + (variant != 0));
+        float peak = 0;
+        for (unsigned frame = 0; frame < 300; ++frame) peak = std::max(peak, std::abs(t.sample()));
+        assert(peak > 0.005f);
+    }
+    std::puts("Pad ties: exactly one borrowed matching downbeat is held; gaps, changed chords and locks retrigger.");
+}
+
 void layerScene() {
     char sceneRoot[lineCapacity] = "sce";
     char sceneTrack[lineCapacity] = "scene kick";
@@ -361,4 +386,4 @@ void layerScene() {
     assert(current.submit(engine, request.c_str()) == Reply::StudioArguments);
     std::puts("Layer scenes: rhythm-only launch, exact bar, live mixer, pause and chain guard passed.");
 }
-int main() { layerScene(); startup(); controls(); commands(); transport(); factorySongRecipes(); library(); }
+int main() { layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); library(); }

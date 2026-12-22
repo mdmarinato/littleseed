@@ -22,6 +22,8 @@ def main():
     parser.add_argument("--build-dir", type=Path, default=Path(__file__).resolve().parents[1] / "build",
                         help="Directory containing littleseed.bin and flash-profile/ (default: build/)")
     parser.add_argument("--screenshots", type=Path, help="Save native LCD frames in PPM format")
+    parser.add_argument("--console", choices=("both", "uart0", "usb-serial-jtag"), default="both",
+                        help="Run just one console path, or both (default: both)")
     args = parser.parse_args()
     if args.screenshots:
         args.screenshots.mkdir(parents=True, exist_ok=True)
@@ -81,8 +83,10 @@ def main():
         return any(any(abs(sample - 128) > 8 for sample in bytes.fromhex(block))
                    for block in state["audio"])
 
-    for native in (True, False):
-        transport = "usb-serial-jtag" if native else "uart0"
+    for transport in ("usb-serial-jtag", "uart0"):
+        if args.console != "both" and args.console != transport:
+            continue
+        native = transport == "usb-serial-jtag"
         session = Session(str(qemu.resolve()), profile, transport, native)
         try:
             session.start(full_flash if native else app, "flash" if native else "app")
@@ -253,6 +257,7 @@ def main():
                 reply("kick1 level down 15", "Session updated")
                 reply("undo", "Live edit undone")
                 reply("pad1 voicing open", "Session updated")
+                reply("pad1 tie on", "Session updated")
                 reply("scene kick1 genre A1 ch1", "Queued for next bar")
                 wait_for(lambda: "[QUEUED]" not in session.state()["lcd"][1], "Layer scene did not apply")
                 reply("gesture kick1 rec 1", "Gesture records from next bar")

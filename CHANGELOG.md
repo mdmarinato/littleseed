@@ -2,6 +2,12 @@
 
 [Install and verify](docs/install.md) · [Roadmap](docs/roadmap.md)
 
+## 0.8.2-rc3 (unpublished)
+
+- **Native pad ties:** opt into carrying a held, matching pad chord across a borrowed layer rhythm's downbeat without restarting the envelope or oscillator. The default remains off.
+
+- **Tools:** run the ADV-emu UART0 smoke test independently of the native LCD path, including from the Windows validation recipe.
+
 ## 0.8.2-rc (unpublished)
 
 - **Live mixer:** a single performance control on an existing numbered track no longer needs space in the arrangement queue. A step edit follows a pending pattern at the beat or bar, and still works while the beat queue is full of sweeps. Level, Send and Cutoff support relative up/down moves and tab completion.
