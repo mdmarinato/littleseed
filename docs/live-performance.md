@@ -30,9 +30,9 @@ Start with `preset acid`. Over the groove, enter `kick1 level 65`, `bass1 cutoff
 
 ## Software measurements
 
-Run `make benchmark-live` to time 300,000 single fader commands on an existing kick while six tempo changes wait. For a baseline, copy `tools/benchmark-live-command.cpp` to the equivalent `tools/` directory of a separate `8658abb` checkout and compile it with C++17, `-O2` and the five shared engine sources from its Makefile. On one pinned x86-64 host CPU, six alternating runs per revision gave median **0.784 → 0.316 µs per command** (about **60% less command CPU time**). All commands were accepted in this benchmark. The full-queue case is a separate regression test.
+Run `make benchmark-live` to time 300,000 single fader commands on an existing kick while six tempo changes wait. For a baseline, copy `tools/benchmark-live-command.cpp` to the equivalent `tools/` directory of a separate `8658abb` checkout and compile it with C++17, `-O2` and the five shared engine sources from its Makefile. On one pinned x86-64 host CPU, six alternating runs per revision gave median **0.659 → 0.265 µs per command** (about **60% less command CPU time**). All commands were accepted in this benchmark. The full-queue case is a separate regression test.
 
-Six alternating [scene benchmark](development.md#native-library) rounds matched frame counts and mono PCM fingerprints for all 104 scenes against the same base. Render medians were 2.8440 s and 2.9059 s. This does **not** establish a rendering speedup or the ESP32-S3 speaker margin; only the command path showed a measured host gain.
+Six alternating [scene benchmark](development.md#native-library) rounds matched frame counts and mono PCM fingerprints for all 104 scenes against the same base. Render medians were 2.5936 s and 2.7552 s. This does **not** establish a rendering speedup or the ESP32-S3 speaker margin; only the command path showed a measured host gain.
 
 ## Next optimization gate
 
