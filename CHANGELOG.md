@@ -6,6 +6,9 @@
 
 - **First play (ADV):** Tab starts the optional Acid Bloom walkthrough; Enter goes straight to the regular console. Learn a level move, undo and a next-bar rhythm change without leaving the mix.
 - **Command feedback (ADV):** distinguish applied, next beat, next bar and rejected commands without changing the protocol or legacy syntax.
+- **MIX:** clearer levels, sends, track state, selected channel and the transport header on the native LCD.
+- **Orbit and Timeline:** both label the motion toggle; Fold only works in Orbit.
+- **Parser memory:** reserve arrangement scratch only on the path that needs it. Record target frame sizes and the separate worst-case check; keep the audio, storage and USB/UART paths stable.
 
 ## 0.8.2-rc3 (unpublished)
 

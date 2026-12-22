@@ -1,4 +1,47 @@
-# Little Seed · 0.8.2-rc3 checkpoint
+# Little Seed · 0.8.2-rc5 checkpoint
+
+**Private development candidate.** RC5 starts from the physically tried RC3 at `82c8180c1e5f99f22b4af6f482332ec500d1a0b0`. There is no intermediate RC4 package. The RC5 branch contains main, the sole active draft PR #32's original head, the validated RC3, and the RC5 work. No active independent memory patch was omitted. Historical PRs and branches were not rewritten, merged or deleted; older equivalent and obsolete patch sets were not replayed.
+
+## Try this first
+
+- **Tab** on the native welcome panel starts Acid Bloom. **Enter** opens the normal console without starting audio. From the demo, use **Tab** to copy, then **Enter** to submit a level edit, undo, and a rhythm edit. The tutorial advances only on the expected engine reply. Backspace exits the tutorial without stopping playback.
+- **MIX**: named levels and sends in aligned columns, separate selection/state, and a readable fixed header. The classic compact console and preset identity stay in place.
+- **Motion**: **P** now shows the action in both views; Orbit toggles the moving head/flash and Timeline toggles smooth travel versus step movement. The option remains shared. **F** only affects Orbit, and no longer changes its fold state from Timeline.
+- **Command feedback**: the native console distinguishes Applied, Next beat, Next bar, and Not applied. Syntax, audio stream, USB/UART reply protocol, session storage, sampler and buffers are unchanged.
+
+## Measurement, not estimates
+
+| Measure | RC3 | RC5 | Interpretation |
+| --- | ---: | ---: | --- |
+| ESP32-S3 parser's simple path frame | 6,272 B | 480 B | GCC `-fstack-usage` with actual target compilation flags. This is not free heap. |
+| ESP32-S3 staged parse frames | 6,272 B | 480 + 6,112 B | Conservative sum of the relevant parser frames; worst case can grow by 320 B. No change to the reserved task stack. |
+| Linked program | 969,591 B | 971,931 B | UI and help have a flash cost. |
+| Static RAM | 164,404 B | 164,404 B | No increase in linked static RAM; runtime free heap still needs a board reading. |
+
+The native host check, WebAssembly and Chromium passed. All 104 unchanged factory scenes matched RC3's frame counts and PCM fingerprints. In six alternating host rounds, the fader command CPU medians were 0.365 µs and 0.330 µs; the ranges overlapped and this is not proof of a hardware speedup.
+
+Compiled app: **972,080 bytes**, SHA-256 `5a10eb2ce2ab7f69c51692a4034d398a201fef32930677b9cb46c37aae524b46`, code checkpoint `37485b824936b88d65c448c0d481204c54e3c2d8`. Arduino CLI 1.4.1, ESP32 core 3.3.10, and pinned board libraries.
+
+## Exact emulator evidence
+
+Native USB Serial/JTAG and UART0 both passed in ADV-emu 0.5.6. On the native keyboard, Tab started the optional demo, three Tab/Enter lessons passed, and Backspace closed the guide without stopping audio. Verified stable MIX, Orbit and Timeline LCD captures. All four mix slots and two factory recipes survived a disposable emulator restart with matched opening PCM. Cold USB runs: 10/10 without injected load and 10/10 with a same-core worker, one ROM and zero guest assertions per run. Offline stress: 79,380,000 frames, peak 0.32581, zero samples at full scale.
+
+```sh
+make check
+make benchmark
+make soak
+python3 tools/check-adv-emu.py /path/to/adv-emu --qemu /path/to/qemu-system-xtensa --walkthrough --screenshots build/lcd
+python3 tools/check-adv-emu-nvs.py /path/to/adv-emu /path/to/qemu-system-xtensa build --songs
+python3 tools/check-adv-emu-boots.py /path/to/adv-emu /path/to/qemu-system-xtensa build --trials 10 --observe 4
+```
+
+## Physical A/B gate
+
+Start the same scene on RC3 and RC5 at the same volume and output. Use `audio reset` after playback starts. Run the same fader moves, menu switches, and Library/Orbit/Timeline gestures. Record max/p99 service, queue late/empty/rejected/underrun counts, min heap and audible dropouts. Repeat on speaker and headphones and use the [one-hour stress workload](docs/development.md#verify-audio-under-full-load-on-cardputer-adv) before considering release. USB/MIDI and low-space storage on hardware are separate checks. No analog fidelity, latency or connectivity improvement is inferred from software tests.
+
+## Prior checkpoint
+
+### Little Seed · 0.8.2-rc3 checkpoint
 
 **Private development candidate.** The released 0.7.2 app and consolidated 0.8.2-rc draft were left intact. RC3 is isolated on `work/littleseed-dot-rc3`, starting from `a9571194724dbf218ced3031b3470e6473094ac5`. Do not auto-promote, flash or change published assets.
 
