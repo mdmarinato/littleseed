@@ -32,7 +32,7 @@ inline ConsoleFeedback consoleFeedback(Reply reply) {
         case Reply::Syntax: return {"Not applied: ", "Check syntax or help"};
         case Reply::LineTooLong: return {"Not applied: ", "Command is too long"};
         case Reply::ChannelUnavailable: return {"Not applied: ", "No free channel"};
-        case Reply::TrackRequired: return {"Not applied: ", "Track does not exist"};
+        case Reply::TrackRequired: return {"Not applied: ", "Select or start a track"};
         case Reply::GrooveUnavailable: return {"Not applied: ", "Empty groove slot"};
         case Reply::GroovePartUnavailable: return {"Not applied: ", "No steps for layer"};
         case Reply::NoLiveEdit: return {"Not applied: ", "No live edit to undo"};

@@ -579,7 +579,7 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
             canvas.fillRect(0, 122, 240, 13, 0x0861);
             canvas.setTextColor(amber);
             canvas.setCursor(8, 124);
-            canvas.print("Audio queue busy. Try again.");
+            canvas.print("Not applied: Queue busy");
         }
         canvas.pushSprite(display,0,0);
         return;
@@ -609,7 +609,7 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
     const unsigned pages = pageCount(state, padFeedback);
     canvas.setTextColor(grey);
     canvas.setCursor(8, promptY + 38);
-    if (busy) canvas.print("Audio queue busy. Try again.");
+    if (busy) canvas.print("Not applied: Queue busy");
     else if (padFeedback && !isListing(padFeedback)) canvas.print(padFeedback);
     else if (isSongPreview(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
     else if (showHelp && guide.card >= 0) canvas.print("Fn+;/. Browse  Tab Copy  Bksp Up");
