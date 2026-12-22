@@ -26,7 +26,7 @@ public:
 
     template<class Canvas>
     static void draw(Canvas& c, int frame) {
-        constexpr int x = 52, ground = 112, copyX = 104;
+        constexpr int x = 46, ground = 112, copyX = 92;
         // Ease the stem into its final position using the same frame budget.
         constexpr uint8_t rise[] = {0, 3, 8, 15, 23, 29, 33, 35, 35, 35, 35, 35, 35};
         const int y = ground - rise[frame];
@@ -71,7 +71,7 @@ public:
         if (frame >= 7) {
             c.setTextColor(0xa78e);
             c.setCursor(copyX, 69);
-            c.print("it's just a littleseed");
+            c.print("it's just a little seed.");
         }
         if (frame >= 9) {
             c.drawFastHLine(copyX, 84, 18, 0x3963);

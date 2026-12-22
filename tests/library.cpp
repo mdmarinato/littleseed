@@ -36,7 +36,7 @@ struct SplashCanvas {
     void print(const char* text) {
         assert(labels < 3 && size > 0);
         // The default LCD bitmap font advances 6x8 pixels at 1×.
-        assert(x >= 0 && x + static_cast<int>(std::strlen(text)) * 6 * size <= 240);
+        assert(x >= 0 && x + static_cast<int>(std::strlen(text)) * 6 * size <= 236);
         assert(y >= bottom && y + 8 * size <= 135);
         bottom = y + 8 * size;
         lines[labels++] = text;
@@ -59,7 +59,7 @@ void startup() {
         Splash::draw(canvas, frame);
         assert(canvas.labels == (frame < 7 ? 1u : frame < 9 ? 2u : 3u));
         assert(!std::strcmp(canvas.lines[0], "littleseed"));
-        if (frame >= 7) assert(!std::strcmp(canvas.lines[1], "it's just a littleseed"));
+        if (frame >= 7) assert(!std::strcmp(canvas.lines[1], "it's just a little seed."));
         if (frame >= 9) assert(!std::strcmp(canvas.lines[2], "by mdmarinato"));
     }
     for (unsigned ms : {0u, 160u, 700u}) {
