@@ -48,6 +48,8 @@ Six alternating [scene benchmark](development.md#native-library) rounds matched 
 
 The step-path follow-up uses `make build/benchmark-live && ./build/benchmark-live --steps`. It toggles the same step 300,000 times with six beat-queued sweeps and checks that all edits were accepted. In six paired runs on one pinned x86-64 CPU, median command CPU time fell from 1.012 µs at `e1d5195` to 0.367 µs (64% lower). This measures command admission, not rendered audio or the speaker deadline.
 
+In the consolidated RC with undo and gesture tracking installed, a separate six-round repeat against `e1d5195` gave step median **0.829 → 0.323 µs** and fader median **0.251 → 0.335 µs**. The active-control path does more bookkeeping now; do not generalize the step improvement to every control. These are host CPU times, not end-to-end latency or an estimate of the hardware margin.
+
 ## Next optimization gate
 
 1. Measure frozen baselines on both speaker and headphones. Record `audio reset`, service max and p99, command/render/snapshot time, minimum internal heap and rejected/empty/underrun counts. Inspect a dense mix and an ordinary Acid Bloom groove before deciding what to optimize.

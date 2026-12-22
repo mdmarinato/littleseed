@@ -96,6 +96,14 @@ python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.6 --build-dir /path/to/relea
 
 To use the public ADV-emu interface, add `--allow-pages` to the local runner command above. In the hosted interface, select **ESP32-S3 binary**, click **Connect to local ADV-emu**, and allow local network access if the browser asks. [Hosted ADV-emu](https://mdmarinato.github.io/adv-emu/)
 
+For a disposable NVS persistence check across two emulator boots, run:
+
+```sh
+python3 tools/check-adv-emu-nvs.py /path/to/adv-emu /path/to/qemu-system-xtensa build --songs
+```
+
+This test uses a fresh flash image, checks four independent mix slots and compares opening PCM after a cold restart. `--songs` also checks two factory song recipes and rejects an invalid overwrite. It never reads from or writes to a physical device. Omit `--songs` when testing a release that predates song slots.
+
 ### Diagnose audio on Cardputer ADV
 
 The first test build (`f5e25bf`) stuttered even on a single track. The next build (`39d6788`) improved light playback, with occasional slowdowns still audible. The device reported the following values at 22,050 Hz.
