@@ -340,7 +340,8 @@ void borrowedPadTie() {
         assert(t.submit(variant == 1 ? "rhythm 1 16 15" : "rhythm 1 16 16") == Reply::Updated);
         if (variant != 3) assert(t.submit("pad1 tie on") == Reply::Updated);
         if (variant == 4) assert(t.submit("lock 1 1 cutoff 25") == Reply::Updated);
-        assert(t.borrowRhythm("pad1", SceneRhythm{1, 0, 10, 16}) == Reply::QueuedBar);
+        Player player;
+        assert(player.submit(t, "scene pad1 genre A1 ch8") == Reply::QueuedBar);
         for (unsigned frame = 0; frame < bar; ++frame) t.sample();
         const auto before = t.pulse(0);
         const auto sample = t.sample();

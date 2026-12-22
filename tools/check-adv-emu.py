@@ -260,6 +260,8 @@ def main():
                 reply("pad1 tie on", "Session updated")
                 reply("scene kick1 genre A1 ch1", "Queued for next bar")
                 wait_for(lambda: "[QUEUED]" not in session.state()["lcd"][1], "Layer scene did not apply")
+                reply("scene pad1 genre A1 ch8", "Queued for next bar")
+                wait_for(lambda: "[QUEUED]" not in session.state()["lcd"][1], "Borrowed pad did not apply")
                 reply("gesture kick1 rec 1", "Gesture records from next bar")
                 wait_for(lambda: gesture_state("Gesture recording"), "Gesture never began recording")
                 reply("kick1 level 55", "Session updated")
@@ -268,7 +270,7 @@ def main():
                 wait_for(lambda: gesture_state("Gesture looping"), "Gesture did not loop")
                 cursor = session.state()["audioCursor"]
                 wait_for(lambda: has_audio(session.state(cursor)), "Live tools did not keep PCM flowing")
-                print(f"{transport}: undo, pad voicing, layer scene and recorded gesture commands verified")
+                print(f"{transport}: undo, pad voicing, pad tie, layer scene and recorded gesture commands verified")
             state = session.state()
             assert state["running"] and state["romBoots"] == 1 and state["guestAssertions"] == 0
             print(f"{transport}: fixed prompt, PCM, pause, resume, stop, Acid lock, study mapping and crossover PCM verified")

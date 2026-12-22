@@ -83,7 +83,7 @@ Use `chords am f c g` for a four-bar loop. Enter one to eight space-separated ro
 
 For an existing pad, use `pad1 voicing root` for the original root–third–fifth, `first` for third–fifth–upper root, `second` for fifth–upper root–upper third, or `open` for root–fifth–upper third. The next generated pad hit uses the voicing; sustained notes, explicit notes and reference transcriptions are unchanged. The chord name and progression do not change. This is a live setting: it stays with that track until you delete it or replace the session; saved mixes still recall with root voicing.
 
-On the ADV, `pad1 tie on` lets a borrowed rhythm's first downbeat extend a pad chord that is still held, with the same pitches and engine. It keeps the oscillator phase and does not retrigger the envelope. Released notes, changed chords, step locks and shifted onsets use their normal trigger; `pad1 tie off` restores ordinary behavior. This is an opt-in live setting, not part of a mix save or MIDI export.
+On the ADV, `pad1 tie on` lets a borrowed rhythm's first downbeat extend a pad chord that is still held, with the same pitches and engine. It keeps the oscillator phase and does not retrigger the envelope. Released notes, changed chords, step locks and shifted onsets use their normal trigger; `pad1 tie off` restores ordinary behavior. For a quick demo at 240 BPM, start `tempo 240; chords am; pad1 sine house1`, then set `patch 1 sustain 100`, `rhythm 1 16 16`, `pad1 tie on` and `scene pad1 genre A1 ch8`. The note at the end of the outgoing pattern can meet the matching first hit without a new attack. This is an opt-in live setting, not part of a mix save or MIDI export.
 
 ## Start playing
 
