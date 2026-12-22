@@ -1,6 +1,6 @@
 # LittleSeed — Groovebox Firmware for M5Stack Cardputer ADV
 
-**[Open Studio](https://mdmarinato.github.io/adv-emu/littleseed/)** · **[Download firmware 0.8.6](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/littleseed.bin)** · [Install with M5Launcher](docs/install.md) · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/SHA256SUMS.txt)
+**[Download firmware 0.8.6](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/littleseed.bin)** · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/SHA256SUMS.txt) · **[Install with M5Launcher](docs/install.md)**
 
 [![Build and tests](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/mdmarinato/littleseed?label=version)](https://github.com/mdmarinato/littleseed/releases/latest)
@@ -16,16 +16,17 @@ A live-coding groovebox for the M5Stack Cardputer ADV. Sequence eight tracks, la
 
 ## First groove
 
-Back up your projects and start at low volume. At the welcome screen, press **Tab** for the Acid Bloom walkthrough or **Enter** for the console. Try `help groove` for examples.
+Back up your projects before updating and verify the firmware checksum. Start at low volume. At the welcome screen, press **Tab** for the Acid Bloom walkthrough or **Enter** for the console. Try `help groove` for examples.
 
 ## Guides
 
 | Task | Documentation |
 | --- | --- |
-| Install or update firmware | [Cardputer ADV installation](docs/install.md) · [Offline Studio and downloads](downloads/README.md) |
+| Install or update firmware | [Cardputer ADV installation](docs/install.md) |
 | Learn controls and sequence tracks | [Keyboard, tracks and transport](docs/commands.md) |
 | Browse scenes and sound design | [Library and 104 scenes](docs/cardputer-library.md) · [Rhythm studies](docs/rhythm-studies.md) |
 | Save and restore projects | [Presets and sessions](docs/commands.md#presets-and-sessions) · [Session compatibility](docs/install.md#session-compatibility) |
+| Optional browser and offline tools | [Studio manual](docs/studio.md) · [Downloads](downloads/README.md) |
 | Build and test | [Development guide](docs/development.md) · [Roadmap](docs/roadmap.md) |
 
 ## Development
