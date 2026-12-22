@@ -476,7 +476,13 @@ void emit(std::ostream& file, const Pair (&pairs)[N], void (*build)(Mix&,unsigne
                 std::snprintf(byte,sizeof(byte),"\\x%02x",session.bytes[j]);
                 file << byte;
             }
-            file << "\"},\n";
+            file << "\", {";
+            const auto mixer = mix.engine.mixerStatus();
+            for (const auto& channel : mixer.channels) {
+                const auto mask = uint64_t(channel.stepsLow) | (uint64_t(channel.stepsHigh) << 32);
+                file << "{" << mask << "ULL," << channel.instrument << "," << channel.cycle << "},";
+            }
+            file << "}},\n";
         }
     }
 }

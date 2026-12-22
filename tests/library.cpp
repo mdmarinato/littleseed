@@ -266,4 +266,43 @@ void commands() {
     std::puts("Rhythm: reusable maps, overflow, 64-step rotations, pulse suppression and capture verified.");
 }
 }
-int main() { startup(); controls(); commands(); transport(); library(); }
+void layerScene() {
+    Terminal engine(rate), source(rate);
+    Player current, reference;
+    assert(reference.submit(source, "cross A4") == Reply::PresetStarted);
+    assert(current.submit(engine, "tempo 240; percussion1 808 house1; kick1 sub techno4") == Reply::Started);
+    auto channel = [](const Terminal& mix, unsigned ch) { return mix.mixerStatus().channels[ch - 1]; };
+    unsigned sourceChannel = 0;
+    for (unsigned ch = 1; ch <= mixerChannels; ++ch)
+        if (channel(source, ch).instrument == channel(engine, 1).instrument) sourceChannel = ch;
+    assert(sourceChannel && channel(source, sourceChannel).cycle == 12);
+    const auto request = std::string("scene percussion1 cross A4 ch") + std::to_string(sourceChannel);
+    assert(current.submit(engine, "scene stop cross A4 ch1") == Reply::LayerArguments);
+    assert(current.submit(engine, "scene percussion1 cross A9 ch1") == Reply::StudioArguments);
+    assert(current.submit(engine, "scene percussion1 cross A4 ch0") == Reply::StudioArguments);
+    assert(current.submit(engine, "scene percussion1 cross A4 ch1") == Reply::LayerArguments);
+    assert(!engine.status().queued);
+    assert(current.submit(engine, request.c_str()) == Reply::QueuedBar);
+    assert(current.submit(engine, "percussion1 level 23") == Reply::Updated);
+    auto left = engine.untilBar();
+    assert(left && channel(engine, 1).cycle == 16);
+    while (left--) engine.sample();
+    assert(channel(engine, 1).cycle == 16);
+    engine.sample();
+    const auto applied = channel(engine, 1), from = channel(source, sourceChannel);
+    assert(applied.cycle == 12 && applied.step == 1 && applied.level == 23);
+    assert(applied.stepsLow == from.stepsLow && applied.stepsHigh == from.stepsHigh);
+    assert(engine.status().bpm == 240 && channel(engine, 2).sound != applied.sound);
+    assert(engine.status().bar == 2 && channel(engine, 2).cycle == 16 && current.current == noScene);
+    assert(current.submit(engine, "stop") == Reply::Stopped);
+    assert(current.submit(engine, request.c_str()) == Reply::Updated && !engine.status().running);
+    assert(current.submit(engine, "play") == Reply::Resumed);
+    assert(current.submit(engine, "pause") == Reply::Paused);
+    assert(current.submit(engine, request.c_str()) == Reply::QueuedBar && engine.status().queued);
+    assert(current.submit(engine, "tempo 220") == Reply::QueuedBar && engine.status().bpm == 240);
+    assert(current.submit(engine, "play") == Reply::Resumed && engine.status().queued);
+    assert(current.submit(engine, "chain cross A3 A4") == Reply::PresetStarted);
+    assert(current.submit(engine, request.c_str()) == Reply::StudioArguments);
+    std::puts("Layer scenes: rhythm-only launch, exact bar, live mixer, pause and chain guard passed.");
+}
+int main() { layerScene(); startup(); controls(); commands(); transport(); library(); }

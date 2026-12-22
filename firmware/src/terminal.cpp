@@ -1152,6 +1152,19 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
             track.synth.solo = action.trackOp == TrackOp::Solo;
             if (apply) refreshRouting();
             return true;
+        case TrackOp::BorrowRhythm:
+            track.steps = action.track.steps;
+            track.cycle = action.track.cycle;
+            track.grooveId = 0;
+            track.followsKit = false;
+            track.pattern = Manual;
+            track.origin = step_;
+            track.heldStep %= track.cycle;
+            if (apply) {
+                onsetDelay_[slot] = earlyDelay_[slot] = 0;
+                borrowedAtStep_ |= 1u << slot;
+            }
+            return true;
         case TrackOp::Step:
             if (action.first > track.cycle) return false;
             track.steps ^= uint64_t{1} << (action.first - 1);
@@ -1916,6 +1929,7 @@ Reply Terminal::submit(const char* line) {
 }
 
 void Terminal::resetSession() {
+    borrowedAtStep_ = 0;
     queued_ = 0;
     stop();
     clearStudio();
@@ -1970,82 +1984,90 @@ Reply Terminal::startPreset(unsigned id) {
     return Reply::PresetStarted;
 }
 
-Reply Terminal::submitLine(const char* line) {
+Reply Terminal::borrowRhythm(const char* track, const SceneRhythm& rhythm) {
+    if (!rhythm.instrument || !rhythm.cycle || rhythm.cycle > 64 ||
+        (rhythm.cycle < 64 && (rhythm.steps >> rhythm.cycle))) return Reply::LayerArguments;
+    return submitLine(track, &rhythm);
+}
+
+Reply Terminal::submitLine(const char* line, const SceneRhythm* rhythm) {
     Input input(line);
-    if (input.end()) return Reply::Empty;
+    if (input.end()) return rhythm ? Reply::LayerArguments : Reply::Empty;
     if (!defaultGroove_.defined) {
         defaultGroove_ = makeGroove({});
         grooves_[0] = defaultGroove_;
     }
-    Input shell(input);
-    const bool named = shell.word("littleseed");
-    if (shell.helpFlag()) return Reply::Help;
-    if (named && shell.word("start") && shell.end()) return Reply::SessionReady;
-    Input clear(input);
-    if ((clear.word("clear") || clear.word("cls")) && clear.end()) return Reply::Cleared;
-    if (input.word("help")) {
-        if (lookupHelp(line) != noHelp) return Reply::Help;
-        return input.take("(") && input.take(")") && input.end() ? Reply::Help : Reply::Syntax;
-    }
-    if (input.word("tracks") || input.word("mix")) return input.end() ? Reply::Tracks : Reply::Syntax;
-    if (input.word("grooves")) return input.end() ? Reply::Grooves : Reply::Syntax;
-    if (input.word("pause")) {
-        if (!input.noArguments()) return Reply::Syntax;
-        if (!running_ && !drone_.active() && !extraDrone_.active()) return Reply::Stopped;
-        paused_ = true;
-        return Reply::Paused;
-    }
-    if (input.word("play")) {
-        if (!input.noArguments()) return Reply::Syntax;
-        return play();
-    }
-    if (input.word("stop")) {
-        const bool legacy = !input.end();
-        if (!input.noArguments()) return Reply::Syntax;
-        stop();
-        if (legacy) {
-            // The original stop() command cleared the session.
-            clearStudio();
-            for (auto& track : tracks_) track = Track{};
-            refreshRouting();
-            for (auto& cue : performance_) cue = Performance{};
-            drone_.silence();
-            numberedDrone_ = false;
-            extraDrone_.silence();
-            extraDroneConfigured_ = extraDroneMuted_ = extraDroneParked_ = false;
-            extraDroneTransport_ = Active;
-            droneTransport_ = Active;
-            droneMuted_ = droneParked_ = stopped_ = false;
+    if (!rhythm) {
+        Input shell(input);
+        const bool named = shell.word("littleseed");
+        if (shell.helpFlag()) return Reply::Help;
+        if (named && shell.word("start") && shell.end()) return Reply::SessionReady;
+        Input clear(input);
+        if ((clear.word("clear") || clear.word("cls")) && clear.end()) return Reply::Cleared;
+        if (input.word("help")) {
+            if (lookupHelp(line) != noHelp) return Reply::Help;
+            return input.take("(") && input.take(")") && input.end() ? Reply::Help : Reply::Syntax;
         }
-        return Reply::Stopped;
-    }
-    if (input.word("analyze")) {
-        const bool legacy = input.take("(");
-        const bool freeze = input.word("stop");
-        if ((legacy && !input.take(")")) || !input.end()) return Reply::AnalysisArguments;
-        if (freeze) {
-            keyAnalysis_.freeze();
-            droneWaiting_[0] = droneWaiting_[1] = false;
-            return Reply::AnalysisFrozen;
+        if (input.word("tracks") || input.word("mix")) return input.end() ? Reply::Tracks : Reply::Syntax;
+        if (input.word("grooves")) return input.end() ? Reply::Grooves : Reply::Syntax;
+        if (input.word("pause")) {
+            if (!input.noArguments()) return Reply::Syntax;
+            if (!running_ && !drone_.active() && !extraDrone_.active()) return Reply::Stopped;
+            paused_ = true;
+            return Reply::Paused;
         }
-        keyAnalysis_.start();
-        return Reply::Analyzing;
-    }
-    if (input.word("drone1")) return submitNumberedDrone(input, false);
-    if (input.word("drone2")) return submitNumberedDrone(input, true);
-    Input inspect = input;
-    if (readLayer(inspect) < LayerCount && inspect.end()) return Reply::TrackRequired;
-    Input droneInput = input;
-    const Reply droneReply = submitDrone(droneInput);
-    if (droneReply != Reply::Empty) return droneReply;
+        if (input.word("play")) {
+            if (!input.noArguments()) return Reply::Syntax;
+            return play();
+        }
+        if (input.word("stop")) {
+            const bool legacy = !input.end();
+            if (!input.noArguments()) return Reply::Syntax;
+            stop();
+            if (legacy) {
+                // The original stop() command cleared the session.
+                clearStudio();
+                for (auto& track : tracks_) track = Track{};
+                refreshRouting();
+                for (auto& cue : performance_) cue = Performance{};
+                drone_.silence();
+                numberedDrone_ = false;
+                extraDrone_.silence();
+                extraDroneConfigured_ = extraDroneMuted_ = extraDroneParked_ = false;
+                extraDroneTransport_ = Active;
+                droneTransport_ = Active;
+                droneMuted_ = droneParked_ = stopped_ = false;
+            }
+            return Reply::Stopped;
+        }
+        if (input.word("analyze")) {
+            const bool legacy = input.take("(");
+            const bool freeze = input.word("stop");
+            if ((legacy && !input.take(")")) || !input.end()) return Reply::AnalysisArguments;
+            if (freeze) {
+                keyAnalysis_.freeze();
+                droneWaiting_[0] = droneWaiting_[1] = false;
+                return Reply::AnalysisFrozen;
+            }
+            keyAnalysis_.start();
+            return Reply::Analyzing;
+        }
+        if (input.word("drone1")) return submitNumberedDrone(input, false);
+        if (input.word("drone2")) return submitNumberedDrone(input, true);
+        Input inspect = input;
+        if (readLayer(inspect) < LayerCount && inspect.end()) return Reply::TrackRequired;
+        Input droneInput = input;
+        const Reply droneReply = submitDrone(droneInput);
+        if (droneReply != Reply::Empty) return droneReply;
 
+    }
     Action actions[queueCapacity]{};
     unsigned count = 0;
     bool atBar = false;
     do {
         if (count == queueCapacity) return Reply::QueueFull;
         auto& action = actions[count++];
-        if (const unsigned id = readGrooveId(input)) {
+        if (const unsigned id = rhythm ? 0 : readGrooveId(input)) {
             action.trackId = id;
             if (input.word("del")) {
                 action.kind = Kind::GrooveDelete;
@@ -2076,11 +2098,18 @@ Reply Terminal::submitLine(const char* line) {
         }
         if (hasNumberedId) {
             action.kind = Kind::Numbered;
-            if (!parseNumbered(numbered, action)) return Reply::LayerArguments;
+            if (rhythm) {
+                if (!numbered.end() || rhythm->instrument != action.layer + 1u) return Reply::LayerArguments;
+                action.trackOp = TrackOp::BorrowRhythm;
+                action.track.steps = rhythm->steps;
+                action.track.cycle = rhythm->cycle;
+            } else if (!parseNumbered(numbered, action)) return Reply::LayerArguments;
             input = numbered;
-            atBar |= action.trackOp == TrackOp::Launch || action.trackOp == TrackOp::Follow;
+            atBar |= action.trackOp == TrackOp::Launch || action.trackOp == TrackOp::Follow ||
+                     action.trackOp == TrackOp::BorrowRhythm;
             continue;
         }
+        if (rhythm) return Reply::LayerArguments;
         const bool filter = input.word("filter");
         if (filter || input.word("fx")) {
             action.kind = filter ? Kind::Filter : Kind::Effects;
@@ -2212,6 +2241,7 @@ Reply Terminal::submitLine(const char* line) {
                              pending.kind != Kind::Groove && pending.kind != Kind::GrooveDelete &&
                              !(pending.kind == Kind::Numbered && (pending.trackOp == TrackOp::Launch ||
                                pending.trackOp == TrackOp::Follow || pending.trackOp == TrackOp::Step ||
+                               pending.trackOp == TrackOp::BorrowRhythm ||
                                pending.trackOp == TrackOp::Delete));
             }
         }
@@ -2272,10 +2302,15 @@ Reply Terminal::submitLine(const char* line) {
 
     for (unsigned i = 0; i < count; ++i) queue_[queued_++] = actions[i];
     queueAtBar_ |= atBar;
-    if (running_ && !paused_) return queueAtBar_ ? Reply::QueuedBar : Reply::Queued;
+    if (running_) {
+        if (!paused_) return queueAtBar_ ? Reply::QueuedBar : Reply::Queued;
+        for (unsigned i = 0; i < queued_; ++i)
+            if (queue_[i].kind == Kind::Numbered && queue_[i].trackOp == TrackOp::BorrowRhythm)
+                return Reply::QueuedBar;
+    }
 
     applyQueued();
-    if (stopped_ || paused_) return Reply::Updated;
+    if (stopped_ || paused_ || rhythm) return Reply::Updated;
     for (const auto& track : tracks_) running_ |= track.enabled;
     if (!running_) return Reply::Updated;
     triggerStep();
@@ -2547,6 +2582,7 @@ SEED_HOT float Terminal::processEffects(unsigned layer, float dry, unsigned step
 void Terminal::triggerStep() {
     anticipated_ = false;
     for (unsigned slot = 0; slot < slotCount; ++slot) triggerTrack(slot);
+    borrowedAtStep_ = 0;
 }
 
 void Terminal::triggerTrack(unsigned slot) { schedule(slot, false); }
@@ -2561,8 +2597,8 @@ void Terminal::schedule(unsigned slot, bool anticipate) {
     if (!hit.velocity || (hit.chance < 100 && scramble(global ^ (slot + 1) * 0x9e3779b9u) % 100 >= hit.chance)) return;
     int offset = int(hit.shift) - 50 + ((local & 1) ? studio_.bus[Swing] : 0);
     if (offset > 95) offset = 95;
-    // The first event after rewind cannot precede transport start.
-    if (!global && offset < 0) offset = 0;
+    // A newly installed rhythm has not had a chance to anticipate its first hit.
+    if (offset < 0 && (!global || (borrowedAtStep_ & (1u << slot)))) offset = 0;
     if (anticipate != (offset < 0)) return;
     unsigned divisor = 0;
     if (!offset && !studio_.bus[Swing] && hit.shift == 50) {

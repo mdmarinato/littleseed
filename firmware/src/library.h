@@ -8,6 +8,7 @@ struct Scene {
     const char* variation;
     unsigned bpm, bars, size;
     const char* data;
+    SceneRhythm rhythms[mixerChannels];
 };
 inline constexpr Scene scenes[] = {
 #include "factory_data.h"
@@ -56,6 +57,27 @@ public:
         if (Session::validate(engine, reinterpret_cast<const uint8_t*>(s.data), s.size)) prepared_ = id;
     }
     Reply submit(Terminal& engine, const char* text) {
+        if (!std::strncmp(text, "scene ", 6)) {
+            if (count_) return Reply::StudioArguments;
+            text += 6;
+            while (*text == ' ') ++text;
+            const auto length = std::strcspn(text, " ");
+            char destination[24]{};
+            if (!length || length >= sizeof destination || !text[length]) return Reply::StudioArguments;
+            std::memcpy(destination, text, length);
+            text += length;
+            while (*text == ' ') ++text;
+            const int bank = collection(text);
+            if (bank < 0) return Reply::StudioArguments;
+            const unsigned which = address(collections[bank], text);
+            if (which == noScene || std::strncmp(text, "ch", 2) || text[2] < '1' || text[2] > '8')
+                return Reply::StudioArguments;
+            const unsigned channel = text[2] - '1';
+            text += 3;
+            while (*text == ' ') ++text;
+            if (*text) return Reply::StudioArguments;
+            return engine.borrowRhythm(destination, scenes[which].rhythms[channel]);
+        }
         const bool chain = !std::strncmp(text, "chain ", 6);
         if (chain) text += 6;
         const int id = collection(text);

@@ -74,6 +74,8 @@ struct ChannelStatus {
     unsigned trackId, transport;
 };
 
+struct SceneRhythm { uint64_t steps; uint8_t instrument, cycle; };
+
 struct Controls {
     unsigned tune = 50, attack = 0, decay = 50, tone = 50, resonance = 45, accent = 35, slide = 0, solo = 0;
 };
@@ -130,6 +132,7 @@ public:
     float fraction() const { return float(stepPhase_) / stepPeriod_; }
     const Sampler& sampler() const { return sampler_; }
 #endif
+    Reply borrowRhythm(const char* track, const SceneRhythm& rhythm);
     Status status() const;
     MixerStatus mixerStatus() const;
     unsigned chordAt(unsigned i) const { return i < progression_.count ? progression_.chords[i] : 0; }
@@ -144,7 +147,7 @@ private:
     enum Layer { Kick, Clap, Snare, ClosedHat, OpenHat, Shaker, Percussion, Bass, Lead, Pad, LayerCount };
     enum class Kind { Track, Tempo, Kit, Filter, Effects, Groove, Mixer, Master, SendMaster, Send, Sidechain,
                       Mute, Fade, FadeOut, FadeIn, Return, Key, Transpose, Numbered, SessionPattern, GrooveDelete, Chords };
-    enum class TrackOp { Launch, Level, Mute, Unmute, Pause, Stop, Play, Delete, Follow, Send, Cutoff, Drive, Tremolo, Accent, Slide, Tune, Attack, Decay, Tone, Resonance, Solo, Unsolo, Step, Engine };
+    enum class TrackOp { Launch, Level, Mute, Unmute, Pause, Stop, Play, Delete, Follow, Send, Cutoff, Drive, Tremolo, Accent, Slide, Tune, Attack, Decay, Tone, Resonance, Solo, Unsolo, Step, Engine, BorrowRhythm };
     enum TrackTransport { Active, Held, Parked };
     static constexpr unsigned slotCount = LayerCount + mixerChannels;
     enum FilterMode { Unchanged, Off, Lowpass, Highpass };
@@ -308,7 +311,7 @@ private:
     void triggerTrack(unsigned slot);
     unsigned pitches(unsigned layer, unsigned step, uint8_t* notes) const;
     void trigger(unsigned layer, unsigned step);
-    Reply submitLine(const char* line);
+    Reply submitLine(const char* line, const SceneRhythm* rhythm = nullptr);
     void rememberLiveEdit(unsigned slot, TrackOp op);
     Reply undoLiveEdit();
     Reply startPreset(unsigned preset);
@@ -350,6 +353,7 @@ private:
     BusDSP bus_;
     float side_ = 0, kickFollower_ = 0;
     bool anticipated_ = false;
+    unsigned borrowedAtStep_ = 0;
     unsigned delayClock_ = 0, delayStride_ = 1, delayFrames_ = 0;
     unsigned lastSync_ = 0, lastTempo_ = 0, lastDelay_ = 0;
     float heldEcho_ = 0;

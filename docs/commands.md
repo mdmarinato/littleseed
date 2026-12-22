@@ -127,6 +127,12 @@ The numbered `kit house2` selects a sequence. For legacy calls, `kit(303)` selec
 
 Lead plays melody and pad plays chords. Try `lead1 pulse techno4` for a rounded square wave with a fixed 50% duty cycle, and `pad1 triangle techno4` for a softer harmonic sound. `synth` is an alias for `sine`. The drum `808` and `909` sounds and the bass `303` and `808` sounds are circuit-inspired models. [Sound and calibration](references.md#sound-and-calibration)
 
+### Borrow one layer's rhythm
+
+`scene kick1 genre A1 ch1` copies only the gate steps and cycle from channel 1 of factory scene `genre A1` into the existing Kick 1. Use `genre`, `study` or `cross`; the source channel must contain the same instrument role. The destination keeps its sound, notes, step edits, locks and mixer settings. Session tempo, harmony and other tracks are not recalled. The destination detaches from its kit or generated groove.
+
+During playback, the pattern starts at the next session bar. A paused session keeps the request queued for its next bar after Play; stopping commits pending settings without starting playback. Whole-scene chains do not accept this command. Scene rhythm borrowing does not read or change saved user slots.
+
 ## Numbered grooves
 
 A groove recipe generates a part for each sequenced instrument. Use a groove ID in the pattern position of a numbered track.
