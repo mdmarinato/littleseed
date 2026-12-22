@@ -57,7 +57,7 @@ Press **9**, then **M** to mute the drone. Press **M** again to bring it back. P
 | Install or update | [M5Launcher](docs/install.md) · [Firmware and checksums](downloads/) |
 | Learn the instrument | [Commands](docs/commands.md) · [104 scenes and sampling](docs/cardputer-library.md) · [Rhythm studies](docs/rhythm-studies.md) |
 | Save a mix | [Presets and sessions](docs/commands.md#presets-and-sessions) · [Compatibility](docs/install.md#session-compatibility) |
-| Follow development | [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [Verification](docs/qualification.md) |
+| Follow development | [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmap.md) · [0.8.5 checks](downloads/v0.8.5/README.md#verification-and-limits) · [0.7.2 measurements](docs/qualification.md) |
 
 ## Development
 

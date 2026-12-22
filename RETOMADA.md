@@ -2,6 +2,8 @@
 
 [0.8.5](downloads/v0.8.5/README.md) promotes RC5 with an updated diagnostic version label and no further audio changes. [PR #32](https://github.com/mdmarinato/littleseed/pull/32) merged at `f2ac66c`. [Main CI](https://github.com/mdmarinato/littleseed/actions/runs/50952980084) supplied the assets for the [release workflow](https://github.com/mdmarinato/littleseed/actions/runs/50954356085). All four assets passed [SHA-256 verification](downloads/v0.8.5/SHA256SUMS.txt).
 
+The [hosted simulator](docs/development.md#hosted-simulator) matches the tested 0.8.5 build. Only the download label and target differ from the archived simulator, which still offers 0.7.2. Use the 0.8.5 binary from the release.
+
 Keep device and emulator results separate. Physical checks on RC3 do not qualify RC5 or 0.8.5. See the [board checklist](docs/roadmap.md#device-validation).
 
 ## Prompt de retomada

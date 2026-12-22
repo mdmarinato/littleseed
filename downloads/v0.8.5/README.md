@@ -14,6 +14,8 @@ The live mixer also supports short recordable gestures, generated pad voicings a
 
 ## Verification and limits
 
-[CI run 50952980084](https://github.com/mdmarinato/littleseed/actions/runs/50952980084) built the release from [f2ac66c](https://github.com/mdmarinato/littleseed/commit/f2ac66c860da06ea02a19442a611dde077c833eb). Test speaker timing on the board before a live set. Physical MIDI and SD persistence still need qualification. The lossless WAV capture utility runs on the host.
+[CI run 50952980084](https://github.com/mdmarinato/littleseed/actions/runs/50952980084) built the release from [f2ac66c](https://github.com/mdmarinato/littleseed/commit/f2ac66c860da06ea02a19442a611dde077c833eb). The verified 0.8.5 binary passed 20 cold starts in ADV-emu, USB and UART playback checks, and four NVS song slot comparisons after restart. The downloaded simulator passed a Chromium session. Its embedded firmware shortcut still downloads 0.7.2. Use the 0.8.5 link above.
+
+Test speaker timing on the board before a live set. Physical MIDI and SD persistence still need qualification. The lossless WAV capture utility runs on the host.
 
 [Device checklist](https://github.com/mdmarinato/littleseed/blob/main/docs/roadmap.md) · [Command guide](https://github.com/mdmarinato/littleseed/blob/main/docs/commands.md) · [MIT license](https://github.com/mdmarinato/littleseed/blob/v0.8.5/LICENSE) · [References and credits](https://github.com/mdmarinato/littleseed/blob/v0.8.5/docs/references.md)
