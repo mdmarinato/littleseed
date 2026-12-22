@@ -791,9 +791,9 @@ void audibleControls() {
             assert(legacy.sample()==sample);
             const float diff = locked.sample()-sample;
             if (i < hz/10) assert(diff == 0);
-            energy += diff*diff;
+            energy += static_cast<double>(diff) * diff;
         }
-        assert(energy > 0.01);
+        assert(std::isfinite(energy) && energy > 0.01);
     }
 
     // Compare the actual PCM with a synchronized, unedited mix. The two-second
@@ -810,7 +810,7 @@ void audibleControls() {
             double energy = 0;
             for (unsigned i = 0; i < 2 * hz; ++i) {
                 const float delta = original.sample() - edited.sample();
-                energy += delta * delta;
+                energy += static_cast<double>(delta) * delta;
             }
             assert(std::isfinite(energy) && energy > 0.00001);
         }
