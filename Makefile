@@ -49,6 +49,10 @@ build/render: tools/render.cpp $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tools/render.cpp $(ENGINE) $(LDFLAGS) -o $@
 
+build/capture-wav: tools/capture-wav.cpp $(CORE)
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tools/capture-wav.cpp $(ENGINE) $(LDFLAGS) -o $@
+
 firmware:
 	./tools/build-arduino.sh
 

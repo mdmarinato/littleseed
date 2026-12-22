@@ -386,4 +386,48 @@ void layerScene() {
     assert(current.submit(engine, request.c_str()) == Reply::StudioArguments);
     std::puts("Layer scenes: rhythm-only launch, exact bar, live mixer, pause and chain guard passed.");
 }
-int main() { layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); library(); }
+void captureWavRoundTrip() {
+    Sampler source, restored;
+    uint8_t data[Sampler::wavSize]{}, check[Sampler::wavSize]{};
+    assert(!source.writeTakeWav(data, sizeof data));
+    source.record();
+    source.capture(1.0f);
+    source.capture(-1.0f);
+    assert(source.recording() && !source.writeTakeWav(data, sizeof data));
+    for (unsigned i = 2; i < Sampler::size; ++i) source.capture(int(i % 257) / 128.0f - 1);
+    assert(!source.recording() && source.usingTake());
+    assert(!source.writeTakeWav(nullptr, sizeof data) && !source.writeTakeWav(data, sizeof data - 1));
+    assert(source.writeTakeWav(data, sizeof data));
+    assert(data[44] == 0xff && data[45] == 0x7f && data[46] == 0x01 && data[47] == 0x80);
+    assert(restored.readTakeWav(data, sizeof data));
+    assert(restored.usingTake() && !restored.recording());
+
+    for (unsigned offset : {0u, 4u, 16u, 22u, 24u, 28u, 32u, 34u, 36u, 40u}) {
+        data[offset] ^= 1;
+        assert(!restored.readTakeWav(data, sizeof data));
+        data[offset] ^= 1;
+        assert(restored.usingTake() && restored.writeTakeWav(check, sizeof check));
+        assert(!std::memcmp(data, check, sizeof data));
+    }
+    assert(!restored.readTakeWav(data, sizeof data + 1));
+    assert(!restored.readTakeWav(data, sizeof data - 1));
+    assert(!restored.readTakeWav(nullptr, sizeof data));
+    assert(restored.writeTakeWav(check, sizeof check) && !std::memcmp(data, check, sizeof data));
+
+    for (bool grains : {false, true}) {
+        float a = 0, b = 0;
+        for (unsigned i = 0; i < Sampler::size; ++i) {
+            assert(source.play(grains, 37, a, 130.81278f / rate, rate) ==
+                 restored.play(grains, 37, b, 130.81278f / rate, rate));
+        }
+    }
+    restored.record();
+    assert(!restored.readTakeWav(data, sizeof data - 1));
+    assert(restored.recording() && !restored.usingTake());
+    assert(restored.readTakeWav(data, sizeof data) && !restored.recording());
+    restored.builtin();
+    assert(!restored.usingTake() && !restored.writeTakeWav(check, sizeof check));
+    std::puts("Capture WAV: lossless signed PCM, exact grain/slice playback and invalid-input rollback passed.");
+}
+
+int main() { layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); library(); }

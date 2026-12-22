@@ -191,6 +191,21 @@ Run `node simulator/demo.mjs` after `make simulator` to reproduce `build/night-g
 
 The UI task owns flash and shortcuts. It passes a bounded slot buffer through a queue to the audio task for mix capture or restore. The browser passes the same versioned bytes through the worklet port and stores them as base64 inside the project JSON. Version 2 reads version 1 slots, encodes edited steps with sparse bitmaps and stores up to 128 parameter locks. The session buffer is bounded at 12 KiB. Actual NVS capacity depends on available flash pages. A complete range and checksum pass precedes mix replacement. When extending the format, update the version, native round-trip tests and browser reload test together. Test physical NVS capacity and interruptions during a save on the board before reporting hardware results.
 
+## Capture persistence staging
+
+The host tool exercises the native sampler's lossless take format without changing a project's saved mix or doing I/O during audio rendering:
+
+```sh
+make build/capture-wav
+./build/capture-wav record build/take.wav 'preset acid'
+./build/capture-wav copy build/take.wav build/take-copy.wav
+cmp build/take.wav build/take-copy.wav
+```
+
+It creates only new files and refuses to replace an existing take. A take is 8,192 mono frames of signed 16-bit PCM at 22,050 Hz, with the fixed 44-byte RIFF/WAVE header written by the exporter. Import is intentionally limited to exactly this layout; resampling, stereo, arbitrary chunk layouts and longer files are not supported. An invalid import cannot replace the current take. The mix slot format and factory assets are unchanged.
+
+This is a host staging step. Device capture is still volatile; the [Cardputer ADV microSD](https://docs.m5stack.com/en/core/Cardputer-Adv#pinmap) path needs separate board verification before exposing writes. In particular, qualify absent/full/removed media and audio timing on the pinned library stack before enabling any export or import controls on the device.
+
 ## Offline simulator
 
 After [setup](#development-loop), rebuild and test the standalone simulator. The Make targets select the project Python automatically. For direct npm commands, set `SEED_PYTHON` to the Python executable with Zig 0.15.2.
