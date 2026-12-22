@@ -1,8 +1,8 @@
 # littleseed 0.8.5 for M5Stack Cardputer ADV
 
-**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/littleseed.bin)** · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/SHA256SUMS.txt)
+**[Archived littleseed.bin](https://raw.githubusercontent.com/mdmarinato/littleseed/b1d8665c8e76cd2ac52bccebee70b4fe348de51d/downloads/v0.8.5/littleseed.bin)** · [Archived SHA-256 manifest](SHA256SUMS.txt)
 
-This is an archived release for Cardputer ADV. For a new installation, use the [current stable release](https://github.com/mdmarinato/littleseed/releases/latest). To install exactly 0.8.5, use the firmware and checksum linked above.
+This is an archived release for Cardputer ADV. For a new installation, use the [current stable release](https://github.com/mdmarinato/littleseed/releases/latest). The GitHub release page and its assets have been removed. The repository retains the original application image and checksum manifest; the other assets listed in that historical manifest are no longer distributed here. To install exactly 0.8.5, verify only the retained application image against its entry in the manifest.
 
 Back up your projects, verify the application image against the manifest and open **WUI → Menu → OTA** in M5Launcher. Select only `littleseed.bin` and press **Start Update**. Begin at low volume.
 
@@ -16,7 +16,7 @@ The live mixer also supports short recordable gestures, generated pad voicings a
 
 ## Verification and limits
 
-[CI run 50952980084](https://github.com/mdmarinato/littleseed/actions/runs/50952980084) built the release from [f2ac66c](https://github.com/mdmarinato/littleseed/commit/f2ac66c860da06ea02a19442a611dde077c833eb). The verified 0.8.5 binary passed 20 cold starts in ADV-emu, USB and UART playback checks, and four NVS song slot comparisons after restart. The [offline 0.8.5 Studio](https://github.com/mdmarinato/littleseed/releases/download/v0.8.5/simulator.html) passed a Chromium session. It runs in the browser, not on the device. Its embedded firmware shortcut still downloads 0.7.2; do not use that shortcut to install 0.8.5.
+[CI run 50952980084](https://github.com/mdmarinato/littleseed/actions/runs/50952980084) built the release from [f2ac66c](https://github.com/mdmarinato/littleseed/commit/f2ac66c860da06ea02a19442a611dde077c833eb). The verified 0.8.5 binary passed 20 cold starts in ADV-emu, USB and UART playback checks, and four NVS song slot comparisons after restart. The offline 0.8.5 Studio passed a Chromium session at that time. It ran in the browser, not on the device, and its embedded firmware shortcut pointed to 0.7.2. The archived Studio asset is no longer available from this release.
 
 Test speaker timing on the board before a live set. Physical MIDI and SD persistence still need qualification. The lossless WAV capture utility runs on the host.
 
