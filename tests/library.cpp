@@ -2,6 +2,7 @@
 #include "../firmware/src/splash.h"
 #include "../firmware/src/mixer_rows.h"
 #include "../firmware/src/command_help.h"
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstring>
@@ -112,7 +113,10 @@ void factorySongRecipes() {
     const auto size = Song::pack(recipe, record);
     assert(size);
     assert(Song::request("song play 4 ", slot, recipe) == Song::Operation::Play && slot == 4);
-    for (auto text : {"song", "song save 1", "song play 10", "song play 1 kick1 mute",
+    assert(Song::request("song show  4 ", slot, recipe) == Song::Operation::Show && slot == 4);
+    assert(!*recipe);
+    for (auto text : {"song show", "song show 0", "song show 5", "song show 11",
+                      "song show 1 genre A1", "song show 1; stop", "song", "song save 1", "song play 10", "song play 1 kick1 mute",
                       "song play 0", "song play 5", "song save 3B", "song delete 2"}) {
         assert(Song::request(text, slot, recipe) == Song::Operation::Invalid);
     }
@@ -137,8 +141,15 @@ void factorySongRecipes() {
     record[1] ^= 0x20;
     assert(!Song::open(record, size, command));
     record[1] ^= 0x20;
-    assert(player.current == 0 && terminal.status().running && terminal.status().bpm == initial.bpm);
     assert(Song::open(record, size, command) && !std::strcmp(command, "chain study A7 A8"));
+    // A successful UI preview displays only the recipe after the validated
+    // command prefix, without passing the command to Player::submit.
+    assert(!std::strcmp(command + Song::prefixSize, "study A7 A8"));
+    assert(player.current == 0 && terminal.status().running && terminal.status().bpm == initial.bpm);
+    int16_t block[256];
+    player.render(terminal, block);
+    assert(std::any_of(std::begin(block), std::end(block), [](auto sample) { return sample != 0; }));
+    assert(player.current == 0 && terminal.status().running);
     assert(player.submit(terminal, command) == Reply::PresetStarted);
     assert(player.current == 66 && terminal.status().running);
 
@@ -146,9 +157,11 @@ void factorySongRecipes() {
     assert(completeCommand(top) && !std::strcmp(top, "song "));
     char sub[lineCapacity] = "song pl";
     assert(completeCommand(sub) && !std::strcmp(sub, "song play "));
+    char show[lineCapacity] = "song sh";
+    assert(completeCommand(show) && !std::strcmp(show, "song show "));
     char bank[lineCapacity] = "song save 1 ge";
     assert(completeCommand(bank) && !std::strcmp(bank, "song save 1 genre "));
-    std::puts("Native song recipes: validated separate records and playback admission.");
+    std::puts("Native song recipes: validated separate records, read-only preview, and playback admission.");
 }
 
 void transport() {

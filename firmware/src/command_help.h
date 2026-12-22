@@ -99,6 +99,7 @@ inline constexpr HelpCard cards[] = {
     {Sessions, "load 1", "Replace the mix from slot 1 to 4. Type play to start from bar one."},
 #ifndef __wasm__
     {Sessions, "song save 1 genre A1 B2", "Save a factory chain recipe in song slot 1 to 4 without replacing the mix."},
+    {Sessions, "song show 1", "Preview the saved factory chain without changing playback."},
     {Sessions, "song play 1", "Replace the mix and play the saved factory chain. Save the mix first."},
 #endif
     {Sessions, "clear", "Clear feedback and keep the music, including any running chain."},

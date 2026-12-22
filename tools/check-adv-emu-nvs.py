@@ -71,6 +71,16 @@ def songs(s):
     assert len(set(results)) == 2, results
     return results
 
+def preview(s, slots):
+    line(s, 'stop')
+    begin = s.state()['audioCursor']
+    before = s.monitor(lambda d: hashlib.sha256((d/'flash.bin').read_bytes()).digest())
+    for slot in slots:
+        line(s, f'song show {slot}')
+    after = s.monitor(lambda d: hashlib.sha256((d/'flash.bin').read_bytes()).digest())
+    assert before == after, 'Showing a song changed disposable flash'
+    assert s.state()['audioCursor'] == begin, 'Showing a song started stopped playback'
+
 def attest(s):
     result = s.state()
     assert result['romBoots'] == 1 and result['guestAssertions'] == 0
@@ -91,7 +101,11 @@ try:
         line(s, 'song save 2 genre A1 B2', .6)
         line(s, 'song save 2 genre X1', .6)
         assert s.state()['audioCursor'] == begin, 'Saving or playing a missing song started audio'
+        preview(s, (1, 2, 3))  # populated and empty
         song_before = songs(s)
+        begin = s.state()['audioCursor']
+        line(s, 'song show 1')
+        assert s.state()['audioCursor'] > begin, 'Song preview stopped the playing song'
     attest(s)
     image = s.monitor(lambda d: (d/'flash.bin').read_bytes())
     assert image != blank and len(image) == len(blank)
@@ -105,9 +119,10 @@ try:
     after=[fingerprint(s,slot) for slot in range(1, 5)]
     assert before == after, (before,after)
     if args.songs:
+        preview(s, (1, 2, 3))
         song_after = songs(s)
         assert song_before == song_after, (song_before, song_after)
-        print('Two song recipes reopened across a cold restart without altering mix slots.')
+        print('Two song recipes reopened across a cold restart; previews did not change flash or start stopped playback.')
     attest(s)
     for slot,digest in enumerate(after, 1):
         print(slot,digest)

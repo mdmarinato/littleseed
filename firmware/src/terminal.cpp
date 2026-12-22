@@ -545,7 +545,7 @@ bool completeCommand(char (&line)[lineCapacity]) {
         offer("hard"); offer("soft");
 #ifndef __wasm__
     } else if (fields == 1 && target.word("song")) {
-        offer("save"); offer("play");
+        offer("save"); offer("show"); offer("play");
     } else if (fields == 3 && target.word("song") && target.word("save") && target.number(channel, 4) && channel) {
         offer("genre"); offer("study"); offer("cross");
     } else if (fields == 1 && target.word("chain")) {

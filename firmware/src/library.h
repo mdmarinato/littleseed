@@ -62,14 +62,15 @@ class SongRecipe {
 public:
     static constexpr unsigned prefixSize = 6; // "chain "
     static constexpr unsigned recordCapacity = lineCapacity - prefixSize - 1 + 5;
-    enum class Operation { Invalid, Save, Play };
+    enum class Operation { Invalid, Save, Play, Show };
 
     static Operation request(const char* text, unsigned& slot, const char*& recipe) {
         if (std::strncmp(text, "song ", 5)) return Operation::Invalid;
         text += 5;
         while (*text == ' ') ++text;
         const bool save = !std::strncmp(text, "save ", 5);
-        if (!save && std::strncmp(text, "play ", 5)) return Operation::Invalid;
+        const bool show = !std::strncmp(text, "show ", 5);
+        if (!save && !show && std::strncmp(text, "play ", 5)) return Operation::Invalid;
         text += 5;
         while (*text == ' ') ++text;
         if (*text < '1' || *text > '4') return Operation::Invalid;
@@ -78,7 +79,7 @@ public:
         while (*text == ' ') ++text;
         recipe = text;
         if (save) return *recipe ? Operation::Save : Operation::Invalid;
-        return *recipe ? Operation::Invalid : Operation::Play;
+        return *recipe ? Operation::Invalid : show ? Operation::Show : Operation::Play;
     }
 
     static unsigned pack(const char* recipe, uint8_t (&bytes)[recordCapacity]) {

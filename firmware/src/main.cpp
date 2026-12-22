@@ -279,6 +279,11 @@ const char* finishSlot(bool success) {
     return count == sessionSlot.size ? "Session saved" : "Save failed. Check NVS space";
 }
 
+char songPreview[seed::lineCapacity];
+unsigned previewSlot = 0;
+bool isSongPreview(const char* feedback) { return feedback == songPreview; }
+bool isListing(const char* feedback) { return isSongPreview(feedback) || hotkeys.isListing(feedback); }
+
 // Recipes use a separate namespace. Storage and validation stay on the UI
 // task; only a validated ordinary chain command reaches the audio queue.
 const char* requestSong(const char* text) {
@@ -286,7 +291,7 @@ const char* requestSong(const char* text) {
     unsigned slot = 0;
     const char* recipe = nullptr;
     const auto op = Song::request(text, slot, recipe);
-    if (op == Song::Operation::Invalid) return "Use song save/play 1-4";
+    if (op == Song::Operation::Invalid) return "Use song save/show/play 1-4";
     const bool save = op == Song::Operation::Save;
     uint8_t bytes[Song::recordCapacity];
     unsigned size = save ? Song::pack(recipe, bytes) : 0;
@@ -306,6 +311,11 @@ const char* requestSong(const char* text) {
     if (!length) return "Song slot empty or unavailable";
     char command[seed::lineCapacity];
     if (size != length || !Song::open(bytes, size, command)) return "Invalid song recipe";
+    if (op == Song::Operation::Show) {
+        std::strcpy(songPreview, command + Song::prefixSize);
+        previewSlot = slot;
+        return songPreview;
+    }
     return queue(command) ? "Song queued" : "Audio queue busy";
 }
 
@@ -345,7 +355,7 @@ unsigned bindingLines(const char* text, int page = -1) {
 
 unsigned pageCount(const ScreenState& state, const char* feedback) {
     if (showAudio || showHelp) return 1;
-    if (hotkeys.isListing(feedback)) {
+    if (isListing(feedback)) {
         const unsigned rows = bindingLines(feedback);
         return rows ? (rows + bindingRows - 1) / bindingRows : 1;
     }
@@ -426,8 +436,9 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
         return;
     }
     canvas.printf("%u/%u  ", page + 1, count);
-    if (hotkeys.isListing(feedback)) {
-        canvas.print(*feedback ? "Hotkeys" : "No hotkeys assigned");
+    if (isListing(feedback)) {
+        if (isSongPreview(feedback)) canvas.printf("Song %u  Factory recipe", previewSlot);
+        else canvas.print(*feedback ? "Hotkeys" : "No hotkeys assigned");
         bindingLines(feedback, page);
     } else if (showMixer || state.reply == seed::Reply::Tracks) {
         const seed::MixerRows rows(state.status, state.mixer, state.drone.active);
@@ -557,7 +568,8 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
     canvas.setTextColor(grey);
     canvas.setCursor(8, promptY + 38);
     if (busy) canvas.print("Audio queue busy. Try again.");
-    else if (padFeedback && !hotkeys.isListing(padFeedback)) canvas.print(padFeedback);
+    else if (padFeedback && !isListing(padFeedback)) canvas.print(padFeedback);
+    else if (isSongPreview(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
     else if (showHelp && guide.card >= 0) canvas.print("Fn+;/. Browse  Tab Copy  Bksp Up");
     else if (showMixer) {
         const seed::MixerRows rows(state.status, state.mixer, state.drone.active);
@@ -716,7 +728,7 @@ void loop() {
                 queueBusy = false;
                 padFeedback = seed::message(startup.ready() ? seed::Reply::LineTooLong : seed::Reply::StartRequired);
             } else if (*command) submitLine(command, queueBusy, padFeedback);
-            if (hotkeys.isListing(padFeedback)) helpPage = 0;
+            if (isListing(padFeedback)) helpPage = 0;
             feedbackSince = millis();
             redraw = true;
         }
@@ -850,7 +862,7 @@ void loop() {
                 }
                 for (unsigned i = 0; i < count; ++i) put(typed[i]);
             }
-            const unsigned pages = !length && (!closedPage || showAudio || showMixer || hotkeys.isListing(padFeedback))
+            const unsigned pages = !length && (!closedPage || showAudio || showMixer || isListing(padFeedback))
                 ? pageCount(screen, padFeedback) : 0;
             if (keys.backspace && !previousBackspace) {
                 if (pages) {
@@ -872,7 +884,7 @@ void loop() {
             if (((keys.enter && !previousEnter) || (triggerPad && match.execute && chord[0] != '=' && chord[0] != '-')) && length) {
                 submitLine(line, queueBusy, padFeedback);
                 feedbackSince = millis();
-                if (hotkeys.isListing(padFeedback)) helpPage = 0;
+                if (isListing(padFeedback)) helpPage = 0;
             }
         }
         if (!keyCount) padHeld = false;
@@ -889,13 +901,13 @@ void loop() {
     xQueueReceive(screenStates, &screen, 0);
     currentScene = screen.visual.current;
     if (screen.revision != previousRevision) {
-        if (!hotkeys.isListing(padFeedback) && !selectedKey) helpPage = 0;
+        if (!isListing(padFeedback) && !selectedKey) helpPage = 0;
         if (screen.reply == seed::Reply::Help && !showHelp) { showHelp = true; guide.card = seed::helpIndex; }
         closedPage = false;
         feedbackSince = millis();
     }
     const bool feedbackExpired = millis() - feedbackSince >= 2800;
-    const bool visible = !feedbackExpired || hotkeys.isListing(padFeedback);
+    const bool visible = !feedbackExpired || isListing(padFeedback);
     static bool lastFeedbackVisible = false;
     redraw |= screen.revision != previousRevision || visible != lastFeedbackVisible;
     lastFeedbackVisible = visible;
