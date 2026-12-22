@@ -342,6 +342,7 @@ private:
     unsigned pitches(unsigned layer, unsigned step, uint8_t* notes) const;
     void trigger(unsigned layer, unsigned step);
     Reply submitLine(const char* line, const SceneRhythm* rhythm = nullptr);
+    Reply submitArrangement(class Input input, const SceneRhythm* rhythm);
     void rememberLiveEdit(unsigned slot, TrackOp op);
     Reply undoLiveEdit();
     Reply startPreset(unsigned preset);

@@ -2274,6 +2274,12 @@ Reply Terminal::submitLine(const char* line, const SceneRhythm* rhythm) {
         if (droneReply != Reply::Empty) return droneReply;
 
     }
+    return submitArrangement(input, rhythm);
+}
+
+// Keep the action and staged-track arrays out of simple help, transport and
+// inspection commands, including when built with link-time optimization.
+[[gnu::noinline]] Reply Terminal::submitArrangement(Input input, const SceneRhythm* rhythm) {
     Action actions[queueCapacity]{};
     unsigned count = 0;
     bool atBar = false;

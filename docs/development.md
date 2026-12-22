@@ -240,3 +240,9 @@ Run `make soak` to synthesize an hour of 22,050 Hz mono audio offline with eight
 After `make simulator`, run `node tools/audition.mjs` with FFmpeg on PATH. The tool measures four bars of each of the 60 variations with EBU R128. It writes 24-bit FLAC copies in `build/audition` at a target of −20 LUFS using a constant gain per file. The JSON report gives the original LUFS, true peak, applied gain, linear sample peak and largest adjacent sample change in either channel. Keep the source tempo and listen for harshness, bass balance and attack definition. No preset gains are changed.
 
 The browser test simulates an input disappearing, reconnecting and disconnecting. It exercises pad notes, CC7, CC74 and transport and reports the time from a virtual CC7 event to the visible master control. This time includes browser automation overhead. Physical MIDI and audio latency require loopback measurements.
+
+### Host command stack profile
+
+For the command parser, run `g++ -std=c++17 -O2 -fstack-usage -c firmware/src/terminal.cpp -o build/parser-stack.o` after creating `build/`, then inspect `build/parser-stack.su`. Repeat with the same compiler and flags on a checkout of `82c8180`.
+
+GCC 14.2.0 on x86-64 reported 6,256 bytes for `submitLine` before the split and 384 bytes after. Help, mixer inspection and transport commands do not enter the 6,208-byte arrangement frame. Staged commands may use both frames (6,592 bytes combined versus 6,256 before, excluding callees); this is not a reduction in worst-case stack or allocated task memory. The reported `Terminal::submit` entry frame remained 112 bytes. These are host compiler measurements, not measurements of ESP32-S3 high-water marks, latency or power.
