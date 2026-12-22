@@ -7,6 +7,7 @@ import { checkProjectCapacity, checkStereo } from '../tests/project.mjs';
 import { commonPeriod, rhythmLength } from './orbit.mjs';
 import { genres, genreMix } from './genres.mjs';
 import { SeedEngine } from './engine.mjs';
+import { readStatus } from './status.mjs';
 import { createHash } from 'node:crypto';
 import { studyProject } from './studies.mjs';
 import { unpack } from './project.mjs';
@@ -42,6 +43,30 @@ test('WebAssembly renders the terminal transport and validates chains', async t 
         assert.deepEqual(relative.right, absolute.right);
       }
       assert.equal(relative.bpm(), 140);
+    });
+    await t.test('live steps bypass queued sweeps and follow a legacy beat change', () => {
+      const mask = engine => readStatus(engine.core, address => engine.text(address)).mixer.channels[0].stepsLow;
+      const effects = new SeedEngine(module, 48000);
+      assert.equal(effects.command('kick(steps=(1,3))'), 'Playing on beat 1');
+      for (let i = 0; i < 8; ++i)
+        assert.equal(effects.command('kick.cutoff(10-40,1s)'), 'Queued for next beat');
+      assert.equal(effects.command('kick1 step 2'), 'Session updated');
+      assert.equal(mask(effects), 7);
+
+      const edited = new SeedEngine(module, 48000);
+      const reference = new SeedEngine(module, 48000);
+      for (const engine of [edited, reference]) {
+        assert.equal(engine.command('kick(steps=(1,3))'), 'Playing on beat 1');
+        assert.equal(engine.command('kick(techno,140,sub)'), 'Queued for next beat');
+      }
+      assert.equal(edited.command('kick1 step 2'), 'Queued for next beat');
+      assert.equal(mask(edited), 5);
+      for (let i = 0; i < 375; ++i) {
+        edited.render();
+        reference.render();
+      }
+      assert.equal(edited.bpm(), 140);
+      assert.equal(mask(edited), mask(reference) ^ 2);
     });
     await t.test('Orbit folds repeated gates and preserves high step bits', () => {
       assert.equal(rhythmLength({cycle:64,stepsLow:0x11111111,stepsHigh:0x11111111}),4);

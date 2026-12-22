@@ -2196,11 +2196,28 @@ Reply Terminal::submitLine(const char* line) {
     const auto& first = actions[0];
     const bool liveNumbered = count == 1 && running_ && first.kind == Kind::Numbered &&
                               !atBar && first.trackOp != TrackOp::Delete;
-    if (liveNumbered && first.trackOp != TrackOp::Step) {
-        const auto slot = numberedSlot(tracks_, first);
-        if (slot != slotCount && editNumbered(tracks_, first, sessionPattern_, grooves_, true)) {
-            syncControls(slot);
-            return Reply::Updated;
+    if (liveNumbered) {
+        bool useCurrent = true;
+        if (first.trackOp == TrackOp::Step) {
+            // Bar changes retain their ordering. A legacy beat queue can
+            // replace a pattern too, unlike a queue of filter sweeps alone.
+            useCurrent = !queueAtBar_;
+            for (unsigned i = 0; useCurrent && i < queued_; ++i) {
+                const auto& pending = queue_[i];
+                useCurrent = pending.kind != Kind::Track && pending.kind != Kind::SessionPattern &&
+                             pending.kind != Kind::Groove && pending.kind != Kind::GrooveDelete &&
+                             !(pending.kind == Kind::Numbered && (pending.trackOp == TrackOp::Launch ||
+                               pending.trackOp == TrackOp::Follow || pending.trackOp == TrackOp::Step ||
+                               pending.trackOp == TrackOp::Delete));
+            }
+        }
+        if (useCurrent) {
+            const auto slot = numberedSlot(tracks_, first);
+            if (slot != slotCount) {
+                if (!editNumbered(tracks_, first, sessionPattern_, grooves_, true)) return Reply::LayerArguments;
+                syncControls(slot);
+                return Reply::Updated;
+            }
         }
     }
     if (count > queueCapacity - queued_) return Reply::QueueFull;
@@ -2247,15 +2264,6 @@ Reply Terminal::submitLine(const char* line) {
     }
     if (needsKick && !staged[Kick].enabled) return Reply::NeedsKick;
 
-    // A step was validated against the staged pattern. If a bar change is
-    // pending, apply it after that change rather than edit the old pattern.
-    if (liveNumbered && first.trackOp == TrackOp::Step && !queueAtBar_) {
-        const auto slot = numberedSlot(tracks_, first);
-        if (slot != slotCount && editNumbered(tracks_, first, sessionPattern_, grooves_, true)) {
-            syncControls(slot);
-            return Reply::Updated;
-        }
-    }
     for (unsigned i = 0; i < count; ++i) queue_[queued_++] = actions[i];
     queueAtBar_ |= atBar;
     if (running_ && !paused_) return queueAtBar_ ? Reply::QueuedBar : Reply::Queued;

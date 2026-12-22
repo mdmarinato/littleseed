@@ -75,7 +75,7 @@ chords am f c g
 | `kick1 attack 12` / `kick1 decay 70` | Add up to 200 ms of attack or extend the envelope tail. |
 | `snare1 tone 65` | Darken below 50 or emphasize upper frequencies above 50. |
 | `bass1 resonance 55` / `bass1 accent 80` / `bass1 slide 60` | Shape the 303 filter, accented steps and glide between overlapping notes. |
-| `kick1 step 5` | Toggle one step within the track cycle. The edited rhythm becomes manual and stops following its kit or groove recipe. |
+| `kick1 step 5` | Toggle one step in the current cycle, or in the incoming cycle if a pattern change is already queued. The edited rhythm becomes manual and stops following its kit or groove recipe. |
 | `bass1 solo` / `bass1 unsolo` | Isolate one or more channels. Mutes still apply. |
 | `send_master(delay=120,feedback=25,level=75)` | Set delay time (1–150 ms), feedback (0–85) and return level (0–100). |
 

@@ -52,7 +52,7 @@ inline constexpr HelpCard cards[] = {
     {Rhythm, "groove2 del", "Remove a recipe. Linked tracks keep the last generated pattern."},
     {Rhythm, "kit house2", "Choose a shared pattern. Use kick1 follow to link a kick."},
     {Rhythm, "chords am f c g", "Loop up to eight bars. Use chords off to restore the original key."},
-    {Rhythm, "kick1 step 5", "Toggle a hit in the first kick pattern. Steps start at 1."},
+    {Rhythm, "kick1 step 5", "Toggle a hit. Steps start at 1; edits follow a queued pattern."},
     {Rhythm, "hit 4 3 note c2", "Set channel 4, step 3. Use note off for generated pitch."},
     {Rhythm, "hit 4 3 velocity 80", "Velocity, gate and chance use 0 to 100. Gate 0 preserves the natural tail."},
     {Rhythm, "hit 4 3 shift -15", "Move a hit by -49 to +49 percent of a step."},

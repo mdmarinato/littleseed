@@ -885,6 +885,37 @@ void liveEditsWithPendingArrangement() {
     std::puts("Live edits: full structural queue leaves mixer responsive; step edits follow a pending pattern.");
 }
 
+void liveStepsWithPendingBeat() {
+    Terminal effects(rate);
+    assert(effects.submit("kick(steps=(1,3))") == Reply::Started);
+    for (unsigned i = 0; i < 8; ++i)
+        assert(effects.submit("kick.cutoff(10-40,1s)") == Reply::Queued);
+    const auto original = effects.mixerStatus().channels[0].stepsLow;
+    const auto applied = effects.submit("kick1 step 2");
+    if (applied != Reply::Updated) std::fprintf(stderr, "Step with eight queued sweeps: %s\n", seed::message(applied));
+    assert(applied == Reply::Updated);
+    assert(effects.mixerStatus().channels[0].stepsLow == (original ^ 2));
+    assert(effects.submit("kick1 step 17") == Reply::LayerArguments);
+    assert(effects.submit("kick1 step 3; kick.cutoff(20-50,1s)") == Reply::QueueFull);
+    render(effects, rate);
+    assert(!effects.status().queued && effects.mixerStatus().channels[0].stepsLow == (original ^ 2));
+
+    Terminal edited(rate), reference(rate);
+    for (auto* t : {&edited, &reference}) {
+        assert(t->submit("kick(steps=(1,3))") == Reply::Started);
+        assert(t->submit("kick(techno,140,sub)") == Reply::Queued);
+    }
+    const auto deferred = edited.submit("kick1 step 2");
+    if (deferred != Reply::Queued) std::fprintf(stderr, "Step with a queued legacy pattern: %s\n", seed::message(deferred));
+    assert(deferred == Reply::Queued);
+    assert(edited.mixerStatus().channels[0].stepsLow == original);
+    render(edited, rate);
+    render(reference, rate);
+    assert((edited.mixerStatus().channels[0].stepsLow ^ reference.mixerStatus().channels[0].stepsLow) == 2);
+    assert(!edited.status().queued && edited.status().bpm == 140);
+    std::puts("Live steps: effect-only queues do not block edits; legacy pattern changes keep them on the incoming beat.");
+}
+
 void rejectedSessionKeepsLiveGroove() {
     Terminal candidate(rate), untouched(rate), saved(rate);
     seed::Session good;
@@ -1121,6 +1152,7 @@ int main() {
     studioSessions();
     rejectedSessionKeepsLiveGroove();
     liveEditsWithPendingArrangement();
+    liveStepsWithPendingBeat();
     audibleControls();
     performanceStudio();
     liveEdits();
