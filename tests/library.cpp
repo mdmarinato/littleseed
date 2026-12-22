@@ -1,5 +1,6 @@
 #include "../firmware/src/visuals.h"
 #include "../firmware/src/splash.h"
+#include "../firmware/src/console_guide.h"
 #include "../firmware/src/mixer_rows.h"
 #include "../firmware/src/command_help.h"
 #include <algorithm>
@@ -444,4 +445,33 @@ void captureWavRoundTrip() {
     std::puts("Capture WAV: lossless signed PCM, exact grain/slice playback and invalid-input rollback passed.");
 }
 
-int main() { layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); library(); }
+void consoleWalkthrough() {
+    ConsoleGuide guide;
+    assert(!guide.active() && !guide.example());
+    guide.begin();
+    guide.observe(Reply::Empty);
+    assert(guide.active() && !guide.example());
+    guide.observe(Reply::PresetStarted);
+    assert(!std::strcmp(guide.example(), "kick1 level down 20"));
+    guide.submitted("kick1 level down 20");
+    guide.observe(Reply::QueueFull);
+    assert(!std::strcmp(guide.example(), "kick1 level down 20"));
+    guide.submitted("tempo 140");
+    guide.observe(Reply::Updated);
+    assert(!std::strcmp(guide.example(), "kick1 level down 20"));
+    guide.submitted(guide.example()); guide.observe(Reply::Updated);
+    assert(!std::strcmp(guide.example(), "undo"));
+    guide.submitted(guide.example()); guide.observe(Reply::LiveEditUndone);
+    assert(!std::strcmp(guide.example(), "scene kick1 genre A1 ch1"));
+    guide.submitted(guide.example()); guide.observe(Reply::QueuedBar);
+    assert(guide.active() && !guide.example());
+    guide.leave();
+    assert(!guide.active());
+    assert(!std::strcmp(consoleFeedback(Reply::Updated).prefix, "Applied"));
+    assert(!std::strcmp(consoleFeedback(Reply::Queued).prefix, "Next beat"));
+    assert(!std::strcmp(consoleFeedback(Reply::QueuedBar).prefix, "Next bar"));
+    assert(!std::strcmp(consoleFeedback(Reply::Syntax).prefix, "Not applied: "));
+    std::puts("Walkthrough: optional demo, confirmed steps, rejection, exit and display feedback passed.");
+}
+
+int main() { consoleWalkthrough(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); library(); }

@@ -64,7 +64,7 @@ build/factory_data.h: build/factory
 	./build/factory $@.tmp
 	mv $@.tmp $@
 
-build/library-test: Makefile tests/library.cpp firmware/src/mixer_rows.h firmware/src/library.h firmware/src/visuals.h firmware/src/splash.h build/factory_data.h $(CORE)
+build/library-test: Makefile tests/library.cpp firmware/src/mixer_rows.h firmware/src/library.h firmware/src/visuals.h firmware/src/splash.h firmware/src/console_guide.h build/factory_data.h $(CORE)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSEED_TEST_TABLE -Ibuild tests/library.cpp $(ENGINE) $(LDFLAGS) -o $@
 
 .PHONY: soak

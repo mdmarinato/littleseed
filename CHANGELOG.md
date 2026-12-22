@@ -2,6 +2,11 @@
 
 [Install and verify](docs/install.md) · [Roadmap](docs/roadmap.md)
 
+## 0.8.2-rc5 (unpublished)
+
+- **First play (ADV):** Tab starts the optional Acid Bloom walkthrough; Enter goes straight to the regular console. Learn a level move, undo and a next-bar rhythm change without leaving the mix.
+- **Command feedback (ADV):** distinguish applied, next beat, next bar and rejected commands without changing the protocol or legacy syntax.
+
 ## 0.8.2-rc3 (unpublished)
 
 - **Native pad ties:** opt into carrying a held, matching pad chord across a borrowed layer rhythm's downbeat without restarting the envelope or oscillator. The default remains off.

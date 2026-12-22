@@ -87,6 +87,10 @@ On the ADV, `pad1 tie on` lets a borrowed rhythm's first downbeat extend a pad c
 
 ## Start playing
 
+On the Cardputer welcome panel, Tab starts an optional Acid Bloom walkthrough; Enter opens the ordinary console without starting a demo. During the walkthrough, Tab copies the suggested action and Enter runs it. A step advances only after the engine confirms it. Use Backspace with an empty prompt to leave the walkthrough without stopping playback. The exercises are a kick-level change, Undo and a rhythm swap on the next bar.
+
+Native console feedback distinguishes **Applied**, **Next beat**, **Next bar** and **Not applied**. Those labels do not change command syntax or the serial reply protocol. A value may be applied now even if it only becomes audible on the next hit.
+
 On the Cardputer ADV, the opening animation lasts just under a second. Any key skips it and still performs its usual action. Press Enter during startup to start immediately. In the simulator view, press **Enter** at `> littleseed start`. Launch tracks with `track_id engine pattern`. The terminal supplies the `> ` prompt.
 
 ```text

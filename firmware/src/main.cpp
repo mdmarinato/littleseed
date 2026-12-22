@@ -16,6 +16,7 @@
 #include "mixer_rows.h"
 #include "visuals.h"
 #include "splash.h"
+#include "console_guide.h"
 
 // The UART runner parses full command batches on the Arduino loop task.
 SET_LOOP_TASK_STACK_SIZE(16384);
@@ -51,6 +52,7 @@ struct ScreenState {
 
 seed::Terminal terminal(sampleRate);
 seed::StartupPrompt startup;
+seed::ConsoleGuide tutorial;
 seed::Visuals visuals;
 seed::Hotkeys hotkeys;
 QueueHandle_t commands;
@@ -404,7 +406,7 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
         if (emulated) { canvas.print("Speaker timing needs a physical ADV"); return; }
         seed::AudioStats stats;
         xQueuePeek(audioReports, &stats, 0);
-        canvas.print("Audio 0.8.2-rc3 / ");
+        canvas.print("Audio 0.8.2-rc5 / ");
         const unsigned id = state.visual.current;
         if (id == seed::noScene) canvas.print("22050 Hz");
         else for (const auto& bank : seed::collections) {
@@ -526,6 +528,14 @@ void drawMixer(const ScreenState& state) {
                                     status.chord > 12 ? "m" : "", status.chordIndex + 1, status.chordCount);
 }
 
+void drawTutorial() {
+    if (!tutorial.active()) return;
+    canvas.fillRect(0, 57, 240, 12, 0x0861);
+    canvas.setCursor(8, 59);
+    canvas.setTextColor(mint);
+    canvas.print(tutorial.hint());
+}
+
 void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned helpPage, bool partial) {
     if (partial) canvas.fillRect(0, 57, 240, 78, 0x0861);
     else canvas.fillScreen(0x0861);
@@ -545,7 +555,7 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
     if (partial) {
         const auto pages = pageCount(state, padFeedback);
         if (pages) drawPage(state, padFeedback, helpPage % pages, pages);
-        else drawMixer(state);
+        else { drawMixer(state); drawTutorial(); }
         display->setClipRect(0, 57, 240, 78);
         canvas.pushSprite(display, 0, 0);
         display->clearClipRect();
@@ -577,8 +587,12 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
         canvas.printf("Fn+;/. Page  M %s  Bksp Exit", sel >= 0 && rows.rows[sel].muted ? "Unmute" : "Mute");
     }
     else if (pages) canvas.print(pages > 1 ? "Fn+; / Fn+.  Page      Backspace Exit" : "Backspace Exit");
-    else if (state.reply != seed::Reply::Empty && state.reply != seed::Reply::Stopped)
-        canvas.print(seed::message(state.reply));
+    else if (state.reply != seed::Reply::Empty && state.reply != seed::Reply::Stopped) {
+        const auto result = seed::consoleFeedback(state.reply);
+        const auto prefix = std::strlen(result.prefix);
+        canvas.print(result.prefix);
+        canvas.printf("%.*s", int(38 - prefix), result.detail);
+    }
     else if (state.key.listening || (state.status.running && state.key.note < 128)) {
         if (state.key.note >= 128) canvas.print("Waiting for bass, lead or pad");
         else {
@@ -590,14 +604,14 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
         }
     }
     if (pages) drawPage(state, padFeedback, helpPage % pages, pages);
-    else if (startup.ready()) drawMixer(state);
+    else if (startup.ready()) { drawMixer(state); drawTutorial(); }
     else {
         canvas.setCursor(8, 72);
         canvas.setTextColor(mint);
-        canvas.print("Enter to start");
+        canvas.print("Enter: Console    Tab: Play demo");
         canvas.setCursor(8, 87);
         canvas.setTextColor(white);
-        canvas.print("Then Enter again for the library");
+        canvas.print("Demo: mix, undo, swap a rhythm");
     }
     canvas.pushSprite(display, 0, 0);
 }
@@ -632,6 +646,7 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
     }
     showAudio = seed::matches(text, seed::audioCommand) || seed::matches(text, "audio reset");
     if (showAudio || showHelp || visuals.open(text, currentScene)) {
+        tutorial.leave();
         historyOffset = 0;
         feedback = nullptr;
         busy = false;
@@ -645,6 +660,7 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
     } else feedback = hotkeys.configure(text);
     busy = !feedback && !queue(text);
     if (busy) return;
+    if (!feedback) tutorial.submitted(text);
     if (!historyCount || std::strcmp(text, history[(historyNext + historySize - 1) % historySize]) != 0) {
         std::strcpy(history[historyNext], text);
         historyNext = (historyNext + 1) % historySize;
@@ -737,6 +753,7 @@ void loop() {
         stopPressed = M5Cardputer.BtnA.wasPressed();
     }
     if (stopPressed && startup.ready()) {
+        tutorial.leave();
         showMixer = showHelp = showAudio = false;
         queueBusy = !queue("stop");
         padFeedback = nullptr;
@@ -796,7 +813,16 @@ void loop() {
             padFeedback = nullptr;
         }
         const bool enter = keys.enter && !previousEnter;
-        if (visuals.page != seed::Visuals::Console) {
+        if (!startup.ready() && keys.tab && !previousTab && !modifiers && !count) {
+            queueBusy = !queue(seed::ConsoleGuide::demo);
+            if (!queueBusy) {
+                startup.submit(seed::startCommand);
+                tutorial.begin();
+                setLine("");
+                padFeedback = nullptr;
+            }
+            feedbackSince = millis();
+        } else if (visuals.page != seed::Visuals::Console) {
             char key = enter ? '\n' : 0;
             if (keys.backspace && !previousBackspace) key = 'q';
             if (!toggle && !modifiers) {
@@ -840,6 +866,7 @@ void loop() {
                 }
             }
         } else if (enter && startup.ready() && !length) {
+            tutorial.leave();
             showAudio = showMixer = false;
             closedPage = true;
             visuals.browse(currentScene);
@@ -869,10 +896,13 @@ void loop() {
                     padFeedback = nullptr;
                     showAudio = showMixer = false;
                     closedPage = true;
-                } else erase();
+                } else if (!length && tutorial.active()) tutorial.leave();
+                else erase();
             }
-            if (keys.tab && !previousTab && startup.ready() && cursor == length && seed::completeCommand(line)) {
-                length = cursor = std::strlen(line);
+            if (keys.tab && !previousTab && startup.ready() && cursor == length) {
+                const char* example = !length ? tutorial.example() : nullptr;
+                if (example) setLine(example);
+                else if (seed::completeCommand(line)) length = cursor = std::strlen(line);
             }
             const bool up = keys.up && !previousUp, down = keys.down && !previousDown;
             if (up || down) {
@@ -901,6 +931,7 @@ void loop() {
     xQueueReceive(screenStates, &screen, 0);
     currentScene = screen.visual.current;
     if (screen.revision != previousRevision) {
+        tutorial.observe(screen.reply);
         if (!isListing(padFeedback) && !selectedKey) helpPage = 0;
         if (screen.reply == seed::Reply::Help && !showHelp) { showHelp = true; guide.card = seed::helpIndex; }
         closedPage = false;
