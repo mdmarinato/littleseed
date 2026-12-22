@@ -22,6 +22,9 @@ def main():
     parser.add_argument("--build-dir", type=Path, default=Path(__file__).resolve().parents[1] / "build",
                         help="Directory containing littleseed.bin and flash-profile/ (default: build/)")
     parser.add_argument("--screenshots", type=Path, help="Save native LCD frames in PPM format")
+    parser.add_argument("--console", choices=("both", "uart0", "usb-serial-jtag"), default="both",
+                        help="Run just one console path, or both (default: both)")
+    parser.add_argument("--walkthrough", action="store_true", help="Also test the RC5 native Tab demo")
     args = parser.parse_args()
     if args.screenshots:
         args.screenshots.mkdir(parents=True, exist_ok=True)
@@ -81,8 +84,53 @@ def main():
         return any(any(abs(sample - 128) > 8 for sample in bytes.fromhex(block))
                    for block in state["audio"])
 
-    for native in (True, False):
-        transport = "usb-serial-jtag" if native else "uart0"
+    if args.walkthrough:
+        tutorial = Session(str(qemu.resolve()), profile, "usb-serial-jtag", True)
+        try:
+            tutorial.start(full_flash, "flash")
+            wait_for(lambda: tutorial.state()["bridgeDetected"], "No walkthrough bridge")
+            wait_for(lambda: startup_screen(tutorial), "Missing walkthrough welcome panel")
+
+            def tap(key):
+                tutorial.monitor(lambda d: qmp.command(d, "send-key",
+                                 keys=[{"type": "qcode", "data": key}], **{"hold-time": 90}))
+                time.sleep(0.16)
+
+            def hint():
+                pixels = tutorial.monitor(lcd)
+                stride = 240 * 3
+                return pixels[59 * stride:67 * stride]
+
+            tap("tab")
+            wait_for(lambda: has_audio(tutorial.state(0)), "Tab did not start Acid Bloom")
+            wait_for(lambda: not editor_has_text(tutorial.monitor(lcd)), "Demo did not clear the prompt")
+            wait_for(lambda: row_has_text(tutorial.monitor(lcd), 59, 120, 220), "Missing tutorial hint")
+            if args.screenshots:
+                (args.screenshots / "walkthrough-first.ppm").write_bytes(b"P6\n240 135\n255\n" + tutorial.monitor(lcd))
+            for lesson in ("mix", "undo", "rhythm"):
+                before = hint()
+                tap("tab")
+                wait_for(lambda: editor_has_text(tutorial.monitor(lcd)), f"Tab did not copy {lesson}")
+                tap("ret")
+                wait_for(lambda: not editor_has_text(tutorial.monitor(lcd)) and hint() != before,
+                         f"{lesson} did not confirm and advance")
+            finished = hint()
+            cursor = tutorial.state()["audioCursor"]
+            tap("backspace")
+            wait_for(lambda: hint() != finished and has_audio(tutorial.state(cursor)), "Leaving tutorial stopped the mix")
+            state = tutorial.state()
+            assert state["romBoots"] == 1 and state["guestAssertions"] == 0
+            print("walkthrough: native Tab demo, copy/Enter lessons and exit verified without stopping playback")
+        except Exception:
+            print(tutorial.state()["serial"], file=sys.stderr)
+            raise
+        finally:
+            tutorial.stop()
+
+    for transport in ("usb-serial-jtag", "uart0"):
+        if args.console != "both" and args.console != transport:
+            continue
+        native = transport == "usb-serial-jtag"
         session = Session(str(qemu.resolve()), profile, transport, native)
         try:
             session.start(full_flash if native else app, "flash" if native else "app")
@@ -215,12 +263,17 @@ def main():
                 session.input(b"drone1 additive cosmic1\n")
                 session.input(b"drone2 additive cosmic2\n")
                 session.input(b"mix\n")
-                view("mixer", lambda p: at_prompt(p) and row_has_text(p, 102, 24, 94) and row_has_text(p, 81, 105, 160))
+                view("mixer", lambda p: at_prompt(p) and row_has_text(p, 102, 24, 94) and row_has_text(p, 81, 105, 164))
                 session.monitor(lambda directory: native_key(directory, "0"))
                 view("drones", lambda p: at_prompt(p) and row_has_text(p, 72, 8, 104) and
-                     row_has_text(p, 93, 8, 104) and not row_has_text(p, 81, 105, 160))
+                     row_has_text(p, 93, 8, 104) and not row_has_text(p, 81, 105, 164))
+                def drone_state(pixels):
+                    return b"".join(pixels[(y * 240 + 170) * 3:(y * 240 + 225) * 3]
+                                    for y in range(102, 110))
+                before_mute = drone_state(session.monitor(lcd))
                 session.monitor(lambda directory: native_key(directory, "m"))
-                view("mute", lambda p: at_prompt(p) and row_has_text(p, 102, 170, 225))
+                view("mute", lambda p: at_prompt(p) and row_has_text(p, 102, 170, 225) and
+                     drone_state(p) != before_mute)
                 session.monitor(lambda directory: native_key(directory, "backspace"))
             for address in ("A1", "A2"):
                 session.input(b"stop\n")
@@ -239,6 +292,34 @@ def main():
                 wait_for(lambda: "172 BPM" in session.state()["lcd"][1], "Crossover chain did not load")
             cursor = session.state()["audioCursor"]
             wait_for(lambda: has_audio(session.state(cursor)), "Crossover produced no PCM")
+            if not native:
+                def reply(command, expected):
+                    session.input((command + "\n").encode())
+                    wait_for(lambda: session.state()["lcd"][2] == expected, f"{command}: expected {expected}")
+                def gesture_state(expected):
+                    session.input(b"gesture kick1\n")
+                    time.sleep(0.10)
+                    return session.state()["lcd"][2] == expected
+
+                reply("preset empty", "Session cleared")
+                reply("tempo 240; kick1 808 house1; pad1 sine house1", "Playing on beat 1")
+                reply("kick1 level down 15", "Session updated")
+                reply("undo", "Live edit undone")
+                reply("pad1 voicing open", "Session updated")
+                reply("pad1 tie on", "Session updated")
+                reply("scene kick1 genre A1 ch1", "Queued for next bar")
+                wait_for(lambda: "[QUEUED]" not in session.state()["lcd"][1], "Layer scene did not apply")
+                reply("scene pad1 genre A1 ch8", "Queued for next bar")
+                wait_for(lambda: "[QUEUED]" not in session.state()["lcd"][1], "Borrowed pad did not apply")
+                reply("gesture kick1 rec 1", "Gesture records from next bar")
+                wait_for(lambda: gesture_state("Gesture recording"), "Gesture never began recording")
+                reply("kick1 level 55", "Session updated")
+                wait_for(lambda: gesture_state("Gesture ready. Use gesture ... play"), "Gesture did not finish")
+                reply("gesture kick1 play", "Gesture plays from next bar")
+                wait_for(lambda: gesture_state("Gesture looping"), "Gesture did not loop")
+                cursor = session.state()["audioCursor"]
+                wait_for(lambda: has_audio(session.state(cursor)), "Live tools did not keep PCM flowing")
+                print(f"{transport}: undo, pad voicing, pad tie, layer scene and recorded gesture commands verified")
             state = session.state()
             assert state["running"] and state["romBoots"] == 1 and state["guestAssertions"] == 0
             print(f"{transport}: fixed prompt, PCM, pause, resume, stop, Acid lock, study mapping and crossover PCM verified")

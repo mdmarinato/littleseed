@@ -7,6 +7,7 @@ import { checkProjectCapacity, checkStereo } from '../tests/project.mjs';
 import { commonPeriod, rhythmLength } from './orbit.mjs';
 import { genres, genreMix } from './genres.mjs';
 import { SeedEngine } from './engine.mjs';
+import { readStatus } from './status.mjs';
 import { createHash } from 'node:crypto';
 import { studyProject } from './studies.mjs';
 import { unpack } from './project.mjs';
@@ -19,6 +20,124 @@ test('WebAssembly renders the terminal transport and validates chains', async t 
     const { instance, module } = await WebAssembly.instantiate(wasm);
     await t.test('64 patterns survive recall and invalid projects fail safely', () => checkProjectCapacity(module));
     await t.test('Stereo effects respect the limiter at four rates', () => checkStereo(module));
+    await t.test('relative live moves match absolute levels and preserve the next-bar queue', () => {
+      const relative = new SeedEngine(module, 48000);
+      const absolute = new SeedEngine(module, 48000);
+      for (const engine of [relative, absolute]) {
+        assert.equal(engine.command('preset acid'), 'Preset playing');
+        assert.equal(engine.command('bass1 cutoff 44'), 'Session updated');
+        for (let i = 0; i < 8; ++i) assert.equal(engine.command('tempo 140'), 'Queued for next bar');
+      }
+      for (const [move, fixed] of [
+        ['kick1 level down 15', 'kick1 level 85'],
+        ['kick1 send up 20', 'kick1 send 20'],
+        ['bass1 cutoff up 10', 'bass1 cutoff 54']
+      ]) {
+        assert.equal(relative.command(move), 'Session updated');
+        assert.equal(absolute.command(fixed), 'Session updated');
+      }
+      assert.equal(relative.bpm(), 136);
+      for (let i = 0; i < 750; ++i) {
+        relative.render(); absolute.render();
+        assert.deepEqual(relative.left, absolute.left);
+        assert.deepEqual(relative.right, absolute.right);
+      }
+      assert.equal(relative.bpm(), 140);
+    });
+    await t.test('live steps bypass queued sweeps and follow a legacy beat change', () => {
+      const mask = engine => readStatus(engine.core, address => engine.text(address)).mixer.channels[0].stepsLow;
+      const effects = new SeedEngine(module, 48000);
+      assert.equal(effects.command('kick(steps=(1,3))'), 'Playing on beat 1');
+      for (let i = 0; i < 8; ++i)
+        assert.equal(effects.command('kick.cutoff(10-40,1s)'), 'Queued for next beat');
+      assert.equal(effects.command('kick1 step 2'), 'Session updated');
+      assert.equal(mask(effects), 7);
+
+      const edited = new SeedEngine(module, 48000);
+      const reference = new SeedEngine(module, 48000);
+      for (const engine of [edited, reference]) {
+        assert.equal(engine.command('kick(steps=(1,3))'), 'Playing on beat 1');
+        assert.equal(engine.command('kick(techno,140,sub)'), 'Queued for next beat');
+      }
+      assert.equal(edited.command('kick1 step 2'), 'Queued for next beat');
+      assert.equal(mask(edited), 5);
+      for (let i = 0; i < 375; ++i) {
+        edited.render();
+        reference.render();
+      }
+      assert.equal(edited.bpm(), 140);
+      assert.equal(mask(edited), mask(reference) ^ 2);
+    });
+    await t.test('live undo preserves transport, queued changes and PCM', () => {
+      const actual = new SeedEngine(module, 48000);
+      const reference = new SeedEngine(module, 48000);
+      for (const engine of [actual, reference]) {
+        assert.equal(engine.command('preset acid'), 'Preset playing');
+        assert.equal(engine.command('tempo 140'), 'Queued for next bar');
+      }
+      assert.equal(actual.command('bass1 cutoff down 17'), 'Session updated');
+      assert.equal(actual.command('undo'), 'Live edit undone');
+      assert.equal(actual.command('undo'), 'No live edit to undo');
+      for (let i = 0; i < 750; ++i) {
+        actual.render();
+        reference.render();
+        assert.deepEqual(actual.left, reference.left);
+        assert.deepEqual(actual.right, reference.right);
+      }
+      assert.equal(actual.bpm(), 140);
+    });
+    await t.test('gesture commands record, replay and yield to manual control', () => {
+      const guest = new SeedEngine(module, 48000);
+      const send = () => readStatus(guest.core, address => guest.text(address)).mixer.channels[0].send;
+      const tick = count => { for (let i = 0; i < count; ++i) guest.render(); };
+      assert.equal(guest.command('tempo 240; kick1 808 house1'), 'Playing on beat 1');
+      assert.equal(guest.command('gesture kick1 rec 1'), 'Gesture records from next bar');
+      tick(376);
+      assert.equal(guest.command('gesture kick1'), 'Gesture recording');
+      tick(48);
+      assert.equal(guest.command('kick1 send up 43'), 'Session updated');
+      tick(327);
+      assert.equal(guest.command('gesture kick1'), 'Gesture ready. Use gesture ... play');
+      assert.equal(guest.command('gesture kick1 play'), 'Gesture plays from next bar');
+      tick(375);
+      assert.equal(send(), 0);
+      tick(48);
+      assert.equal(send(), 43);
+      assert.equal(guest.command('kick1 send down 19'), 'Session updated');
+      tick(375);
+      assert.equal(send(), 24);
+      const saved = guest.save();
+      assert.ok(saved);
+      assert.ok(guest.load(saved));
+      assert.equal(guest.command('gesture kick1'), 'No gesture for this track');
+    });
+    await t.test('pad voicing keeps piano roll and generated MIDI together without changing saves', () => {
+      const engine = new SeedEngine(module, 48000);
+      const keys = () => {
+        const address = engine.core.seed_piano(1);
+        const notes = new Uint8Array(engine.core.memory.buffer, address, 64 * 3);
+        for (let i = 0; i < notes.length; i += 3) {
+          if (notes[i] !== 128) return Array.from(notes.subarray(i, i + 3));
+        }
+        return [];
+      };
+      assert.equal(engine.command('chords cm; pad1 sine house1'), 'Playing on beat 1');
+      assert.deepEqual(keys(), [60, 63, 67]);
+      const initial = engine.save();
+      assert.equal(engine.command('pad1 voicing open'), 'Session updated');
+      assert.deepEqual(keys(), [60, 67, 75]);
+      assert.deepEqual(engine.save(), initial);
+      engine.events();
+      let notes = [];
+      for (let i = 0; i < 800 && notes.length === 0; ++i) {
+        engine.render();
+        const events = engine.events();
+        for (let j = 0; j < events.length; j += 6) notes.push(events[j + 3]);
+      }
+      assert.deepEqual(notes.slice(0, 3), [60, 67, 75]);
+      assert.ok(engine.load(initial));
+      assert.deepEqual(keys(), [60, 63, 67]);
+    });
     await t.test('Orbit folds repeated gates and preserves high step bits', () => {
       assert.equal(rhythmLength({cycle:64,stepsLow:0x11111111,stepsHigh:0x11111111}),4);
       assert.equal(rhythmLength({cycle:64,stepsLow:0,stepsHigh:0x80000000}),64);

@@ -28,13 +28,15 @@ chain cross
 
 A chain plays once in the given order. Supply 1–64 pads in one bank, or omit the pads to play that bank in full. Repeating an address repeats that scene. Each change loads the next session at a bar boundary, including its tempo and mixer settings. Effect tails reset. Individual scenes loop when launched without `chain`. Use `stop` to end a chain. A slot saves the current mix, excluding the chain, live audio and screen state.
 
+On the Cardputer ADV and native USB emulator, `song save 1 genre A1 B2` stores just the factory addresses in a separate song slot (1–4). It overwrites that song slot, not the current mix or a mix slot, and does not start playback. `song show 1` previews the validated recipe without replacing the mix or stopping playback. Use Fn+; or Fn+. to page through long recipes, or Backspace to close. `song play 1` explicitly replaces the current mix and plays the saved chain once; save your mix first. Empty, invalid and unreadable recipes leave the current mix playing. A song recipe does not include user patterns, edited mixes, playback position or captured audio. UART0 fallback and the browser do not have these native song slots; the browser retains its own editable project songs. For an emulator build, add `--songs` to the [disposable NVS check](../tools/check-adv-emu-nvs.py) to verify that recipe and mix slots survive a cold restart independently.
+
 ## Watch and edit
 
 Run `study A8`, then `orbit`. The kick anchors the center. Dots show the programmed rhythm and flashes follow actual triggers. Muted, paused and excluded tracks dim. **F** switches between the shortest repeating gate pattern and the full cycle. The period includes the 16-step bar. The 12-step part on C4 lines up every three bars. A matching rhythm can have different pitches or velocities.
 
 Run `timeline` to see each row scroll past a fixed playhead. Each colored block is a programmed gate. Try **1**, then **M** to mute the kick in this example. Press **M** again to restore it. Keys **1–8** move focus to a channel. Press the selected key again to clear focus. **M** needs a focused channel.
 
-**P** toggles visual motion. In Orbit it hides the moving dots and flashes. In Timeline it switches between continuous scrolling and step changes. Playback continues in both cases. Use **Space** to pause the music. **Q** leaves the view without stopping playback. On the USB emulation console, `back` also restores the prompt. The UART0 fallback supports the music commands and text status. The graphical views require the board or the native panel.
+**P** toggles visual motion in both views. The footer shows **P Still** when motion is on and **P Move** when it is off; the setting is shared between views. **F** folds repeats only in Orbit. In Orbit it hides the moving dots and flashes. In Timeline it switches between continuous scrolling and step changes. Playback continues in both cases. Use **Space** to pause the music. **Q** leaves the view without stopping playback. On the USB emulation console, `back` also restores the prompt. The UART0 fallback supports the music commands and text status. The graphical views require the board or the native panel.
 
 ## Build your own variation
 

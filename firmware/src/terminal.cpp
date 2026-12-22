@@ -227,6 +227,7 @@ const char* const instrumentNames[] = {"kick", "clap", "snare", "closed_hat", "o
 const char* const patternNames[] = {"default", "techno", "house", "garage", "psytrance", "subculture",
                                     "subculture_alt", "quantized", "shifted", "three_against_four", "groove", "manual"};
 constexpr const char* grooveNames[] = {"groove1", "groove2", "groove3", "groove4"};
+constexpr const char* voicingNames[] = {"root", "first", "second", "open"};
 constexpr const char* variationNames[] = {"straight", "rolling", "broken"};
 constexpr unsigned numberedCount = sizeof numberedPatterns / sizeof *numberedPatterns;
 constexpr unsigned grooveDisplay = sizeof patternNames / sizeof *patternNames + numberedCount;
@@ -468,10 +469,10 @@ bool completeCommand(char (&line)[lineCapacity]) {
     unsigned channel, step;
     if (!fields) {
         constexpr const char* commands[] = {"play", "pause", "stop", "mix", "kit", "help", "vol", "clip",
-            "bind", "binds", "tempo", "clear", "analyze", "grooves", "chords", "preset", "save", "load",
+            "bind", "binds", "tempo", "clear", "undo", "analyze", "grooves", "chords", "preset", "save", "load",
             "bus", "patch", "hit", "lock",
 #ifndef __wasm__
-            audioCommand, "chain", "genre", "study", "cross", "bank", "orbit", "timeline", "sample", "rhythm", "map", "answer",
+            audioCommand, "scene", "chain", "song", "genre", "study", "cross", "bank", "orbit", "timeline", "sample", "rhythm", "map", "answer",
 #endif
         };
         for (const char* command : commands) offer(command);
@@ -543,8 +544,30 @@ bool completeCommand(char (&line)[lineCapacity]) {
     } else if (fields == 1 && target.word("clip")) {
         offer("hard"); offer("soft");
 #ifndef __wasm__
+    } else if (fields == 1 && target.word("song")) {
+        offer("save"); offer("show"); offer("play");
+    } else if (fields == 3 && target.word("song") && target.word("save") && target.number(channel, 4) && channel) {
+        offer("genre"); offer("study"); offer("cross");
     } else if (fields == 1 && target.word("chain")) {
         offer("genre"); offer("study"); offer("cross");
+    } else if (target.word("scene")) {
+        if (fields == 1) {
+            for (const char* name : instrumentNames) {
+                char candidate[20]{};
+                unsigned i = 0;
+                for (; name[i]; ++i) candidate[i] = name[i];
+                candidate[i] = prefix > i && line[start + i] >= '1' && line[start + i] <= '8'
+                    ? line[start + i] : '1';
+                offer(candidate);
+            }
+        } else if (fields == 2) {
+            offer("genre"); offer("study"); offer("cross");
+        } else if (fields == 4) {
+            for (char number = '1'; number <= '8'; ++number) {
+                const char channelName[] = {'c', 'h', number, 0};
+                offer(channelName);
+            }
+        }
     } else if (fields == 1 && target.word("sample")) {
         offer("capture"); offer("builtin");
 #endif
@@ -561,6 +584,10 @@ bool completeCommand(char (&line)[lineCapacity]) {
                 for (auto name : choices) offer(name);
                 if (role >= Terminal::Bass) offer("resonance");
                 if (role == Terminal::Bass) { offer("accent"); offer("slide"); }
+                if (role == Terminal::Pad) offer("voicing");
+#ifndef __wasm__
+                if (role == Terminal::Pad) offer("tie");
+#endif
             }
             if (fields == 1 || (fields == 2 && track.word("sound"))) {
                 constexpr const char* choices[] = {"808", "909", "303", "sub", "sine", "triangle", "pulse", "synth"};
@@ -568,6 +595,14 @@ bool completeCommand(char (&line)[lineCapacity]) {
                     Input sound(name);
                     if (Terminal::readTrackSound(sound, layer) != Terminal::Inherit) offer(name);
                 }
+            } else if (fields == 2 && role == Terminal::Pad && track.word("voicing")) {
+                for (auto name : voicingNames) offer(name);
+#ifndef __wasm__
+            } else if (fields == 2 && role == Terminal::Pad && track.word("tie")) {
+                offer("on"); offer("off");
+#endif
+            } else if (fields == 2 && (track.word("level") || track.word("send") || track.word("cutoff"))) {
+                offer("up"); offer("down");
             } else if (fields == 2 && Terminal::readTrackSound(track, layer) != Terminal::Inherit) {
                 for (const auto& pattern : numberedPatterns) offer(pattern.name);
                 for (auto name : grooveNames) offer(name);
@@ -592,6 +627,13 @@ bool completeCommand(char (&line)[lineCapacity]) {
 
 const char* message(Reply reply) {
     switch (reply) {
+        case Reply::GestureArguments: return "Use gesture bass1 rec 1, play or off";
+        case Reply::GestureEmpty: return "No gesture for this track";
+        case Reply::GestureReady: return "Gesture ready. Use gesture ... play";
+        case Reply::GestureArmed: return "Gesture records from next bar";
+        case Reply::GestureRecording: return "Gesture recording";
+        case Reply::GestureQueued: return "Gesture plays from next bar";
+        case Reply::GesturePlaying: return "Gesture looping";
         case Reply::ChordArguments: return "Use chords am f c g or chords off";
         case Reply::PresetArguments: return "Use preset acid, house, dusk or empty";
         case Reply::PresetStarted: return "Preset playing";
@@ -619,6 +661,8 @@ const char* message(Reply reply) {
         case Reply::LocksFull: return "128 locks in use. Clear a lock.";
         case Reply::SessionReset: return "Session cleared";
         case Reply::Updated: return "Session updated";
+        case Reply::LiveEditUndone: return "Live edit undone";
+        case Reply::NoLiveEdit: return "No live edit to undo";
         case Reply::CutoffArguments: return "Cutoff: 0-100, 1-300 seconds";
         case Reply::NeedsKick: return "Start a kick before sweeping cutoff";
         case Reply::EffectArguments: return "Check targets, filter or effects";
@@ -1016,6 +1060,14 @@ Terminal::Pattern Terminal::readNumberedPattern(Input& input) {
     return Default;
 }
 
+enum PercentMove : unsigned { AbsolutePercent, RaisePercent, LowerPercent };
+
+static unsigned movePercent(unsigned amount, unsigned move, int current) {
+    if (move == AbsolutePercent) return amount;
+    const int next = current + (move == RaisePercent ? static_cast<int>(amount) : -static_cast<int>(amount));
+    return next < 0 ? 0 : next > 100 ? 100 : static_cast<unsigned>(next);
+}
+
 bool Terminal::parseNumbered(Input& input, Action& action) {
     struct Edit { const char* name; TrackOp op; };
     constexpr Edit edits[] = {
@@ -1024,7 +1076,10 @@ bool Terminal::parseNumbered(Input& input, Action& action) {
         {"unmute", TrackOp::Unmute}, {"pause", TrackOp::Pause}, {"sound", TrackOp::Engine}, {"tune", TrackOp::Tune}, {"attack", TrackOp::Attack}, {"decay", TrackOp::Decay},
         {"tone", TrackOp::Tone}, {"resonance", TrackOp::Resonance}, {"step", TrackOp::Step},
         {"solo", TrackOp::Solo}, {"unsolo", TrackOp::Unsolo}, {"accent", TrackOp::Accent}, {"slide", TrackOp::Slide}, {"stop", TrackOp::Stop},
-        {"play", TrackOp::Play}, {"del", TrackOp::Delete}, {"follow", TrackOp::Follow},
+        {"play", TrackOp::Play}, {"del", TrackOp::Delete}, {"follow", TrackOp::Follow}, {"voicing", TrackOp::Voicing},
+#ifndef __wasm__
+        {"tie", TrackOp::Tie},
+#endif
     };
     for (const auto& edit : edits) {
         if (!input.word(edit.name)) continue;
@@ -1033,6 +1088,23 @@ bool Terminal::parseNumbered(Input& input, Action& action) {
             action.track.sound = readTrackSound(input, action.layer);
             return action.track.sound != Inherit && input.atCommandEnd();
         }
+        if (edit.op == TrackOp::Voicing) {
+            static_assert(sizeof voicingNames / sizeof *voicingNames == static_cast<unsigned>(Voicing::Count));
+            if (action.layer != Pad) return false;
+            for (unsigned i = 0; i < static_cast<unsigned>(Voicing::Count); ++i) {
+                if (input.word(voicingNames[i])) {
+                    action.first = i;
+                    return input.atCommandEnd();
+                }
+            }
+            return false;
+        }
+        if (edit.op == TrackOp::Tie) {
+            if (action.layer != Pad) return false;
+            if (input.word("on")) action.first = 1;
+            else if (!input.word("off")) return false;
+            return input.atCommandEnd();
+        }
         if (edit.op == TrackOp::Step) {
             return input.number(action.first, 64) && action.first && input.atCommandEnd();
         }
@@ -1040,7 +1112,12 @@ bool Terminal::parseNumbered(Input& input, Action& action) {
             return (action.layer == Bass || (edit.op == TrackOp::Resonance && action.layer > Bass))
                    && input.number(action.first, 100) && input.atCommandEnd();
         }
-        if ((edit.op >= TrackOp::Tune && edit.op <= TrackOp::Tone) || edit.op == TrackOp::Level || edit.op == TrackOp::Send || edit.op == TrackOp::Cutoff ||
+        if (edit.op == TrackOp::Level || edit.op == TrackOp::Send || edit.op == TrackOp::Cutoff) {
+            action.second = input.word("up") ? RaisePercent : input.word("down") ? LowerPercent : AbsolutePercent;
+            return input.number(action.first, 100) && (action.second == AbsolutePercent || action.first) &&
+                   input.atCommandEnd();
+        }
+        if ((edit.op >= TrackOp::Tune && edit.op <= TrackOp::Tone) ||
             edit.op == TrackOp::Drive || edit.op == TrackOp::Tremolo) {
             return input.number(action.first, 100) && input.atCommandEnd();
         }
@@ -1124,6 +1201,8 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
     auto& track = tracks[slot];
     switch (action.trackOp) {
         case TrackOp::Engine: track.sound = action.track.sound; return true;
+        case TrackOp::Voicing: track.voicing = static_cast<Voicing>(action.first); return true;
+        case TrackOp::Tie: track.tie = action.first != 0; return true;
         case TrackOp::Accent: track.synth.accent = action.first; return true;
         case TrackOp::Slide: track.synth.slide = action.first; return true;
         case TrackOp::Tune: track.synth.tune = action.first; return true;
@@ -1135,6 +1214,19 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
             track.synth.solo = action.trackOp == TrackOp::Solo;
             if (apply) refreshRouting();
             return true;
+        case TrackOp::BorrowRhythm:
+            track.steps = action.track.steps;
+            track.cycle = action.track.cycle;
+            track.grooveId = 0;
+            track.followsKit = false;
+            track.pattern = Manual;
+            track.origin = step_;
+            track.heldStep %= track.cycle;
+            if (apply) {
+                onsetDelay_[slot] = earlyDelay_[slot] = 0;
+                borrowedAtStep_ |= 1u << slot;
+            }
+            return true;
         case TrackOp::Step:
             if (action.first > track.cycle) return false;
             track.steps ^= uint64_t{1} << (action.first - 1);
@@ -1145,6 +1237,7 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
             return true;
         case TrackOp::Delete: {
             if (apply) {
+                if (gesture_.mode != GestureMode::Empty && gesture_.slot == slot) gesture_ = {};
                 studio_.clear(track.channel);
                 dsp_[track.channel - 1] = ChannelDSP{};
                 channels_[track.channel - 1] = Channel{};
@@ -1195,9 +1288,12 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
             break;
     }
     if (!apply) return true;
-    if (action.trackOp == TrackOp::Level) channels_[track.channel - 1].level = action.first * 0.01f;
-    else if (action.trackOp == TrackOp::Send) channels_[track.channel - 1].send = action.first * 0.01f;
-    else if (action.trackOp == TrackOp::Mute || action.trackOp == TrackOp::Unmute) {
+    if (action.trackOp == TrackOp::Level || action.trackOp == TrackOp::Send) {
+        auto& channel = channels_[track.channel - 1];
+        float& value = action.trackOp == TrackOp::Level ? channel.level : channel.send;
+        const int current = action.second == AbsolutePercent ? 0 : static_cast<int>(value * 100 + 0.5f);
+        value = movePercent(action.first, action.second, current) * 0.01f;
+    } else if (action.trackOp == TrackOp::Mute || action.trackOp == TrackOp::Unmute) {
         Action cue;
         cue.kind = action.trackOp == TrackOp::Mute ? (action.attack ? Kind::FadeOut : Kind::Mute) : Kind::Return;
         cue.attack = action.attack;
@@ -1205,7 +1301,7 @@ bool Terminal::editNumbered(Track (&tracks)[slotCount], const Action& action, Pa
         applyPerformance(cue);
     } else {
         EffectEdit effect;
-        if (action.trackOp == TrackOp::Cutoff) effect.cutoff = action.first;
+        if (action.trackOp == TrackOp::Cutoff) effect.cutoff = movePercent(action.first, action.second, effects_[slot].target);
         if (action.trackOp == TrackOp::Drive) effect.drive = action.first;
         if (action.trackOp == TrackOp::Tremolo) effect.tremolo = action.first;
         editEffects(slot, effect);
@@ -1661,6 +1757,7 @@ Reply Terminal::rhythmCommand(Input& input, unsigned kind) {
             for (unsigned i = 0; i < cycle; ++i)
                 if (source.steps & (uint64_t{1} << i)) steps |= uint64_t{1} << ((i + delay) % cycle);
         }
+        undo_.slot = slotCount;
         auto& track = tracks_[slot];
         track.steps = steps;
         track.cycle = cycle;
@@ -1857,6 +1954,153 @@ void Terminal::syncControls(unsigned slot) {
     voice.releaseStep = 1.0f / ((0.003f + 0.00997f * v[Release]) * rate_);
 }
 
+bool Terminal::gestureTrack(Input& input, Action& action) {
+    for (unsigned role = 0; role < LayerCount; ++role) {
+        Input track(input);
+        unsigned id;
+        if (!track.take(instrumentNames[role]) || !track.attachedNumber(id, mixerChannels) || !id) continue;
+        action.layer = static_cast<Layer>(role);
+        action.trackId = id;
+        input = track;
+        return true;
+    }
+    return false;
+}
+
+Reply Terminal::gestureCommand(Input& input) {
+    Action track;
+    if (!gestureTrack(input, track) || (!input.atSpace() && !input.end())) return Reply::GestureArguments;
+    const auto slot = numberedSlot(tracks_, track);
+    if (slot == slotCount) return Reply::TrackRequired;
+    const bool same = gesture_.mode != GestureMode::Empty && gesture_.slot == slot;
+    if (input.end()) {
+        if (!same) return Reply::GestureEmpty;
+        switch (gesture_.mode) {
+            case GestureMode::Armed: return Reply::GestureArmed;
+            case GestureMode::Recording: return Reply::GestureRecording;
+            case GestureMode::Queued: return Reply::GestureQueued;
+            case GestureMode::Playing: return gesture_.restart ? Reply::GestureQueued : Reply::GesturePlaying;
+            default: return Reply::GestureReady;
+        }
+    }
+    if (input.word("rec")) {
+        unsigned bars;
+        if (!input.number(bars, Gesture::capacity / stepsPerBar) || !bars || !input.end())
+            return Reply::GestureArguments;
+        if (!running_ || paused_ || stopped_) return Reply::TrackRequired;
+        gesture_ = {};
+        gesture_.slot = static_cast<uint8_t>(slot);
+        gesture_.length = static_cast<uint8_t>(bars * stepsPerBar);
+        gesture_.mode = GestureMode::Armed;
+        return Reply::GestureArmed;
+    }
+    if (input.word("off")) {
+        if (!input.end()) return Reply::GestureArguments;
+        if (!same) return Reply::GestureEmpty;
+        haltGesture();
+        return gesture_.mode == GestureMode::Empty ? Reply::GestureEmpty : Reply::GestureReady;
+    }
+    if (input.word("clear")) {
+        if (!input.end()) return Reply::GestureArguments;
+        if (!same) return Reply::GestureEmpty;
+        gesture_ = {};
+        return Reply::GestureEmpty;
+    }
+    if (input.word("play")) {
+        if (!input.end()) return Reply::GestureArguments;
+        if (!same || gesture_.mode == GestureMode::Armed || gesture_.mode == GestureMode::Recording)
+            return Reply::GestureEmpty;
+        if (!running_ || paused_ || stopped_) return Reply::TrackRequired;
+        if (gesture_.mode == GestureMode::Playing) gesture_.restart = true;
+        else gesture_.mode = GestureMode::Queued;
+        return Reply::GestureQueued;
+    }
+    return Reply::GestureArguments;
+}
+
+uint8_t Terminal::gestureValue(unsigned param) const {
+    const auto slot = gesture_.slot;
+    if (param == 2) return static_cast<uint8_t>(effects_[slot].target);
+    const auto& ch = channels_[tracks_[slot].channel - 1];
+    return static_cast<uint8_t>((param == 0 ? ch.level : ch.send) * 100 + 0.5f);
+}
+
+void Terminal::captureGesture(unsigned slot, TrackOp op) {
+    if (gesture_.slot != slot ||
+        (gesture_.mode != GestureMode::Recording && gesture_.mode != GestureMode::Playing)) return;
+    const unsigned p = gestureParam(op);
+    if (p == Gesture::params) return;
+    if (gesture_.mode == GestureMode::Playing) gesture_.overridden |= 1u << p;
+    else if (!paused_ && step_ - gesture_.start < gesture_.length) {
+        const auto pos = step_ - gesture_.start;
+        gesture_.points[pos][p] = gestureValue(p);
+        gesture_.recorded |= 1u << p;
+        if (!pos && p == 2) gesture_.initialFilter = effects_[slot].mode;
+    }
+}
+
+void Terminal::haltGesture() {
+    if (gesture_.mode == GestureMode::Armed || gesture_.mode == GestureMode::Recording) gesture_ = {};
+    else if (gesture_.mode != GestureMode::Empty) {
+        gesture_.mode = GestureMode::Ready;
+        gesture_.restart = false;
+    }
+}
+
+void Terminal::gestureStep() {
+    if (gesture_.mode == GestureMode::Empty || gesture_.mode == GestureMode::Ready) return;
+    if (!tracks_[gesture_.slot].enabled) {
+        gesture_ = {};
+        return;
+    }
+    if (gesture_.mode == GestureMode::Armed || gesture_.mode == GestureMode::Queued) {
+        if (step_ % stepsPerBar) return;
+        gesture_.start = step_;
+        if (gesture_.mode == GestureMode::Armed) {
+            for (auto& row : gesture_.points) for (auto& point : row) point = Gesture::absent;
+            for (unsigned p = 0; p < Gesture::params; ++p) gesture_.points[0][p] = gestureValue(p);
+            gesture_.initialFilter = effects_[gesture_.slot].mode;
+            gesture_.mode = GestureMode::Recording;
+            return;
+        }
+        gesture_.overridden = 0;
+        gesture_.mode = GestureMode::Playing;
+    }
+
+    if (gesture_.restart && step_ % stepsPerBar == 0) {
+        gesture_.start = step_;
+        gesture_.overridden = 0;
+        gesture_.restart = false;
+    }
+    const auto position = step_ - gesture_.start;
+    if (gesture_.mode == GestureMode::Recording) {
+        if (position >= gesture_.length) {
+            if (gesture_.recorded) gesture_.mode = GestureMode::Ready;
+            else gesture_ = {};
+        }
+        return;
+    }
+    const auto phase = position % gesture_.length;
+    const auto& row = gesture_.points[phase];
+    const auto slot = gesture_.slot;
+    auto& ch = channels_[tracks_[slot].channel - 1];
+    bool changed = false;
+    for (unsigned p = 0; p < Gesture::params; ++p) {
+        if (row[p] == Gesture::absent || !((gesture_.recorded & ~gesture_.overridden) & (1u << p))) continue;
+        if (undo_.slot == slot && gestureParam(undo_.op) == p) undo_.slot = slotCount;
+        if (p == 0) ch.level = row[p] * 0.01f;
+        else if (p == 1) ch.send = row[p] * 0.01f;
+        else {
+            EffectEdit fx;
+            fx.cutoff = row[p];
+            if (!phase) fx.mode = gesture_.initialFilter;
+            editEffects(slot, fx);
+        }
+        changed = true;
+    }
+    if (changed) syncControls(slot);
+}
+
 Reply Terminal::submit(const char* line) {
     unsigned length = 0;
     while (line[length]) {
@@ -1875,10 +2119,12 @@ Reply Terminal::submit(const char* line) {
         return Reply::Updated;
     }
 #endif
+    if (input.word("undo")) return input.end() ? undoLiveEdit() : Reply::Syntax;
     if (input.word("hit")) return studioCommand(input, 0);
     if (input.word("lock")) return studioCommand(input, 1);
     if (input.word("patch")) return studioCommand(input, 2);
     if (input.word("bus")) return studioCommand(input, 3);
+    if (input.word("gesture")) return gestureCommand(input);
     if (input.word("preset")) {
         if (input.word("empty")) {
             if (!input.end()) return Reply::PresetArguments;
@@ -1894,6 +2140,8 @@ Reply Terminal::submit(const char* line) {
 }
 
 void Terminal::resetSession() {
+    borrowedAtStep_ = 0;
+    gesture_ = {};
     queued_ = 0;
     stop();
     clearStudio();
@@ -1948,82 +2196,97 @@ Reply Terminal::startPreset(unsigned id) {
     return Reply::PresetStarted;
 }
 
-Reply Terminal::submitLine(const char* line) {
+Reply Terminal::borrowRhythm(const char* track, const SceneRhythm& rhythm) {
+    if (!rhythm.instrument || !rhythm.cycle || rhythm.cycle > 64 ||
+        (rhythm.cycle < 64 && (rhythm.steps() >> rhythm.cycle))) return Reply::LayerArguments;
+    return submitLine(track, &rhythm);
+}
+
+Reply Terminal::submitLine(const char* line, const SceneRhythm* rhythm) {
     Input input(line);
-    if (input.end()) return Reply::Empty;
+    if (input.end()) return rhythm ? Reply::LayerArguments : Reply::Empty;
     if (!defaultGroove_.defined) {
         defaultGroove_ = makeGroove({});
         grooves_[0] = defaultGroove_;
     }
-    Input shell(input);
-    const bool named = shell.word("littleseed");
-    if (shell.helpFlag()) return Reply::Help;
-    if (named && shell.word("start") && shell.end()) return Reply::SessionReady;
-    Input clear(input);
-    if ((clear.word("clear") || clear.word("cls")) && clear.end()) return Reply::Cleared;
-    if (input.word("help")) {
-        if (lookupHelp(line) != noHelp) return Reply::Help;
-        return input.take("(") && input.take(")") && input.end() ? Reply::Help : Reply::Syntax;
-    }
-    if (input.word("tracks") || input.word("mix")) return input.end() ? Reply::Tracks : Reply::Syntax;
-    if (input.word("grooves")) return input.end() ? Reply::Grooves : Reply::Syntax;
-    if (input.word("pause")) {
-        if (!input.noArguments()) return Reply::Syntax;
-        if (!running_ && !drone_.active() && !extraDrone_.active()) return Reply::Stopped;
-        paused_ = true;
-        return Reply::Paused;
-    }
-    if (input.word("play")) {
-        if (!input.noArguments()) return Reply::Syntax;
-        return play();
-    }
-    if (input.word("stop")) {
-        const bool legacy = !input.end();
-        if (!input.noArguments()) return Reply::Syntax;
-        stop();
-        if (legacy) {
-            // The original stop() command cleared the session.
-            clearStudio();
-            for (auto& track : tracks_) track = Track{};
-            refreshRouting();
-            for (auto& cue : performance_) cue = Performance{};
-            drone_.silence();
-            numberedDrone_ = false;
-            extraDrone_.silence();
-            extraDroneConfigured_ = extraDroneMuted_ = extraDroneParked_ = false;
-            extraDroneTransport_ = Active;
-            droneTransport_ = Active;
-            droneMuted_ = droneParked_ = stopped_ = false;
+    if (!rhythm) {
+        Input shell(input);
+        const bool named = shell.word("littleseed");
+        if (shell.helpFlag()) return Reply::Help;
+        if (named && shell.word("start") && shell.end()) return Reply::SessionReady;
+        Input clear(input);
+        if ((clear.word("clear") || clear.word("cls")) && clear.end()) return Reply::Cleared;
+        if (input.word("help")) {
+            if (lookupHelp(line) != noHelp) return Reply::Help;
+            return input.take("(") && input.take(")") && input.end() ? Reply::Help : Reply::Syntax;
         }
-        return Reply::Stopped;
-    }
-    if (input.word("analyze")) {
-        const bool legacy = input.take("(");
-        const bool freeze = input.word("stop");
-        if ((legacy && !input.take(")")) || !input.end()) return Reply::AnalysisArguments;
-        if (freeze) {
-            keyAnalysis_.freeze();
-            droneWaiting_[0] = droneWaiting_[1] = false;
-            return Reply::AnalysisFrozen;
+        if (input.word("tracks") || input.word("mix")) return input.end() ? Reply::Tracks : Reply::Syntax;
+        if (input.word("grooves")) return input.end() ? Reply::Grooves : Reply::Syntax;
+        if (input.word("pause")) {
+            if (!input.noArguments()) return Reply::Syntax;
+            if (!running_ && !drone_.active() && !extraDrone_.active()) return Reply::Stopped;
+            paused_ = true;
+            return Reply::Paused;
         }
-        keyAnalysis_.start();
-        return Reply::Analyzing;
-    }
-    if (input.word("drone1")) return submitNumberedDrone(input, false);
-    if (input.word("drone2")) return submitNumberedDrone(input, true);
-    Input inspect = input;
-    if (readLayer(inspect) < LayerCount && inspect.end()) return Reply::TrackRequired;
-    Input droneInput = input;
-    const Reply droneReply = submitDrone(droneInput);
-    if (droneReply != Reply::Empty) return droneReply;
+        if (input.word("play")) {
+            if (!input.noArguments()) return Reply::Syntax;
+            return play();
+        }
+        if (input.word("stop")) {
+            const bool legacy = !input.end();
+            if (!input.noArguments()) return Reply::Syntax;
+            stop();
+            if (legacy) {
+                // The original stop() command cleared the session.
+                gesture_ = {};
+                clearStudio();
+                for (auto& track : tracks_) track = Track{};
+                refreshRouting();
+                for (auto& cue : performance_) cue = Performance{};
+                drone_.silence();
+                numberedDrone_ = false;
+                extraDrone_.silence();
+                extraDroneConfigured_ = extraDroneMuted_ = extraDroneParked_ = false;
+                extraDroneTransport_ = Active;
+                droneTransport_ = Active;
+                droneMuted_ = droneParked_ = stopped_ = false;
+            }
+            return Reply::Stopped;
+        }
+        if (input.word("analyze")) {
+            const bool legacy = input.take("(");
+            const bool freeze = input.word("stop");
+            if ((legacy && !input.take(")")) || !input.end()) return Reply::AnalysisArguments;
+            if (freeze) {
+                keyAnalysis_.freeze();
+                droneWaiting_[0] = droneWaiting_[1] = false;
+                return Reply::AnalysisFrozen;
+            }
+            keyAnalysis_.start();
+            return Reply::Analyzing;
+        }
+        if (input.word("drone1")) return submitNumberedDrone(input, false);
+        if (input.word("drone2")) return submitNumberedDrone(input, true);
+        Input inspect = input;
+        if (readLayer(inspect) < LayerCount && inspect.end()) return Reply::TrackRequired;
+        Input droneInput = input;
+        const Reply droneReply = submitDrone(droneInput);
+        if (droneReply != Reply::Empty) return droneReply;
 
+    }
+    return submitArrangement(input, rhythm);
+}
+
+// Keep the action and staged-track arrays out of simple help, transport and
+// inspection commands, including when built with link-time optimization.
+[[gnu::noinline]] Reply Terminal::submitArrangement(Input input, const SceneRhythm* rhythm) {
     Action actions[queueCapacity]{};
     unsigned count = 0;
     bool atBar = false;
     do {
         if (count == queueCapacity) return Reply::QueueFull;
         auto& action = actions[count++];
-        if (const unsigned id = readGrooveId(input)) {
+        if (const unsigned id = rhythm ? 0 : readGrooveId(input)) {
             action.trackId = id;
             if (input.word("del")) {
                 action.kind = Kind::GrooveDelete;
@@ -2054,11 +2317,18 @@ Reply Terminal::submitLine(const char* line) {
         }
         if (hasNumberedId) {
             action.kind = Kind::Numbered;
-            if (!parseNumbered(numbered, action)) return Reply::LayerArguments;
+            if (rhythm) {
+                if (!numbered.end() || rhythm->instrument != action.layer + 1u) return Reply::LayerArguments;
+                action.trackOp = TrackOp::BorrowRhythm;
+                action.track.steps = rhythm->steps();
+                action.track.cycle = rhythm->cycle;
+            } else if (!parseNumbered(numbered, action)) return Reply::LayerArguments;
             input = numbered;
-            atBar |= action.trackOp == TrackOp::Launch || action.trackOp == TrackOp::Follow;
+            atBar |= action.trackOp == TrackOp::Launch || action.trackOp == TrackOp::Follow ||
+                     action.trackOp == TrackOp::BorrowRhythm;
             continue;
         }
+        if (rhythm) return Reply::LayerArguments;
         const bool filter = input.word("filter");
         if (filter || input.word("fx")) {
             action.kind = filter ? Kind::Filter : Kind::Effects;
@@ -2173,6 +2443,39 @@ Reply Terminal::submitLine(const char* line) {
         applyRouting(actions[0]);
         return Reply::Updated;
     }
+    // A single performance edit targets the currently sounding part, not
+    // the staged arrangement. It does not consume a slot in the bar queue.
+    const auto& first = actions[0];
+    const bool liveNumbered = count == 1 && running_ && first.kind == Kind::Numbered &&
+                              !atBar && first.trackOp != TrackOp::Delete;
+    if (liveNumbered) {
+        bool useCurrent = true;
+        if (first.trackOp == TrackOp::Step) {
+            // Bar changes retain their ordering. A legacy beat queue can
+            // replace a pattern too, unlike a queue of filter sweeps alone.
+            useCurrent = !queueAtBar_;
+            for (unsigned i = 0; useCurrent && i < queued_; ++i) {
+                const auto& pending = queue_[i];
+                useCurrent = pending.kind != Kind::Track && pending.kind != Kind::SessionPattern &&
+                             pending.kind != Kind::Groove && pending.kind != Kind::GrooveDelete &&
+                             !(pending.kind == Kind::Numbered && (pending.trackOp == TrackOp::Launch ||
+                               pending.trackOp == TrackOp::Follow || pending.trackOp == TrackOp::Step ||
+                               pending.trackOp == TrackOp::BorrowRhythm ||
+                               pending.trackOp == TrackOp::Delete));
+            }
+        }
+        if (useCurrent) {
+            const auto slot = numberedSlot(tracks_, first);
+            if (slot != slotCount) {
+                if (first.trackOp == TrackOp::Step && first.first > tracks_[slot].cycle) return Reply::LayerArguments;
+                rememberLiveEdit(slot, first.trackOp);
+                if (!editNumbered(tracks_, first, sessionPattern_, grooves_, true)) return Reply::LayerArguments;
+                syncControls(slot);
+                captureGesture(slot, first.trackOp);
+                return Reply::Updated;
+            }
+        }
+    }
     if (count > queueCapacity - queued_) return Reply::QueueFull;
 
     Track staged[slotCount];
@@ -2217,25 +2520,82 @@ Reply Terminal::submitLine(const char* line) {
     }
     if (needsKick && !staged[Kick].enabled) return Reply::NeedsKick;
 
-    if (count == 1 && running_ && actions[0].kind == Kind::Numbered && !atBar &&
-        numberedSlot(tracks_, actions[0]) != slotCount && actions[0].trackOp != TrackOp::Delete) {
-        editNumbered(tracks_, actions[0], sessionPattern_, grooves_, true);
-        syncControls(numberedSlot(tracks_, actions[0]));
-        return Reply::Updated;
-    }
     for (unsigned i = 0; i < count; ++i) queue_[queued_++] = actions[i];
     queueAtBar_ |= atBar;
-    if (running_ && !paused_) return queueAtBar_ ? Reply::QueuedBar : Reply::Queued;
+    if (running_) {
+        if (!paused_) return queueAtBar_ ? Reply::QueuedBar : Reply::Queued;
+        for (unsigned i = 0; i < queued_; ++i)
+            if (queue_[i].kind == Kind::Numbered && queue_[i].trackOp == TrackOp::BorrowRhythm)
+                return Reply::QueuedBar;
+    }
 
     applyQueued();
-    if (stopped_ || paused_) return Reply::Updated;
+    if (stopped_ || paused_ || rhythm) return Reply::Updated;
     for (const auto& track : tracks_) running_ |= track.enabled;
     if (!running_) return Reply::Updated;
     triggerStep();
     return Reply::Started;
 }
 
+void Terminal::rememberLiveEdit(unsigned slot, TrackOp op) {
+    const auto& track = tracks_[slot];
+    const auto& channel = channels_[track.channel - 1];
+    const auto& fx = effects_[slot];
+    undo_.slot = slotCount;
+    switch (op) {
+        case TrackOp::Level: undo_.value = channel.level; break;
+        case TrackOp::Send: undo_.value = channel.send; break;
+        case TrackOp::Cutoff:
+            // Changing the target during a time-based sweep stops that sweep.
+            // Do not pretend undo can restore the elapsed audio history.
+            if (fx.elapsed < fx.length) return;
+            undo_.value = static_cast<float>(fx.target);
+            undo_.filter = fx.mode;
+            break;
+        case TrackOp::Step:
+            undo_.steps = track.steps;
+            undo_.grooveId = track.grooveId;
+            undo_.pattern = track.pattern;
+            undo_.followsKit = track.followsKit;
+            break;
+        default: return;
+    }
+    undo_.slot = slot;
+    undo_.op = op;
+}
+
+Reply Terminal::undoLiveEdit() {
+    const auto slot = undo_.slot;
+    if (slot == slotCount) return Reply::NoLiveEdit;
+    undo_.slot = slotCount;
+    auto& track = tracks_[slot];
+    auto& channel = channels_[track.channel - 1];
+    switch (undo_.op) {
+        case TrackOp::Level: channel.level = undo_.value; break;
+        case TrackOp::Send: channel.send = undo_.value; break;
+        case TrackOp::Cutoff: {
+            EffectEdit effect;
+            effect.cutoff = static_cast<int>(undo_.value);
+            effect.mode = undo_.filter;
+            editEffects(slot, effect);
+            break;
+        }
+        case TrackOp::Step:
+            track.steps = undo_.steps;
+            track.pattern = undo_.pattern;
+            track.grooveId = undo_.grooveId;
+            track.followsKit = undo_.followsKit;
+            onsetDelay_[slot] = earlyDelay_[slot] = 0;
+            break;
+        default: return Reply::NoLiveEdit;
+    }
+    syncControls(slot);
+    captureGesture(slot, undo_.op);
+    return Reply::LiveEditUndone;
+}
+
 void Terminal::applyQueued() {
+    if (queued_) undo_.slot = slotCount;
     for (unsigned i = 0; i < queued_; ++i) {
         const auto& action = queue_[i];
         switch (action.kind) {
@@ -2252,6 +2612,7 @@ void Terminal::applyQueued() {
                 const unsigned previousChannel = tracks_[action.layer].channel;
                 editTrack(tracks_, action, step_, grooves_[0]);
                 if (!tracks_[action.layer].enabled) {
+                    if (gesture_.mode != GestureMode::Empty && gesture_.slot == action.layer) gesture_ = {};
                     voices_[action.layer].envelope = 0;
                     performance_[action.layer] = Performance{};
                 }
@@ -2443,6 +2804,7 @@ SEED_HOT float Terminal::processEffects(unsigned layer, float dry, unsigned step
 void Terminal::triggerStep() {
     anticipated_ = false;
     for (unsigned slot = 0; slot < slotCount; ++slot) triggerTrack(slot);
+    borrowedAtStep_ = 0;
 }
 
 void Terminal::triggerTrack(unsigned slot) { schedule(slot, false); }
@@ -2457,8 +2819,8 @@ void Terminal::schedule(unsigned slot, bool anticipate) {
     if (!hit.velocity || (hit.chance < 100 && scramble(global ^ (slot + 1) * 0x9e3779b9u) % 100 >= hit.chance)) return;
     int offset = int(hit.shift) - 50 + ((local & 1) ? studio_.bus[Swing] : 0);
     if (offset > 95) offset = 95;
-    // The first event after rewind cannot precede transport start.
-    if (!global && offset < 0) offset = 0;
+    // A newly installed rhythm has not had a chance to anticipate its first hit.
+    if (offset < 0 && (!global || (borrowedAtStep_ & (1u << slot)))) offset = 0;
     if (anticipate != (offset < 0)) return;
     unsigned divisor = 0;
     if (!offset && !studio_.bus[Swing] && hit.shift == 50) {
@@ -2510,6 +2872,31 @@ void Terminal::trigger(unsigned layer, unsigned step) {
     const Layer role = roleFor(layer, tracks_[layer]);
     if (!track.channel || !track.enabled || step >= track.cycle) return;
     const auto& hit = studio_.lanes[track.channel - 1].steps[step];
+#ifndef __wasm__
+    // An opt-in native pad can carry one still-held chord onto the borrowed
+    // downbeat. Neither a released tail nor a new chord is silently tied.
+    if (role == Pad && track.tie && step == 0 && (borrowedAtStep_ & (1u << layer)) &&
+        voice.notes && voice.envelope > 0.001f && voice.level > 0 && voice.gate &&
+        voice.age <= voice.gate && !voice.locked && voice.sound == trackSound(layer)) {
+        bool match = true;
+        for (unsigned i = 0; i < studio_.count; ++i) {
+            const auto& lock = studio_.locks[i];
+            if (lock.channel == track.channel && lock.step == step) { match = false; break; }
+        }
+        if (match) {
+            uint8_t notes[3];
+            const auto count = pitches(layer, step, notes);
+            match = count == voice.notes;
+            for (unsigned i = 0; match && i < count; ++i)
+                match = voice.increment[i] == midiFrequency(notes[i]) / rate_;
+            if (match) {
+                const unsigned duration = stepPeriod_ / (bpm_ * 4);
+                voice.gate = voice.age + (hit.gate ? hit.gate * duration / 100 : duration);
+                return;
+            }
+        }
+    }
+#endif
     voice.locked = 0;
     for (unsigned i = 0; i < studio_.count; ++i) {
         const auto& item = studio_.locks[i];
@@ -2635,9 +3022,12 @@ unsigned Terminal::pitches(unsigned layer, unsigned step, uint8_t* result) const
             for (const auto& note : subculturePad) if (note.step == step) addNote(note.midi);
         } else {
             const unsigned root = sessionRoot(57);
-            addNote(root);
-            addNote(root + third);
-            addNote(root + 7);
+            switch (track.voicing) {
+                case Voicing::First: addNote(root + third); addNote(root + 7); addNote(root + 12); break;
+                case Voicing::Second: addNote(root + 7); addNote(root + 12); addNote(root + third + 12); break;
+                case Voicing::Open: addNote(root); addNote(root + 7); addNote(root + third + 12); break;
+                default: addNote(root); addNote(root + third); addNote(root + 7); break;
+            }
         }
     } else {
         const unsigned index = step % 3;
@@ -2687,7 +3077,9 @@ Reply Terminal::play() {
 }
 
 void Terminal::stop() {
+    undo_.slot = slotCount;
     applyQueued();
+    haltGesture();
     paused_ = false;
     stopped_ = true;
     keyAnalysis_.freeze();
@@ -3006,6 +3398,7 @@ SEED_HOT float Terminal::sample() {
         ++step_;
         const unsigned boundary = queueAtBar_ ? stepsPerBar : 4;
         if (queued_ && step_ % boundary == 0) applyQueued();
+        gestureStep();
         triggerStep();
     }
     if (!anticipated_ && stepPhase_ >= stepPeriod_ / 2) {

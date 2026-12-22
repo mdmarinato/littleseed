@@ -49,6 +49,10 @@ build/render: tools/render.cpp $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tools/render.cpp $(ENGINE) $(LDFLAGS) -o $@
 
+build/capture-wav: tools/capture-wav.cpp $(CORE)
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tools/capture-wav.cpp $(ENGINE) $(LDFLAGS) -o $@
+
 firmware:
 	./tools/build-arduino.sh
 
@@ -60,7 +64,7 @@ build/factory_data.h: build/factory
 	./build/factory $@.tmp
 	mv $@.tmp $@
 
-build/library-test: Makefile tests/library.cpp firmware/src/mixer_rows.h firmware/src/library.h firmware/src/visuals.h firmware/src/splash.h build/factory_data.h $(CORE)
+build/library-test: Makefile tests/library.cpp firmware/src/mixer_rows.h firmware/src/library.h firmware/src/visuals.h firmware/src/splash.h firmware/src/console_guide.h build/factory_data.h $(CORE)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSEED_TEST_TABLE -Ibuild tests/library.cpp $(ENGINE) $(LDFLAGS) -o $@
 
 .PHONY: soak
@@ -77,3 +81,12 @@ benchmark: build/benchmark
 
 build/benchmark: Makefile tools/benchmark.cpp firmware/src/library.h build/factory_data.h $(CORE)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSEED_TEST_TABLE -Ibuild tools/benchmark.cpp $(ENGINE) $(LDFLAGS) -o $@
+
+
+.PHONY: benchmark-live
+benchmark-live: build/benchmark-live
+	./build/benchmark-live
+
+build/benchmark-live: tools/benchmark-live-command.cpp $(CORE)
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG tools/benchmark-live-command.cpp $(ENGINE) $(LDFLAGS) -o $@

@@ -21,7 +21,8 @@ enum class Reply {
     Analyzing, AnalysisFrozen, AnalysisArguments, DroneListening, QueueFull, LineTooLong,
     KeyArguments, TransposeArguments, StartRequired, StartHelp, SessionReady, Cleared,
     Paused, Resumed, TrackMuted, TrackUnmuted, TrackRequired, Tracks, Grooves,
-    GrooveUnavailable, GroovePartUnavailable, ChordArguments, PresetArguments, PresetStarted, StudioArguments, LocksFull, SessionReset
+    GrooveUnavailable, GroovePartUnavailable, ChordArguments, PresetArguments, PresetStarted, StudioArguments, LocksFull, SessionReset, LiveEditUndone, NoLiveEdit,
+    GestureArguments, GestureEmpty, GestureReady, GestureArmed, GestureRecording, GestureQueued, GesturePlaying
 };
 
 const char* message(Reply reply);
@@ -73,6 +74,13 @@ struct ChannelStatus {
     unsigned performanceGain, performanceTarget, fading;
     unsigned trackId, transport;
 };
+
+struct SceneRhythm {
+    uint32_t low, high;
+    uint8_t instrument, cycle;
+    constexpr uint64_t steps() const { return uint64_t(low) | (uint64_t(high) << 32); }
+};
+static_assert(sizeof(SceneRhythm) == 12);
 
 struct Controls {
     unsigned tune = 50, attack = 0, decay = 50, tone = 50, resonance = 45, accent = 35, slide = 0, solo = 0;
@@ -130,6 +138,7 @@ public:
     float fraction() const { return float(stepPhase_) / stepPeriod_; }
     const Sampler& sampler() const { return sampler_; }
 #endif
+    Reply borrowRhythm(const char* track, const SceneRhythm& rhythm);
     Status status() const;
     MixerStatus mixerStatus() const;
     unsigned chordAt(unsigned i) const { return i < progression_.count ? progression_.chords[i] : 0; }
@@ -144,8 +153,10 @@ private:
     enum Layer { Kick, Clap, Snare, ClosedHat, OpenHat, Shaker, Percussion, Bass, Lead, Pad, LayerCount };
     enum class Kind { Track, Tempo, Kit, Filter, Effects, Groove, Mixer, Master, SendMaster, Send, Sidechain,
                       Mute, Fade, FadeOut, FadeIn, Return, Key, Transpose, Numbered, SessionPattern, GrooveDelete, Chords };
-    enum class TrackOp { Launch, Level, Mute, Unmute, Pause, Stop, Play, Delete, Follow, Send, Cutoff, Drive, Tremolo, Accent, Slide, Tune, Attack, Decay, Tone, Resonance, Solo, Unsolo, Step, Engine };
+    enum class TrackOp { Launch, Level, Mute, Unmute, Pause, Stop, Play, Delete, Follow, Send, Cutoff, Drive, Tremolo, Accent, Slide, Tune, Attack, Decay, Tone, Resonance, Solo, Unsolo, Step, Engine, BorrowRhythm, Voicing, Tie };
+    enum class Voicing : uint8_t { Root, First, Second, Open, Count };
     enum TrackTransport { Active, Held, Parked };
+    enum class GestureMode : uint8_t { Empty, Armed, Recording, Ready, Queued, Playing };
     static constexpr unsigned slotCount = LayerCount + mixerChannels;
     enum FilterMode { Unchanged, Off, Lowpass, Highpass };
     enum Pattern : unsigned { Default, Techno, House, Garage, Psytrance, Subculture, SubcultureAlt, Quantized, Shifted, ThreeAgainstFour, Groove, Manual, FirstNumbered };
@@ -181,6 +192,8 @@ private:
         int note = -1;
         Notes notes;
         bool enabled = false;
+        Voicing voicing = Voicing::Root; // Live only; v1/v2 sessions recall root.
+        bool tie = false;                // Native live setting, not serialized.
     };
     struct EffectEdit {
         int cutoff = -1, from = -1, to = -1, drive = -1, tremolo = -1;
@@ -208,6 +221,26 @@ private:
         unsigned attack = 0, release = 0, delay = 0;
         bool changesPattern = false, changesCycle = false, changesNotes = false, legacyBeat = false;
     };
+    struct LiveUndo {
+        uint64_t steps = 0;
+        float value = 0;
+        Pattern pattern = Default;
+        FilterMode filter = Unchanged;
+        TrackOp op = TrackOp::Launch;
+        unsigned slot = slotCount, grooveId = 0;
+        bool followsKit = false;
+    };
+    struct Gesture {
+        static constexpr unsigned params = 3, capacity = 64;
+        static constexpr uint8_t absent = 255;
+        uint8_t points[capacity][params]{};
+        unsigned start = 0;
+        uint8_t slot = 0, length = 0, overridden = 0, recorded = 0;
+        FilterMode initialFilter = Off;
+        bool restart = false;
+        GestureMode mode = GestureMode::Empty;
+    };
+    static_assert(sizeof(Gesture) <= 224);
     struct Channel { float level = 1, send = 0, peak = 0; };
     struct Performance {
         float gain = 1, target = 1, increment = 0, saved = 1;
@@ -296,10 +329,22 @@ private:
     uint8_t pulses_[mixerChannels]{};
 #endif
     Reply studioCommand(class Input& input, unsigned kind);
+    Reply gestureCommand(class Input& input);
+    static bool gestureTrack(class Input& input, Action& action);
+    static constexpr unsigned gestureParam(TrackOp op) {
+        return op == TrackOp::Level ? 0 : op == TrackOp::Send ? 1 : op == TrackOp::Cutoff ? 2 : Gesture::params;
+    }
+    void captureGesture(unsigned slot, TrackOp op);
+    uint8_t gestureValue(unsigned param) const;
+    void gestureStep();
+    void haltGesture();
     void triggerTrack(unsigned slot);
     unsigned pitches(unsigned layer, unsigned step, uint8_t* notes) const;
     void trigger(unsigned layer, unsigned step);
-    Reply submitLine(const char* line);
+    Reply submitLine(const char* line, const SceneRhythm* rhythm = nullptr);
+    Reply submitArrangement(class Input input, const SceneRhythm* rhythm);
+    void rememberLiveEdit(unsigned slot, TrackOp op);
+    Reply undoLiveEdit();
     Reply startPreset(unsigned preset);
     void resetSession();
     unsigned chordIndex() const;
@@ -339,6 +384,7 @@ private:
     BusDSP bus_;
     float side_ = 0, kickFollower_ = 0;
     bool anticipated_ = false;
+    unsigned borrowedAtStep_ = 0;
     unsigned delayClock_ = 0, delayStride_ = 1, delayFrames_ = 0;
     unsigned lastSync_ = 0, lastTempo_ = 0, lastDelay_ = 0;
     float heldEcho_ = 0;
@@ -362,7 +408,9 @@ private:
     float soloGain_[slotCount]{};
     float masterPeak_ = 0, sendPeak_ = 0;
     Action queue_[queueCapacity]{};
+    LiveUndo undo_;
     unsigned queued_ = 0;
+    Gesture gesture_;
     unsigned earlyDelay_[slotCount]{}, earlyStep_[slotCount]{};
     unsigned onsetDelay_[slotCount]{}, delayedStep_[slotCount]{};
     Sound kit_ = Inherit;

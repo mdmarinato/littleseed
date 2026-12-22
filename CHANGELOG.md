@@ -2,6 +2,45 @@
 
 [Install and verify](docs/install.md) · [Roadmap](docs/roadmap.md)
 
+## 0.8.5
+
+- The native welcome screen offers an optional guided Acid Bloom demo. Enter still takes players straight to the console. Feedback now distinguishes applied changes, queued beat/bar changes and rejected commands.
+- The native MIX, Orbit and Timeline panels have clearer labels and selection. Motion can be toggled on both rhythm views; Fold belongs to Orbit only.
+- The live mixer supports relative moves, one-edit undo, rhythm-only factory scenes, short recordable gestures and generated pad voicings. A matching held pad chord can tie across a borrowed downbeat. Native song slots can preview saved factory chains without interrupting a mix.
+- Parser scratch space is kept off simple command paths. DSP, sample rate, buffers and saved mix formats are unchanged by the RC5 refinements.
+- Expanded host, emulator and recovery checks. Cardputer speaker timing, physical MIDI and SD persistence remain separate qualification work; the lossless WAV capture utility runs on the host.
+
+The following entry records the last private release candidate before this version.
+
+### 0.8.2-rc5 checkpoint
+
+- **First play (ADV):** Tab starts the optional Acid Bloom walkthrough; Enter goes straight to the regular console. Learn a level move, undo and a next-bar rhythm change without leaving the mix.
+- **Command feedback (ADV):** distinguish applied, next beat, next bar and rejected commands without changing the protocol or legacy syntax.
+- **MIX:** clearer levels, sends, track state, selected channel and the transport header on the native LCD.
+- **Orbit and Timeline:** both label the motion toggle; Fold only works in Orbit.
+- **Parser memory:** reserve arrangement scratch only on the path that needs it. Record target frame sizes and the separate worst-case check; keep the audio, storage and USB/UART paths stable.
+
+## 0.8.2-rc3 (unpublished)
+
+- **Native pad ties:** opt into carrying a held, matching pad chord across a borrowed layer rhythm's downbeat without restarting the envelope or oscillator. The default remains off.
+
+- **Song preview (ADV):** read a saved factory recipe without writing to storage or changing the running mix.
+- **Captures (host):** round-trip the native sampler as lossless mono PCM16 WAV. Device SD access remains out of scope for this candidate.
+- **Tools:** run the ADV-emu UART0 smoke test independently of the native LCD path, including from the Windows validation recipe.
+
+## 0.8.2-rc (unpublished)
+
+- **Live mixer:** a single performance control on an existing numbered track no longer needs space in the arrangement queue. A step edit follows a pending pattern at the beat or bar, and still works while the beat queue is full of sweeps. Level, Send and Cutoff support relative up/down moves and tab completion.
+- **Live undo:** revert the last supported immediate step, level, send or cutoff edit without restarting the groove.
+- **Layer scenes (ADV):** queue one factory rhythm onto a matching existing layer. Other tracks, tempo, harmony, synth and mixer settings stay in place.
+- **Gestures:** record one layer's level, send and cutoff moves for 1–4 bars. Loop them on the step grid, or take over each control by hand. Takes are session-only.
+- **Pad voicing:** opt into root, first inversion, second inversion or open voicing for generated pad chords. Existing notes, reference parts and saved mix formats are unchanged.
+- **Factory songs (ADV):** save up to four chains of factory scenes separately from mix slots. Only playing a validated slot replaces the current mix.
+- **Recovery:** test damaged session rejection during live playback, including corrupt checksums, truncated saves and invalid parameters.
+- **Startup:** ease the leaf animation and reveal “it's just a little seed.” and “by mdmarinato” without extending startup or changing the skip gesture.
+- **ADV-emu:** avoid the GPIO ISR registration that overflowed the guest IPC stack during keyboard startup. The physical keyboard continues using the vendor driver.
+- **Verification:** add a controlled ADV-emu cold-boot probe and a [live command timing guide](docs/live-performance.md).
+
 ## 0.7.2
 
 [Download and install](downloads/v0.7.2/README.md) · [Verification](docs/qualification.md)

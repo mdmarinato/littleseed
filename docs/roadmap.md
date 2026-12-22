@@ -13,7 +13,7 @@ Older builds missed deadlines on dense mixes. The first five checks require a ph
 - [ ] **Controls.** Switch between Library, Orbit and Timeline. Check **Fn + Space** while editing, both drone mutes, help shortcuts and hotkeys. Confirm `chain study A7 A8` advances during `clear` and stops after `preset empty`. Listen at the transition.
 - [ ] **Storage and recovery.** Test M5Launcher OTA, direct flashing, recovery and low storage. Read a 0.4 mix before rewriting it. Verify all four slots across power cycles.
 - [ ] **External MIDI.** Check hotplug, notes 36–99, CC7, CC74 and transport on a physical controller in Studio.
-- [ ] **Emulator startup.** Investigate the intermittent second ROM boot seen in one USB run. Compare multiple cold starts with and without concurrent host load. Keep the one-boot assertion enabled.
+- [x] **Emulator startup on the RC.** Reproduced the second ROM boot, isolated the emulated keyboard ISR stack fault, and repeated fresh boots with and without concurrent host load. Keep the one-boot assertion enabled. This is not a physical boot result.
 
 Record the firmware digest, Launcher version, output path, available storage and test duration with [the results](https://github.com/mdmarinato/littleseed/issues/new). Remove personal paths and identifiers from logs.
 
@@ -21,6 +21,11 @@ Record the firmware digest, Launcher version, output path, available storage and
 
 Use hardware timings to decide whether synthesis and mixing need separate instrumented builds. Profile the full chain switch before considering a second scene buffer. Keep eight sequencer tracks and both drones available.
 
-Explore ties across patterns, editable pad voicings, persistent captures, song storage and stereo hardware. Compare drum transients and acid filter response with recordings and finish [rhythm transcriptions](references.md) when sources permit. Test [UART0 on Windows](https://github.com/mdmarinato/adv-emu/blob/v0.5.6/docs/install.md).
+- **Ties across patterns.** RC3 covers opt-in native pad chords on borrowed layer downbeats. For wider coverage, define when a matching pitch and voice may retain phase and envelope across a boundary. Test chance, negative-shift hits, transpose and MIDI note-off parity. A longer gate is not a tie.
+- **Persistent captures on the ADV.** RC3 proves a lossless WAV round trip on the host; the on-device mono take is still RAM-only. It does not fit in a v1/v2 mix slot as raw PCM. Keep flash I/O away from the renderer, bound space independently of mix slots and verify interruption recovery before accepting user audio.
+- **Set and song storage.** Studio already includes arrange, project import/export and local slots. The ADV RC has four slots for factory-scene chains; RC3 adds a read-only preview. Editable recordings and arbitrary mix references remain separate work.
+- **Stereo hardware.** Qualify actual routing and output using the board and an external audio device before promising stereo on the physical path. Do not infer it from Studio stereo exports.
+- **Sound and reference material.** Protect current PCM while comparing drum transients and acid filter response with recordings. Finish [rhythm transcriptions](references.md) only against supportable sources.
+- **Windows UART0.** RC3 adds a serial-only runner option tested in Linux. Run the [Windows ADV-emu procedure](https://github.com/mdmarinato/adv-emu/blob/v0.5.6/docs/install.md) on Windows; Linux serial coverage is not a substitute.
 
 Before [LauncherHub submission](https://github.com/bmorcelli/Launcher/issues/485), publish the physical results, installation and recovery procedure and supported board revision.

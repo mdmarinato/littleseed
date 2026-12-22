@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include <cstring>
 
 namespace seed {
 
@@ -37,6 +38,33 @@ public:
             if (written_ == size) useTake_ = true;
         }
     }
+    // Owner-task snapshot/restore for a native-rate take. The caller owns
+    // the fixed-size memory and any file I/O. No new data is stored in Sampler.
+    static constexpr unsigned wavRate = 22050;
+    static constexpr unsigned wavSize = 44 + size * 2;
+    bool writeTakeWav(uint8_t* bytes, unsigned length) const {
+        if (!useTake_ || !bytes || length != wavSize) return false;
+        std::memcpy(bytes, wavHeader, sizeof wavHeader);
+        for (unsigned i = 0; i < size; ++i) {
+            const auto sample = static_cast<uint16_t>(pcm_[i]);
+            bytes[44 + 2 * i] = static_cast<uint8_t>(sample);
+            bytes[45 + 2 * i] = static_cast<uint8_t>(sample >> 8);
+        }
+        return true;
+    }
+    bool readTakeWav(const uint8_t* bytes, unsigned length) {
+        // Accept precisely the canonical WAV format produced by export.
+        // Validate completely before changing PCM or capture state.
+        if (!bytes || length != wavSize || std::memcmp(bytes, wavHeader, sizeof wavHeader)) return false;
+        for (unsigned i = 0; i < size; ++i) {
+            const unsigned sample = bytes[44 + 2 * i] | (static_cast<unsigned>(bytes[45 + 2 * i]) << 8);
+            pcm_[i] = static_cast<int16_t>(sample < 0x8000 ? static_cast<int>(sample) :
+                                                          static_cast<int>(sample) - 0x10000);
+        }
+        written_ = size;
+        useTake_ = true;
+        return true;
+    }
     // The first head fades out while the second fades in. Restart a head
     // only at zero weight. Slice mode instead reads once to a faded end.
     float play(bool grains, unsigned position, float& cursor, float increment, unsigned rate) const {
@@ -65,6 +93,18 @@ public:
         return sample;
     }
 private:
+    static constexpr unsigned pcmBytes = size * 2;
+    static constexpr unsigned riffBytes = 36 + pcmBytes;
+    static constexpr unsigned byteRate = wavRate * 2;
+    static_assert(pcmBytes < 65536 && riffBytes < 65536 && byteRate < 65536);
+    inline static constexpr uint8_t wavHeader[] = {
+        'R', 'I', 'F', 'F', uint8_t(riffBytes), uint8_t(riffBytes >> 8), 0, 0,
+        'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 1, 0,
+        uint8_t(wavRate), uint8_t(wavRate >> 8), 0, 0,
+        uint8_t(byteRate), uint8_t(byteRate >> 8), 0, 0, 2, 0, 16, 0,
+        'd', 'a', 't', 'a', uint8_t(pcmBytes), uint8_t(pcmBytes >> 8), 0, 0,
+    };
+    static_assert(sizeof wavHeader + pcmBytes == wavSize);
     int16_t pcm_[size]{};
     unsigned written_ = size;
     bool useTake_ = false;

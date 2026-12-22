@@ -1,7 +1,9 @@
 #include "../firmware/src/visuals.h"
 #include "../firmware/src/splash.h"
+#include "../firmware/src/console_guide.h"
 #include "../firmware/src/mixer_rows.h"
 #include "../firmware/src/command_help.h"
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstring>
@@ -20,6 +22,29 @@ Session save(Terminal& engine) {
     assert(out.save(engine));
     return out;
 }
+struct SplashCanvas {
+    const char* lines[3]{};
+    int x = 0, y = 0, size = 0, bottom = 0;
+    unsigned labels = 0;
+    void fillScreen(unsigned) {}
+    void drawFastHLine(int, int, int, unsigned) {}
+    void fillCircle(int, int, int, unsigned) {}
+    void fillRect(int, int, int, int, unsigned) {}
+    void fillTriangle(int, int, int, int, int, int, unsigned) {}
+    void drawLine(int, int, int, int, unsigned) {}
+    void setTextColor(unsigned) {}
+    void setTextSize(int value) { size = value; }
+    void setCursor(int left, int top) { x = left; y = top; }
+    void print(const char* text) {
+        assert(labels < 3 && size > 0);
+        // The default LCD bitmap font advances 6x8 pixels at 1×.
+        assert(x >= 0 && x + static_cast<int>(std::strlen(text)) * 6 * size <= 236);
+        assert(y >= bottom && y + 8 * size <= 135);
+        bottom = y + 8 * size;
+        lines[labels++] = text;
+    }
+};
+
 void startup() {
     Splash boot;
     constexpr uint32_t start = UINT32_MAX - 200;
@@ -31,6 +56,14 @@ void startup() {
     assert(boot.advance(start + 959, false) == Splash::hold);
     assert(boot.advance(start + 960, false) == Splash::finished);
     assert(boot.advance(start, false) == Splash::finished);
+    for (int frame = 0; frame <= 12; ++frame) {
+        SplashCanvas canvas;
+        Splash::draw(canvas, frame);
+        assert(canvas.labels == (frame < 7 ? 1u : frame < 9 ? 2u : 3u));
+        assert(!std::strcmp(canvas.lines[0], "littleseed"));
+        if (frame >= 7) assert(!std::strcmp(canvas.lines[1], "it's just a little seed."));
+        if (frame >= 9) assert(!std::strcmp(canvas.lines[2], "by mdmarinato"));
+    }
     for (unsigned ms : {0u, 160u, 700u}) {
         Splash skipped;
         if (ms) skipped.advance(0, false);
@@ -71,6 +104,67 @@ void library() {
     assert(records);
     std::puts("Library: 104 editable scenes, all 52 mono A/B renders differ.");
 }
+void factorySongRecipes() {
+    using Song = seed::SongRecipe;
+    unsigned slot = 0;
+    const char* recipe = nullptr;
+    assert(Song::request("song save  4 study A7 A8", slot, recipe) == Song::Operation::Save);
+    assert(slot == 4 && !std::strcmp(recipe, "study A7 A8"));
+    uint8_t record[Song::recordCapacity]{};
+    const auto size = Song::pack(recipe, record);
+    assert(size);
+    assert(Song::request("song play 4 ", slot, recipe) == Song::Operation::Play && slot == 4);
+    assert(Song::request("song show  4 ", slot, recipe) == Song::Operation::Show && slot == 4);
+    assert(!*recipe);
+    for (auto text : {"song show", "song show 0", "song show 5", "song show 11",
+                      "song show 1 genre A1", "song show 1; stop", "song", "song save 1", "song play 10", "song play 1 kick1 mute",
+                      "song play 0", "song play 5", "song save 3B", "song delete 2"}) {
+        assert(Song::request(text, slot, recipe) == Song::Operation::Invalid);
+    }
+
+    uint8_t unused[Song::recordCapacity]{};
+    for (auto bad : {"alien A1", "study A7 H8", "cross B5", "genre A1; kick1 mute", "genre A1x"})
+        assert(!Song::pack(bad, unused));
+    std::string longest = "genre";
+    for (unsigned i = 0; i < 64; ++i) longest += " A1";
+    assert(Song::pack(longest.c_str(), unused) && !Song::pack((longest + " A1").c_str(), unused));
+    assert(Song::pack("cross", unused));
+
+    Terminal terminal(rate);
+    Player player;
+    assert(player.submit(terminal, "chain genre A1 A2") == Reply::PresetStarted);
+    player.prepare(terminal);
+    const auto initial = terminal.status();
+    char command[lineCapacity];
+    // Only a successfully recovered chain command may reach the transport.
+    assert(!Song::open(record, 0, command));
+    assert(!Song::open(record, size - 1, command));
+    record[1] ^= 0x20;
+    assert(!Song::open(record, size, command));
+    record[1] ^= 0x20;
+    assert(Song::open(record, size, command) && !std::strcmp(command, "chain study A7 A8"));
+    // A successful UI preview displays only the recipe after the validated
+    // command prefix, without passing the command to Player::submit.
+    assert(!std::strcmp(command + Song::prefixSize, "study A7 A8"));
+    assert(player.current == 0 && terminal.status().running && terminal.status().bpm == initial.bpm);
+    int16_t block[256];
+    player.render(terminal, block);
+    assert(std::any_of(std::begin(block), std::end(block), [](auto sample) { return sample != 0; }));
+    assert(player.current == 0 && terminal.status().running);
+    assert(player.submit(terminal, command) == Reply::PresetStarted);
+    assert(player.current == 66 && terminal.status().running);
+
+    char top[lineCapacity] = "son";
+    assert(completeCommand(top) && !std::strcmp(top, "song "));
+    char sub[lineCapacity] = "song pl";
+    assert(completeCommand(sub) && !std::strcmp(sub, "song play "));
+    char show[lineCapacity] = "song sh";
+    assert(completeCommand(show) && !std::strcmp(show, "song show "));
+    char bank[lineCapacity] = "song save 1 ge";
+    assert(completeCommand(bank) && !std::strcmp(bank, "song save 1 genre "));
+    std::puts("Native song recipes: validated separate records, read-only preview, and playback admission.");
+}
+
 void transport() {
     Terminal t(rate);
     Player player;
@@ -235,4 +329,203 @@ void commands() {
     std::puts("Rhythm: reusable maps, overflow, 64-step rotations, pulse suppression and capture verified.");
 }
 }
-int main() { startup(); controls(); commands(); transport(); library(); }
+void borrowedPadTie() {
+    constexpr unsigned bar = 9600;
+    for (unsigned variant = 0; variant < 5; ++variant) {
+        Terminal t(bar);
+        const auto commands = variant == 2 ? "tempo 240; chords am f; pad1 sine house1" :
+                                            "tempo 240; chords am am; pad1 sine house1";
+        assert(t.submit(commands) == Reply::Started);
+        assert(t.submit("patch 1 sustain 100") == Reply::Updated);
+        assert(t.submit("patch 1 release 100") == Reply::Updated);
+        assert(t.submit(variant == 1 ? "rhythm 1 16 15" : "rhythm 1 16 16") == Reply::Updated);
+        if (variant != 3) assert(t.submit("pad1 tie on") == Reply::Updated);
+        if (variant == 4) assert(t.submit("lock 1 1 cutoff 25") == Reply::Updated);
+        Player player;
+        assert(player.submit(t, "scene pad1 genre A1 ch8") == Reply::QueuedBar);
+        for (unsigned frame = 0; frame < bar; ++frame) t.sample();
+        const auto before = t.pulse(0);
+        const auto sample = t.sample();
+        assert(t.status().bar == 2 && !t.status().queued && std::isfinite(sample));
+        assert(t.pulse(0) == before + (variant != 0));
+        float peak = 0;
+        for (unsigned frame = 0; frame < 300; ++frame) peak = std::max(peak, std::abs(t.sample()));
+        assert(peak > 0.005f);
+    }
+    std::puts("Pad ties: exactly one borrowed matching downbeat is held; gaps, changed chords and locks retrigger.");
+}
+
+void layerScene() {
+    char sceneRoot[lineCapacity] = "sce";
+    char sceneTrack[lineCapacity] = "scene kick";
+    char sceneBank[lineCapacity] = "scene kick1 ge";
+    assert(completeCommand(sceneRoot) && !std::strcmp(sceneRoot, "scene "));
+    assert(completeCommand(sceneTrack) && !std::strcmp(sceneTrack, "scene kick1 "));
+    assert(completeCommand(sceneBank) && !std::strcmp(sceneBank, "scene kick1 genre "));
+    assert(lookupHelp("help scene") != noHelp);
+    Terminal engine(rate), source(rate);
+    Player current, reference;
+    assert(reference.submit(source, "cross A4") == Reply::PresetStarted);
+    assert(current.submit(engine, "tempo 240; percussion1 808 house1; kick1 sub techno4") == Reply::Started);
+    auto channel = [](const Terminal& mix, unsigned ch) { return mix.mixerStatus().channels[ch - 1]; };
+    unsigned sourceChannel = 0;
+    for (unsigned ch = 1; ch <= mixerChannels; ++ch)
+        if (channel(source, ch).instrument == channel(engine, 1).instrument) sourceChannel = ch;
+    assert(sourceChannel && channel(source, sourceChannel).cycle == 12);
+    const auto request = std::string("scene percussion1 cross A4 ch") + std::to_string(sourceChannel);
+    assert(current.submit(engine, "scene stop cross A4 ch1") == Reply::LayerArguments);
+    assert(current.submit(engine, "scene percussion1 cross A9 ch1") == Reply::StudioArguments);
+    assert(current.submit(engine, "scene percussion1 cross A4 ch0") == Reply::StudioArguments);
+    assert(current.submit(engine, "scene percussion1 cross A4 ch1") == Reply::LayerArguments);
+    assert(!engine.status().queued);
+    assert(current.submit(engine, request.c_str()) == Reply::QueuedBar);
+    assert(current.submit(engine, "percussion1 level 23") == Reply::Updated);
+    auto left = engine.untilBar();
+    assert(left && channel(engine, 1).cycle == 16);
+    while (left--) engine.sample();
+    assert(channel(engine, 1).cycle == 16);
+    engine.sample();
+    const auto applied = channel(engine, 1), from = channel(source, sourceChannel);
+    assert(applied.cycle == 12 && applied.step == 1 && applied.level == 23);
+    assert(applied.stepsLow == from.stepsLow && applied.stepsHigh == from.stepsHigh);
+    assert(engine.status().bpm == 240 && channel(engine, 2).sound != applied.sound);
+    assert(engine.status().bar == 2 && channel(engine, 2).cycle == 16 && current.current == noScene);
+    assert(current.submit(engine, "stop") == Reply::Stopped);
+    assert(current.submit(engine, request.c_str()) == Reply::Updated && !engine.status().running);
+    assert(current.submit(engine, "play") == Reply::Resumed);
+    assert(current.submit(engine, "pause") == Reply::Paused);
+    assert(current.submit(engine, request.c_str()) == Reply::QueuedBar && engine.status().queued);
+    assert(current.submit(engine, "tempo 220") == Reply::QueuedBar && engine.status().bpm == 240);
+    assert(current.submit(engine, "play") == Reply::Resumed && engine.status().queued);
+    assert(current.submit(engine, "chain cross A3 A4") == Reply::PresetStarted);
+    assert(current.submit(engine, request.c_str()) == Reply::StudioArguments);
+    std::puts("Layer scenes: rhythm-only launch, exact bar, live mixer, pause and chain guard passed.");
+}
+void captureWavRoundTrip() {
+    Sampler source, restored;
+    uint8_t data[Sampler::wavSize]{}, check[Sampler::wavSize]{};
+    assert(!source.writeTakeWav(data, sizeof data));
+    source.record();
+    source.capture(1.0f);
+    source.capture(-1.0f);
+    assert(source.recording() && !source.writeTakeWav(data, sizeof data));
+    for (unsigned i = 2; i < Sampler::size; ++i) source.capture(int(i % 257) / 128.0f - 1);
+    assert(!source.recording() && source.usingTake());
+    assert(!source.writeTakeWav(nullptr, sizeof data) && !source.writeTakeWav(data, sizeof data - 1));
+    assert(source.writeTakeWav(data, sizeof data));
+    assert(data[44] == 0xff && data[45] == 0x7f && data[46] == 0x01 && data[47] == 0x80);
+    assert(restored.readTakeWav(data, sizeof data));
+    assert(restored.usingTake() && !restored.recording());
+
+    for (unsigned offset : {0u, 4u, 16u, 22u, 24u, 28u, 32u, 34u, 36u, 40u}) {
+        data[offset] ^= 1;
+        assert(!restored.readTakeWav(data, sizeof data));
+        data[offset] ^= 1;
+        assert(restored.usingTake() && restored.writeTakeWav(check, sizeof check));
+        assert(!std::memcmp(data, check, sizeof data));
+    }
+    assert(!restored.readTakeWav(data, sizeof data + 1));
+    assert(!restored.readTakeWav(data, sizeof data - 1));
+    assert(!restored.readTakeWav(nullptr, sizeof data));
+    assert(restored.writeTakeWav(check, sizeof check) && !std::memcmp(data, check, sizeof data));
+
+    for (bool grains : {false, true}) {
+        float a = 0, b = 0;
+        for (unsigned i = 0; i < Sampler::size; ++i) {
+            assert(source.play(grains, 37, a, 130.81278f / rate, rate) ==
+                 restored.play(grains, 37, b, 130.81278f / rate, rate));
+        }
+    }
+    restored.record();
+    assert(!restored.readTakeWav(data, sizeof data - 1));
+    assert(restored.recording() && !restored.usingTake());
+    assert(restored.readTakeWav(data, sizeof data) && !restored.recording());
+    restored.builtin();
+    assert(!restored.usingTake() && !restored.writeTakeWav(check, sizeof check));
+    std::puts("Capture WAV: lossless signed PCM, exact grain/slice playback and invalid-input rollback passed.");
+}
+
+void consoleWalkthrough() {
+    ConsoleGuide guide;
+    assert(!guide.active() && !guide.example());
+    guide.begin();
+    guide.observe(Reply::Empty);
+    assert(guide.active() && !guide.example());
+    guide.observe(Reply::PresetStarted);
+    assert(!std::strcmp(guide.example(), "kick1 level down 20"));
+    guide.submitted("kick1 level down 20");
+    guide.observe(Reply::QueueFull);
+    assert(!std::strcmp(guide.example(), "kick1 level down 20"));
+    guide.submitted("tempo 140");
+    guide.observe(Reply::Updated);
+    assert(!std::strcmp(guide.example(), "kick1 level down 20"));
+    guide.submitted(guide.example()); guide.observe(Reply::Updated);
+    assert(!std::strcmp(guide.example(), "undo"));
+    guide.submitted(guide.example()); guide.observe(Reply::LiveEditUndone);
+    assert(!std::strcmp(guide.example(), "scene kick1 genre A1 ch1"));
+    guide.submitted(guide.example()); guide.observe(Reply::QueuedBar);
+    assert(guide.active() && !guide.example());
+    guide.leave();
+    assert(!guide.active());
+    assert(!std::strcmp(consoleFeedback(Reply::Updated).prefix, "Applied"));
+    assert(!std::strcmp(consoleFeedback(Reply::Queued).prefix, "Next beat"));
+    assert(!std::strcmp(consoleFeedback(Reply::QueuedBar).prefix, "Next bar"));
+    assert(!std::strcmp(consoleFeedback(Reply::Syntax).prefix, "Not applied: "));
+    std::puts("Walkthrough: optional demo, confirmed steps, rejection, exit and display feedback passed.");
+}
+
+struct MotionCanvas {
+    unsigned heads = 0;
+    int firstX = -1, y = 0;
+    std::string footer;
+    void setCursor(int, int row) { y = row; }
+    void setTextColor(unsigned) {}
+    template<typename... A> void drawCircle(A...) {}
+    template<typename... A> void drawFastHLine(A...) {}
+    template<typename... A> void drawFastVLine(A...) {}
+    void drawPixel(int x,int,unsigned) { if (firstX < 0) firstX = x; }
+    void fillRoundRect(int x,int row,int,int,int,unsigned) {
+        if (row == 18 && firstX < 0) firstX = x;
+    }
+    void fillCircle(int,int,int r,unsigned) { heads += r == 2 || r == 4; }
+    void print(const char* str) { if (y >= 108) { footer += str; footer += '\n'; } }
+    template<typename... A> void printf(const char* fmt,A... a) {
+        char line[96];
+        std::snprintf(line,sizeof line,fmt,a...);
+        print(line);
+    }
+};
+
+void visualMotion() {
+    Terminal t(rate);
+    assert(t.submit("kick1 808 house1") == Reply::Started);
+    const auto status = t.status();
+    const auto mix = t.mixerStatus();
+    Visuals v;
+    VisualState data;
+    data.fraction = 0.5f;
+    auto draw = [&] {
+        MotionCanvas canvas;
+        v.draw(canvas,data,status,mix,100);
+        return canvas;
+    };
+    v.open("orbit");
+    const auto orbit = draw();
+    assert(orbit.heads && orbit.footer.find("P Still") != std::string::npos);
+    assert(!v.key('p',status,mix));
+    const auto still = draw();
+    assert(!still.heads && still.footer.find("P Move") != std::string::npos);
+    v.key('t',status,mix);
+    const auto stepped = draw();
+    assert(stepped.firstX == 59 && stepped.footer.find("P Move") != std::string::npos);
+    assert(!v.key('f',status,mix));
+    assert(!v.key('p',status,mix));
+    const auto scroll = draw();
+    assert(scroll.firstX == 64 && scroll.footer.find("P Still") != std::string::npos);
+    v.key('o',status,mix);
+    assert(draw().footer.find("Fold ") != std::string::npos);
+    v.key('f',status,mix);
+    assert(draw().footer.find("Full ") != std::string::npos);
+}
+
+int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); library(); }

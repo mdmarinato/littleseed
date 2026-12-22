@@ -96,6 +96,22 @@ python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.6 --build-dir /path/to/relea
 
 To use the public ADV-emu interface, add `--allow-pages` to the local runner command above. In the hosted interface, select **ESP32-S3 binary**, click **Connect to local ADV-emu**, and allow local network access if the browser asks. [Hosted ADV-emu](https://mdmarinato.github.io/adv-emu/)
 
+The console-only Windows check can use an installed ESP32-S3 QEMU executable without the native LCD/QMP path. From PowerShell, with an extracted runner and build directory:
+
+```powershell
+py -3.12 tools/check-adv-emu.py C:\path\to\adv-emu --qemu C:\path\to\qemu-system-xtensa.exe --build-dir build --console uart0
+```
+
+Use Python 3.12 or newer for pipe support. A pass qualifies only the tested UART0 console, command feedback and PCM path. It does not test keyboard scan, native LCD, NVS, physical USB or Windows drivers. The default without `--console` still requires both emulator paths. See [ADV-emu installation](https://github.com/mdmarinato/adv-emu/blob/v0.5.6/docs/install.md) for runner setup.
+
+For a disposable NVS persistence check across two emulator boots, run:
+
+```sh
+python3 tools/check-adv-emu-nvs.py /path/to/adv-emu /path/to/qemu-system-xtensa build --songs
+```
+
+This test uses a fresh flash image, checks four independent mix slots and compares opening PCM after a cold restart. `--songs` also checks two factory song recipes and rejects an invalid overwrite. It never reads from or writes to a physical device. Omit `--songs` when testing a release that predates song slots.
+
 ### Diagnose audio on Cardputer ADV
 
 The first test build (`f5e25bf`) stuttered even on a single track. The next build (`39d6788`) improved light playback, with occasional slowdowns still audible. The device reported the following values at 22,050 Hz.
@@ -175,6 +191,21 @@ Run `node simulator/demo.mjs` after `make simulator` to reproduce `build/night-g
 
 The UI task owns flash and shortcuts. It passes a bounded slot buffer through a queue to the audio task for mix capture or restore. The browser passes the same versioned bytes through the worklet port and stores them as base64 inside the project JSON. Version 2 reads version 1 slots, encodes edited steps with sparse bitmaps and stores up to 128 parameter locks. The session buffer is bounded at 12 KiB. Actual NVS capacity depends on available flash pages. A complete range and checksum pass precedes mix replacement. When extending the format, update the version, native round-trip tests and browser reload test together. Test physical NVS capacity and interruptions during a save on the board before reporting hardware results.
 
+## Capture persistence staging
+
+The host tool exercises the native sampler's lossless take format without changing a project's saved mix or doing I/O during audio rendering:
+
+```sh
+make build/capture-wav
+./build/capture-wav record build/take.wav 'preset acid'
+./build/capture-wav copy build/take.wav build/take-copy.wav
+cmp build/take.wav build/take-copy.wav
+```
+
+It creates only new files and refuses to replace an existing take. A take is 8,192 mono frames of signed 16-bit PCM at 22,050 Hz, with the fixed 44-byte RIFF/WAVE header written by the exporter. Import is intentionally limited to exactly this layout; resampling, stereo, arbitrary chunk layouts and longer files are not supported. An invalid import cannot replace the current take. The mix slot format and factory assets are unchanged.
+
+This is a host staging step. Device capture is still volatile; the [Cardputer ADV microSD](https://docs.m5stack.com/en/core/Cardputer-Adv#pinmap) path needs separate board verification before exposing writes. In particular, qualify absent/full/removed media and audio timing on the pinned library stack before enabling any export or import controls on the device.
+
 ## Offline simulator
 
 After [setup](#development-loop), rebuild and test the standalone simulator. The Make targets select the project Python automatically. For direct npm commands, set `SEED_PYTHON` to the Python executable with Zig 0.15.2.
@@ -209,3 +240,9 @@ Run `make soak` to synthesize an hour of 22,050 Hz mono audio offline with eight
 After `make simulator`, run `node tools/audition.mjs` with FFmpeg on PATH. The tool measures four bars of each of the 60 variations with EBU R128. It writes 24-bit FLAC copies in `build/audition` at a target of −20 LUFS using a constant gain per file. The JSON report gives the original LUFS, true peak, applied gain, linear sample peak and largest adjacent sample change in either channel. Keep the source tempo and listen for harshness, bass balance and attack definition. No preset gains are changed.
 
 The browser test simulates an input disappearing, reconnecting and disconnecting. It exercises pad notes, CC7, CC74 and transport and reports the time from a virtual CC7 event to the visible master control. This time includes browser automation overhead. Physical MIDI and audio latency require loopback measurements.
+
+### Host command stack profile
+
+For the command parser, run `g++ -std=c++17 -O2 -fstack-usage -c firmware/src/terminal.cpp -o build/parser-stack.o` after creating `build/`, then inspect `build/parser-stack.su`. Repeat with the same compiler and flags on a checkout of `82c8180`.
+
+GCC 14.2.0 on x86-64 reported 6,256 bytes for `submitLine` before the split and 384 bytes after. Help, mixer inspection and transport commands do not enter the 6,208-byte arrangement frame. Staged commands may use both frames (6,592 bytes combined versus 6,256 before, excluding callees); this is not a reduction in worst-case stack or allocated task memory. The reported `Terminal::submit` entry frame remained 112 bytes. These are host compiler measurements, not measurements of ESP32-S3 high-water marks, latency or power.

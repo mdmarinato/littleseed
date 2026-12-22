@@ -8,6 +8,7 @@ struct Scene {
     const char* variation;
     unsigned bpm, bars, size;
     const char* data;
+    SceneRhythm rhythms[mixerChannels];
 };
 inline constexpr Scene scenes[] = {
 #include "factory_data.h"
@@ -41,6 +42,82 @@ inline unsigned address(const Collection& bank, const char*& text) {
     return index < bank.count ? bank.offset + index : noScene;
 }
 
+// Factory-only song recipes share the chain grammar. The persisted record
+// contains addresses, not PCM, editable patterns or a session snapshot.
+inline unsigned sceneOrder(const Collection& bank, const char* text, bool chain, uint8_t (&order)[64]) {
+    unsigned count = 0;
+    if (chain && !*text) {
+        if (bank.count > sizeof order) return 0;
+        for (unsigned i = 0; i < bank.count; ++i) order[count++] = bank.offset + i;
+    }
+    while (*text) {
+        const unsigned which = address(bank, text);
+        if (which == noScene || count == sizeof order || (count && !chain)) return 0;
+        order[count++] = which;
+    }
+    return count;
+}
+
+class SongRecipe {
+public:
+    static constexpr unsigned prefixSize = 6; // "chain "
+    static constexpr unsigned recordCapacity = lineCapacity - prefixSize - 1 + 5;
+    enum class Operation { Invalid, Save, Play, Show };
+
+    static Operation request(const char* text, unsigned& slot, const char*& recipe) {
+        if (std::strncmp(text, "song ", 5)) return Operation::Invalid;
+        text += 5;
+        while (*text == ' ') ++text;
+        const bool save = !std::strncmp(text, "save ", 5);
+        const bool show = !std::strncmp(text, "show ", 5);
+        if (!save && !show && std::strncmp(text, "play ", 5)) return Operation::Invalid;
+        text += 5;
+        while (*text == ' ') ++text;
+        if (*text < '1' || *text > '4') return Operation::Invalid;
+        slot = *text++ - '0';
+        if (*text && *text != ' ') return Operation::Invalid;
+        while (*text == ' ') ++text;
+        recipe = text;
+        if (save) return *recipe ? Operation::Save : Operation::Invalid;
+        return *recipe ? Operation::Invalid : show ? Operation::Show : Operation::Play;
+    }
+
+    static unsigned pack(const char* recipe, uint8_t (&bytes)[recordCapacity]) {
+        const auto length = std::strlen(recipe);
+        if (length > recordCapacity - 5 || !valid(recipe)) return 0;
+        bytes[0] = 1;
+        std::memcpy(bytes + 1, recipe, length);
+        const auto sum = checksum(bytes, length + 1);
+        for (unsigned i = 0; i < 4; ++i) bytes[length + 1 + i] = sum >> (8 * i);
+        return static_cast<unsigned>(length + 5);
+    }
+
+    static bool open(const uint8_t (&bytes)[recordCapacity], unsigned size, char (&command)[lineCapacity]) {
+        if (size < 6 || size > recordCapacity || bytes[0] != 1) return false;
+        const unsigned length = size - 5;
+        const auto sum = checksum(bytes, length + 1);
+        for (unsigned i = 0; i < 4; ++i) {
+            if (bytes[length + 1 + i] != static_cast<uint8_t>(sum >> (8 * i))) return false;
+        }
+        if (std::memchr(bytes + 1, 0, length)) return false;
+        std::memcpy(command, "chain ", prefixSize);
+        std::memcpy(command + prefixSize, bytes + 1, length);
+        command[prefixSize + length] = 0;
+        return valid(command + prefixSize);
+    }
+private:
+    static bool valid(const char* text) {
+        const int bank = collection(text);
+        uint8_t order[64];
+        return bank >= 0 && sceneOrder(collections[bank], text, true, order);
+    }
+    static uint32_t checksum(const uint8_t* bytes, unsigned size) {
+        uint32_t value = 2166136261u;
+        for (unsigned i = 0; i < size; ++i) value = (value ^ bytes[i]) * 16777619u;
+        return value;
+    }
+};
+
 // The hardware and UART bridge share one transport, including the exact
 // sample boundary between scenes. Only the audio task touches this object.
 class Player {
@@ -56,6 +133,27 @@ public:
         if (Session::validate(engine, reinterpret_cast<const uint8_t*>(s.data), s.size)) prepared_ = id;
     }
     Reply submit(Terminal& engine, const char* text) {
+        if (!std::strncmp(text, "scene ", 6)) {
+            if (count_) return Reply::StudioArguments;
+            text += 6;
+            while (*text == ' ') ++text;
+            const auto length = std::strcspn(text, " ");
+            char destination[24]{};
+            if (!length || length >= sizeof destination || !text[length]) return Reply::StudioArguments;
+            std::memcpy(destination, text, length);
+            text += length;
+            while (*text == ' ') ++text;
+            const int bank = collection(text);
+            if (bank < 0) return Reply::StudioArguments;
+            const unsigned which = address(collections[bank], text);
+            if (which == noScene || std::strncmp(text, "ch", 2) || text[2] < '1' || text[2] > '8')
+                return Reply::StudioArguments;
+            const unsigned channel = text[2] - '1';
+            text += 3;
+            while (*text == ' ') ++text;
+            if (*text) return Reply::StudioArguments;
+            return engine.borrowRhythm(destination, scenes[which].rhythms[channel]);
+        }
         const bool chain = !std::strncmp(text, "chain ", 6);
         if (chain) text += 6;
         const int id = collection(text);
@@ -66,17 +164,8 @@ public:
                 reply == Reply::SessionReset) clear();
             return reply;
         }
-        const auto& bank = collections[id];
         uint8_t order[64];
-        unsigned count = 0;
-        if (chain && !*text) {
-            for (unsigned i = 0; i < bank.count; ++i) order[count++] = bank.offset + i;
-        }
-        while (*text) {
-            const unsigned which = address(bank, text);
-            if (which == noScene || count == sizeof order || (count && !chain)) return Reply::StudioArguments;
-            order[count++] = which;
-        }
+        const unsigned count = sceneOrder(collections[id], text, chain, order);
         if (!count || !launch(engine, order[0])) return Reply::StudioArguments;
         std::memcpy(order_, order, count);
         index_ = 0;

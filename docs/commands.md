@@ -19,6 +19,8 @@ Type `help` on the Cardputer ADV and press a number. Try `help kick`, `help groo
 
 Studio shows the same groups for supported commands. Click an example to copy it, or type `help kick` and press **Tab** at the empty prompt. Speaker timing, native scenes and sample capture require the ADV application. For MIDI, see the [Studio guide](studio.md).
 
+Use the [live performance timing guide](live-performance.md) to choose between immediate mixer moves and next-bar changes.
+
 ## Cardputer performance tools
 
 Open [Library and performance commands](cardputer-library.md) for the 104 native scenes, all sixteen editable exercises, ORBIT, Timeline, sample capture and pad chains. Start with `genre A1`, `study D2` or `cross B4`. The browser uses [Library and ORBIT](rhythm-studies.md) and the three demo projects.
@@ -73,13 +75,21 @@ chords am f c g
 | `kick1 attack 12` / `kick1 decay 70` | Add up to 200 ms of attack or extend the envelope tail. |
 | `snare1 tone 65` | Darken below 50 or emphasize upper frequencies above 50. |
 | `bass1 resonance 55` / `bass1 accent 80` / `bass1 slide 60` | Shape the 303 filter, accented steps and glide between overlapping notes. |
-| `kick1 step 5` | Toggle one step within the track cycle. The edited rhythm becomes manual and stops following its kit or groove recipe. |
+| `kick1 step 5` | Toggle one step in the current cycle, or in the incoming cycle if a pattern change is already queued. The edited rhythm becomes manual and stops following its kit or groove recipe. |
 | `bass1 solo` / `bass1 unsolo` | Isolate one or more channels. Mutes still apply. |
 | `send_master(delay=120,feedback=25,level=75)` | Set delay time (1–150 ms), feedback (0–85) and return level (0–100). |
 
 Use `chords am f c g` for a four-bar loop. Enter one to eight space-separated roots with optional `#` or `b` and a lowercase `m` for minor. The first chord enters at the next bar during playback. Each lasts one bar. Generated bass, lead and pad parts follow the harmony. Explicit notes and reference transcriptions keep their pitches. Use `chords off` to return to the session key.
 
+For an existing pad, use `pad1 voicing root` for the original root–third–fifth, `first` for third–fifth–upper root, `second` for fifth–upper root–upper third, or `open` for root–fifth–upper third. The next generated pad hit uses the voicing; sustained notes, explicit notes and reference transcriptions are unchanged. The chord name and progression do not change. This is a live setting: it stays with that track until you delete it or replace the session; saved mixes still recall with root voicing.
+
+On the ADV, `pad1 tie on` lets a borrowed rhythm's first downbeat extend a pad chord that is still held, with the same pitches and engine. It keeps the oscillator phase and does not retrigger the envelope. Released notes, changed chords, step locks and shifted onsets use their normal trigger; `pad1 tie off` restores ordinary behavior. For a quick demo at 240 BPM, start `tempo 240; chords am; pad1 sine house1`, then set `patch 1 sustain 100`, `rhythm 1 16 16`, `pad1 tie on` and `scene pad1 genre A1 ch8`. The note at the end of the outgoing pattern can meet the matching first hit without a new attack. This is an opt-in live setting, not part of a mix save or MIDI export.
+
 ## Start playing
+
+On the Cardputer welcome panel, Tab starts an optional Acid Bloom walkthrough; Enter opens the ordinary console without starting a demo. During the walkthrough, Tab copies the suggested action and Enter runs it. A step advances only after the engine confirms it. Use Backspace with an empty prompt to leave the walkthrough without stopping playback. The exercises are a kick-level change, Undo and a rhythm swap on the next bar.
+
+Native console feedback distinguishes **Applied**, **Next beat**, **Next bar** and **Not applied**. Those labels do not change command syntax or the serial reply protocol. A value may be applied now even if it only becomes audible on the next hit.
 
 On the Cardputer ADV, the opening animation lasts just under a second. Any key skips it and still performs its usual action. Press Enter during startup to start immediately. In the simulator view, press **Enter** at `> littleseed start`. Launch tracks with `track_id engine pattern`. The terminal supplies the `> ` prompt.
 
@@ -93,14 +103,14 @@ drone2 additive cosmic2
 
 Give each layer its own ID. Each sequenced instrument accepts IDs 1–8, with eight mixer channels shared across all sequenced tracks. Drones have two dedicated slots. Use `;` to group sequencer actions, as in `kick1 808 techno4; kick2 sub techno4`. Both `;` and `&&` work for numbered and legacy sequencer actions, including a mix of the two. Submit drone commands on their own lines.
 
-The queue holds eight actions, including those already pending. If a batch exceeds the space left, the terminal rejects the whole batch with `Queue full. Try after the next bar`. Previously queued actions stay in place.
+The queue holds eight actions, including those already pending. A single live control such as `kick1 level 35` on an existing track does not need a queue slot. If a batch exceeds the space left, the terminal rejects the whole batch with `Queue full. Try after the next bar`. Previously queued actions stay in place.
 
 ## Tracks and transport
 
 | Command | Result |
 | --- | --- |
 | `kick2 sub techno4` | Create Kick 2 or update its engine and pattern. |
-| `kick2 level 35` | Set the level of Kick 2 to 35%. |
+| `kick2 level 35` | Set the level of Kick 2 to 35%. Try `kick2 level up 5` or `kick2 level down 5` for a relative move. |
 | `kick2 mute` / `kick2 unmute` | Silence or restore output while the pattern advances. Sequenced tracks also accept fades such as `kick2 mute 2s` (1–300 seconds). |
 | `kick2 pause` / `kick2 play` | Hold or resume the track. |
 | `kick2 stop` | Stop and rewind the track. Use `kick2 play` to start it again. |
@@ -124,6 +134,12 @@ Each sequenced instrument has its own part in each numbered pattern. Pattern var
 The numbered `kit house2` selects a sequence. For legacy calls, `kit(303)` selects default sounds. The fixed bank intentionally retains overlapping layers. Clap and snare share a rhythm, house uses identical steps for both hats, and techno's open hat steps are a subset of its closed hat steps. Each voice plays its own envelope on shared steps. Print the exact one-based steps with `python3 tools/generate-patterns.py --markdown`.
 
 Lead plays melody and pad plays chords. Try `lead1 pulse techno4` for a rounded square wave with a fixed 50% duty cycle, and `pad1 triangle techno4` for a softer harmonic sound. `synth` is an alias for `sine`. The drum `808` and `909` sounds and the bass `303` and `808` sounds are circuit-inspired models. [Sound and calibration](references.md#sound-and-calibration)
+
+### Borrow one layer's rhythm
+
+`scene kick1 genre A1 ch1` copies only the gate steps and cycle from channel 1 of factory scene `genre A1` into the existing Kick 1. Use `genre`, `study` or `cross`; the source channel must contain the same instrument role. The destination keeps its sound, notes, step edits, locks and mixer settings. Session tempo, harmony and other tracks are not recalled. The destination detaches from its kit or generated groove.
+
+During playback, the pattern starts at the next session bar. A paused session keeps the request queued for its next bar after Play; stopping commits pending settings without starting playback. Whole-scene chains do not accept this command. Scene rhythm borrowing does not read or change saved user slots. On Cardputer ADV, type `help scene` for an example. Tab completes the command, track or bank when the prefix is unique; enter the scene address and source channel yourself. This command is not exposed by the browser simulator.
 
 ## Numbered grooves
 
@@ -184,8 +200,8 @@ A new drone stays silent while it waits for pitch. On the ADV, use `clear` to le
 | `tempo 140` | Set a tempo between 40 and 240 BPM. |
 | `vol 80` | Set the master level to 80%. For relative changes, use `vol up 3` or `vol down 5`. |
 | `clip hard` / `clip soft` | Select hard or soft clipping on the master output. |
-| `kick1 send 20` | Set the sequencer track's send to the shared delay, from 0 to 100. |
-| `kick1 cutoff 45` | Adjust the track's cutoff, from 0 to 100. |
+| `kick1 send 20` | Set the sequencer track's send to the shared delay, from 0 to 100. Also accepts `up` or `down`. |
+| `kick1 cutoff 45` | Adjust the track's cutoff, from 0 to 100. Relative moves start from the current cutoff target. |
 | `kick1 drive 20` / `kick1 tremolo 15` | Adjust the track's drive or tremolo, from 0 to 100. |
 | `binds` | List the current shortcuts. |
 | `bind fn + vol up 3` | Set the volume-up shortcut. The `+` selects the `=` key. Use `bind fn + kick2 play` to bind a track action. |

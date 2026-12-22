@@ -1,6 +1,7 @@
 #include "../firmware/src/session.h"
 #include "../firmware/src/audio_stats.h"
 
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -276,6 +277,63 @@ void instruments() {
     assert(cycles.status().hits == 4);
     cycles.sample();
     assert(cycles.status().hits == 5 && cycles.status().bar == 4);
+}
+
+void padVoicings() {
+    Terminal player(rate);
+    using Chord = std::array<unsigned, 3>;
+    auto pitches = [&](unsigned channel, unsigned step) -> Chord {
+        uint8_t notes[64 * 3];
+        player.piano(channel, notes);
+        return {notes[3 * step], notes[3 * step + 1], notes[3 * step + 2]};
+    };
+
+    assert(player.submit("chords c; pad1 sine house1; pad2 sine house1") == Reply::Started);
+    const auto step = player.mixerStatus().channels[0].stepsLow;
+    assert(step);
+    unsigned hit = 0;
+    while (!(step & (1u << hit))) ++hit;
+    const Chord root{60, 64, 67};
+    assert(pitches(1, hit) == root && pitches(2, hit) == root);
+    seed::Hotkeys keys;
+    seed::Session before, after;
+    before.packKeys(keys);
+    assert(before.save(player));
+
+    assert(player.submit("pad1 voicing first") == Reply::Updated);
+    assert((pitches(1, hit) == Chord{64, 67, 72}));
+    assert(pitches(2, hit) == root);
+    assert(player.submit("pad1 voicing second") == Reply::Updated);
+    assert((pitches(1, hit) == Chord{67, 72, 76}));
+    assert(player.submit("pad1 voicing open") == Reply::Updated);
+    assert((pitches(1, hit) == Chord{60, 67, 76}));
+    assert(player.submit("pad1 voicing lower") == Reply::LayerArguments);
+    assert(player.submit("bass1 voicing first") == Reply::LayerArguments);
+    assert((pitches(1, hit) == Chord{60, 67, 76}));
+
+    after.packKeys(keys);
+    assert(after.save(player));
+    assert(before.size == after.size);
+    for (unsigned i = 0; i < before.size; ++i) assert(before.bytes[i] == after.bytes[i]);
+    const auto overrideNote = "hit 1 " + std::to_string(hit + 1) + " note 71";
+    assert(player.submit(overrideNote.c_str()) == Reply::Updated);
+    assert((pitches(1, hit) == Chord{71, 128, 128}));
+    assert(after.load(player));
+    assert(pitches(1, hit) == root);
+    assert(player.submit("chords cm") == Reply::Updated);
+    assert(player.submit("pad1 voicing open") == Reply::Updated);
+    assert((pitches(1, hit) == Chord{60, 67, 75}));
+    assert(player.submit("pad1 voicing root") == Reply::Updated);
+    assert((pitches(1, hit) == Chord{60, 63, 67}));
+    assert(player.submit("pad1 voicing first") == Reply::Updated);
+    assert(player.submit("pad1 del") == Reply::Updated);
+    assert(player.submit("pad1 sine house1") == Reply::Updated);
+    assert((pitches(1, hit) == Chord{60, 63, 67}));
+
+    char command[seed::lineCapacity] = "pad1 voi";
+    assert(seed::completeCommand(command) && std::string(command) == "pad1 voicing ");
+    char value[seed::lineCapacity] = "pad1 voicing fi";
+    assert(seed::completeCommand(value) && std::string(value) == "pad1 voicing first ");
 }
 
 void pitchedEngines() {
@@ -832,6 +890,199 @@ void studioSessions() {
     assert(engine.submit("drone1 load 2") == Reply::DroneStarted);
 }
 
+void liveEditsWithPendingArrangement() {
+    Terminal live(rate);
+    assert(live.submit("preset acid") == Reply::PresetStarted);
+    for (unsigned bpm = 141; bpm <= 148; ++bpm) {
+        const auto command = std::string("tempo ") + std::to_string(bpm);
+        assert(live.submit(command.c_str()) == Reply::QueuedBar);
+    }
+    assert(live.submit("kick1 level 23") == Reply::Updated);
+    assert(live.submit("kick1 mute") == Reply::Updated);
+    assert(live.submit("bass1 cutoff 19") == Reply::Updated);
+    assert(live.mixerStatus().channels[0].level == 23);
+    assert(live.mixerStatus().channels[0].performanceTarget == 0);
+    assert(live.controls(4).cutoff == 19);
+    assert(live.status().queued && live.status().bpm == 136);
+    assert(live.submit("tempo 151") == Reply::QueueFull);
+    assert(live.submit("kick1 level 45; tempo 151") == Reply::QueueFull);
+    assert(live.mixerStatus().channels[0].level == 23);
+    seed::Hotkeys keys;
+    assert(std::string(keys.configure("bind fn 4 kick1 level up 5")) == "Hotkey saved");
+    const auto fader = keys.match(seed::Hotkeys::Function | seed::Hotkeys::Control, '4');
+    assert(fader.execute && fader.command);
+    assert(live.submit(fader.command) == Reply::Updated);
+    assert(live.mixerStatus().channels[0].level == 28);
+    assert(live.submit("kick1 level down 40") == Reply::Updated);
+    assert(live.mixerStatus().channels[0].level == 0);
+    assert(live.submit("kick1 level up 101") == Reply::LayerArguments);
+    assert(live.submit("kick1 level down 0") == Reply::LayerArguments);
+    assert(live.submit("kick1 send 90") == Reply::Updated);
+    assert(live.submit("kick1 send up 15") == Reply::Updated);
+    assert(live.mixerStatus().channels[0].send == 100);
+    assert(live.submit("bass1 cutoff down 5") == Reply::Updated);
+    assert(live.controls(4).cutoff == 14 && live.status().queued);
+    assert(live.submit("kick1 level 45") == Reply::Updated);
+    assert(render(live, 3 * rate) > 0.01f);
+    assert(!live.status().queued && live.status().bpm == 148);
+
+    Terminal edited(rate), reference(rate);
+    for (auto* engine : {&edited, &reference}) {
+        assert(engine->submit("groove1 set techno rolling seed 42; percussion1 808 groove1") == Reply::Started);
+        assert(engine->mixerStatus().channels[0].cycle == 12);
+        assert(engine->submit("percussion1 808 house1") == Reply::QueuedBar);
+    }
+    assert(edited.submit("percussion1 step 15") == Reply::QueuedBar);
+    assert(edited.mixerStatus().channels[0].cycle == 12);
+    render(edited, 3 * rate);
+    render(reference, 3 * rate);
+    const auto changed = edited.mixerStatus().channels[0];
+    const auto normal = reference.mixerStatus().channels[0];
+    assert(changed.cycle == 16 && !edited.status().queued);
+    assert(changed.stepsLow == (normal.stepsLow ^ (1u << 14)));
+    std::puts("Live edits: full structural queue leaves mixer responsive; step edits follow a pending pattern.");
+}
+
+void liveStepsWithPendingBeat() {
+    Terminal effects(rate);
+    assert(effects.submit("kick(steps=(1,3))") == Reply::Started);
+    for (unsigned i = 0; i < 8; ++i)
+        assert(effects.submit("kick.cutoff(10-40,1s)") == Reply::Queued);
+    const auto original = effects.mixerStatus().channels[0].stepsLow;
+    const auto applied = effects.submit("kick1 step 2");
+    if (applied != Reply::Updated) std::fprintf(stderr, "Step with eight queued sweeps: %s\n", seed::message(applied));
+    assert(applied == Reply::Updated);
+    assert(effects.mixerStatus().channels[0].stepsLow == (original ^ 2));
+    assert(effects.submit("kick1 step 17") == Reply::LayerArguments);
+    assert(effects.submit("kick1 step 3; kick.cutoff(20-50,1s)") == Reply::QueueFull);
+    render(effects, rate);
+    assert(!effects.status().queued && effects.mixerStatus().channels[0].stepsLow == (original ^ 2));
+
+    Terminal edited(rate), reference(rate);
+    for (auto* t : {&edited, &reference}) {
+        assert(t->submit("kick(steps=(1,3))") == Reply::Started);
+        assert(t->submit("kick(techno,140,sub)") == Reply::Queued);
+    }
+    const auto deferred = edited.submit("kick1 step 2");
+    if (deferred != Reply::Queued) std::fprintf(stderr, "Step with a queued legacy pattern: %s\n", seed::message(deferred));
+    assert(deferred == Reply::Queued);
+    assert(edited.mixerStatus().channels[0].stepsLow == original);
+    render(edited, rate);
+    render(reference, rate);
+    assert((edited.mixerStatus().channels[0].stepsLow ^ reference.mixerStatus().channels[0].stepsLow) == 2);
+    assert(!edited.status().queued && edited.status().bpm == 140);
+    std::puts("Live steps: effect-only queues do not block edits; legacy pattern changes keep them on the incoming beat.");
+}
+
+void oneLiveUndo() {
+    Terminal actual(rate), reference(rate);
+    for (auto* t : {&actual, &reference}) {
+        assert(t->submit("preset acid") == Reply::PresetStarted);
+        assert(t->submit("tempo 140") == Reply::QueuedBar);
+    }
+    assert(actual.submit("undo") == Reply::NoLiveEdit);
+    assert(actual.submit("kick1 level down 19") == Reply::Updated);
+    assert(actual.mixerStatus().channels[0].level == 81);
+    assert(actual.submit("mix") == Reply::Tracks);
+    assert(actual.submit("undo nonsense") == Reply::Syntax);
+    assert(actual.submit("undo") == Reply::LiveEditUndone);
+    assert(actual.mixerStatus().channels[0].level == 100);
+    assert(actual.submit("undo") == Reply::NoLiveEdit);
+    assert(actual.submit("bass1 send up 20") == Reply::Updated);
+    assert(actual.submit("undo") == Reply::LiveEditUndone);
+    assert(actual.mixerStatus().channels[3].send == 18);
+    const auto cutoff = actual.controls(4).cutoff;
+    assert(actual.submit("bass1 cutoff down 11") == Reply::Updated);
+    assert(actual.submit("undo") == Reply::LiveEditUndone);
+    assert(actual.controls(4).cutoff == cutoff);
+    for (unsigned i = 0; i < 3 * rate; ++i) assert(actual.sample() == reference.sample());
+    assert(actual.status().bpm == 140 && !actual.status().queued);
+
+    assert(actual.submit("kick1 level 65") == Reply::Updated);
+    assert(actual.submit("tempo 145") == Reply::QueuedBar);
+    render(actual, 3 * rate);
+    assert(actual.submit("undo") == Reply::NoLiveEdit);
+    assert(actual.mixerStatus().channels[0].level == 65);
+
+    Terminal linked(rate);
+    assert(linked.submit("groove1 set techno rolling seed 42; percussion1 808 groove1") == Reply::Started);
+    const auto original = linked.mixerStatus().channels[0];
+    assert(linked.submit("percussion1 step 5") == Reply::Updated);
+    assert(linked.mixerStatus().channels[0].stepsLow == (original.stepsLow ^ 16));
+    assert(linked.submit("percussion1 step 64") == Reply::LayerArguments);
+    assert(linked.submit("undo") == Reply::LiveEditUndone);
+    const auto restored = linked.mixerStatus().channels[0];
+    assert(restored.stepsLow == original.stepsLow && restored.pattern == original.pattern);
+    assert(linked.submit("percussion1 step 6") == Reply::Updated);
+    assert(linked.submit("stop") == Reply::Stopped);
+    assert(linked.submit("undo") == Reply::NoLiveEdit);
+    assert(linked.submit("preset acid") == Reply::PresetStarted);
+    assert(linked.submit("kick1 level 55") == Reply::Updated);
+    assert(linked.submit("preset empty") == Reply::SessionReset);
+    assert(linked.submit("undo") == Reply::NoLiveEdit);
+
+    char complete[seed::lineCapacity] = "und";
+    assert(seed::completeCommand(complete) && std::string(complete) == "undo ");
+    seed::Hotkeys keys;
+    assert(std::string(keys.configure("bind fn 6 undo")) == "Hotkey saved");
+    const auto bound = keys.match(seed::Hotkeys::Function | seed::Hotkeys::Control, '6');
+    assert(bound.execute && bound.command && std::string(bound.command) == "undo");
+    std::puts("Undo: live mixer settings and linked rhythm restored without rewinding, including hotkey and queue barriers.");
+}
+
+void rejectedSessionKeepsLiveGroove() {
+    Terminal candidate(rate), untouched(rate), saved(rate);
+    seed::Session good;
+    seed::Hotkeys keys;
+    assert(saved.submit("preset acid") == Reply::PresetStarted);
+    assert(saved.submit("lock 4 3 cutoff 24") == Reply::Updated);
+    good.packKeys(keys);
+    assert(good.save(saved));
+
+    auto badChecksum = good;
+    badChecksum.bytes[badChecksum.size - 1] ^= 1;
+    auto truncated = good;
+    --truncated.size;
+    auto invalidLock = good;
+    // The sole v2 lock's cutoff value immediately precedes the checksum.
+    const unsigned end = invalidLock.size - 4;
+    assert(invalidLock.bytes[end - 1] == 24);
+    invalidLock.bytes[end - 1] = 255;
+    // Require validation to reject the semantic error even with a valid checksum.
+    uint32_t hash = 2166136261u;
+    for (unsigned i = 0; i < end; ++i) hash = (hash ^ invalidLock.bytes[i]) * 16777619u;
+    for (unsigned i = 0; i < 4; ++i) invalidLock.bytes[end + i] = hash >> (i * 8);
+
+    for (auto* engine : {&candidate, &untouched}) {
+        assert(engine->submit("preset acid") == Reply::PresetStarted);
+        assert(engine->submit("chords am f c g") == Reply::QueuedBar);
+    }
+    auto compare = [&](unsigned frames) {
+        float peak = 0;
+        for (unsigned i = 0; i < frames; ++i) {
+            const auto sample = candidate.sample();
+            assert(sample == untouched.sample());
+            if (std::abs(sample) > peak) peak = std::abs(sample);
+        }
+        assert(peak > 0.01f);
+    };
+    compare(512);
+    for (auto* damaged : {&badChecksum, &truncated, &invalidLock}) {
+        assert(!damaged->load(candidate));
+        assert(candidate.status().running && candidate.status().queued);
+    }
+    compare(3 * rate);  // Cross the bar boundary, including queued chord changes.
+    assert(!candidate.status().queued && candidate.status().chordCount == 4);
+    assert(candidate.status().bar == untouched.status().bar);
+
+    assert(good.load(candidate) && good.load(untouched));
+    assert(!candidate.status().running && render(candidate, 256) == 0);
+    assert(candidate.submit("play") == Reply::Resumed);
+    assert(untouched.submit("play") == Reply::Resumed);
+    compare(rate);
+    std::puts("Session recovery: three rejected loads left live PCM and queued chords unchanged; valid load resumed.");
+}
+
 void performanceStudio() {
     Terminal drums(rate);
     assert(drums.submit("tempo 120; kick1 909 house2") == Reply::Started);
@@ -928,6 +1179,8 @@ void completion() {
         assert(seed::completeCommand(line) == !expected.empty());
         assert(line == (expected.empty() ? input : expected));
     };
+    check("bass1 cutoff d", "bass1 cutoff down ");
+    check("kick1 mute; bass1 send u", "kick1 mute; bass1 send up ");
     check("aud", "audio ");
     check("audio re", "audio reset ");
     check("help aud", "help audio ");
@@ -996,6 +1249,87 @@ void audioStats() {
     assert(slow.blocks == 3 && slow.emptyBlocks == 2 && slow.lateBlocks == 2);
 }
 
+void liveGestureLoop() {
+    // 9600 Hz at 240 BPM makes each sixteenth exactly 600 sample frames.
+    constexpr unsigned samplesPerStep = 600, bar = 16 * samplesPerStep;
+    Terminal t(9600);
+    auto level = [&]() { return t.mixerStatus().channels[0].level; };
+    auto send = [&]() { return t.mixerStatus().channels[0].send; };
+    auto cutoff = [&]() { return t.controls(1).cutoff; };
+    assert(t.submit("gesture bass1 rec 1") == Reply::TrackRequired);
+    assert(t.submit("tempo 240; bass1 303 house1; kick1 808 house1") == Reply::Started);
+    assert(t.submit("bass1 level 45") == Reply::Updated);
+    assert(t.submit("bass1 send 15") == Reply::Updated);
+    assert(t.submit("bass1 cutoff 55") == Reply::Updated);
+    assert(t.submit("gesture bass1 rec 0") == Reply::GestureArguments);
+    assert(t.submit("gesture bass1 rec 5") == Reply::GestureArguments);
+    assert(t.submit("gesture bass1rec 1") == Reply::GestureArguments);
+    assert(t.submit("gesture bass1 rec 1") == Reply::GestureArmed);
+    assert(t.submit("gesture bass1 clear play") == Reply::GestureArguments);
+    assert(t.submit("gesture bass1") == Reply::GestureArmed);
+    render(t, bar + 1);
+    assert(t.submit("gesture bass1") == Reply::GestureRecording);
+    render(t, 2 * samplesPerStep);
+    for (unsigned i = 0; i < 8; ++i) assert(t.submit("tempo 240") == Reply::QueuedBar);
+    assert(t.submit("bass1 level up 10") == Reply::Updated);
+    assert(t.submit("bass1 level 70") == Reply::Updated);
+    assert(t.submit("bass1 level 77") == Reply::Updated);
+    assert(t.submit("undo") == Reply::LiveEditUndone);
+    assert(t.submit("bass1 cutoff down 20") == Reply::Updated);
+    assert(t.submit("bass1 send up 20") == Reply::Updated);
+    assert(level() == 70 && cutoff() == 35 && send() == 35);
+    assert(t.submit("pause") == Reply::Paused);
+    assert(render(t, bar) == 0);
+    assert(t.submit("bass1 level 90") == Reply::Updated);
+    assert(t.submit("play") == Reply::Resumed);
+    render(t, bar - 2 * samplesPerStep);
+    assert(t.submit("gesture bass1") == Reply::GestureReady);
+    assert(level() == 90);
+    assert(t.submit("gesture bass1 play") == Reply::GestureQueued);
+    render(t, bar);
+    assert(t.submit("gesture bass1") == Reply::GesturePlaying);
+    assert(level() == 45 && cutoff() == 55 && send() == 15);
+    render(t, 2 * samplesPerStep - 1);
+    assert(level() == 45 && cutoff() == 55 && send() == 15);
+    render(t, 1);
+    assert(level() == 70 && cutoff() == 35 && send() == 35);
+    assert(t.submit("bass1 cutoff 80") == Reply::Updated);
+    assert(t.submit("tempo 120") == Reply::QueuedBar);
+    render(t, bar - 2 * samplesPerStep);
+    assert(t.status().bpm == 120 && level() == 45 && cutoff() == 80 && send() == 15);
+    render(t, 4 * samplesPerStep - 1);
+    assert(level() == 45 && cutoff() == 80 && send() == 15);
+    render(t, 1);
+    assert(level() == 70 && cutoff() == 80 && send() == 35);
+    assert(t.submit("gesture bass1 play") == Reply::GestureQueued);
+    render(t, 2 * (bar - 2 * samplesPerStep));
+    assert(level() == 45 && cutoff() == 55 && send() == 15);
+    assert(t.submit("gesture bass1 off") == Reply::GestureReady);
+    render(t, 4 * samplesPerStep);
+    assert(level() == 45 && cutoff() == 55 && send() == 15);
+
+    seed::Session slot;
+    seed::Hotkeys keys;
+    slot.packKeys(keys);
+    assert(slot.save(t));
+    auto invalid = slot;
+    invalid.bytes[invalid.size - 1] ^= 1;
+    assert(!invalid.load(t) && t.submit("gesture bass1") == Reply::GestureReady);
+    assert(slot.load(t) && t.submit("gesture bass1") == Reply::GestureEmpty);
+    assert(t.submit("play") == Reply::Resumed);
+    assert(t.submit("gesture bass1 rec 1") == Reply::GestureArmed);
+    render(t, 2 * bar + 1);
+    assert(t.submit("bass1 send 36") == Reply::Updated);
+    render(t, 2 * bar);
+    assert(t.submit("gesture bass1") == Reply::GestureReady);
+    assert(t.submit("bass1 del") == Reply::Queued);
+    render(t, 2 * bar);
+    assert(t.submit("bass1 303 house1") == Reply::QueuedBar);
+    render(t, 2 * bar);
+    assert(t.submit("gesture bass1") == Reply::GestureEmpty);
+    std::puts("Gestures: capture, quantized loop, tempo, pause, override, recall and delete passed.");
+}
+
 int main() {
     parser();
     startupPrompt();
@@ -1003,6 +1337,7 @@ int main() {
     automation();
     instruments();
     pitchedEngines();
+    padVoicings();
     numberedDroneScenes();
     sessionTransport();
     independentTracks();
@@ -1011,6 +1346,11 @@ int main() {
     numberedGrooves();
     fullLoadSession();
     studioSessions();
+    rejectedSessionKeepsLiveGroove();
+    liveEditsWithPendingArrangement();
+    liveStepsWithPendingBeat();
+    oneLiveUndo();
+    liveGestureLoop();
     audibleControls();
     performanceStudio();
     liveEdits();
