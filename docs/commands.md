@@ -131,7 +131,7 @@ Lead plays melody and pad plays chords. Try `lead1 pulse techno4` for a rounded 
 
 `scene kick1 genre A1 ch1` copies only the gate steps and cycle from channel 1 of factory scene `genre A1` into the existing Kick 1. Use `genre`, `study` or `cross`; the source channel must contain the same instrument role. The destination keeps its sound, notes, step edits, locks and mixer settings. Session tempo, harmony and other tracks are not recalled. The destination detaches from its kit or generated groove.
 
-During playback, the pattern starts at the next session bar. A paused session keeps the request queued for its next bar after Play; stopping commits pending settings without starting playback. Whole-scene chains do not accept this command. Scene rhythm borrowing does not read or change saved user slots.
+During playback, the pattern starts at the next session bar. A paused session keeps the request queued for its next bar after Play; stopping commits pending settings without starting playback. Whole-scene chains do not accept this command. Scene rhythm borrowing does not read or change saved user slots. On Cardputer ADV, type `help scene` for an example. Tab completes the command, track or bank when the prefix is unique; enter the scene address and source channel yourself. This command is not exposed by the browser simulator.
 
 ## Numbered grooves
 

@@ -471,7 +471,7 @@ bool completeCommand(char (&line)[lineCapacity]) {
             "bind", "binds", "tempo", "clear", "undo", "analyze", "grooves", "chords", "preset", "save", "load",
             "bus", "patch", "hit", "lock",
 #ifndef __wasm__
-            audioCommand, "chain", "genre", "study", "cross", "bank", "orbit", "timeline", "sample", "rhythm", "map", "answer",
+            audioCommand, "scene", "chain", "genre", "study", "cross", "bank", "orbit", "timeline", "sample", "rhythm", "map", "answer",
 #endif
         };
         for (const char* command : commands) offer(command);
@@ -545,6 +545,24 @@ bool completeCommand(char (&line)[lineCapacity]) {
 #ifndef __wasm__
     } else if (fields == 1 && target.word("chain")) {
         offer("genre"); offer("study"); offer("cross");
+    } else if (target.word("scene")) {
+        if (fields == 1) {
+            for (const char* name : instrumentNames) {
+                char candidate[20]{};
+                unsigned i = 0;
+                for (; name[i]; ++i) candidate[i] = name[i];
+                candidate[i] = prefix > i && line[start + i] >= '1' && line[start + i] <= '8'
+                    ? line[start + i] : '1';
+                offer(candidate);
+            }
+        } else if (fields == 2) {
+            offer("genre"); offer("study"); offer("cross");
+        } else if (fields == 4) {
+            for (char number = '1'; number <= '8'; ++number) {
+                const char channelName[] = {'c', 'h', number, 0};
+                offer(channelName);
+            }
+        }
     } else if (fields == 1 && target.word("sample")) {
         offer("capture"); offer("builtin");
 #endif
@@ -1986,7 +2004,7 @@ Reply Terminal::startPreset(unsigned id) {
 
 Reply Terminal::borrowRhythm(const char* track, const SceneRhythm& rhythm) {
     if (!rhythm.instrument || !rhythm.cycle || rhythm.cycle > 64 ||
-        (rhythm.cycle < 64 && (rhythm.steps >> rhythm.cycle))) return Reply::LayerArguments;
+        (rhythm.cycle < 64 && (rhythm.steps() >> rhythm.cycle))) return Reply::LayerArguments;
     return submitLine(track, &rhythm);
 }
 
@@ -2101,7 +2119,7 @@ Reply Terminal::submitLine(const char* line, const SceneRhythm* rhythm) {
             if (rhythm) {
                 if (!numbered.end() || rhythm->instrument != action.layer + 1u) return Reply::LayerArguments;
                 action.trackOp = TrackOp::BorrowRhythm;
-                action.track.steps = rhythm->steps;
+                action.track.steps = rhythm->steps();
                 action.track.cycle = rhythm->cycle;
             } else if (!parseNumbered(numbered, action)) return Reply::LayerArguments;
             input = numbered;

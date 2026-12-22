@@ -74,7 +74,12 @@ struct ChannelStatus {
     unsigned trackId, transport;
 };
 
-struct SceneRhythm { uint64_t steps; uint8_t instrument, cycle; };
+struct SceneRhythm {
+    uint32_t low, high;
+    uint8_t instrument, cycle;
+    constexpr uint64_t steps() const { return uint64_t(low) | (uint64_t(high) << 32); }
+};
+static_assert(sizeof(SceneRhythm) == 12);
 
 struct Controls {
     unsigned tune = 50, attack = 0, decay = 50, tone = 50, resonance = 45, accent = 35, slide = 0, solo = 0;

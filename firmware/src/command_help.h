@@ -22,6 +22,7 @@ inline constexpr HelpCard cards[] = {
     {Play, "study D8", "Load one of 32 listening exercises. Save first."},
     {Play, "cross B4", "Load one of 12 crossover variations. Save first."},
     {Play, "chain study A7 A8", "Replace the mix and play in order. Omit the addresses for a full bank."},
+    {Play, "scene kick1 genre A1 ch1", "Copy the rhythm into one existing track on the next bar."},
     {Play, "orbit", "Watch patterns as rings. 1-8 selects a channel. M mutes, F folds, P toggles motion."},
     {Play, "timeline", "Watch upcoming steps. O opens Orbit, L opens Library, Q returns."},
 #endif

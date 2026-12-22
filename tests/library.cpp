@@ -267,6 +267,13 @@ void commands() {
 }
 }
 void layerScene() {
+    char sceneRoot[lineCapacity] = "sce";
+    char sceneTrack[lineCapacity] = "scene kick";
+    char sceneBank[lineCapacity] = "scene kick1 ge";
+    assert(completeCommand(sceneRoot) && !std::strcmp(sceneRoot, "scene "));
+    assert(completeCommand(sceneTrack) && !std::strcmp(sceneTrack, "scene kick1 "));
+    assert(completeCommand(sceneBank) && !std::strcmp(sceneBank, "scene kick1 genre "));
+    assert(lookupHelp("help scene") != noHelp);
     Terminal engine(rate), source(rate);
     Player current, reference;
     assert(reference.submit(source, "cross A4") == Reply::PresetStarted);

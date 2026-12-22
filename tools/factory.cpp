@@ -479,8 +479,8 @@ void emit(std::ostream& file, const Pair (&pairs)[N], void (*build)(Mix&,unsigne
             file << "\", {";
             const auto mixer = mix.engine.mixerStatus();
             for (const auto& channel : mixer.channels) {
-                const auto mask = uint64_t(channel.stepsLow) | (uint64_t(channel.stepsHigh) << 32);
-                file << "{" << mask << "ULL," << channel.instrument << "," << channel.cycle << "},";
+                file << "{" << channel.stepsLow << "U," << channel.stepsHigh << "U,"
+                     << channel.instrument << "," << channel.cycle << "},";
             }
             file << "}},\n";
         }
