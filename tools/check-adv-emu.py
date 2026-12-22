@@ -24,6 +24,7 @@ def main():
     parser.add_argument("--screenshots", type=Path, help="Save native LCD frames in PPM format")
     parser.add_argument("--console", choices=("both", "uart0", "usb-serial-jtag"), default="both",
                         help="Run just one console path, or both (default: both)")
+    parser.add_argument("--walkthrough", action="store_true", help="Also test the RC5 native Tab demo")
     args = parser.parse_args()
     if args.screenshots:
         args.screenshots.mkdir(parents=True, exist_ok=True)
@@ -82,6 +83,49 @@ def main():
     def has_audio(state):
         return any(any(abs(sample - 128) > 8 for sample in bytes.fromhex(block))
                    for block in state["audio"])
+
+    if args.walkthrough:
+        tutorial = Session(str(qemu.resolve()), profile, "usb-serial-jtag", True)
+        try:
+            tutorial.start(full_flash, "flash")
+            wait_for(lambda: tutorial.state()["bridgeDetected"], "No walkthrough bridge")
+            wait_for(lambda: startup_screen(tutorial), "Missing walkthrough welcome panel")
+
+            def tap(key):
+                tutorial.monitor(lambda d: qmp.command(d, "send-key",
+                                 keys=[{"type": "qcode", "data": key}], **{"hold-time": 90}))
+                time.sleep(0.16)
+
+            def hint():
+                pixels = tutorial.monitor(lcd)
+                stride = 240 * 3
+                return pixels[59 * stride:67 * stride]
+
+            tap("tab")
+            wait_for(lambda: has_audio(tutorial.state(0)), "Tab did not start Acid Bloom")
+            wait_for(lambda: not editor_has_text(tutorial.monitor(lcd)), "Demo did not clear the prompt")
+            wait_for(lambda: row_has_text(tutorial.monitor(lcd), 59, 120, 220), "Missing tutorial hint")
+            if args.screenshots:
+                (args.screenshots / "walkthrough-first.ppm").write_bytes(b"P6\n240 135\n255\n" + tutorial.monitor(lcd))
+            for lesson in ("mix", "undo", "rhythm"):
+                before = hint()
+                tap("tab")
+                wait_for(lambda: editor_has_text(tutorial.monitor(lcd)), f"Tab did not copy {lesson}")
+                tap("ret")
+                wait_for(lambda: not editor_has_text(tutorial.monitor(lcd)) and hint() != before,
+                         f"{lesson} did not confirm and advance")
+            finished = hint()
+            cursor = tutorial.state()["audioCursor"]
+            tap("backspace")
+            wait_for(lambda: hint() != finished and has_audio(tutorial.state(cursor)), "Leaving tutorial stopped the mix")
+            state = tutorial.state()
+            assert state["romBoots"] == 1 and state["guestAssertions"] == 0
+            print("walkthrough: native Tab demo, copy/Enter lessons and exit verified without stopping playback")
+        except Exception:
+            print(tutorial.state()["serial"], file=sys.stderr)
+            raise
+        finally:
+            tutorial.stop()
 
     for transport in ("usb-serial-jtag", "uart0"):
         if args.console != "both" and args.console != transport:
