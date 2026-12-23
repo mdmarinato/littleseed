@@ -2,6 +2,13 @@
 
 [Install and verify](docs/install.md) · [Roadmap](docs/roadmap.md)
 
+## 0.8.7
+
+- The ADV-emu smoke command now rejects walkthrough and LCD capture options in UART0-only mode instead of starting the native USB Serial/JTAG path or silently producing no frames.
+- Host audio regression tests accumulate PCM error energy in double precision. This changes the test measurement, not the audio engine.
+- Documented the existing 0.8.6 M5Burner listing and distinguished the full flash image from the M5Launcher OTA application.
+- The ADV audio diagnostics display 0.8.7. No changes to sound, controls, session formats or flash layout.
+
 ## 0.8.6
 
 - Studio’s firmware button now downloads the latest stable application. The offline 0.8.5 simulator linked to 0.7.2. For a specific version use that release’s application and matching checksum manifest.
