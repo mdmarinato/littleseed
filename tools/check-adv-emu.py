@@ -21,11 +21,15 @@ def main():
     parser.add_argument("--qemu", type=Path, help="Override the QEMU executable")
     parser.add_argument("--build-dir", type=Path, default=Path(__file__).resolve().parents[1] / "build",
                         help="Directory containing littleseed.bin and flash-profile/ (default: build/)")
-    parser.add_argument("--screenshots", type=Path, help="Save native LCD frames in PPM format")
+    parser.add_argument("--screenshots", type=Path, help="Save native USB Serial/JTAG LCD frames in PPM format")
     parser.add_argument("--console", choices=("both", "uart0", "usb-serial-jtag"), default="both",
                         help="Run just one console path, or both (default: both)")
-    parser.add_argument("--walkthrough", action="store_true", help="Also test the RC5 native Tab demo")
+    parser.add_argument("--walkthrough", action="store_true", help="Also test the native USB Serial/JTAG Tab walkthrough")
     args = parser.parse_args()
+    if args.console == "uart0":
+        for option, value in (("--walkthrough", args.walkthrough), ("--screenshots", args.screenshots)):
+            if value:
+                parser.error(f"{option} requires --console both or --console usb-serial-jtag")
     if args.screenshots:
         args.screenshots.mkdir(parents=True, exist_ok=True)
     root = args.adv_emu.resolve()

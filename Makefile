@@ -17,6 +17,7 @@ setup:
 	npm --prefix simulator ci
 
 check-sources:
+	$(PYTHON) tests/adv-emu-cli.py
 	$(PYTHON) .github/check-references.py
 	$(PYTHON) tools/generate-references.py --check
 	$(PYTHON) tools/generate-patterns.py --check

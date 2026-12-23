@@ -82,16 +82,16 @@ python3 -m server.run --qemu ./qemu-cardputer-linux-x86-64/bin/qemu-system-xtens
 
 For a release download, extract `flash-profile.zip` and pass the extracted `flash-profile/` directory to `--profile`. Open the runner at `http://127.0.0.1:3003/` and load `littleseed.bin` as **Application**. Press **Enter** using the virtual **ok** key, then submit `kick1 808 techno4; kick2 sub techno4` under **Serial command**. Try `kick2 pause` and `kick2 play`, then press **G0** to stop. USB Serial/JTAG carries commands and 22.05 kHz mono PCM. For stock QEMU, launch without `--cardputer` and use `--console uart0`. [Archived Windows walkthrough](https://github.com/mdmarinato/littleseed/blob/v0.0.3-beta/PROJECT.md#windows-setup-for-adv-emu)
 
-From the littleseed checkout, test the firmware over both USB Serial/JTAG and UART0. The check boots the application, starts two kicks, checks the prompt and PCM, pauses and resumes playback, adds a drone, and stops the mix. The USB Serial/JTAG test also writes two tracks to emulated NVS, clears the mix, reloads it and checks both the display and PCM. Both paths also launch Acid Bloom, apply a step lock, confirm PCM and check for unexpected resets and guest assertions. The check also plays a granular study, edits the position map and launches a crossover chain on both paths. The USB test verifies the ORBIT, Timeline and library views, opens the mixer, closes it with Backspace and pauses with Fn+Space. It also returns from the current pair, selects a help category, copies an example with Tab and mutes the second drone in the detailed mixer. Add `--screenshots build/lcd` to retain the native panel frames. Use `--qemu /path/to/qemu-system-xtensa` if the patched binary is outside the runner directory.
+From the littleseed checkout, test the firmware over both USB Serial/JTAG and UART0. The check boots the application, starts two kicks, checks the prompt and PCM, pauses and resumes playback, adds a drone, and stops the mix. The USB Serial/JTAG test also writes two tracks to emulated NVS, clears the mix, reloads it and checks both the display and PCM. Both paths also launch Acid Bloom, apply a step lock, confirm PCM and check for unexpected resets and guest assertions. The check also plays a granular study, edits the position map and launches a crossover chain on both paths. The USB test verifies the ORBIT, Timeline and library views, opens the mixer, closes it with Backspace and pauses with Fn+Space. It also returns from the current pair, selects a help category, copies an example with Tab and mutes the second drone in the detailed mixer. Add `--screenshots build/lcd` to retain the native panel frames or `--walkthrough` to test the Tab tutorial. Both options require the USB Serial/JTAG path and cannot be combined with `--console uart0`. Use `--qemu /path/to/qemu-system-xtensa` if the patched binary is outside the runner directory.
 
 ```sh
-python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.6
+python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.7
 ```
 
 To check a [verified release](install.md#verify-the-files) separately, place `littleseed.bin` and its extracted `flash-profile/` in the same directory. Pass that directory with `--build-dir` to keep the local build intact.
 
 ```sh
-python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.6 --build-dir /path/to/release
+python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.7 --build-dir /path/to/release
 ```
 
 To use the public ADV-emu interface, add `--allow-pages` to the local runner command above. In the hosted interface, select **ESP32-S3 binary**, click **Connect to local ADV-emu**, and allow local network access if the browser asks. [Hosted ADV-emu](https://mdmarinato.github.io/adv-emu/)
