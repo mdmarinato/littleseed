@@ -1,8 +1,8 @@
-# Little Seed · 0.8.7 candidate checkpoint
+# Little Seed · 0.8.7 release checkpoint
 
 The patch version changes the on-device diagnostics label and includes improvements to test tooling and installation documentation. The audio engine and storage formats are unchanged. Follow the [device-validation checklist](docs/roadmap.md#device-validation) for physical speaker timing and flash persistence; external MIDI qualification is for Studio. GitHub releases, the M5Burner catalog and the hosted Studio are tracked separately. The M5Burner listing documented in [Install](docs/install.md#m5burner-and-launcher-catalog) is for 0.8.6.
 
-For packaging, use the successful CI run of the exact tagged commit with the [release workflow](.github/workflows/release.yml). Verify all four downloaded assets against the published manifest. Do not use an older firmware image or copy its hashes. Update stable links and hosted verification notes only after the new release is public and the assets have been checked.
+For packaging, use the successful CI run of the exact tagged commit with the [release workflow](.github/workflows/release.yml). Verify all four downloaded assets against the published manifest. Do not use an older firmware image or copy its hashes. The [0.8.7 package notes](downloads/v0.8.7/README.md) explain firmware and simulator verification. Update the hosted Studio evidence separately if the online bundle is replaced.
 
 # Little Seed · 0.8.6 release checkpoint
 
@@ -12,7 +12,7 @@ Use ADV-emu to check USB, UART0, cold boots and storage recovery. Physical speak
 
 ## Prompt de retomada
 
-> Retome o Little Seed pela `main` atual e compare com a tag `v0.8.6`. Confira a release e os hashes antes de mexer no código. Leia o checklist de bancada em `docs/roadmap.md`. Priorize falhas reproduzíveis, preserve os projetos salvos e teste cada correção. Rode `make check` e `make soak`, registre o commit e separe resultados de host, emulador e Cardputer ADV. Não marque áudio no alto-falante, MIDI físico ou persistência em SD como aprovados sem evidências da placa.
+> Retome o Little Seed pela `main` atual e compare com a tag `v0.8.7`. Confira a release e os hashes antes de mexer no código. Leia o checklist de bancada em `docs/roadmap.md`. Priorize falhas reproduzíveis, preserve os projetos salvos e teste cada correção. Rode `make check` e `make soak`, registre o commit e separe resultados de host, emulador e Cardputer ADV. Não marque áudio no alto-falante, MIDI físico ou persistência na flash interna como aprovados sem evidências da placa.
 
 The following entries are historical, including the previous scope and pre-release checksums.
 

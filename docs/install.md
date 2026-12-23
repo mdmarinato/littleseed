@@ -1,6 +1,6 @@
 # Install littleseed on M5Stack Cardputer ADV
 
-**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/littleseed.bin)** · Stable 0.8.6 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/SHA256SUMS.txt) · [M5Launcher OTA](#cardputer-adv) · [Release notes](../downloads/v0.8.6/README.md)
+**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.8.7/littleseed.bin)** · Stable 0.8.7 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.8.7/SHA256SUMS.txt) · [M5Launcher OTA](#cardputer-adv) · [Release notes](../downloads/v0.8.7/README.md)
 
 **Back up your projects before updating.** For M5Launcher OTA, download only the application `littleseed.bin` and its checksum. Use `simulator.html` in the browser; it is not a firmware image.
 
@@ -34,15 +34,15 @@ Firmware slots use local flash. Browser slots are local to the site. Sample capt
 
 ## Optional downloads
 
-The Studio firmware button follows the latest stable version. For exactly 0.8.6, use the direct firmware and checksum links at the top of this page.
+The Studio firmware button follows the latest stable version. For exactly 0.8.7, use the direct firmware and checksum links at the top of this page.
 
 | Download | Use |
 | --- | --- |
-| [simulator.html](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/simulator.html) | Offline Studio and virtual Cardputer |
-| [flash-profile.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/flash-profile.zip) | Bootloader and partition table for [ADV-emu](development.md#test-with-adv-emu); not an OTA file or a full-flash image |
-| [demos.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/demos.zip) | [Editable projects and audio examples](#demo-pack) |
+| [simulator.html](https://github.com/mdmarinato/littleseed/releases/download/v0.8.7/simulator.html) | Offline Studio and virtual Cardputer |
+| [flash-profile.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.8.7/flash-profile.zip) | Bootloader and partition table for [ADV-emu](development.md#test-with-adv-emu); not an OTA file or a full-flash image |
+| [demos.zip](https://github.com/mdmarinato/littleseed/releases/download/v0.8.7/demos.zip) | [Editable projects and audio examples](#demo-pack) |
 
-To verify the firmware and all three optional downloads, save [SHA256SUMS.txt](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/SHA256SUMS.txt) alongside the four files and run `sha256sum -c SHA256SUMS.txt`. Expect four `OK` results.
+To verify the firmware and all three optional downloads, save [SHA256SUMS.txt](https://github.com/mdmarinato/littleseed/releases/download/v0.8.7/SHA256SUMS.txt) alongside the four files and run `sha256sum -c SHA256SUMS.txt`. Expect four `OK` results.
 
 ## Browser
 
