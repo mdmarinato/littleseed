@@ -1,3 +1,9 @@
+# Little Seed · 0.8.7 candidate checkpoint
+
+The patch version changes the on-device diagnostics label and includes improvements to test tooling and installation documentation. The audio engine and storage formats are unchanged. Follow the [device-validation checklist](docs/roadmap.md#device-validation) for physical speaker timing and flash persistence; external MIDI qualification is for Studio. GitHub releases, the M5Burner catalog and the hosted Studio are tracked separately. The M5Burner listing documented in [Install](docs/install.md#m5burner-and-launcher-catalog) is for 0.8.6.
+
+For packaging, use the successful CI run of the exact tagged commit with the [release workflow](.github/workflows/release.yml). Verify all four downloaded assets against the published manifest. Do not use an older firmware image or copy its hashes. Update stable links and hosted verification notes only after the new release is public and the assets have been checked.
+
 # Little Seed · 0.8.6 release checkpoint
 
 [0.8.6](downloads/v0.8.6/README.md) fixes the Studio firmware link and changes only the ADV diagnostic version label on the board. [PR #34](https://github.com/mdmarinato/littleseed/pull/34) merged at `841bfc3`. [Main CI](https://github.com/mdmarinato/littleseed/actions/runs/50957745254) supplied the [release workflow](https://github.com/mdmarinato/littleseed/actions/runs/50958073287). All four assets passed [SHA-256 verification](downloads/v0.8.6/SHA256SUMS.txt). The [hosted simulator](docs/development.md#hosted-simulator) matched the release HTML.
