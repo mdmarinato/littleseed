@@ -1,6 +1,6 @@
 # littleseed documentation
 
-**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/littleseed.bin)** · Stable 0.8.6 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.8.6/SHA256SUMS.txt) · [Verify and install with M5Launcher](../docs/install.md)
+**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.8.7/littleseed.bin)** · Stable 0.8.7 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.8.7/SHA256SUMS.txt) · [Verify and install with M5Launcher](../docs/install.md)
 
 [Home](../README.md) · [Releases](https://github.com/mdmarinato/littleseed/releases) · [Changelog](../CHANGELOG.md) · [Roadmap](roadmap.md)
 
@@ -10,7 +10,7 @@
 | Play 104 scenes, sample a mix or arrange a chain | [Cardputer library](cardputer-library.md) · [Genre table and listening studies](rhythm-studies.md) |
 | Mix, design sounds and recall a session | [Mixer controls](commands.md#studio) · [Presets](commands.md#presets-and-sessions) · [Synth](commands.md#sound-design-and-chords) |
 | Sequence tracks and control drones | [Commands](commands.md) · [Legacy commands](legacy-commands.md) |
-| Build and test the firmware | [Development](development.md) · [0.8.6 checks](../downloads/v0.8.6/README.md#verification-and-limits) · [0.7.2 measurements](qualification.md) |
+| Build and test the firmware | [Development](development.md) · [0.8.7 checks](../downloads/v0.8.7/README.md#verification-and-limits) · [0.7.2 measurements](qualification.md) |
 | Investigate Cardputer playback interruptions | [Audio diagnostics](development.md#diagnose-audio-on-cardputer-adv) · [Full-load test](development.md#verify-audio-under-full-load-on-cardputer-adv) |
 | Check sources and audio calibration | [References and credits](references.md) · [Licenses](licenses.md) · [Measurements](references.md#sound-and-calibration) |
 | Submit changes or report a problem | [Contributing](../.github/CONTRIBUTING.md) · [Security](../.github/SECURITY.md) |

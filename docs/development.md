@@ -73,7 +73,7 @@ The application is `build/littleseed.bin`. Use it for Launcher OTA. The matching
 
 ### Test with ADV-emu
 
-Follow the [ADV-emu 0.5.7 installation guide](https://github.com/mdmarinato/adv-emu/blob/v0.5.7/docs/install.md#start-the-local-runner) to extract the runner and patched QEMU on Debian 13 x86-64. Run the following command from the extracted runner directory. The [0.8.5 verification record](../downloads/v0.8.5/README.md#verification-and-limits) documents the earlier cold-start, USB/UART and NVS tests. The [0.8.6 release notes](../downloads/v0.8.6/README.md#verification-and-limits) document the current release assets and Studio checks separately.
+Follow the [ADV-emu 0.5.7 installation guide](https://github.com/mdmarinato/adv-emu/blob/v0.5.7/docs/install.md#start-the-local-runner) to extract the runner and patched QEMU on Debian 13 x86-64. Run the following command from the extracted runner directory. The [0.8.5 verification record](../downloads/v0.8.5/README.md#verification-and-limits) documents the earlier cold-start, USB/UART and NVS tests. The [0.8.7 release notes](../downloads/v0.8.7/README.md#verification-and-limits) cover the current GitHub package. The hosted Studio remains a separate deployment.
 
 ```sh
 python3 -m server.run --qemu ./qemu-cardputer-linux-x86-64/bin/qemu-system-xtensa \
