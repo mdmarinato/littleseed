@@ -26,7 +26,9 @@ Earlier firmware sometimes stuttered during multitrack playback. The [full-load 
 
 littleseed 0.8.7 for **Cardputer ADV only** is listed under `mdmarinato` in the public [M5Burner Cardputer ADV catalog](https://burner.m5stack.com/device/cardputer-adv). Search for **littleseed**. M5Launcher catalog import has not been confirmed; for M5Launcher, use the verified application OTA above.
 
-The submitted full flash image includes the bootloader and partition table. It is not the `littleseed.bin` OTA file. Back up your projects before flashing either one; a full flash installation can replace the Launcher and erase local data. The submitted image's SHA-256 is `18694b51d8f499fa1bd944933795664b2fc904081df5ff195a5aae1e99acc00d`.
+The submitted full flash image includes the bootloader and partition table. It is not the `littleseed.bin` OTA file. Back up your projects before flashing either one; a full flash installation can replace the Launcher and erase local data. The following SHA-256 identifies only the archived 0.8.6 submission. Never use it to verify 0.8.7.
+
+`18694b51d8f499fa1bd944933795664b2fc904081df5ff195a5aae1e99acc00d`.
 
 ## Session compatibility
 
