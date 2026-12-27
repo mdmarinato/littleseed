@@ -1,4 +1,4 @@
-# LittleSeed — Groovebox Firmware for M5Stack Cardputer ADV
+# littleseed
 
 **[Download firmware 0.8.7](https://github.com/mdmarinato/littleseed/releases/download/v0.8.7/littleseed.bin)** · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.8.7/SHA256SUMS.txt) · **[Install with M5Launcher](docs/install.md)** · [M5Burner full image](docs/install.md#m5burner-and-launcher-catalog)
 
