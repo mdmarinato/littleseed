@@ -26,6 +26,6 @@ Use hardware timings to decide whether synthesis and mixing need separate instru
 - **Set and song storage.** Studio already includes arrange, project import/export and local slots. The ADV RC has four slots for factory-scene chains; RC3 adds a read-only preview. Editable recordings and arbitrary mix references remain separate work.
 - **Stereo hardware.** Qualify actual routing and output using the board and an external audio device before promising stereo on the physical path. Do not infer it from Studio stereo exports.
 - **Sound and reference material.** Protect current PCM while comparing drum transients and acid filter response with recordings. Finish [rhythm transcriptions](references.md) only against supportable sources.
-- **Windows UART0.** RC3 adds a serial-only runner option tested in Linux. Run the [Windows ADV-emu procedure](https://github.com/mdmarinato/adv-emu/blob/v0.5.6/docs/install.md) on Windows; Linux serial coverage is not a substitute.
+- **Windows UART0.** Use [ADV-emu 0.5.7](https://github.com/mdmarinato/adv-emu/blob/v0.5.7/docs/install.md#start-the-local-runner) and run the [PowerShell check](development.md) with `--console uart0` on Windows. Only the Linux run has been verified.
 
 Before [LauncherHub submission](https://github.com/bmorcelli/Launcher/issues/485), publish the physical results, installation and recovery procedure and supported board revision.
