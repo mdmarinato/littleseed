@@ -2,6 +2,10 @@
 
 [Install and verify](docs/install.md) · [Roadmap](docs/roadmap.md)
 
+## Unreleased
+
+- Browser Studio gives piano keys and parameter controls more room on narrow screens. The piano roll exposes active notes to screen readers and long status messages wrap in the toolbar.
+
 ## 0.8.7
 
 - The ADV-emu smoke command now rejects walkthrough and LCD capture options in UART0-only mode instead of starting the native USB Serial/JTAG path or silently producing no frames.

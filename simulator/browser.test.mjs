@@ -197,8 +197,22 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   assert.equal(await byName('Bass resonance').inputValue(), '84');
   await page.click('#editor');
   const pianoKey = byName('G1 step 3');
+  await page.setViewportSize({ width: 360, height: 640 });
+  const keyBox = await pianoKey.boundingBox();
+  assert.ok(keyBox.width >= 36 && keyBox.height >= 36, JSON.stringify(keyBox));
+  assert.ok((await byName('Velocity').boundingBox()).height >= 36);
+  assert.ok(await page.locator('#notice').evaluate(node => {
+    const original = node.textContent;
+    node.textContent = 'Unable to load session ' + 'x'.repeat(80);
+    const fits = node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight;
+    node.textContent = original;
+    return fits;
+  }));
   await pianoKey.click();
   await page.waitForFunction(() => document.querySelector('#part-name').textContent.includes('G1'));
+  await pressed('G1 step 3', true);
+  await pressed('F1 step 3', false);
+  await page.setViewportSize({ width: 1366, height: 654 });
   await byName('Velocity').fill('76');
   await byName('Timing').fill('-12');
   await page.fill('#lock-value','29');
