@@ -2,8 +2,9 @@
 
 [Install and verify](docs/install.md) · [Roadmap](docs/roadmap.md)
 
-## Unreleased
+## 0.8.8
 
+- Update the ADV diagnostics label to 0.8.8. The audio engine, save format and flash layout are unchanged.
 - Browser Studio gives piano keys and parameter controls more room on narrow screens. The piano roll exposes active notes to screen readers and long status messages wrap in the toolbar.
 
 ## 0.8.7
