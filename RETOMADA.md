@@ -1,3 +1,7 @@
+# Little Seed · 0.8.8 release checkpoint
+
+[GitHub release](https://github.com/mdmarinato/littleseed/releases/tag/v0.8.8) built from commit 2723e825318974525730e343aa55b492da04fca7. [CI](https://github.com/mdmarinato/littleseed/actions/runs/52317633083) and [packaging](https://github.com/mdmarinato/littleseed/actions/runs/52318166681) passed. All four downloads matched the manifest. Physical ADV validation is pending. The external M5Burner listing is independent.
+
 # Little Seed · 0.8.7 release checkpoint
 
 The patch version changes the on-device diagnostics label and includes improvements to test tooling and installation documentation. The audio engine and storage formats are unchanged. Follow the [device-validation checklist](docs/roadmap.md#device-validation) for physical speaker timing and flash persistence; external MIDI qualification is for Studio. GitHub releases, the M5Burner catalog and the hosted Studio are tracked separately. The M5Burner listing documented in [Install](docs/install.md#m5burner-and-launcher-catalog) is for 0.8.6.
