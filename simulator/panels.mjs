@@ -156,7 +156,7 @@ export function panels({command, batch, notify, transport}) {
                 cell.setAttribute('aria-label', noteName(n) + ' step ' + (i+1));
                 cell.onclick = () => {
                     selectStep(i+1);
-                    hit('note ' + (track.lane[20 + 5*i] === n && cell.classList.contains('key-on') ? 'off' : n));
+                    hit('note ' + (track.lane[20 + 5*i] === n && cell.getAttribute('aria-pressed') === 'true' ? 'off' : n));
                 };
                 row.append(cell);
                 roll.push({cell,n,i});
@@ -185,7 +185,8 @@ export function panels({command, batch, notify, transport}) {
         for (const {cell,n,i} of roll) {
             const enabled = (i < 32 ? track.stepsLow : track.stepsHigh) >>> (i%32) & 1;
             const current = track.notes[3*i] === n || track.notes[3*i+1] === n || track.notes[3*i+2] === n;
-            cell.classList.toggle('key-on', !!enabled && current);
+            const active = enabled && current ? 'true' : 'false';
+            if (cell.getAttribute('aria-pressed') !== active) cell.setAttribute('aria-pressed', active);
             cell.classList.toggle('generated', current && track.lane[20+i*5] === 128);
             cell.classList.toggle('selected', step === i+1);
             cell.classList.toggle('now', !!state.running && track.step === i+1);
