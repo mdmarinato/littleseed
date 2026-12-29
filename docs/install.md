@@ -39,7 +39,7 @@ certutil -hashfile serial_flasher.py SHA256
 py -m serial.tools.list_ports
 ```
 
-Compare the firmware digest with the manifest before proceeding. The referenced upstream flasher has SHA-256 `9ff753042c4e89d41460cfee192b2cd7af44876a85af870e81b7520544c7e836`. Inspect the source and stop on any mismatch. Replace `COM3` with the actual USB serial port shown on your computer; it may change after a reset.
+Compare the firmware digest with the manifest before proceeding. The referenced upstream flasher has SHA-256 `9ff753042c4e89d41460cfee192b2cd7af44876a85af870e81b7520544c7e836`. Inspect the source and stop on any mismatch. After verifying the script, run `py serial_flasher.py --help` to check the Python dependencies and options without opening the serial port. Replace `COM3` with the actual USB serial port shown on your computer; it may change after a reset.
 
 ```cmd
 py serial_flasher.py -f littleseed.bin -p COM3 -n littleseed
