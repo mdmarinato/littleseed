@@ -733,6 +733,24 @@ enabled only for that short preview. Device queue timing, acoustic level
 and playback remain unqualified; stock firmware excludes the UI and
 renderer path.
 
+### Anchor audition host reliability matrix
+
+Run `make build/sample-anchor-matrix-test && ./build/sample-anchor-matrix-test`
+(or the ordinary `make test`). The deterministic fixture tests **all 101
+widths** on both native oscillators over 30 synthetic full-scale, silent,
+crop, loop and normalization scenarios. Logical odd/short source windows
+(1, 3, 31, 127, 1,023, 1,025 and 8,191 frames) go through the actual
+owner's canonical 8,192-frame crop/pad or loop plan; raw truncated, odd,
+oversized or altered WAV headers are rejected, not read as variable-sized
+native takes. An independent reference interpolates the actual exported
+owner source with explicit finite/index assertions; every actual preview
+block is compared against its PCM16 result, including short and odd block
+sizes, fade, zero-padding, and the −12 dB bound. The test also checks
+source/Studio/transport invariants, resumed real Player PCM parity and
+typed owner cancellation plus stale ticket rejection around an actual
+queued take replacement. The fixture is synthetic and host-only; it does
+not qualify the physical speaker or device scheduling.
+
 ### Atomic native position-map draft
 
 In experimental SAMPLE POS, Tab stages the current explicit `step / width` pair locally (base = step 0), up to nine distinct pairs. Moving back to a staged step recalls its staged width; adjusting width then Tab replaces that draft pair, Tab again at the same width removes it. The display shows how many pairs are staged and whether the current step belongs to the map. Press 0 to toggle ALL steps and HITS navigation. Up/Down in HITS mode visits only programmed, snapshot-unlocked rhythm steps and the base patch; the count excludes base. Hit/Rest and Lock are metadata hints, not guarantees of audible triggers (chance, velocity, mute, etc.). Current staged pairs and width are preserved when switching modes; if rhythm changes, the filter uses the latest matching mixer identity/cycle, but stale route/lock metadata must be refreshed. The owner still authoritatively rejects conflicts. No source preview playback or sample mutation occurs during navigation. A locked step cannot be staged; a full map cannot accept another pair until one is removed. Press lowercase u (shown as u Undo after a successful Tab) in SAMPLE POS editing to undo exactly the last successful local stage, replace or remove; the affected step/width is recalled and a removed pair returns to its original review order. A failed/full stage does not discard the undo. No redo, no saved/owner undo, and leaving the editor or refreshing the snapshot clears this local one-step history. Backspace cancels the staged map and returns to routes; selecting another channel or refreshing route metadata also clears the local map. No engine action occurs during staging or removal. Enter with no staged pairs retains the single-position draft. Enter with staged pairs first opens a read-only three-row MAP review. Each row shows Base/Step, W (normalized width) and F (exact integer frame anchor). Use Up/Down (or Left/Right) to page through all staged pairs; press 1–3 to jump directly to a displayed staged step and width for editing (Tab replaces it after a width adjustment, or removes it at the same width). Backspace returns to the previous editing position without losing any pair. Empty row numbers are ignored. Enter from review writes the bounded map into the console, excluding any current unstaged width adjustment. Review the text and press Enter separately to apply all of it:

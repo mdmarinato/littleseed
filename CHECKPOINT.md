@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 80/100
+
+Host-only exhaustive actual native stopped audition reliability target in normal make test; 30 synthetic real owner source scenarios (canonical fixed take validation/raw malformed short/odd/oversize reject, logical short/odd/boundary crops/loops, fades/normalization/silence/extreme PCM), all101 widths x Grain/Slice, independent bounded finite interpolation/reference and variable block sizes 1/63/127/255/256/257/511. Actual source/Studio/status/transport exact and2048 resumed PCM frames per scenario vs control, stale/cancel/source replacement guarded.
+- Root composed actual matrix/source checks EXIT0: 6060 vectors/12,410,880 exact PCM frames/1,913,400 blocks/2088 silent vectors/peak8191 of32768. Isolated ASan/UBSan/float-cast-overflow pass, no OOB/NaN/overflow or reproduced issue. Test/docs only, no target/stock changes needed or physical speaker/SD claims. Next useful source-safe editing work and set export.
+
+---
+
 # LittleSeed — checkpoint 79/100
 
 Host-only take-shell --ram immutable set plan/rehearsal combines up to eight validated saved mixes and explicit factory scenes, 1–4 bars per segment, <=60s bounded. Copies actual validated Session snapshot bytes before admission, rejects saved sampler oscillator/locks with nonpersisted PCM, factory builtin explicit; atomic rejection preserves last plan, subsequent slot overwrite cannot mutate admitted snapshot. Isolated Player renders exact bar transitions and digest/tempo/frame ranges/per-segment and total PCM hashes; no live mix/take/storage/NVS/render I/O or target code change.
