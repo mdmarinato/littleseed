@@ -1,3 +1,33 @@
+# LittleSeed — checkpoint 11/100
+
+Sequence base: `71d942e`; previous published checkpoint: `82f39e4`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `82f39e438aec3a0e24e78016a314d9ca9033f034`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.
+
+## Completed
+- Native read-only `Sampler::inspectWaveform` / guarded `Terminal::inspectWaveform` return exact signed minimum/maximum PCM per bin in a caller-owned, bounded snapshot (32 bins, ≤160 bytes, no extra PCM or allocation). Default full 8,192 frames = 32 bins of 256 frames; arbitrary half-open zoom [START,END) 0 ≤ START < END ≤ 8,192, with min(32,length) bins. Integer proportional boundaries cover all requested samples exactly once, including uneven intervals and one-frame zoom. Invalid/builtin/incomplete/wrong-rate/active/paused states leave the result unchanged. No render path, buffer length, state flag, storage or session changes.
+- Host `capture-wav waveform INPUT.wav [START END]` reads only validated canonical WAV. `take-shell ROOT 'sample load 1' drain 'waveform START END'` uses the native owner snapshot after FIFO drain; no stale/active take inspection. Strict bounded decimal range parser and a fixed-scale 17-column ASCII min/max envelope with exact frame boundaries/extrema on each row. This is a visual guide to crop selection, not a sample-accurate trace, audio output, loudness or physical UI. All presentation is host-side.
+- The original-preserving workflow now supports full envelope → zoom → exact crop in a new file/slot, with synthetic fixture coverage.
+
+```sh
+make build/capture-wav build/take-shell
+./build/capture-wav waveform build/takes/take1.wav
+./build/capture-wav waveform build/takes/take1.wav 512 4096
+./build/capture-wav edit build/takes/take1.wav build/chop.wav 'sample crop 512 4096 32'
+./build/take-shell build/takes 'sample load 1' drain 'waveform 512 4096'
+```
+
+## Evidence
+- `make -j2 test check-sources build/benchmark` passed (terminal/audio/library/mailbox/controller/slot, 5 capture + 12 transaction + 8 edit + 2 render + 16 FIFO shell groups, dense quick rehearsal). Rebuilt and reran library test after eliminating a range-loop copy warning. New library tests cover exact signed extremes, silent/full/odd/one-frame bins, zero/gap-free partition, invalid bounds (including UINT32_MAX), active/paused/incomplete state and session/PCM parity.
+- ASan/UBSan library run (leak detection disabled, abort on UB, disposable directory) completed without reported violations, including all 104 scenes.
+- CLI Python independent signed extrema/plot checks verify zoom boundaries against synthetic PCM, strict bad ranges and malformed WAV rejection, no source changes or output stages. The real host FIFO prints byte-for-byte identical waveform summaries to the file path, respects pending FIFO/playback guards, and a subsequent saved take remains byte-exact. A waveform→crop test picks the nonzero bin, uses printed coordinates in the native edit pipeline and checks output byte-exactly with source preserved.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: 104/104 factory PCM hash/frame parity; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact, including after rebuild. Dense quick rehearsals retain hashes `3e15ecfc` / `343b99f9`, control section2 `d81e2e20`. `git diff --check` passed.
+- Host-only; no device compile (Arduino CLI absent), physical UI/heap/timing, SD/flash, factory/default or main changes.
+
+## Next checkpoint
+1. Prepare a shared typed FIFO adapter for console/session/take tickets exercised through the host harness, with an explicit RAM mock backend, no I/O on audio owner and no physical UI enablement until target compiler/atomics/heap/latency qualification. Waveform snapshots can later be wired to a caller-owned UI transfer, not read cross-thread.
+2. Alternatively enhance the musical workflow with explicit non-destructive audition or quantized chop selection; preserve original samples, fixed PCM/session contract and 104-scene regression parity. No physical SD, auto-format or flash.
+
+---
+
 # LittleSeed — checkpoint 10/100
 
 Sequence base: `71d942e`; previous published checkpoint: `de7ae5f`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `de7ae5f076f03a9ffaac738ef5fbd2594c3a42a1`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.

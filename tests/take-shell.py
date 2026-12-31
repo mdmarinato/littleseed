@@ -233,6 +233,23 @@ class TakeShell(unittest.TestCase):
         self.assertEqual((self.bank / "take2.wav").read_bytes(), original)
         self.assertEqual((self.bank / "take1.wav").read_bytes(), original)
 
+    def test_waveform_fifo_zoom_matches_file_and_preserves_pcm(self):
+        slot1 = self.bank / "take1.wav"
+        original = fixture(slot1)
+        for args, words in (((), "waveform"), (("91","723"), "waveform 91 723"), (("8191","8192"), "waveform 8191 8192")):
+            expected = subprocess.run([BIN / "capture-wav", "waveform", slot1, *args], check=True, capture_output=True, text=True).stdout.splitlines()
+            output = self.shell("sample load 1", "drain", words)
+            actual = [line for line in output.splitlines() if line.startswith(("waveform: ", "bin: "))]
+            self.assertEqual(actual, expected)
+        self.shell("waveform", ok=False)
+        self.shell("sample load 1", "waveform", "drain", ok=False)
+        self.shell("sample load 1", "drain", "preset acid", "drain", "waveform", ok=False)
+        self.shell("sample load 1", "drain", "waveform 1 1", ok=False)
+        self.shell("sample load 1", "drain", "waveform 1 2 extra", ok=False)
+        self.shell("sample load 1", "drain", "waveform 32 64", "sample save 2", "drain")
+        self.assertEqual((self.bank / "take2.wav").read_bytes(), original)
+        self.assertEqual(slot1.read_bytes(), original)
+
     def test_crop_fifo_retains_original_and_exact_segment(self):
         slot1 = self.bank / "take1.wav"
         original = fixture(slot1)

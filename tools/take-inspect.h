@@ -25,4 +25,43 @@ inline void print(const seed::Sampler::TakeStats& stats) {
                 stats.leadingZeros, stats.trailingZeros, stats.nonzero, stats.fullScale,
                 int(stats.first), int(stats.last));
 }
+// Exact decimal bounds, rejecting signs, fractions, overflow and trailing
+// text. Shared by both host entry points.
+inline bool frame(const char*& text, unsigned& result) {
+    while (*text == ' ' || *text == '\t') ++text;
+    if (*text < '0' || *text > '9') return false;
+    unsigned value = 0;
+    do {
+        const unsigned digit = unsigned(*text++ - '0');
+        if (value > (seed::Sampler::size - digit) / 10) return false;
+        value = value * 10 + digit;
+    } while (*text >= '0' && *text <= '9');
+    result = value;
+    return true;
+}
+inline bool range(const char* first, const char* last, unsigned& start, unsigned& end) {
+    return frame(first, start) && !*first && frame(last, end) && !*last && start < end;
+}
+inline bool range(const char* text, unsigned& start, unsigned& end) {
+    if (!frame(text, start) || (*text != ' ' && *text != '\t') || !frame(text, end)) return false;
+    while (*text == ' ' || *text == '\t') ++text;
+    return !*text && start < end;
+}
+
+// Fixed-scale min/max envelope (not a sample-accurate trace). Every row has
+// exact frame coordinates for crop commands. Plot is presentation only.
+inline void print(const seed::Sampler::Waveform& waveform) {
+    std::printf("waveform: start=%u end=%u bins=%u rate=%u\n", waveform.start, waveform.end,
+                waveform.count, seed::Sampler::wavRate);
+    for (unsigned i = 0; i < waveform.count; ++i) {
+        const auto& bin = waveform.bins[i];
+        const auto column = [](int16_t sample) { return (int(sample) + 32768 + 2048) / 4096; };
+        char plot[18];
+        for (int x = 0; x < 17; ++x)
+            plot[x] = x >= column(bin.minimum) && x <= column(bin.maximum) ? '#' : x == 8 ? '|' : '.';
+        plot[17] = 0;
+        std::printf("bin: start=%u end=%u min=%d max=%d plot=%s\n",
+                    waveform.boundary(i), waveform.boundary(i+1), int(bin.minimum), int(bin.maximum), plot);
+    }
+}
 } // namespace take_inspect

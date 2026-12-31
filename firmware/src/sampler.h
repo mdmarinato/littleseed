@@ -168,6 +168,37 @@ public:
         return true;
     }
 
+    // Caller-owned waveform snapshot, bounded to 32 half-open bins. A
+    // short zoom uses one bin per sample; longer zooms divide the interval
+    // proportionally without gaps, overlap or dropped remainder frames.
+    struct Waveform {
+        static constexpr unsigned capacity = 32;
+        struct Bin { int16_t minimum = 0, maximum = 0; };
+        unsigned start = 0, end = 0, count = 0;
+        Bin bins[capacity]{};
+        unsigned boundary(unsigned i) const { return count && i <= count ? start + (end - start) * i / count : end; }
+    };
+    static_assert(sizeof(Waveform) <= 160, "Waveform snapshot must not own PCM storage");
+    bool inspectWaveform(Waveform& waveform, unsigned start = 0, unsigned end = size) const {
+        if (!editableTake() || start >= end || end > size) return false;
+        Waveform result;
+        result.start = start;
+        result.end = end;
+        result.count = end - start < Waveform::capacity ? end - start : Waveform::capacity;
+        for (unsigned bin = 0; bin < result.count; ++bin) {
+            const unsigned first = result.boundary(bin), limit = result.boundary(bin + 1);
+            auto& range = result.bins[bin];
+            range.minimum = range.maximum = pcm_[first];
+            for (unsigned i = first + 1; i < limit; ++i) {
+                const auto sample = pcm_[i];
+                if (sample < range.minimum) range.minimum = sample;
+                if (sample > range.maximum) range.maximum = sample;
+            }
+        }
+        waveform = result;
+        return true;
+    }
+
     // The first head fades out while the second fades in. Restart a head
     // only at zero weight. Slice mode instead reads once to a faded end.
     float play(bool grains, unsigned position, float& cursor, float increment, unsigned rate) const {

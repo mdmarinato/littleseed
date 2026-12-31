@@ -880,6 +880,87 @@ void sampleCrop() {
     std::puts("Take crop: interval, optional retained-edge ramps, bounds, extrema, guards and session parity passed.");
 }
 
+
+void sampleWaveform() {
+    using Result = Terminal::TakeResult;
+    Terminal engine(Sampler::wavRate), wrongRate(44100);
+    Sampler source;
+    source.record();
+    for (unsigned i = 0; i < Sampler::size; ++i) source.capture(0);
+    uint8_t wav[Sampler::wavSize]{}, out[Sampler::wavSize]{};
+    assert(source.writeTakeWav(wav, sizeof wav));
+    Sampler::Waveform overview;
+    overview.start = 777; overview.end = 999;
+    overview.bins[0].minimum = -123; overview.bins[31].maximum = 345;
+    const auto unchanged = [&] {
+        assert(overview.start == 777 && overview.end == 999 && !overview.count);
+        assert(overview.bins[0].minimum == -123 && overview.bins[31].maximum == 345);
+    };
+    assert(overview.boundary(0) == 999);
+    assert(engine.inspectWaveform(overview) == Result::Incomplete);
+    unchanged();
+    assert(wrongRate.inspectWaveform(overview) == Result::WrongRate);
+    unchanged();
+    assert(engine.importTake(wav, sizeof wav) == Result::Ok);
+    assert(engine.inspectWaveform(overview) == Result::Ok && overview.count == 32);
+    for (const auto& bin : overview.bins) assert(!bin.minimum && !bin.maximum);
+    for (unsigned i = 0; i < Sampler::size; ++i) {
+        const int value = i == 0 ? -32768 : i == 8191 ? 32767 : i % 7 == 0 ? -int(i) : int(i);
+        const uint16_t bits = uint16_t(value);
+        wav[44+2*i] = uint8_t(bits); wav[45+2*i] = uint8_t(bits >> 8);
+    }
+    const auto value = [&](unsigned i) {
+        unsigned bits = wav[44+2*i] | (unsigned(wav[45+2*i]) << 8);
+        return bits < 32768 ? int(bits) : int(bits) - 65536;
+    };
+    assert(engine.importTake(wav, sizeof wav) == Result::Ok);
+    const auto before = save(engine);
+    const auto valid = [&](unsigned start, unsigned end) {
+        assert(engine.inspectWaveform(overview, start, end) == Result::Ok);
+        assert(overview.start == start && overview.end == end);
+        const unsigned count = end-start < 32 ? end-start : 32;
+        assert(overview.count == count);
+        assert(overview.boundary(0) == start && overview.boundary(count) == end);
+        for (unsigned bin = 0; bin < count; ++bin) {
+            const unsigned a = start + (end-start)*bin/count, b = start + (end-start)*(bin+1)/count;
+            assert(a == overview.boundary(bin) && b == overview.boundary(bin+1) && b > a);
+            int min = value(a), max = value(a);
+            for (unsigned i = a+1; i < b; ++i) {
+                min = std::min(min, value(i)); max = std::max(max, value(i));
+            }
+            assert(overview.bins[bin].minimum == min && overview.bins[bin].maximum == max);
+        }
+        for (unsigned bin = count; bin < 32; ++bin)
+            assert(!overview.bins[bin].minimum && !overview.bins[bin].maximum);
+    };
+    valid(0,8192); valid(17,239); valid(0,33); valid(5,12); valid(8191,8192);
+    valid(0,1);
+    overview = {}; overview.start = 777; overview.end = 999;
+    overview.bins[0].minimum = -123; overview.bins[31].maximum = 345;
+    for (const auto& p : {std::pair{0u,0u}, std::pair{8192u,8192u}, std::pair{8u,7u},
+                         std::pair{0u,8193u}, std::pair{UINT32_MAX,1u}, std::pair{0u,UINT32_MAX}}) {
+        assert(engine.inspectWaveform(overview,p.first,p.second) == Result::Invalid);
+        unchanged();
+    }
+    const auto after = save(engine);
+    assert(before.size == after.size && !std::memcmp(before.bytes,after.bytes,before.size));
+    assert(engine.submit("kick1 808 house1") == Reply::Started);
+    assert(engine.inspectWaveform(overview) == Result::Busy); unchanged();
+    assert(engine.submit("pause") == Reply::Paused);
+    assert(engine.inspectWaveform(overview) == Result::Busy); unchanged();
+    assert(engine.submit("stop") == Reply::Stopped);
+    assert(engine.exportTake(out,sizeof out) == Result::Ok && !std::memcmp(wav,out,sizeof wav));
+    assert(engine.submit("play") == Reply::Resumed && engine.submit("sample capture") == Reply::Updated);
+    for (unsigned i = 0; i < 100; ++i) engine.sample();
+    assert(engine.submit("stop") == Reply::Stopped);
+    overview = {}; overview.start = 777; overview.end = 999;
+    overview.bins[0].minimum = -123; overview.bins[31].maximum = 345;
+    assert(engine.inspectWaveform(overview) == Result::Incomplete); unchanged();
+    assert(engine.submit("sample builtin") == Reply::Updated);
+    assert(engine.inspectWaveform(overview) == Result::Incomplete); unchanged();
+    std::puts("Take waveform: exact signed extrema, full/odd/one-frame zoom, no gaps, guards and read-only session parity passed.");
+}
+
 void consoleWalkthrough() {
     ConsoleGuide guide;
     assert(!guide.active() && !guide.example());
@@ -963,4 +1044,4 @@ void visualMotion() {
     assert(draw().footer.find("Full ") != std::string::npos);
 }
 
-int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); library(); }
+int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); library(); }

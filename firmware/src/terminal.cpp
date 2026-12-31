@@ -2123,6 +2123,13 @@ Terminal::TakeResult Terminal::inspectTake(Sampler::TakeStats& stats) const {
     if (paused_ || status().running) return TakeResult::Busy;
     return sampler_.inspectTake(stats) ? TakeResult::Ok : TakeResult::Incomplete;
 }
+
+Terminal::TakeResult Terminal::inspectWaveform(Sampler::Waveform& waveform, unsigned start, unsigned end) const {
+    if (rate_ != Sampler::wavRate) return TakeResult::WrongRate;
+    if (paused_ || status().running) return TakeResult::Busy;
+    if (start >= end || end > Sampler::size) return TakeResult::Invalid;
+    return sampler_.inspectWaveform(waveform, start, end) ? TakeResult::Ok : TakeResult::Incomplete;
+}
 #endif
 
 Reply Terminal::submit(const char* line) {

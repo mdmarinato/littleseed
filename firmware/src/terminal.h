@@ -144,6 +144,7 @@ public:
     TakeResult importTake(const uint8_t* bytes, unsigned length);
     TakeResult exportTake(uint8_t* bytes, unsigned length) const;
     TakeResult inspectTake(Sampler::TakeStats& stats) const;
+    TakeResult inspectWaveform(Sampler::Waveform& waveform, unsigned start = 0, unsigned end = Sampler::size) const;
 #endif
     Reply borrowRhythm(const char* track, const SceneRhythm& rhythm);
     Status status() const;

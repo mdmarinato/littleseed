@@ -106,6 +106,20 @@ bool inspect(const char* path) {
     return true;
 }
 
+bool waveform(const char* path, unsigned start, unsigned end) {
+    Take bytes{};
+    take_transfer::FileStorage storage(path);
+    seed::Sampler sampler;
+    seed::Sampler::Waveform overview;
+    if (storage.read(bytes) != seed::TakeStorage::Result::Ok ||
+        !sampler.readTakeWav(bytes.data(), bytes.size()) || !sampler.inspectWaveform(overview, start, end)) {
+        std::fputs("Invalid canonical take or range. Input was not changed.\n", stderr);
+        return false;
+    }
+    take_inspect::print(overview);
+    return true;
+}
+
 // Restrict the edit pipeline to the existing take-edit console commands.
 // The engine parser remains the authority for complete argument validation.
 bool editCommand(const char* text) {
@@ -153,6 +167,14 @@ int edit(int argc, char** argv) {
 
 int main(int argc, char** argv) {
     if (argc == 3 && !std::strcmp(argv[1], "inspect")) return inspect(argv[2]) ? 0 : 1;
+    if (argc >= 2 && !std::strcmp(argv[1], "waveform")) {
+        unsigned start = 0, end = seed::Sampler::size;
+        if (argc != 3 && (argc != 5 || !take_inspect::range(argv[3], argv[4], start, end))) {
+            std::fputs("Usage: capture-wav waveform INPUT.wav [START END]\n", stderr);
+            return 1;
+        }
+        return waveform(argv[2], start, end) ? 0 : 1;
+    }
     if (argc >= 5 && !std::strcmp(argv[1], "edit")) return edit(argc, argv);
     if (argc == 3 && !std::strcmp(argv[1], "recover"))
         return report(take_store::recover(argv[2]), argv[2], true);
@@ -162,7 +184,7 @@ int main(int argc, char** argv) {
     uint32_t startMs = 0;
     if (!(((rec || copy) && argc == 4) ||
           (importing && (argc == 4 || (argc == 5 && milliseconds(argv[4], startMs)))))) {
-        std::fputs("Usage:\n  capture-wav record NEW.wav 'preset acid'\n  capture-wav copy INPUT.wav NEW.wav\n  capture-wav import INPUT.wav NEW.wav [START_MS]\n  capture-wav recover NEW.wav\n  capture-wav inspect INPUT.wav\n  capture-wav edit INPUT.wav NEW.wav 'sample fade 64 128' ['sample ...']\n", stderr);
+        std::fputs("Usage:\n  capture-wav record NEW.wav 'preset acid'\n  capture-wav copy INPUT.wav NEW.wav\n  capture-wav import INPUT.wav NEW.wav [START_MS]\n  capture-wav recover NEW.wav\n  capture-wav inspect INPUT.wav\n  capture-wav waveform INPUT.wav [START END]\n  capture-wav edit INPUT.wav NEW.wav 'sample fade 64 128' ['sample ...']\n", stderr);
         return 1;
     }
     Take bytes;

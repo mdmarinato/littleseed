@@ -65,6 +65,13 @@ public:
         if (!std::strcmp(line, "drain")) { while (count_) tick(); return; }
         if (!std::strcmp(line, "poll")) { poll(true); return; }
         if (!std::strcmp(line, "inspect")) { inspect(); return; }
+        if (!std::strcmp(line, "waveform")) { waveform(0, seed::Sampler::size); return; }
+        if (!std::strncmp(line, "waveform ", 9)) {
+            unsigned start, end;
+            if (take_inspect::range(line+9, start, end)) waveform(start, end);
+            else { std::puts("waveform: choose 0 <= START < END <= 8192"); inputError_ = true; }
+            return;
+        }
         if (!std::strncmp(line, "render ", 7)) { render(line + 7, false); return; }
         if (!std::strncmp(line, "measure ", 8)) { render(line + 8, true); return; }
         const auto reply = slots_.submit(line, [&](Slots::Ticket ticket) noexcept {
@@ -138,6 +145,16 @@ private:
             return;
         }
         take_inspect::print(stats);
+    }
+
+    void waveform(unsigned start, unsigned end) {
+        seed::Sampler::Waveform overview;
+        if (count_ || slots_.active() || engine_.inspectWaveform(overview, start, end) != seed::Terminal::TakeResult::Ok) {
+            std::puts("waveform: drain FIFO, finish take operation and stop with a completed take");
+            inputError_ = true;
+            return;
+        }
+        take_inspect::print(overview);
     }
 
     void render(const char* countText, bool measure) {
@@ -230,7 +247,7 @@ private:
 int main(int argc, char** argv) {
     if (argc < 3 || !take_store::directory(argv[1])) {
         std::fputs("Usage: take-shell EXISTING_TAKE_DIRECTORY 'console command' ...\n"
-                   "Host UI scheduling: tick, drain, poll, inspect, render/measure FRAMES.\n"
+                   "Host UI scheduling: tick, drain, poll, inspect, waveform [START END], render/measure FRAMES.\n"
                    "Take commands: sample save/load 1-4, sample status/retry/cancel.\n", stderr);
         return 1;
     }

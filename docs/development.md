@@ -290,6 +290,9 @@ Further native take edits use the same stopped/idle owner guard. `sample trim` r
 
 `sample crop START END [FADE]` keeps the half-open zero-based interval [START, END), shifts it to frame zero, and fills the rest of the fixed 8,192-frame buffer with digital zeros. Require 0 ≤ START < END ≤ 8,192 and 0 ≤ FADE ≤ floor((END−START)/2); omitted FADE is zero. Optional equal linear ramps are applied to the retained segment boundaries, even if its end is before the padding. A full-range crop without ramps is an exact no-op. Cropping does not change the buffer length, sample-position mapping or saved session. Use a separate slot/file for the edited take because discarded PCM is not recoverable from it. E.g. `capture-wav edit INPUT.wav NEW.wav "sample crop 512 4096 32"`. As with other edits, this is only accepted on a complete stopped/idle native take.
 
+
+For choosing crop bounds, `capture-wav waveform INPUT.wav [START END]` prints up to 32 exact signed minimum/maximum bins (256 frames per bin for the full take). Zoom with any valid half-open frame interval; shorter than 32 frames produces one bin per frame. Non-divisible intervals use integer proportional boundaries that cover every frame once. The compact 17-character plot uses a fixed signed PCM16 scale, with the center axis at zero; it is a min/max envelope rather than a sample-accurate trace. The exact row bounds and extrema are printed separately. `take-shell ROOT 'sample load 1' drain 'waveform 512 4096'` exercises the same read-only native snapshot for the volatile take; only after draining the FIFO and stopping with a complete take. E.g. use the printed bounds with `capture-wav edit INPUT.wav NEW.wav "sample crop 512 4096 32"`. No file writes, playback change or extra PCM buffer. The native summary is caller-owned and bounded to 160 bytes; formatting is host-only.
+
 Use the shared host inspector before and after editing:
 
 ```sh

@@ -109,6 +109,53 @@ class TakeEdit(unittest.TestCase):
         self.assertEqual(int(stats["last"]), 0)
         self.assertEqual(int(stats["peak"]), max(map(abs, expected)))
 
+    def test_waveform_exact_bins_zoom_and_source_unchanged(self):
+        samples = [0] * FRAMES
+        for i in range(100, 700):
+            samples[i] = -32768 if i % 7 == 0 else (32767 if i % 9 == 0 else i)
+        samples[-1] = 32767
+        original = write_take(self.source, samples)
+        for start, end in ((0, FRAMES), (91, 723), (0, 33), (100, 107), (8191, 8192)):
+            args = () if (start, end) == (0, FRAMES) else (str(start), str(end))
+            lines = self.tool("waveform", self.source, *args).stdout.splitlines()
+            count = min(end-start, 32)
+            self.assertEqual(lines[0], f"waveform: start={start} end={end} bins={count} rate={RATE}")
+            self.assertEqual(len(lines), count+1)
+            for i, line in enumerate(lines[1:]):
+                a, b = start+(end-start)*i//count, start+(end-start)*(i+1)//count
+                values = dict(v.split("=") for v in line[5:].split())
+                low, high = min(samples[a:b]), max(samples[a:b])
+                for key, expected in (("start", a), ("end", b), ("min", low), ("max", high)):
+                    self.assertEqual(int(values[key]), expected)
+                c0, c1 = (low+34816)//4096, (high+34816)//4096
+                self.assertEqual(values["plot"], "".join("#" if c0<=x<=c1 else "|" if x==8 else "." for x in range(17)))
+            self.assertEqual(self.source.read_bytes(), original)
+        for args in (("1",), ("1", "1"), ("2", "1"), ("-1","4"), ("0", "8193"),
+                     ("0", "99999999999999999"), ("1.0", "4"), ("0", "4x"), ("+0","4")):
+            result = self.tool("waveform", self.source, *args, ok=False)
+            self.assertFalse(result.stdout)
+            self.assertEqual(self.source.read_bytes(), original)
+        self.assertEqual(list(self.root.iterdir()), [self.source])
+        self.source.write_bytes(original[:-1])
+        self.assertFalse(self.tool("waveform", self.source, ok=False).stdout)
+        self.assertEqual(self.source.read_bytes(), original[:-1])
+
+    def test_waveform_to_crop_workflow(self):
+        # Deliberately distinct active material in a known 256-frame bin.
+        samples = [0] * FRAMES
+        samples[1024:1280] = [2000 if i%2 else -3000 for i in range(256)]
+        original = write_take(self.source, samples)
+        bins = [dict(v.split("=") for v in row[5:].split())
+                for row in self.tool("waveform", self.source).stdout.splitlines()[1:]]
+        active = [b for b in bins if int(b["min"]) or int(b["max"])]
+        self.assertEqual(len(active), 1)
+        start, end = int(active[0]["start"]), int(active[0]["end"])
+        self.assertEqual((start, end), (1024, 1280))
+        self.tool("edit", self.source, self.out, f"sample crop {start} {end}")
+        expected = samples[start:end] + [0]*(FRAMES-end+start)
+        self.assertEqual(self.out.read_bytes(), original[:44] + struct.pack("<8192h", *expected))
+        self.assertEqual(self.source.read_bytes(), original)
+
     def test_crop_retained_edges_and_original_unchanged(self):
         samples = [-32768 if i % 2 else 32767 for i in range(FRAMES)]
         original = write_take(self.source, samples)
