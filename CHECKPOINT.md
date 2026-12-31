@@ -1,3 +1,31 @@
+# LittleSeed — checkpoint 13/100
+
+Sequence base: `71d942e`; previous published checkpoint: `e4fc001`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `e4fc0013137fb87bf1d3a7071fda726a5c15d330`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.
+
+## Completed
+- Host `take-preview INPUT.wav NEW.wav grain|slice [quoted sample edits...]` provides non-destructive audition of a canonical take through the actual immutable Player studies D2/D4. Imports the source into a disposable engine via the real controller, optional reverse/rotate/trim/normalize/fade/crop through the native parser while stopped, then renders exactly 44,100 frames (2 seconds, 22,050 Hz mono PCM16). Shared edit whitelist with existing `capture-wav edit` eliminates grammar drift. Preview source, saved sessions, presets and device state are untouched. Output is a regular listening WAV, not canonical 8,192-frame slot data; use the existing edit tool to save a take only once audition is satisfactory.
+- Safe host-only output publication: no output path touched before input, every edit and render succeed. Exclusive sibling `.ls-preview-pending` stage, synced bytes, exact full-file readback, atomic no-replace hard link. Existing files/symlinks/stages never replaced; a short write leaves no final and retains incomplete stage, a failed concurrent publish can retain verified stage. No automatic recovery/cleanup of unknown paths, and no SD/FAT mechanism.
+- No firmware or engine changes. New CLI tests compare actual Player fingerprints, original versus edited audio, persistence equivalence, deterministic grain/slice render and filesystem failures. Documented waveform → crop audition → optional canonical edit workflow.
+
+```sh
+make build/take-preview
+./build/take-preview build/takes/take1.wav build/grain-preview.wav grain
+./build/take-preview build/takes/take1.wav build/chop-preview.wav slice 'sample crop 512 4096 32' 'sample normalize 80'
+```
+
+## Evidence
+- `make -j2 test check-sources build/benchmark` passed all terminal/audio/library/mailbox/controller/slot and host groups (5 capture, 12 transaction, 8 edit, 2 render, 19 shell and 6 preview). Final standalone preview suite passed again with explicit canonical-import rejection check.
+- Six new preview groups use synthetic PCM only. Repeated grain/slice output is exact; PCM fingerprints equal actual `take-shell` Player output for both full and edited take. Grain vs slice and before vs after edits produce different PCM; preview of a persisted canonical edit is byte-exact with transient edit preview. Source bytes remain unchanged, invalid/malformed input or later rejected edit opens no output/stage, same-path/existing file/symlink/stage conflicts preserve data; concurrent two-writer publication yields one success and never replacement. Real POSIX RLIMIT_FSIZE short write leaves only incomplete stage and no final, verified stage conflicts are not blindly retried.
+- ASan/UBSan host take-preview build (leak detection disabled, abort on UB) successfully exercised grain cropped/reversed and slice full-length fade paths from an original project capture, both exit 0 with no reported violations.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: 104/104 factory PCM hashes/frame counts identical. `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense quick rehearsal fingerprints unchanged `3e15ecfc`/`343b99f9`, control `d81e2e20`. `git diff --check` passed.
+- Host-only; no target source changes, device compile, physical UI/audio/timing, SD/flash, factory/default or main changes. Preview is not physical acoustic playback qualification.
+
+## Next checkpoint
+1. Extend mixed typed FIFO host model with SPSC concurrency stress/ACK ownership or a caller-owned waveform snapshot request, retaining no storage or UI access on audio owner. Physical take enablement remains gated on target compile, atomics/heap/latency and read-only mount/pin qualification.
+2. Further useful sampler performance workflow (e.g. repeated chop variants and audition without overwriting originals); preserve existing factory PCM/session and 104-scene parity. No physical SD, auto-format or flash.
+
+---
+
 # LittleSeed — checkpoint 12/100
 
 Sequence base: `71d942e`; previous published checkpoint: `9adcece`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `9adcecea90d7ee02e86d5b946936ee3b2256c143`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.

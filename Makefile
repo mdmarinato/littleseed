@@ -6,7 +6,7 @@ ENGINE = firmware/src/studio.cpp firmware/src/session.cpp firmware/src/terminal.
 CORE = firmware/src/command_help.h firmware/src/sound.h firmware/src/sampler.h firmware/src/studio.h firmware/src/session.h $(ENGINE) firmware/src/terminal.h firmware/src/drone.h firmware/src/key_analysis.h firmware/src/pitch.h firmware/src/reference_notes.h firmware/src/numbered_patterns.h
 
 .PHONY: test demo firmware setup simulator check check-sources check-simulator
-test: build/terminal-test build/library-test build/audio-test build/capture-wav build/render build/take-mailbox-test build/take-controller-test build/take-slots-test build/take-shell
+test: build/terminal-test build/library-test build/audio-test build/capture-wav build/render build/take-mailbox-test build/take-controller-test build/take-slots-test build/take-shell build/take-preview
 	./build/terminal-test
 	./build/library-test
 	./build/audio-test
@@ -18,6 +18,7 @@ test: build/terminal-test build/library-test build/audio-test build/capture-wav 
 	$(PYTHON) tests/take-edit.py
 	$(PYTHON) tests/render-take.py
 	$(PYTHON) tests/take-shell.py
+	$(PYTHON) tests/take-preview.py
 	$(PYTHON) tools/sampler-rehearsal.py --blocks 16 --rounds 2
 
 setup:
@@ -75,7 +76,11 @@ build/take-shell: tools/take-shell.cpp firmware/src/native_fifo.h tools/take-ins
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild tools/take-shell.cpp $(ENGINE) $(LDFLAGS) -o $@
 
-build/capture-wav: tools/capture-wav.cpp tools/take-inspect.h tools/wav-import.h tools/take-store.h tools/take-transfer.h firmware/src/take_mailbox.h firmware/src/take_controller.h $(CORE)
+build/take-preview: tools/take-preview.cpp tools/take-edits.h tools/take-transfer.h tools/take-store.h firmware/src/take_mailbox.h firmware/src/take_controller.h firmware/src/library.h build/factory_data.h $(CORE)
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild tools/take-preview.cpp $(ENGINE) $(LDFLAGS) -o $@
+
+build/capture-wav: tools/capture-wav.cpp tools/take-edits.h tools/take-inspect.h tools/wav-import.h tools/take-store.h tools/take-transfer.h firmware/src/take_mailbox.h firmware/src/take_controller.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tools/capture-wav.cpp $(ENGINE) $(LDFLAGS) -o $@
 

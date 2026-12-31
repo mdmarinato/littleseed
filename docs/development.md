@@ -388,3 +388,16 @@ make build/take-shell
 ```
 
 Queue-full and retry/cancel use the same TakeSlots controller as file-backed host mode. Session messages report missing/busy/queue-full/failed without silently retrying. The host `tick`/ `drain` model is deterministic, not real FreeRTOS or speaker cadence. No physical take command, automatic mount, flash or device firmware release is enabled.
+
+
+### Non-destructive sampler audition (host)
+
+```sh
+make build/take-preview
+./build/take-preview build/takes/take1.wav build/grain-preview.wav grain
+./build/take-preview build/takes/take1.wav build/chop-preview.wav slice 'sample crop 512 4096 32' 'sample normalize 80'
+```
+
+The preview tool imports the canonical take into a disposable engine through the existing controller and optionally applies the same explicit native take-edit grammar as `capture-wav edit` (reverse/rotate/trim/normalize/fade/crop). It then plays the actual immutable sampler study D2 (grain) or D4 (slice) through host Player prepare/render for exactly 44,100 mono PCM16 frames at 22,050 Hz (2 seconds). The input, volatile live device state, factory presets and session files are untouched. The preview is regular listening WAV, **not** a canonical 8,192-frame take; it is not accepted by slot import. For an edited canonical take, use the existing `capture-wav edit` only after audition. Use waveform bounds to choose crops and preview both versions separately.
+
+Only after input, all edits, and rendering succeed is a dedicated sibling `.ls-preview-pending` directory reserved. Its staged WAV is written exclusively, synced and byte-verified, then published using an atomic no-replace hard link on the host filesystem. Existing final files, symlinks and pending directories are never replaced. A failed write leaves no final output and retains the stage for explicit inspection; use another output filename to repeat a preview. No automatic recovery/cleanup of unknown stages or SD/FAT compatibility is claimed. Host-only; no target integration or physical playback changes.

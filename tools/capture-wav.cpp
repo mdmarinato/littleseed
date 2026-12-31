@@ -6,6 +6,7 @@
 #include "take-store.h"
 #include "take-transfer.h"
 #include "take-inspect.h"
+#include "take-edits.h"
 
 namespace {
 using Take = take_store::Take;
@@ -120,22 +121,6 @@ bool waveform(const char* path, unsigned start, unsigned end) {
     return true;
 }
 
-// Restrict the edit pipeline to the existing take-edit console commands.
-// The engine parser remains the authority for complete argument validation.
-bool editCommand(const char* text) {
-    if (!text || std::strlen(text) >= seed::lineCapacity) return false;
-    const auto blank = [](char c) { return c == ' ' || c == '\t'; };
-    while (blank(*text)) ++text;
-    if (std::strncmp(text, "sample", 6) || !blank(text[6])) return false;
-    text += 6;
-    while (blank(*text)) ++text;
-    const char* end = text;
-    while (*end && !blank(*end)) ++end;
-    for (const auto* verb : {"reverse", "rotate", "trim", "normalize", "fade", "crop"})
-        if (size_t(end - text) == std::strlen(verb) && !std::memcmp(text, verb, end - text)) return true;
-    return false;
-}
-
 int edit(int argc, char** argv) {
     Take bytes{};
     seed::Terminal engine(seed::Sampler::wavRate);
@@ -148,7 +133,7 @@ int edit(int argc, char** argv) {
         }
     }
     for (int i = 4; i < argc; ++i) {
-        if (!editCommand(argv[i]) || engine.submit(argv[i]) != seed::Reply::Updated) {
+        if (!take_edits::allowed(argv[i]) || engine.submit(argv[i]) != seed::Reply::Updated) {
             std::fprintf(stderr, "Take edit %d rejected. Output was not opened.\n", i - 3);
             return 1;
         }
