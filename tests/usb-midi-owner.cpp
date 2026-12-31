@@ -876,6 +876,7 @@ void usbCompetingLeader() {
     assert(device().armed() && std::strstr(cadence.command("usb diag rx conflict"),"none"));
     for(unsigned i=0;i<8;++i) incoming.push_back({0xF,0xFC,0,0});
     cadence.service(330); // fills ignored queue, FC resets candidate
+    cadence.service(331); // establish clean drain before fresh F8 evidence
     for(unsigned ms:{350u,370u}) {incoming.push_back({0xF,0xF8,0,0});cadence.service(ms);assert(device().armed());}
     incoming.push_back({0xF,0xF8,0,0});cadence.service(390);
     cadence.ownerBegin(ce,cp,390);
@@ -906,6 +907,100 @@ void usbCompetingLeader() {
     assert(!std::strcmp(cadence.command("usb off"),"USB MIDI off"));
     cadence.ownerBegin(ce,cp,471);
     std::puts("USB competing-leader guard: FA/FB/F8 arrival-only, false candidate/FC reset, queue saturation cannot mask, scoped cleanup and local PCM parity.");
+}
+
+void usbCollisionFreshness() {
+    Controller controller(22050);Terminal local(22050),reference(22050);Player player,other;
+    assert(controller.begin());controller.service(500);
+    assert(player.submit(local,"study D1")==Reply::PresetStarted);
+    assert(other.submit(reference,"study D1")==Reply::PresetStarted);
+    assert(!std::strcmp(controller.command("usb arm leader"),"USB leader: stop/play"));
+    controller.ownerBegin(local,player,501);
+    const auto before=outgoing.size();
+    // All 24 F8 were placed in the endpoint backlog before the first poll.
+    // Three 12ms-separated, saturated UI calls are not three fresh arrivals.
+    for(unsigned i=0;i<24;++i) incoming.push_back({0xF,0xF8,0,0});
+    for(unsigned ms:{512u,524u,536u}) {
+        controller.service(ms);controller.ownerBegin(local,player,ms);
+        if(!device().armed() || !controller.ownerActive())
+            std::fprintf(stderr,"stale 24-F8 backlog fault at %u ms: %s\n",ms,controller.command("usb diag rx conflict"));
+        assert(device().armed() && controller.ownerActive());
+    }
+    assert(incoming.empty() && !device().drained());
+    assert(!std::strcmp(controller.command("usb diag rx conflict"),"USB peer none; owner C0"));
+    controller.service(548);controller.ownerBegin(local,player,548); // explicit empty drain
+    assert(device().drained() && device().armed());
+    for(unsigned ms:{560u,572u}) {
+        incoming.push_back({0xF,0xF8,0,0});controller.service(ms);controller.ownerBegin(local,player,ms);
+        assert(device().armed());
+    }
+    incoming.push_back({0xF,0xF8,0,0});controller.service(584);controller.ownerBegin(local,player,584);
+    assert(!device().armed() && !controller.ownerActive() && outgoing.size()==before);
+    assert(!std::strcmp(controller.command("usb diag rx conflict"),"USB peer F8; owner C1"));
+    for(unsigned i=0;i<8;++i) {
+        int16_t a[256]{},b[256]{};
+        player.prepare(local);other.prepare(reference);player.render(local,a);other.render(reference,b);
+        controller.mixRemote(a);assert(!std::memcmp(a,b,sizeof a));
+    }
+    assert(local.midiClockState().active);
+    controller.service(585);
+    assert(!std::strcmp(controller.command("usb arm leader"),"USB leader: stop/play"));
+    controller.ownerBegin(local,player,600);
+    // Two clean pulses already formed a candidate. A 9-packet backlog
+    // saturates one poll and leaves a short final drain: neither may count
+    // or preserve the earlier evidence. Three later clean arrivals required.
+    for(unsigned ms:{612u,624u}) {
+        incoming.push_back({0xF,0xF8,0,0});controller.service(ms);controller.ownerBegin(local,player,ms);
+        assert(device().armed());
+    }
+    for(unsigned i=0;i<9;++i) incoming.push_back({0xF,0xF8,0,0});
+    controller.service(636);controller.ownerBegin(local,player,636);
+    assert(device().armed() && !device().drained() && incoming.size()==1);
+    controller.service(648);controller.ownerBegin(local,player,648);
+    assert(device().armed() && device().drained() && incoming.empty());
+    for(unsigned ms:{660u,672u}) {
+        incoming.push_back({0xF,0xF8,0,0});controller.service(ms);controller.ownerBegin(local,player,ms);
+        assert(device().armed());
+    }
+    incoming.push_back({0xF,0xF8,0,0});controller.service(684);controller.ownerBegin(local,player,684);
+    assert(!device().armed() && !controller.ownerActive() && outgoing.size()==before);
+    assert(!std::strcmp(controller.command("usb diag rx conflict"),"USB peer F8; owner C1"));
+    controller.service(685);
+
+    // Explicit transport conflicts are not cadence inference: valid FA
+    // must still fault immediately in a saturated pass with stale clocks.
+    assert(!std::strcmp(controller.command("usb arm leader"),"USB leader: stop/play"));
+    controller.ownerBegin(local,player,700);
+    for(unsigned i=0;i<7;++i) incoming.push_back({0xF,0xF8,0,0});
+    incoming.push_back({0xF,0xFA,0,0});
+    controller.service(710);controller.ownerBegin(local,player,710);
+    assert(!device().armed() && !controller.ownerActive() && outgoing.size()==before);
+    assert(!std::strcmp(controller.command("usb diag rx conflict"),"USB peer FA; owner C1"));
+    for(unsigned i=0;i<8;++i) {
+        int16_t a[256]{},b[256]{};
+        player.prepare(local);other.prepare(reference);player.render(local,a);other.render(reference,b);
+        controller.mixRemote(a);assert(!std::memcmp(a,b,sizeof a));
+    }
+    assert(local.midiClockState().active);
+    controller.service(711);
+    // A saturated real musical RX overflow is still a fatal overflow,
+    // never relabeled as an inferred F8 conflict from its stale backlog.
+    assert(!std::strcmp(controller.command("usb arm leader"),"USB leader: stop/play"));
+    controller.ownerBegin(local,player,720);
+    for(unsigned ms:{732u,744u}) {
+        incoming.push_back({0xF,0xF8,0,0});controller.service(ms);controller.ownerBegin(local,player,ms);
+        assert(device().armed());
+    }
+    for(unsigned i=0;i<16;++i) incoming.push_back({9,0x90,uint8_t(i),100});
+    controller.service(756);controller.service(768); // leave musical RX full
+    incoming.push_back({9,0x90,70,100});
+    for(unsigned i=0;i<7;++i) incoming.push_back({0xF,0xF8,0,0});
+    controller.service(780);controller.ownerBegin(local,player,780);
+    assert(!device().armed() && !controller.ownerActive() && outgoing.size()==before);
+    assert(!std::strcmp(controller.command("usb diag rx conflict"),"USB peer none; owner C0"));
+    assert(std::strstr(controller.command("usb diag rx fault"),"Ov1"));
+    controller.service(781);
+    std::puts("USB competing-leader freshness: saturated and final backlog drain reset evidence, three clean arrivals still conflict, immediate FA/overflow preserved, local PCM exact.");
 }
 
 void liveUsbMonitor() {
@@ -1014,4 +1109,4 @@ void liveUsbLeaderFollower() {
 }
 
 }
-int main() {actualEngine();model();controllerEntry();actualUsbFollower();audibleMonitor();sentLedger();actualUsbOutgoingNotes();controllerOutgoingAndRelease();denseUsbService();sharedUsbDueFaults();highTempoActualUsbDue();receiverDiagnostics();actualUsbLaneMask();controllerLaneMask();ownerEpochMutationCleanup();usbCompetingLeader();liveUsbMonitor();liveUsbLeaderFollower();std::puts("USB reciprocal owner and real UI/audio queue contract: pass.");}
+int main() {actualEngine();model();controllerEntry();actualUsbFollower();audibleMonitor();sentLedger();actualUsbOutgoingNotes();controllerOutgoingAndRelease();denseUsbService();sharedUsbDueFaults();highTempoActualUsbDue();receiverDiagnostics();actualUsbLaneMask();controllerLaneMask();ownerEpochMutationCleanup();usbCompetingLeader();usbCollisionFreshness();liveUsbMonitor();liveUsbLeaderFollower();std::puts("USB reciprocal owner and real UI/audio queue contract: pass.");}

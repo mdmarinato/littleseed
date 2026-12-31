@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 101/100 (consolidation correction)
+
+Actual exact100 USB fake/owner reproduced stale single24-F8 backlog split into three saturated 12ms-separated polls falsely triggering competing-clock fault at536ms (local sequencer PCM retained). Controller now treats F8 cadence provisionally and commits evidence only when endpoint was drained before and remains fully drained after poll; any saturated or final short backlog drain clears candidate. Immediate valid FA/FB and FC behavior, overflow/fault priority, clean genuinely spread F8 collision, accepted source ownership and no invented clock remain unchanged.
+- Root actual composed USB owner suite EXIT0; tests24-F8 saturated,9-F8 + short final drain, three fresh arrivals still conflict, immediate FA during saturation, receiver overflow reason and exact local PCM. Isolated full43 host/104 factory PCM and library/factory SHA EXIT0. Final isolated sanitizer and actual stock/USB compile-only verification in progress, no new physical assurance; keep candidate held until evidence closes. Current PR53 exact100 CodeQL/native/browser PASS, firmware provenance accessory step FAIL (separate environment-config correction underway); this is a genuine consolidation defect correction, no merge or release.
+
+---
+
 # LittleSeed — checkpoint 100/100
 
 Actionable host set recovery: previously multi-source recipe import emitted only generic source missing/stale with no entry identity, and mix file display only 32-bit diagnostic hash. Now strict validated generic ref and 1-based failing entry, actual existing admission reason (missing, sample PCM unavailable, no clock, unknown), expected/current complete raw Session length and SHA-256 on identity mismatch; malformed rows expose only index, no unvalidated text/path/raw record. Mix file import/export adds exact SHA for matching source; retains old failure prefix, no mutation/replacement command. Recovery uses explicitly import matching .lsm into empty slot/fresh shell or matching factory build/replan; absent sample PCM not reconstructed.

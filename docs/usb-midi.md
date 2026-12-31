@@ -451,6 +451,26 @@ and pinned target compile checks passed. Physical link behavior, actual
 clock jitter, delivery of panic notes, and hardware memory/audio deadlines
 remain unqualified.
 
+A follow-up exact-source host audit reproduced a false F8 conflict from a
+single already queued 24-packet burst: three saturated eight-packet UI polls
+12 ms apart appeared to be three independent arrivals, even though the
+endpoint never established a drain. The USB-only controller now evaluates
+F8 cadence provisionally and commits it only if the endpoint was already
+drained before the poll and is confirmed drained after it. A saturated
+poll resets F8 evidence; the next short/empty drain of the remaining backlog
+cannot seed evidence either. This deliberately loses ambiguous evidence
+rather than inventing a sender timestamp. Valid FA/FB still fault
+immediately even in a saturated/overflowing poll; FC clears the candidate
+and genuine musical RX overflow remains fatal. Role filtering, diagnostics,
+accepted-key cleanup, local sequencer, generated notes/clocks and follower
+behavior are unchanged. The actual controller/device fake test drains the
+24-F8 backlog and a nine-packet backlog with a short final drain, then
+requires three subsequent clean 12 ms arrivals for F8 conflict, verifies
+explicit FA in a saturated poll, real RX overflow, and unchanged local PCM.
+This qualifies known software backlog evidence only: no actual USB sender
+timestamps, hardware latency, acoustic phase, or guarantees against an
+indistinguishable under-budget host batch.
+
 ## Live source-local monitor qualification
 
 The USB profile uses the same portable MonitorOwner/RemoteNotes request and

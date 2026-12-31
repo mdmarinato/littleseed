@@ -133,14 +133,28 @@ public:
         FaultInfo fault{};xQueuePeek(fault_,&fault,0);
         if (epoch_ && fault.epoch==epoch_) {due_.linkFault();off(true,fault.reason,fault.conflict);return;}
         RxFault rxFault=RxFault::None;
+        // USB MIDI carries no sender timestamps. An exhausted endpoint
+        // budget (including its final subsequent drain) cannot prove fresh
+        // F8 arrivals. Tentatively observe the eligible poll, committing
+        // evidence only once the transport establishes a complete drain.
+        const bool wasDrained=device().drained();
+        auto provisional=collision_;
+        PeerClockConflict provisionalReason=PeerClockConflict::None;
         const auto queueInput=[&](Input event,bool ignored) {
             if (event.epoch!=epoch_) return;
-            // Valid role-filtered realtime still provides collision evidence.
-            // Examine it before both RX queues or their overflow/faults.
+            // Explicit peer FA/FB remains immediate even on a saturated
+            // poll or after musical RX overflow; FC clears the candidate.
+            // Only F8 cadence is provisional until clean drain is known.
             if (ignored && role_==ClockRole::Local) {
                 const auto m=event.message;
-                const auto reason=collision_.observe({0,m.status,m.data1,m.data2},now,false);
-                if (reason!=PeerClockConflict::None) {peerConflict_=reason;return;}
+                const ble_midi::Message observation{0,m.status,m.data1,m.data2};
+                if(m.status==0xF8) {
+                    if(wasDrained) provisionalReason=provisional.observe(observation,now,false);
+                } else {
+                    const auto reason=collision_.observe(observation,now,false);
+                    if(reason!=PeerClockConflict::None) {peerConflict_=reason;return;}
+                    provisionalReason=provisional.observe(observation,now,false);
+                }
             }
             if (rxFault!=RxFault::None || peerConflict_!=PeerClockConflict::None) return;
             if (!ignored && role_==ClockRole::Remote) {
@@ -162,6 +176,12 @@ public:
         };
         const auto polled=device().poll([&](Input event){queueInput(event,false);},
                                         [&](Input ignored){queueInput(ignored,true);});
+        if(epoch_ && role_==ClockRole::Local && peerConflict_==PeerClockConflict::None) {
+            if(wasDrained && device().drained()) {
+                collision_=provisional;
+                peerConflict_=provisionalReason;
+            } else collision_.reset();
+        }
         if (epoch_) {
             if(UINT32_MAX-rejectedPackets_<polled.rejected) rejectedPackets_=UINT32_MAX;
             else rejectedPackets_+=polled.rejected;
