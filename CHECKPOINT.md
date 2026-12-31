@@ -1,3 +1,32 @@
+# LittleSeed — checkpoint 07/100
+
+Sequence base: `71d942e`; previous published checkpoint: `4331044`. Read-only `git ls-remote` confirmed `origin/dot/checkpoints` at `433104467be0d77efb6ce60adbbe6c0c1988197c` and `origin/main` unchanged at `71d942e`. Work remains local to `dot/checkpoints`; publication is separate.
+
+## Completed
+- Native opt-in `sample reverse` reverses a complete volatile 8,192-frame take in place (4,096 PCM swaps, no allocation, state flag or I/O). Only idle/stopped transport accepts it; active/paused transport, builtin, partial/uncaptured take and malformed input reject without changing bytes. Reverse twice restores the exact signed PCM. Grain/slice and canonical export both use the edited take; unchanged mix serialization, default oscillator behavior and factory scenes. Native autocomplete/help added; no device firmware release.
+- `take-shell measure N` measures actual host Player prepare/render for whole 256-frame blocks, mean/p99/max wall time, measured over-goal/late counts, configured active/grain/slice tracks and drone voices, quantized peak/full-scale count and PCM fingerprint. No fake queue depth/underrun/DMA counters.
+- Added reproducible `tools/sampler-rehearsal.py` / `make sampler-rehearsal`: capture/reverse/save/reopen a local take, configure eight pads (4 grain/4 slice) and two six-voice drones, 240 BPM and reverb, apply live edits, compare repeatable PCM against an unedited control at the same temporal section. Quick variant included in test suite.
+
+```sh
+make build/take-shell
+./build/take-shell build/takes 'sample load 1' drain 'sample reverse' 'sample save 2' drain
+make sampler-rehearsal
+python3 tools/sampler-rehearsal.py --blocks 2048 --rounds 3
+```
+
+## Evidence
+- `make test check-sources build/benchmark` passed: terminal/audio/library, reverse signed extrema/double-reverse/rejection/session parity unit, mailbox/controller/slot regression, 5 capture + 12 storage + 2 render + 9 shell groups, and quick dense rehearsal. CLI reverses, saves into new slot, restores original exactly on second reversal and auditions D2/D4 with changed PCM; attempted running reversal leaves previous PCM intact.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1` matched all 104 factory PCM hashes/frame counts; `sha256sum -c build/checkpoint01-state.sha256` library.bin/factory_data.h exact.
+- Standalone default sampler rehearsal: 2 edited runs + control, 3,072 measured blocks / 786,432 frames. Actual 8 tracks, 4 grain, 4 slice and 2 drones/12 voices; zero full-scale, over-goal or late blocks on this host run; repeat hashes `620c3dd0`/`83377a3d`, control second section `ab1dfcfe`.
+- Longer rehearsal: 3 edited runs + control, 16,384 measured blocks / 4,194,304 frames. Mean per-section host block render 129.583–147.205 µs; p99 upper observed 293.673 µs, worst 2,199.103 µs. All eight sections: zero over-goal/late/full-scale, peak at most 0.08747; PCM hashes `928b492f`/`5a3c8718` repeat exactly, control first `928b492f`, second `34ad658a`. Source file remained identical. Timing excludes UI, storage, waits and target scheduling; no acoustic, queue/DMA or physical deadline guarantee.
+- No physical Cardputer build, flash, SD, target timing, version or main change. Host-only tests and opt-in native source.
+
+## Next checkpoint
+1. Further opt-in sampler improvements with exact default PCM/save parity (e.g. bounded take gain or edge shaping with clear destructive-edit semantics and original slot untouched), or extend live sampler rehearsal with lock/chance/position coverage and profiling.
+2. Actual target UI FIFO/storage and read-only SD qualification retain the compiler/atomics/heap/pin gates; never assume host render timing proves hardware.
+
+---
+
 # LittleSeed — checkpoint 06/100
 
 Sequence base: `71d942e`; previous published checkpoint: `4013198`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `4013198e6a54233c1925e96c54873f6706ddd713` and `origin/main` at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.

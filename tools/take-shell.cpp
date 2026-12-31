@@ -1,8 +1,10 @@
 #include "../firmware/src/take_slots.h"
 #include "../firmware/src/library.h"
+#include "../firmware/src/audio_stats.h"
 #include "take-transfer.h"
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -10,6 +12,7 @@
 #include <filesystem>
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace {
 using Slots = seed::TakeSlots;
@@ -60,7 +63,8 @@ public:
         if (!std::strcmp(line, "tick")) { tick(); return; }
         if (!std::strcmp(line, "drain")) { while (count_) tick(); return; }
         if (!std::strcmp(line, "poll")) { poll(true); return; }
-        if (!std::strncmp(line, "render ", 7)) { render(line + 7); return; }
+        if (!std::strncmp(line, "render ", 7)) { render(line + 7, false); return; }
+        if (!std::strncmp(line, "measure ", 8)) { render(line + 8, true); return; }
         const auto reply = slots_.submit(line, [&](Slots::Ticket ticket) noexcept {
             Event event{};
             event.ticket = ticket;
@@ -124,25 +128,37 @@ private:
         }
         poll();
     }
-    void render(const char* countText) {
+    void render(const char* countText, bool measure) {
+        using Clock = std::chrono::steady_clock;
         char* end;
         const auto frames = std::strtoul(countText, &end, 10);
-        if (count_ || *end || frames < 1 || frames > 22050 * 8) {
-            std::puts("render: drain FIFO first; choose 1-176400 frames");
+        const unsigned maximum = 22050 * (measure ? 60 : 8);
+        if (count_ || *end || frames < 1 || frames > maximum || (measure && frames % 256)) {
+            std::puts(measure ? "measure: drain FIFO first; choose whole 256-frame blocks (up to 60 sec)"
+                              : "render: drain FIFO first; choose 1-176400 frames");
             inputError_ = true;
             return;
         }
         uint32_t hash = 2166136261u;
         float peak = 0;
+        unsigned fullScale = 0;
         const auto append = [&](int16_t value) {
             peak = std::max(peak, std::abs(float(value) / 32767));
+            fullScale += std::abs(int(value)) >= 32767;
             hash = (hash ^ static_cast<uint16_t>(value)) * 16777619u;
         };
+        // Host-only timing scratch; never part of the renderer or audio ISR.
+        // Measure Player preparation + PCM render; hashing/formatting and UI
+        // work are intentionally outside the timed interval.
+        std::vector<uint64_t> elapsed;
+        if (measure) elapsed.reserve(frames / 256);
         unsigned long left = frames;
         int16_t block[256]{};
         while (left >= 256) {
+            const auto start = measure ? Clock::now() : Clock::time_point{};
             player_.prepare(engine_);
             player_.render(engine_, block);
+            if (measure) elapsed.push_back(uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count()));
             for (auto value : block) append(value);
             left -= 256;
         }
@@ -153,7 +169,38 @@ private:
             player_.render(engine_, one);
             append(one[0]);
         }
-        std::printf("render: %lu frames pcm=%08x peak=%.5f\n", frames, unsigned(hash), double(peak));
+        if (!measure) {
+            std::printf("render: %lu frames pcm=%08x peak=%.5f\n", frames, unsigned(hash), double(peak));
+            return;
+        }
+        uint64_t total = 0;
+        unsigned overGoal = 0, late = 0, activeTracks = 0, grainTracks = 0, sliceTracks = 0;
+        for (auto ns : elapsed) {
+            total += ns;
+            overGoal += ns >= uint64_t(seed::audioGoalMicros) * 1000;
+            late += ns > uint64_t(seed::audioBlockMicros) * 1000;
+        }
+        std::sort(elapsed.begin(), elapsed.end());
+        const auto p99 = elapsed[(elapsed.size() * 99 + 99) / 100 - 1];
+        const auto mixer = engine_.mixerStatus();
+        for (unsigned i = 0; i < seed::mixerChannels; ++i) {
+            const auto& channel = mixer.channels[i];
+            if (!channel.trackId || channel.transport != 0) continue;
+            ++activeTracks;
+            const auto oscillator = engine_.studio().lanes[i].patch[seed::Osc];
+            grainTracks += oscillator == 6;
+            sliceTracks += oscillator == 7;
+        }
+        const auto drone1 = engine_.droneStatus(), drone2 = engine_.droneStatus(true);
+        const unsigned drones = unsigned(bool(drone1.active)) + unsigned(bool(drone2.active));
+        const unsigned droneVoices = (drone1.active ? drone1.voices : 0) + (drone2.active ? drone2.voices : 0);
+        std::printf("measure: frames=%lu blocks=%zu mean_us=%.3f p99_us=%.3f max_us=%.3f "
+                    "over_goal=%u late=%u goal_us=%u deadline_us=%u active_tracks=%u grain_tracks=%u slice_tracks=%u drones=%u drone_voices=%u "
+                    "full_scale=%u pcm=%08x peak=%.5f\n",
+                    frames, elapsed.size(), double(total) / elapsed.size() / 1000,
+                    double(p99) / 1000, double(elapsed.back()) / 1000,
+                    overGoal, late, seed::audioGoalMicros, seed::audioBlockMicros,
+                    activeTracks, grainTracks, sliceTracks, drones, droneVoices, fullScale, unsigned(hash), double(peak));
     }
 
     FileBank bank_;
@@ -171,7 +218,7 @@ private:
 int main(int argc, char** argv) {
     if (argc < 3 || !take_store::directory(argv[1])) {
         std::fputs("Usage: take-shell EXISTING_TAKE_DIRECTORY 'console command' ...\n"
-                   "Host UI scheduling: tick, drain, poll, render FRAMES.\n"
+                   "Host UI scheduling: tick, drain, poll, render/measure FRAMES.\n"
                    "Take commands: sample save/load 1-4, sample status/retry/cancel.\n", stderr);
         return 1;
     }

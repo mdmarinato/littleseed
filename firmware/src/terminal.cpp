@@ -569,7 +569,7 @@ bool completeCommand(char (&line)[lineCapacity]) {
             }
         }
     } else if (fields == 1 && target.word("sample")) {
-        offer("capture"); offer("builtin");
+        offer("capture"); offer("builtin"); offer("reverse");
 #endif
     } else {
         for (unsigned role = 0; role < Terminal::LayerCount; ++role) {
@@ -2130,9 +2130,18 @@ Reply Terminal::submit(const char* line) {
     if (input.word("rhythm")) return rhythmCommand(input, 1);
     if (input.word("answer")) return rhythmCommand(input, 2);
     if (input.word("sample")) {
-        if (input.word("builtin") && input.end()) sampler_.builtin();
-        else if (input.word("capture") && input.end() && status().running) sampler_.record();
-        else return Reply::StudioArguments;
+        if (input.word("builtin")) {
+            if (!input.end()) return Reply::StudioArguments;
+            sampler_.builtin();
+        } else if (input.word("capture")) {
+            if (!input.end() || !status().running) return Reply::StudioArguments;
+            sampler_.record();
+        } else if (input.word("reverse")) {
+            // A paused voice retains its sample cursor, so even pause is
+            // insufficient. An explicit stop clears all active voices.
+            if (!input.end() || paused_ || status().running || !sampler_.reverseTake())
+                return Reply::StudioArguments;
+        } else return Reply::StudioArguments;
         return Reply::Updated;
     }
 #endif

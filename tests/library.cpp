@@ -519,6 +519,51 @@ void engineTakeTransfer() {
     std::puts("Take transfer: owner idle guard, wrong rate, exact payload, session isolation, grain/slice and capture rollback passed.");
 }
 
+void sampleReverse() {
+    using Result = Terminal::TakeResult;
+    Terminal engine(rate);
+    Sampler source;
+    source.record();
+    for (unsigned i = 0; i < Sampler::size; ++i) source.capture(float(int(i % 257) - 128) / 128);
+    uint8_t wav[Sampler::wavSize]{}, out[Sampler::wavSize]{};
+    assert(source.writeTakeWav(wav, sizeof wav));
+    wav[44] = 0; wav[45] = 0x80; // exact signed -32768
+    wav[Sampler::wavSize-2] = 0xff; wav[Sampler::wavSize-1] = 0x7f;
+    assert(engine.submit("sample reverse") == Reply::StudioArguments);
+    char complete[lineCapacity] = "sample rev";
+    assert(completeCommand(complete) && !std::strcmp(complete, "sample reverse "));
+    assert(engine.importTake(wav, sizeof wav) == Result::Ok);
+    const auto before = save(engine);
+    for (const auto* bad : {"sample reverse junk", "sample reverse; stop", "sample capture reverse", "sample builtin reverse"}) {
+        assert(engine.submit(bad) == Reply::StudioArguments);
+        assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, wav, sizeof wav));
+    }
+    assert(engine.submit("sample reverse") == Reply::Updated);
+    assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, wav, 44));
+    for (unsigned i=0; i<Sampler::size; ++i)
+        assert(!std::memcmp(out + 44 + 2*i, wav + 44 + 2*(Sampler::size-1-i), 2));
+    const auto after = save(engine);
+    assert(before.size == after.size && !std::memcmp(before.bytes, after.bytes, before.size));
+    assert(engine.submit("sample reverse") == Reply::Updated);
+    assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, wav, sizeof wav));
+    assert(engine.submit("kick1 808 house1") == Reply::Started);
+    assert(engine.submit("sample reverse") == Reply::StudioArguments);
+    assert(engine.submit("pause") == Reply::Paused);
+    assert(engine.submit("sample reverse") == Reply::StudioArguments);
+    assert(engine.submit("play") == Reply::Resumed);
+    assert(engine.submit("stop") == Reply::Stopped);
+    assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, wav, sizeof wav));
+    assert(engine.submit("play") == Reply::Resumed);
+    assert(engine.submit("sample capture") == Reply::Updated);
+    for (unsigned i=0; i<100; ++i) engine.sample();
+    assert(engine.submit("stop") == Reply::Stopped);
+    assert(engine.submit("sample reverse") == Reply::StudioArguments && engine.sampler().recording());
+    assert(engine.exportTake(out, sizeof out) == Result::Incomplete);
+    assert(engine.submit("sample builtin") == Reply::Updated);
+    assert(engine.submit("sample reverse") == Reply::StudioArguments);
+    std::puts("Sample reverse: exact signed PCM, double-reverse, command guard and unchanged session passed.");
+}
+
 void consoleWalkthrough() {
     ConsoleGuide guide;
     assert(!guide.active() && !guide.example());
@@ -602,4 +647,4 @@ void visualMotion() {
     assert(draw().footer.find("Full ") != std::string::npos);
 }
 
-int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); engineTakeTransfer(); library(); }
+int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); library(); }

@@ -127,6 +127,38 @@ class TakeShell(unittest.TestCase):
         self.assertTrue(slot.is_symlink())
         self.assertEqual(external.read_bytes(), previous)
 
+    def test_reverse_roundtrip_and_playback(self):
+        slot1 = self.bank / "take1.wav"
+        original = fixture(slot1)
+        out = self.shell("sample load 1", "drain", "sample reverse", "sample save 2", "drain")
+        self.assertIn("take[2]: saved", out)
+        slot2 = self.bank / "take2.wav"
+        transformed = slot2.read_bytes()
+        frames = struct.unpack("<8192h", original[44:])
+        self.assertEqual(transformed, original[:44] + struct.pack("<8192h", *reversed(frames)))
+        self.shell("sample load 2", "drain", "sample reverse", "sample save 3", "drain")
+        self.assertEqual((self.bank / "take3.wav").read_bytes(), original)
+        for scene in ("study D2", "study D4"):
+            a = self.shell("sample load 1", "drain", scene, "drain", "render 22050")
+            b = self.shell("sample load 2", "drain", scene, "drain", "render 22050")
+            self.assertNotEqual(re.findall(r"pcm=(\w+)", a), re.findall(r"pcm=(\w+)", b))
+        # An active voice cannot be edited; the subsequent stopped save
+        # therefore still contains the unmodified source.
+        self.shell("sample load 1", "drain", "preset acid", "sample reverse",
+                   "stop", "sample save 4", "drain")
+        self.assertEqual((self.bank / "take4.wav").read_bytes(), original)
+        self.assertEqual(slot1.read_bytes(), original)
+
+    def test_measure_uses_whole_blocks_and_matches_render(self):
+        baseline = self.shell("preset acid", "drain", "render 1024")
+        measured = self.shell("preset acid", "drain", "measure 1024")
+        self.assertEqual(re.findall(r"pcm=(\w+)", baseline), re.findall(r"pcm=(\w+)", measured))
+        self.assertIn("frames=1024 blocks=4", measured)
+        self.assertRegex(measured, r"mean_us=\d+\.\d+ p99_us=\d+\.\d+ max_us=\d+\.\d+")
+        self.assertIn("goal_us=8707 deadline_us=11609", measured)
+        self.shell("measure 257", ok=False)
+        self.shell("preset acid", "measure 1024", ok=False)
+
     def test_no_implicit_drain_or_save_on_exit(self):
         self.shell(*self.captured(), "stop", "sample save 1", ok=False)
         self.assertEqual(list(self.bank.iterdir()), [])

@@ -49,6 +49,7 @@ inline constexpr HelpCard cards[] = {
     {Sound, "kick1 cutoff 45", "Set cutoff from 0 to 100. Try kick1 cutoff down 5 while playing."},
 #ifndef __wasm__
     {Sound, "sample capture", "Record 8192 output samples. Use sample builtin to restore the vowel."},
+    {Sound, "sample reverse", "Reverse a stopped, completed take. Repeat to restore it."},
     {Sound, "patch 5 osc 6", "Choose grains (6) or slices (7). Try map 5 position 8 76."},
 #endif
     {Rhythm, "groove1 set house rolling seed 42", "Set one of four recipes. Linked tracks change together on the next bar."},

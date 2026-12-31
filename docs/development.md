@@ -241,7 +241,7 @@ The real `capture-wav record` and `render --take` host paths now use the control
 
 ### Take slot console rehearsal (host only)
 
-`firmware/src/take_slots.h` defines a UI router over the persistence controller. The grammar reserves just these commands; existing `sample capture`, `sample builtin`, mix saves and ordinary transport/scene commands still go to the regular console. There are four separate, fixed file slots (`take1.wav` to `take4.wav`); no arbitrary names, path components, overwrite, delete or format command.
+`firmware/src/take_slots.h` defines a UI router over the persistence controller. The grammar reserves just these commands; existing `sample capture`, `sample builtin`, development-only `sample reverse`, mix saves and ordinary transport/scene commands still go to the regular console. There are four separate, fixed file slots (`take1.wav` to `take4.wav`); no arbitrary names, path components, overwrite, delete or format command.
 
 | Command | Host rehearsal behavior |
 | --- | --- |
@@ -260,9 +260,33 @@ mkdir -p build/takes
 ./build/take-shell build/takes 'sample load 1' drain 'study D2' drain 'render 22050'
 ```
 
-The host rehearsal queues ordinary console commands and take tickets on the same four-entry FIFO. `tick` handles one event, then polls UI; `drain` handles all queued events; `poll` only advances UI acknowledgment/commit; `render N` runs the native Player for N frames after the FIFO is empty and prints a PCM fingerprint. These four scheduling words are host-tool controls, not Cardputer commands. A script ending with pending work reports failure without implicitly running it or publishing a take. Slot source symlinks, arbitrary paths, malformed files and existing output destinations are rejected. Review any pending transaction with the separate host recovery tool rather than overwriting it.
+The host rehearsal queues ordinary console commands and take tickets on the same four-entry FIFO. `tick` handles one event, then polls UI; `drain` handles all queued events; `poll` only advances UI acknowledgment/commit; `render N` runs the native Player for N frames after the FIFO is empty and prints a PCM fingerprint. `measure N` does the same using whole 256-frame blocks with host timing counters. These five scheduling words are host-tool controls, not Cardputer commands. A script ending with pending work reports failure without implicitly running it or publishing a take. Slot source symlinks, arbitrary paths, malformed files and existing output destinations are rejected. Review any pending transaction with the separate host recovery tool rather than overwriting it.
 
 The eventual native adapter would route `TakeSlots::submit` from the UI's `submitLine`, append only its epoch ticket alongside ordinary transport commands, call `TakeSlots::service` in the audio task's FIFO dispatch before rendering, and call `TakeSlots::poll` only on UI. Router metadata is 112 bytes in the tested host build, with one external 16,428-byte take buffer. This checkpoint does **not** wire the physical command queue, allocate a take on the native stack, enable SD storage or advertise these commands on hardware. Target compiler/heap/atomics, FIFO scheduling and read-only SD qualification are separate gates.
+
+### Reversible sampler edit and dense host rehearsal
+
+The native development command `sample reverse` runs on the audio owner at the existing console FIFO boundary, only when the entire transport is stopped/idle and a complete volatile take exists. It swaps the 8,192 PCM16 frames in place (4,096 swaps), no allocation, file I/O or new playback flag. Reversing twice restores the exact signed samples. The built-in source, partial capture, active or paused transport and malformed command are rejected. Grain/slice playback and the canonical exported take use the same edited data; session bytes and default factory PCM stay unchanged. This is host-qualified source, not hardware timing or a released firmware image.
+
+```sh
+make build/take-shell
+mkdir -p build/takes
+./build/take-shell build/takes 'preset acid' drain 'sample capture' drain 'render 8192' stop 'sample save 1' drain
+./build/take-shell build/takes 'sample load 1' drain 'sample reverse' 'sample save 2' drain
+./build/take-shell build/takes 'sample load 2' drain 'study D4' drain 'render 22050'
+```
+
+For a reproducible dense workload with the real Player and an original locally captured/reversed take, run:
+
+```sh
+make sampler-rehearsal
+# Optional longer run: 16–5167 whole blocks per section, 1–10 edited rounds.
+python3 tools/sampler-rehearsal.py --blocks 2048 --rounds 3
+```
+
+The script uses a disposable local slot directory and reopens the take for each run. It schedules eight pads (four grain/four slice), two six-voice drones, 240 BPM, reverb and live position/level/cutoff edits. Each edited run measures two sections; identical runs must match PCM hashes, and an unedited control must match the first section but differ in the edited second section. It checks the actual configured active tracks, grain/slice modes, drone voice count, nonzero PCM, zero full-scale PCM16 samples and unchanged source slot. The quick 16-block variant also runs in `make test`.
+
+`take-shell measure N` reports real wall-clock mean/p99/max for each native Player preparation + 256-frame render block on the host, quantized peak/PCM fingerprint and counts at/over the 8,707 µs goal and 11,609 µs block deadline (late is strictly greater than deadline, matching the existing target thresholds). Timing excludes UI, file I/O, hashing/reporting and speaker/queue waits; the host does not run in real time. These are **not** physical Cardputer speaker/DMA/FreeRTOS queue or underrun measurements. No target performance guarantee or acoustic level is inferred.
 
 ### Transactional take files (host only)
 

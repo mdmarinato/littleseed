@@ -17,6 +17,7 @@ test: build/terminal-test build/library-test build/audio-test build/capture-wav 
 	$(PYTHON) tests/take-store.py
 	$(PYTHON) tests/render-take.py
 	$(PYTHON) tests/take-shell.py
+	$(PYTHON) tools/sampler-rehearsal.py --blocks 16 --rounds 2
 
 setup:
 	$(PYTHON) -m venv build/wasm
@@ -69,7 +70,7 @@ build/take-slots-test: tests/take-slots.cpp firmware/src/take_slots.h firmware/s
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG tests/take-slots.cpp $(ENGINE) $(LDFLAGS) -o $@
 
-build/take-shell: tools/take-shell.cpp tools/take-transfer.h tools/take-store.h firmware/src/take_slots.h firmware/src/take_controller.h firmware/src/take_mailbox.h firmware/src/library.h build/factory_data.h $(CORE)
+build/take-shell: tools/take-shell.cpp tools/take-transfer.h tools/take-store.h firmware/src/take_slots.h firmware/src/take_controller.h firmware/src/take_mailbox.h firmware/src/library.h firmware/src/audio_stats.h build/factory_data.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild tools/take-shell.cpp $(ENGINE) $(LDFLAGS) -o $@
 
@@ -114,3 +115,7 @@ benchmark-live: build/benchmark-live
 build/benchmark-live: tools/benchmark-live-command.cpp $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG tools/benchmark-live-command.cpp $(ENGINE) $(LDFLAGS) -o $@
+
+.PHONY: sampler-rehearsal
+sampler-rehearsal: build/take-shell
+	$(PYTHON) tools/sampler-rehearsal.py

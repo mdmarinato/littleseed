@@ -65,6 +65,17 @@ public:
         useTake_ = true;
         return true;
     }
+    // Owner-task edit of the complete volatile take. No new memory or
+    // playback-mode state; reversing twice restores the exact signed PCM.
+    bool reverseTake() {
+        if (!useTake_ || recording()) return false;
+        for (unsigned i = 0; i < size / 2; ++i) {
+            const auto first = pcm_[i];
+            pcm_[i] = pcm_[size - 1 - i];
+            pcm_[size - 1 - i] = first;
+        }
+        return true;
+    }
     // The first head fades out while the second fades in. Restart a head
     // only at zero weight. Slice mode instead reads once to a faded end.
     float play(bool grains, unsigned position, float& cursor, float increment, unsigned rate) const {
