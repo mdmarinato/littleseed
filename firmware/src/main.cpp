@@ -736,6 +736,21 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
         const auto r=sampleRouteView.row();
         const auto source=sampleRouteView.source();
         canvas.setTextColor(mint);canvas.setCursor(8,59);
+        if (sampleRouteView.reviewing()) {
+            canvas.printf("MAP Ch%u %u/%u (%u)",sampleRouteView.channel(),
+                          sampleRouteView.reviewPage()+1,sampleRouteView.reviewPages(),sampleRouteView.stagedCount());
+            canvas.setTextColor(white);
+            for (unsigned i=0;i<seed::SampleRouteView::reviewRows;++i) {
+                unsigned step=0,width=0;
+                if (!sampleRouteView.reviewEntry(i,step,width)) break;
+                canvas.setCursor(8,73+13*i);
+                if (step) canvas.printf("Step %02u W%03u F%04u",step,width,seed::SampleRouteView::anchor(r.osc,width));
+                else canvas.printf("Base    W%03u F%04u",width,seed::SampleRouteView::anchor(r.osc,width));
+            }
+            canvas.setCursor(8,112);canvas.print("W Width F Frame; U/D Page");
+            canvas.setCursor(8,125);canvas.print("Bksp Edit; Enter Draft");
+            return;
+        }
         if (sampleRouteView.positioning()) {
             canvas.printf("SAMPLE POS Ch%u %s",sampleRouteView.channel(),r.osc==6?"Grain":"Slice");
             canvas.setTextColor(white);canvas.setCursor(8,73);
@@ -747,7 +762,7 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
             else canvas.print("Base patch");
             canvas.setCursor(8,112);
             canvas.printf("Map %u/9 %s",sampleRouteView.stagedCount(),sampleRouteView.stagedHere()?"Staged":"");
-            canvas.setCursor(8,125);canvas.print(sampleRouteView.stepBlocked()?"Locked; no stage":"Tab stage; Enter draft");
+            canvas.setCursor(8,125);canvas.print(sampleRouteView.stagedCount()?"Tab stage; Enter review":sampleRouteView.stepBlocked()?"Locked; no stage":"Tab stage; Enter draft");
             return;
         }
         canvas.printf("SAMPLE ROUTE  Ch%u",sampleRouteView.channel());
@@ -1011,7 +1026,7 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
 #ifdef SEED_RTOS_TAKE_PROBE
     else if (isLiveCut(padFeedback)) canvas.print("Read-only cut points Bksp Exit");
     else if (isTakeOutcomes(padFeedback)) canvas.print("Last completed result Bksp Exit");
-    else if (isSampleRoutes(padFeedback)) canvas.print(sampleRouteView.positioning()?"L/R Pos U/D Step EnterDraft":"1-8 Ch TabG EnterS L/R Pos");
+    else if (isSampleRoutes(padFeedback)) canvas.print(sampleRouteView.reviewing()?"U/D Page BkspEdit EnterDraft":sampleRouteView.positioning()?"L/R Pos U/D Step Enter":"1-8 Ch TabG EnterS L/R Pos");
 #endif
     else if (isSongPreview(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
     else if (showHelp && guide.card >= 0) canvas.print("Fn+;/. Browse  Tab Copy  Bksp Up");
@@ -1494,19 +1509,31 @@ void loop() {
         } else if (!length && !toggle && !triggerPad && isSampleRoutes(padFeedback) &&
                    (enter || keys.backspace || keys.tab || keys.up || keys.down || keys.left || keys.right ||
                     (!modifiers && count && typed[0]>='1' && typed[0]<='8'))) {
-            if (sampleRouteView.positioning()) {
+            if (sampleRouteView.reviewing()) {
+                if (keys.backspace && !previousBackspace) sampleRouteView.leaveReview();
+                else if ((keys.up && !previousUp) || (keys.left && !previousLeft)) sampleRouteView.moveReview(false);
+                else if ((keys.down && !previousDown) || (keys.right && !previousRight)) sampleRouteView.moveReview(true);
+                else if (enter) {
+                    ScreenState latest{};
+                    char command[seed::lineCapacity]{};
+                    if (xQueuePeek(screenStates,&latest,0)!=pdTRUE) latest=screen;
+                    if (sampleRouteView.draftMap(latest.mixer,command)) {
+                        setLine(command);padFeedback=nullptr;closedPage=true;
+                    } else {padFeedback="Route changed; refresh";feedbackSince=millis();closedPage=true;}
+                }
+            } else if (sampleRouteView.positioning()) {
                 if (keys.backspace && !previousBackspace) sampleRouteView.leavePosition();
                 else if (keys.left && !previousLeft) sampleRouteView.nudgePosition(false);
                 else if (keys.right && !previousRight) sampleRouteView.nudgePosition(true);
                 else if (keys.up && !previousUp) sampleRouteView.nudgeStep(true);
                 else if (keys.down && !previousDown) sampleRouteView.nudgeStep(false);
                 else if (keys.tab && !previousTab) sampleRouteView.stagePosition();
-                else if (enter && (sampleRouteView.stagedCount() || !sampleRouteView.stepBlocked())) {
+                else if (enter && sampleRouteView.stagedCount()) sampleRouteView.beginReview();
+                else if (enter && !sampleRouteView.stepBlocked()) {
                     ScreenState latest{};
                     char command[seed::lineCapacity]{};
                     if (xQueuePeek(screenStates,&latest,0)!=pdTRUE) latest=screen;
-                    if (sampleRouteView.stagedCount()?sampleRouteView.draftMap(latest.mixer,command):
-                                                      sampleRouteView.draftPosition(latest.mixer,command)) {
+                    if (sampleRouteView.draftPosition(latest.mixer,command)) {
                         setLine(command);padFeedback=nullptr;closedPage=true;
                     } else {padFeedback="Route changed; refresh";feedbackSince=millis();closedPage=true;}
                 }

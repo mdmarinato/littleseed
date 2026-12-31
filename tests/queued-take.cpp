@@ -797,6 +797,7 @@ void atomicRouteMap() {
         };
         seed::SampleRouteView view;
         assert(view.open(routes) && view.select(ch) && view.beginPosition());
+        assert(!view.beginReview() && !view.reviewing() && view.reviewPages()==0);
         auto adjust=[&](unsigned width) {while (view.position()!=width) view.nudgePosition(view.position()<width);};
         auto step=[&](unsigned wanted) {while (view.step()!=wanted) view.nudgeStep(view.step()<wanted);};
         adjust(20);assert(view.stagePosition() && view.stagedHere() && view.stagedCount()==1);
@@ -809,6 +810,29 @@ void atomicRouteMap() {
         step(0);assert(view.position()==21);
         char line[seed::lineCapacity]{},expected[seed::lineCapacity]{};
         command(" 0 21 1 100 4 50",expected);
+        std::strcpy(line,"unchanged");
+        assert(!view.draftMap(engine.mixerStatus(),line) && !std::strcmp(line,"unchanged"));
+        assert(!view.draftPosition(engine.mixerStatus(),line) && !std::strcmp(line,"unchanged"));
+        // Review does not change staged content or the underlying owner.
+        adjust(22);assert(view.beginReview() && view.reviewing() && view.reviewPages()==1);
+        unsigned reviewStep=99,reviewWidth=99;
+        assert(view.reviewEntry(0,reviewStep,reviewWidth) && reviewStep==0 && reviewWidth==21);
+        assert(view.reviewEntry(1,reviewStep,reviewWidth) && reviewStep==1 && reviewWidth==100);
+        assert(view.reviewEntry(2,reviewStep,reviewWidth) && reviewStep==4 && reviewWidth==50);
+        assert(!view.reviewEntry(3,reviewStep,reviewWidth) && reviewStep==4 && reviewWidth==50);
+        view.moveReview(false);view.moveReview(true);assert(view.reviewPage()==0);
+        view.nudgePosition(true);view.nudgeStep(true);assert(!view.stagePosition());
+        assert(view.position()==22 && view.step()==0 && view.stagedCount()==3);
+        view.leaveReview();
+        assert(!view.reviewing() && view.position()==22 && view.step()==0 && view.stagedCount()==3);
+        assert(!view.draftMap(engine.mixerStatus(),line));
+        step(6);adjust(60);assert(view.stagePosition() && view.stagedCount()==4);
+        assert(view.beginReview() && view.reviewPages()==2);
+        view.moveReview(true);assert(view.reviewPage()==1);
+        assert(view.reviewEntry(0,reviewStep,reviewWidth) && reviewStep==6 && reviewWidth==60);
+        assert(!view.reviewEntry(1,reviewStep,reviewWidth));
+        view.leaveReview();assert(view.stagePosition() && view.stagedCount()==3);
+        assert(view.beginReview());
         assert(view.draftMap(engine.mixerStatus(),line) && !std::strcmp(expected,line));
         auto stale=engine.mixerStatus();stale.channels[ch-1].cycle=15;
         std::strcpy(line,"unchanged");assert(!view.draftMap(stale,line) && !std::strcmp(line,"unchanged"));
@@ -905,6 +929,18 @@ void atomicRouteMap() {
         }
         assert(view.stagedCount()==seed::Terminal::SampleRoutes::mapCapacity);
         const unsigned last=view.step();step(last+1);assert(!view.stagedHere() && !view.stepBlocked() && !view.stagePosition());
+        assert(view.beginReview() && view.reviewPages()==3);
+        unsigned reviewed=0,previous=0;
+        for(unsigned page=0;page<3;++page){
+            assert(view.reviewPage()==page);
+            for(unsigned i=0;i<seed::SampleRouteView::reviewRows;++i){
+                assert(view.reviewEntry(i,reviewStep,reviewWidth));
+                assert(reviewStep==reviewWidth && (reviewed==0 || reviewStep>previous));
+                previous=reviewStep;++reviewed;
+            }
+            view.moveReview(true);
+        }
+        assert(reviewed==9 && view.reviewPage()==2);view.moveReview(false);assert(view.reviewPage()==1);
         assert(view.draftMap(engine.mixerStatus(),line));
         const unsigned mapCount=engine.studio().count;
         assert(execute(line)==seed::Reply::Updated && engine.studio().count==mapCount+8);
@@ -913,7 +949,7 @@ void atomicRouteMap() {
         seed::TakeBuffer after{};
         assert(engine.exportTake(after.data(),after.size())==R::Ok && after==source);
     }
-    std::puts("Atomic sample route maps: UI staging, real typed console, late conflicts, capacity rollback, two modes and source parity.");
+    std::puts("Atomic sample route maps: UI staging/read-only review, real typed console, late conflicts, capacity rollback, two modes and source parity.");
 }
 void feedbackArbitration() {
     using F=seed::NativeTakeFeedback;

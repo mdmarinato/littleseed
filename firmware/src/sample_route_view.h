@@ -16,15 +16,15 @@ public:
         selected_=0;
         for (unsigned i=0;i<mixerChannels;++i)
             if (routes_.rows[i].melodic()) { selected_=i; break; }
-        valid_=true; positions_=false; stagedCount_=0;
+        valid_=true; positions_=false; stagedCount_=0;review_=0;
         return true;
     }
     bool select(unsigned channel) {
         if (!valid_ || channel<1 || channel>mixerChannels) return false;
-        selected_=channel-1;positions_=false;stagedCount_=0;return true;
+        selected_=channel-1;positions_=false;stagedCount_=0;review_=0;return true;
     }
     void move(bool forward) {
-        if (valid_) { selected_=(selected_+(forward?1:mixerChannels-1))%mixerChannels;positions_=false;stagedCount_=0; }
+        if (valid_) { selected_=(selected_+(forward?1:mixerChannels-1))%mixerChannels;positions_=false;stagedCount_=0;review_=0; }
     }
     unsigned channel() const { return selected_+1; }
     Terminal::SampleRoutes::Row row() const { return routes_.rows[selected_]; }
@@ -45,22 +45,22 @@ public:
     bool beginPosition() {
         const auto r=row();
         if (!valid_ || !r.melodic() || (r.osc!=6 && r.osc!=7)) return false;
-        positions_=true;position_=r.width;step_=0;stagedCount_=0;
+        positions_=true;position_=r.width;step_=0;stagedCount_=0;review_=0;
         return true;
     }
     bool positioning() const { return positions_; }
-    void leavePosition() { positions_=false;stagedCount_=0; }
+    void leavePosition() { positions_=false;stagedCount_=0;review_=0; }
     unsigned position() const { return position_; }
     unsigned step() const { return step_; } // zero means base patch
     unsigned frame() const { return anchor(row().osc,position_); }
     bool stepBlocked() const { return row().blocked(step_); }
     void nudgePosition(bool forward) {
-        if (!positions_) return;
+        if (!positions_ || reviewing()) return;
         if (forward && position_<100) ++position_;
         else if (!forward && position_) --position_;
     }
     void nudgeStep(bool forward) {
-        if (!positions_) return;
+        if (!positions_ || reviewing()) return;
         const unsigned cycle=row().cycle;
         if (forward && step_<cycle) ++step_;
         else if (!forward && step_) --step_;
@@ -75,7 +75,7 @@ public:
     // Tab stages/replaces the local draft. Tab again at the same width
     // removes that pair; no owner event is sent until separate confirmation.
     bool stagePosition() {
-        if (!positions_ || stepBlocked()) return false;
+        if (!positions_ || reviewing() || stepBlocked()) return false;
         for (unsigned i=0;i<stagedCount_;++i) if (staged_[i].step==step_) {
             if (staged_[i].width==position_) staged_[i]=staged_[--stagedCount_];
             else staged_[i].width=uint8_t(position_);
@@ -85,9 +85,31 @@ public:
         staged_[stagedCount_++]={uint8_t(step_),uint8_t(position_)};
         return true;
     }
+    // Three compact rows fit in the native 240x135 display below its header.
+    // Review presents the exact staged order, not an unstaged current width.
+    static constexpr unsigned reviewRows=3;
+    bool reviewing() const {return review_!=0;}
+    bool beginReview() {
+        if (!positions_ || !stagedCount_) return false;
+        review_=1;return true;
+    }
+    void leaveReview() {review_=0;}
+    unsigned reviewPage() const {return reviewing()?review_-1u:0u;}
+    unsigned reviewPages() const {return (stagedCount_+reviewRows-1u)/reviewRows;}
+    void moveReview(bool forward) {
+        if (!reviewing()) return;
+        if (forward && review_<reviewPages()) ++review_;
+        else if (!forward && review_>1) --review_;
+    }
+    bool reviewEntry(unsigned rowIndex,unsigned& step,unsigned& width) const {
+        if (!reviewing() || rowIndex>=reviewRows) return false;
+        const unsigned index=reviewPage()*reviewRows+rowIndex;
+        if (index>=stagedCount_) return false;
+        step=staged_[index].step;width=staged_[index].width;return true;
+    }
     bool draftMap(const MixerStatus& latest,char (&line)[lineCapacity]) const {
         const auto r=row();
-        if (!positions_ || !stagedCount_ || !r.melodic() || !r.matches(latest.channels[selected_]) ||
+        if (!positions_ || !reviewing() || !stagedCount_ || !r.melodic() || !r.matches(latest.channels[selected_]) ||
             r.cycle!=latest.channels[selected_].cycle || (r.osc!=6 && r.osc!=7)) return false;
         for (unsigned i=0;i<stagedCount_;++i)
             if (staged_[i].step>r.cycle || r.blocked(staged_[i].step)) return false;
@@ -100,7 +122,7 @@ public:
     }
     bool draftPosition(const MixerStatus& latest,char (&line)[lineCapacity]) const {
         const auto r=row();
-        if (!positions_ || !r.melodic() || !r.matches(latest.channels[selected_]) ||
+        if (!positions_ || reviewing() || stagedCount_ || !r.melodic() || !r.matches(latest.channels[selected_]) ||
             r.cycle!=latest.channels[selected_].cycle || step_>r.cycle || stepBlocked()) return false;
         // The execution-time owner also verifies exact role/id/osc/step and
         // absence of conflicting step locks, even if UI snapshot is stale.
@@ -114,6 +136,7 @@ private:
     Position staged_[Terminal::SampleRoutes::mapCapacity]{};
     unsigned selected_=0,position_=0,step_=0,stagedCount_=0;
     bool valid_=false,positions_=false;
+    uint8_t review_=0; // zero outside review; one-based page while reviewing
 };
 static_assert(sizeof(SampleRouteView)<=184,"Routing metadata only");
 } // namespace seed

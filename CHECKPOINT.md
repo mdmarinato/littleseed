@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 53/100
+
+Independent native SAMPLE POS staged-map review: Enter with any staged map opens read-only 3-rows/page showing width and exact sample frame anchor; arrows page, Backspace returns to edit without clearing, Enter drafts text, separate Enter executes existing owner command. Staged count, partial pages, no unstaged width bypass, no stage/edit/draft while review; atomic owner unchanged. Existing stale-route/identity/lock/capacity guard preserved.
+- Root actual queued-take/owner FIFO+source checks pass: 202 route anchor cases, both sampler modes, 9-pair/3-page/partial review, draft bypass, real console, late conflicts/capacity rollback, exact sample source and unchanged engine. Concurrent630 live metadata,1160 transfers/300 console/100 staged reads exact ACK, zero queue-full in host run. Isolated full native/104 exact scenes/factory SHA/ASan/UBSan pass.
+- Actual exact SD+RTOS opt-in target1,043,775/1,310,720 flash (+676 vs checkpoint41), globals181,980 unchanged, app1,043,920 SHA928ceb173a6b317b4b9340bc8e731efc110824bafaaaa1ff2ff58fed67fb44b2. UI and include gated, no engine/terminal changes. No physical SD, board screen/latency or flash. Exact isolated stock footprint974375/164404, bin974528 SHA af770fde1578104e6f74ae75c7950452dad082e95944653cd4dec944c8ca3c96 (metadata variation), stock restored.
+
+---
+
 # LittleSeed — checkpoint 52/100
 
 USB uses exact shared RenderTimeline (24ms ahead, ±100ms skew fault) and DuePolicy (20ms max late, realtime group/spacing), no duplicated timing math; explicit usb diag, usb diag fault, usb diag release track bounded queue/late/group/events and accepted-key cleanup. Actual wall time before/after each write; successful note ledger updated before evaluating post-write late fault, scoped release remains bounded and no generic CC123/echo.
