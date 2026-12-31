@@ -43,7 +43,7 @@ void grammar() {
                       "sample load ../take1.wav", "sample save 1;stop",
                       "sample save 1 extra", "sample status 1", "sample cancel now",
                       "sample retry 1", "sample save -1"}) assert(Cmd::parse(line).kind == K::Invalid);
-    for (auto line : {"sample capture", "sample builtin", "sample reverse", "sample", "sampled save 1",
+    for (auto line : {"sample capture", "sample builtin", "sample reverse", "sample trim", "sample rotate -128", "sample normalize 80", "sample", "sampled save 1",
                       "help sample capture", "stop", "save 1", "load 2", "chain study A1 A2"})
         assert(Cmd::parse(line).kind == K::Pass);
     char oversized[seed::lineCapacity + 1];

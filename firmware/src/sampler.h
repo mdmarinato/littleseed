@@ -65,14 +65,50 @@ public:
         useTake_ = true;
         return true;
     }
-    // Owner-task edit of the complete volatile take. No new memory or
-    // playback-mode state; reversing twice restores the exact signed PCM.
+    // Owner-task edits of the complete volatile take. No extra PCM or
+    // playback-mode state; the caller must stop active/paused voices first.
     bool reverseTake() {
-        if (!useTake_ || recording()) return false;
-        for (unsigned i = 0; i < size / 2; ++i) {
-            const auto first = pcm_[i];
-            pcm_[i] = pcm_[size - 1 - i];
-            pcm_[size - 1 - i] = first;
+        if (!editableTake()) return false;
+        reverseRange(0, size);
+        return true;
+    }
+    // A positive shift moves the onset earlier; a negative shift moves it
+    // later. Circular rotation is lossless, including signed PCM extrema.
+    bool rotateTake(int shift) {
+        if (!editableTake() || shift <= -int(size) || shift >= int(size)) return false;
+        const unsigned offset = shift < 0 ? unsigned(int(size) + shift) : unsigned(shift);
+        if (!offset) return true;
+        reverseRange(0, offset);
+        reverseRange(offset, size);
+        reverseRange(0, size);
+        return true;
+    }
+    // Fixed-length onset alignment: move only exact leading zero samples to
+    // the tail. Do not discard quiet nonzero material or all-silent takes.
+    bool trimTake() {
+        if (!editableTake()) return false;
+        unsigned first = 0;
+        while (first < size && pcm_[first] == 0) ++first;
+        return first < size && rotateTake(int(first));
+    }
+    // Explicit peak normalization with rounded integer arithmetic. A 16x
+    // per-call boost cap prevents unbounded amplification of near-zero noise.
+    // Unlike rotation, gain quantization is not reversible; save the original.
+    bool normalizeTake(unsigned percent = 80) {
+        if (!editableTake() || !percent || percent > 100) return false;
+        uint32_t peak = 0;
+        for (auto sample : pcm_) {
+            const auto level = magnitude(sample);
+            if (level > peak) peak = level;
+        }
+        const uint32_t target = (32767u * percent + 50u) / 100u;
+        if (!peak || target > peak * 16u) return false; // reject before touching PCM
+        if (target == peak) return true;
+        for (auto& sample : pcm_) {
+            // Max product 32768 * 32767 + 16384 < 2^31. Scaling
+            // by the measured peak bounds the new magnitude to target.
+            const uint32_t level = (magnitude(sample) * target + peak / 2u) / peak;
+            sample = int16_t(sample < 0 ? -int32_t(level) : int32_t(level));
         }
         return true;
     }
@@ -104,6 +140,18 @@ public:
         return sample;
     }
 private:
+    bool editableTake() const { return useTake_ && !recording(); }
+    static uint32_t magnitude(int16_t sample) {
+        return sample < 0 ? uint32_t(-int32_t(sample)) : uint32_t(sample);
+    }
+    void reverseRange(unsigned first, unsigned end) {
+        while (end > first + 1) {
+            --end;
+            const auto sample = pcm_[first];
+            pcm_[first++] = pcm_[end];
+            pcm_[end] = sample;
+        }
+    }
     static constexpr unsigned pcmBytes = size * 2;
     static constexpr unsigned riffBytes = 36 + pcmBytes;
     static constexpr unsigned byteRate = wavRate * 2;

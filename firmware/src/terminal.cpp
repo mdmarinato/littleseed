@@ -570,6 +570,7 @@ bool completeCommand(char (&line)[lineCapacity]) {
         }
     } else if (fields == 1 && target.word("sample")) {
         offer("capture"); offer("builtin"); offer("reverse");
+        offer("rotate"); offer("trim"); offer("normalize");
 #endif
     } else {
         for (unsigned role = 0; role < Terminal::LayerCount; ++role) {
@@ -2130,6 +2131,10 @@ Reply Terminal::submit(const char* line) {
     if (input.word("rhythm")) return rhythmCommand(input, 1);
     if (input.word("answer")) return rhythmCommand(input, 2);
     if (input.word("sample")) {
+        // Paused voices retain their cursors; edit only after transport is
+        // quiescent or explicitly stopped. Capture/builtin retain their
+        // existing behavior.
+        const auto editable = [&] { return !paused_ && !status().running; };
         if (input.word("builtin")) {
             if (!input.end()) return Reply::StudioArguments;
             sampler_.builtin();
@@ -2137,10 +2142,19 @@ Reply Terminal::submit(const char* line) {
             if (!input.end() || !status().running) return Reply::StudioArguments;
             sampler_.record();
         } else if (input.word("reverse")) {
-            // A paused voice retains its sample cursor, so even pause is
-            // insufficient. An explicit stop clears all active voices.
-            if (!input.end() || paused_ || status().running || !sampler_.reverseTake())
-                return Reply::StudioArguments;
+            if (!input.end() || !editable() || !sampler_.reverseTake()) return Reply::StudioArguments;
+        } else if (input.word("rotate")) {
+            const bool negative = input.take("-");
+            if (!negative) input.take("+");
+            unsigned frames;
+            if (!input.number(frames, Sampler::size - 1) || !input.end() || !editable() ||
+                !sampler_.rotateTake(negative ? -int(frames) : int(frames))) return Reply::StudioArguments;
+        } else if (input.word("trim")) {
+            if (!input.end() || !editable() || !sampler_.trimTake()) return Reply::StudioArguments;
+        } else if (input.word("normalize")) {
+            unsigned percent = 80;
+            if (!input.end() && (!input.number(percent, 100) || !percent || !input.end())) return Reply::StudioArguments;
+            if (!editable() || !sampler_.normalizeTake(percent)) return Reply::StudioArguments;
         } else return Reply::StudioArguments;
         return Reply::Updated;
     }

@@ -99,6 +99,16 @@ The built-in source is an original synthetic vowel. On bass, lead or pad, `patch
 
 Development checkpoint (host-qualified, not a published firmware feature yet): after a completed take, type `stop` then `sample reverse`. This reverses the exact 8,192 signed samples in the volatile take; both grain and slice playback use the reversed source. Repeat `sample reverse` to restore the original bytes, provided you have not recorded or imported a different take in between. Playback, paused voices, an incomplete capture and the built-in vowel all reject reversal. No gain, mix/session data or factory sound is changed unless you explicitly reverse a take. In the host slot rehearsal, keep the original slot and save a reversed version to a different slot.
 
+Additional host-qualified development take edits (use `stop` first and save the original in a separate slot for comparison):
+
+| Command | Explicit take edit |
+| --- | --- |
+| `sample trim` | Align the first nonzero sample to the start by rotating only exact leading digital zeros to the tail. Quiet nonzero audio is preserved. Fixed 8,192 frames; all-silent takes reject. |
+| `sample rotate 128` | Circular shift left by 128 frames; `sample rotate -128` is the exact inverse. Range −8,191 to +8,191 frames. |
+| `sample normalize` | Normalize to 80% of the positive PCM16 peak ceiling (26,214); optional target 1–100, e.g. `sample normalize 65`. Rounded integer gain, per-call boost capped at 16×; silent or excessively quiet takes reject without mutation. |
+
+Trim/rotate preserve every sample value, but automatic trim does not store an undo offset: reload the original or rotate by the inverse of a known shift. Normalization changes the volatile PCM irreversibly through rounding; never treat it as automatic undo. The percentage is source peak only, not mixed/acoustic level; keep the mixer conservative after boosting. All three edits reject active/paused transport, builtin and incomplete capture, and do not alter a file already saved to a slot. These commands are not hardware-qualified or published in a firmware image yet.
+
 Capture records the next 8,192 post-mixer samples in mono at 22,050 Hz, about 372 ms at 16 bits. C3 plays the capture at its recorded rate. The single shared RAM buffer survives changes of scene until replaced, cleared or powered off. It does not record the microphone or save captured audio in NVS. Slots containing oscillator 6 or 7 require the new firmware. Avoid overwriting an older slot until you have checked your mix.
 
 ## Crossovers

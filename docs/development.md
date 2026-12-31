@@ -241,7 +241,7 @@ The real `capture-wav record` and `render --take` host paths now use the control
 
 ### Take slot console rehearsal (host only)
 
-`firmware/src/take_slots.h` defines a UI router over the persistence controller. The grammar reserves just these commands; existing `sample capture`, `sample builtin`, development-only `sample reverse`, mix saves and ordinary transport/scene commands still go to the regular console. There are four separate, fixed file slots (`take1.wav` to `take4.wav`); no arbitrary names, path components, overwrite, delete or format command.
+`firmware/src/take_slots.h` defines a UI router over the persistence controller. The grammar reserves just these commands; existing `sample capture`, `sample builtin`, development-only `sample reverse/trim/rotate/normalize`, mix saves and ordinary transport/scene commands still go to the regular console. There are four separate, fixed file slots (`take1.wav` to `take4.wav`); no arbitrary names, path components, overwrite, delete or format command.
 
 | Command | Host rehearsal behavior |
 | --- | --- |
@@ -264,7 +264,7 @@ The host rehearsal queues ordinary console commands and take tickets on the same
 
 The eventual native adapter would route `TakeSlots::submit` from the UI's `submitLine`, append only its epoch ticket alongside ordinary transport commands, call `TakeSlots::service` in the audio task's FIFO dispatch before rendering, and call `TakeSlots::poll` only on UI. Router metadata is 112 bytes in the tested host build, with one external 16,428-byte take buffer. This checkpoint does **not** wire the physical command queue, allocate a take on the native stack, enable SD storage or advertise these commands on hardware. Target compiler/heap/atomics, FIFO scheduling and read-only SD qualification are separate gates.
 
-### Reversible sampler edit and dense host rehearsal
+### Explicit sampler edits and dense host rehearsal
 
 The native development command `sample reverse` runs on the audio owner at the existing console FIFO boundary, only when the entire transport is stopped/idle and a complete volatile take exists. It swaps the 8,192 PCM16 frames in place (4,096 swaps), no allocation, file I/O or new playback flag. Reversing twice restores the exact signed samples. The built-in source, partial capture, active or paused transport and malformed command are rejected. Grain/slice playback and the canonical exported take use the same edited data; session bytes and default factory PCM stay unchanged. This is host-qualified source, not hardware timing or a released firmware image.
 
@@ -274,6 +274,14 @@ mkdir -p build/takes
 ./build/take-shell build/takes 'preset acid' drain 'sample capture' drain 'render 8192' stop 'sample save 1' drain
 ./build/take-shell build/takes 'sample load 1' drain 'sample reverse' 'sample save 2' drain
 ./build/take-shell build/takes 'sample load 2' drain 'study D4' drain 'render 22050'
+```
+
+Further native take edits use the same stopped/idle owner guard. `sample trim` rotates exact leading zero frames to the end; it neither gates quiet nonzero samples nor allocates a shorter buffer. `sample rotate ±N` shifts circularly (positive left, negative right, magnitude ≤8,191); opposite shifts undo bit-for-bit. The auto-trim offset is not stored, so keep the original source slot for comparison. `sample normalize [1-100]` uses an explicit rounded integer peak target (80% if omitted); it rejects all-zero samples or requested amplification above 16× per call before changing any bytes. Sample magnitude never exceeds the requested positive PCM16 ceiling, including signed −32,768 input, but normalize rounding is not reversible and mixer headroom still matters. The control acts only on the volatile complete take, not a saved file, stock vowel, session data or default playback path.
+
+```sh
+# Keep take1.wav; align and boost into a different destination.
+./build/take-shell build/takes 'sample load 1' drain 'sample trim' 'sample normalize 80' 'sample save 2' drain
+# For an exact reversible edit: sample rotate 128, then sample rotate -128.
 ```
 
 For a reproducible dense workload with the real Player and an original locally captured/reversed take, run:

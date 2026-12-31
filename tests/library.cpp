@@ -564,6 +564,133 @@ void sampleReverse() {
     std::puts("Sample reverse: exact signed PCM, double-reverse, command guard and unchanged session passed.");
 }
 
+void sampleTakeEdits() {
+    using Result = Terminal::TakeResult;
+    Terminal engine(rate);
+    Sampler source;
+    source.record();
+    for (unsigned i=0; i<Sampler::size; ++i) source.capture(0);
+    uint8_t wav[Sampler::wavSize]{}, out[Sampler::wavSize]{}, previous[Sampler::wavSize]{};
+    assert(source.writeTakeWav(wav, sizeof wav));
+    const auto set = [](uint8_t* bytes, unsigned i, int value) {
+        const auto bits = uint16_t(value);
+        bytes[44 + 2*i] = uint8_t(bits);
+        bytes[45 + 2*i] = uint8_t(bits >> 8);
+    };
+    const auto get = [](const uint8_t* bytes, unsigned i) {
+        const unsigned bits = bytes[44 + 2*i] | (unsigned(bytes[45 + 2*i]) << 8);
+        return bits < 32768 ? int(bits) : int(bits) - 65536;
+    };
+    const auto normalize = [&](const uint8_t* input, unsigned percent) {
+        unsigned peak = 0;
+        for (unsigned i=0; i<Sampler::size; ++i) peak = std::max(peak, unsigned(std::abs(get(input, i))));
+        const unsigned target = (32767u * percent + 50u) / 100u;
+        assert(peak && target <= peak * 16);
+        assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, input, 44));
+        unsigned measured = 0;
+        for (unsigned i=0; i<Sampler::size; ++i) {
+            const int old = get(input, i);
+            const int level = int((unsigned(std::abs(old)) * target + peak / 2) / peak);
+            assert(get(out, i) == (old < 0 ? -level : level));
+            measured = std::max(measured, unsigned(std::abs(get(out, i))));
+        }
+        assert(measured == target);
+    };
+    constexpr unsigned onset = 128;
+    for (unsigned i=onset; i<Sampler::size-256; ++i) set(wav, i, int(i%701) - 350);
+    set(wav, onset, 1); // a quiet nonzero sample is not silence
+    set(wav, onset+1, -32768);
+    set(wav, onset+2, 32767);
+    for (const auto* cmd : {"sample trim", "sample rotate 1", "sample normalize"})
+        assert(engine.submit(cmd) == Reply::StudioArguments);
+    char trim[lineCapacity] = "sample tr", roll[lineCapacity] = "sample ro", norm[lineCapacity] = "sample no";
+    assert(completeCommand(trim) && !std::strcmp(trim, "sample trim "));
+    assert(completeCommand(roll) && !std::strcmp(roll, "sample rotate "));
+    assert(completeCommand(norm) && !std::strcmp(norm, "sample normalize "));
+    assert(engine.importTake(wav, sizeof wav) == Result::Ok);
+    const auto before = save(engine);
+    for (const auto* bad : {"sample trim 5", "sample trim; stop", "sample rotate", "sample rotate 8192",
+                            "sample rotate -8192", "sample rotate --1", "sample rotate 999999999999",
+                            "sample rotate 1 junk", "sample normalize 0", "sample normalize 101",
+                            "sample normalize -1", "sample normalize 80.5", "sample normalize 80; stop",
+                            "sample capture normalize", "sample builtin trim"}) {
+        assert(engine.submit(bad) == Reply::StudioArguments);
+        assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, wav, sizeof wav));
+    }
+
+    assert(engine.submit("sample trim") == Reply::Updated);
+    assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, wav, 44));
+    for (unsigned i=0; i<Sampler::size; ++i) assert(get(out,i) == get(wav,(i+onset)%Sampler::size));
+    assert(get(out,0) == 1 && get(out,1) == -32768 && get(out,2) == 32767);
+    std::memcpy(previous, out, sizeof out);
+    assert(engine.submit("sample trim") == Reply::Updated); // already aligned, exact no-op
+    assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, previous, sizeof out));
+    assert(engine.submit("sample rotate -128") == Reply::Updated);
+    assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, wav, sizeof wav));
+    assert(engine.submit("sample rotate 8191") == Reply::Updated);
+    assert(engine.exportTake(out, sizeof out) == Result::Ok);
+    for (unsigned i=0; i<Sampler::size; ++i) assert(get(out,i) == get(wav,(i+8191)%Sampler::size));
+    assert(engine.submit("sample rotate -8191") == Reply::Updated);
+    assert(engine.submit("sample rotate +0") == Reply::Updated);
+    assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, wav, sizeof wav));
+    assert(source.readTakeWav(wav, sizeof wav) && !source.rotateTake(INT32_MIN) && !source.rotateTake(8192));
+    assert(source.writeTakeWav(out, sizeof out) && !std::memcmp(out, wav, sizeof wav));
+
+    assert(engine.submit("sample normalize 50") == Reply::Updated);
+    normalize(wav, 50);
+    std::memcpy(previous, out, sizeof out);
+    assert(engine.submit("sample normalize") == Reply::Updated); // default 80%
+    normalize(previous, 80);
+    std::memcpy(previous, out, sizeof out);
+    assert(engine.submit("sample normalize 80") == Reply::Updated);
+    assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, previous, sizeof out));
+    assert(engine.importTake(wav, sizeof wav) == Result::Ok);
+    assert(engine.submit("sample normalize 100") == Reply::Updated);
+    normalize(wav, 100);
+    assert(get(out,onset+1) == -32767); // safe symmetric ceiling, not signed overflow
+    const auto after = save(engine);
+    assert(before.size == after.size && !std::memcmp(before.bytes, after.bytes, before.size));
+
+    // Active/paused/partial capture guards reject without replacing PCM.
+    assert(engine.importTake(wav, sizeof wav) == Result::Ok);
+    assert(engine.submit("kick1 808 house1") == Reply::Started);
+    for (const auto* cmd : {"sample trim", "sample rotate 1", "sample normalize"})
+        assert(engine.submit(cmd) == Reply::StudioArguments);
+    assert(engine.submit("pause") == Reply::Paused);
+    for (const auto* cmd : {"sample trim", "sample rotate -1", "sample normalize 10"})
+        assert(engine.submit(cmd) == Reply::StudioArguments);
+    assert(engine.submit("stop") == Reply::Stopped);
+    assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, wav, sizeof wav));
+    assert(engine.submit("play") == Reply::Resumed && engine.submit("sample capture") == Reply::Updated);
+    for (unsigned i=0; i<100; ++i) engine.sample();
+    assert(engine.submit("stop") == Reply::Stopped);
+    for (const auto* cmd : {"sample trim", "sample rotate 1", "sample normalize"})
+        assert(engine.submit(cmd) == Reply::StudioArguments && engine.sampler().recording());
+    assert(engine.submit("sample builtin") == Reply::Updated);
+
+    // Silence and excessive boost: rejected before any mutation. Exact
+    // cap boundary succeeds, one count below it rejects.
+    std::memset(wav+44, 0, Sampler::size*2);
+    assert(engine.importTake(wav, sizeof wav) == Result::Ok);
+    assert(engine.submit("sample trim") == Reply::StudioArguments);
+    assert(engine.submit("sample normalize") == Reply::StudioArguments);
+    assert(engine.submit("sample rotate 1") == Reply::Updated);
+    assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, wav, sizeof wav));
+    set(wav,0,1);
+    assert(engine.importTake(wav, sizeof wav) == Result::Ok);
+    assert(engine.submit("sample normalize 1") == Reply::StudioArguments);
+    assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, wav, sizeof wav));
+    set(wav,0,2047);
+    assert(engine.importTake(wav, sizeof wav) == Result::Ok);
+    assert(engine.submit("sample normalize 100") == Reply::StudioArguments);
+    assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, wav, sizeof wav));
+    set(wav,0,-2048);
+    assert(engine.importTake(wav, sizeof wav) == Result::Ok);
+    assert(engine.submit("sample normalize 100") == Reply::Updated);
+    normalize(wav, 100);
+    std::puts("Take edits: exact onset/rotation, safe integer normalization, cap, guards and session parity passed.");
+}
+
 void consoleWalkthrough() {
     ConsoleGuide guide;
     assert(!guide.active() && !guide.example());
@@ -647,4 +774,4 @@ void visualMotion() {
     assert(draw().footer.find("Full ") != std::string::npos);
 }
 
-int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); library(); }
+int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); library(); }

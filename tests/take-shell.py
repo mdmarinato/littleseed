@@ -14,11 +14,15 @@ FRAMES = 8192
 RATE = 22050
 
 
-def fixture(path):
+def write_take(path, samples):
     with wave.open(str(path), "wb") as f:
         f.setparams((1, 2, RATE, FRAMES, "NONE", "not compressed"))
-        f.writeframes(struct.pack("<8192h", *(12000 if i%64 < 32 else -15000 for i in range(FRAMES))))
+        f.writeframes(struct.pack("<8192h", *samples))
     return path.read_bytes()
+
+
+def fixture(path):
+    return write_take(path, (12000 if i%64 < 32 else -15000 for i in range(FRAMES)))
 
 
 class TakeShell(unittest.TestCase):
@@ -147,6 +151,52 @@ class TakeShell(unittest.TestCase):
         self.shell("sample load 1", "drain", "preset acid", "sample reverse",
                    "stop", "sample save 4", "drain")
         self.assertEqual((self.bank / "take4.wav").read_bytes(), original)
+        self.assertEqual(slot1.read_bytes(), original)
+
+    def test_trim_and_rotate_keep_every_sample(self):
+        slot1 = self.bank / "take1.wav"
+        zeros = 64
+        samples = [0] * zeros + [1, -32768, 32767] + [900 if i % 2 else -500 for i in range(FRAMES - zeros - 3)]
+        original = write_take(slot1, samples)
+        out = self.shell("sample load 1", "drain", "sample trim", "sample save 2", "drain")
+        self.assertIn("take[2]: saved", out)
+        expected = samples[zeros:] + samples[:zeros]
+        self.assertEqual((self.bank / "take2.wav").read_bytes(), original[:44] + struct.pack("<8192h", *expected))
+        self.shell("sample load 2", "drain", "sample rotate -64", "sample save 3", "drain")
+        self.assertEqual((self.bank / "take3.wav").read_bytes(), original)
+        self.assertEqual(slot1.read_bytes(), original)
+
+    def test_normalize_explicit_peak_and_native_playback(self):
+        slot1 = self.bank / "take1.wav"
+        samples = [-5000 if i % 64 < 32 else 2000 for i in range(FRAMES)]
+        samples[17] = 0
+        original = write_take(slot1, samples)
+        self.shell("sample load 1", "drain", "sample normalize", "sample save 2", "drain")
+        slot2 = self.bank / "take2.wav"
+        target = (32767 * 80 + 50) // 100
+        peak = max(map(abs, samples))
+        expected = [((abs(v) * target + peak // 2) // peak) * (-1 if v < 0 else 1) for v in samples]
+        self.assertEqual(slot2.read_bytes(), original[:44] + struct.pack("<8192h", *expected))
+        self.assertEqual(max(map(abs, expected)), target)
+        self.shell("sample load 2", "drain", "sample normalize 80", "sample save 3", "drain")
+        self.assertEqual((self.bank / "take3.wav").read_bytes(), slot2.read_bytes())
+        for scene in ("study D2", "study D4"):
+            a = self.shell("sample load 1", "drain", scene, "drain", "render 22050")
+            b = self.shell("sample load 2", "drain", scene, "drain", "render 22050")
+            self.assertNotEqual(re.findall(r"pcm=(\w+)", a), re.findall(r"pcm=(\w+)", b))
+        self.assertEqual(slot1.read_bytes(), original)
+
+    def test_take_edit_failures_leave_source_and_active_take_intact(self):
+        slot1 = self.bank / "take1.wav"
+        original = write_take(slot1, [0] * 64 + [1] * (FRAMES - 64))
+        out = self.shell("sample load 1", "drain", "sample normalize 1", "sample rotate 8192",
+                         "sample save 2", "drain")
+        self.assertEqual(out.count("owner: Check channel, step and value"), 2)
+        self.assertEqual((self.bank / "take2.wav").read_bytes(), original)
+        out = self.shell("sample load 1", "drain", "preset acid", "sample trim", "sample rotate 1",
+                         "sample normalize", "drain", "stop", "sample save 3", "drain")
+        self.assertEqual(out.count("owner: Check channel, step and value"), 3)
+        self.assertEqual((self.bank / "take3.wav").read_bytes(), original)
         self.assertEqual(slot1.read_bytes(), original)
 
     def test_measure_uses_whole_blocks_and_matches_render(self):

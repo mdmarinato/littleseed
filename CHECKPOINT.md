@@ -1,3 +1,32 @@
+# LittleSeed — checkpoint 08/100
+
+Sequence base: `71d942e`; previous published checkpoint: `f802752`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `f802752c1bc3680e0fd8dc8dec77ce3572093e3d`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.
+
+## Completed
+- Native `sample trim` aligns onset by circularly moving only exact leading digital zeros to the tail, preserving all PCM values and fixed 8,192-frame length. Quiet nonzero input stays; an all-silent take rejects. `sample rotate ±N` (0–8,191 magnitude) shifts circularly using three bounded in-place reversals, positive left/negative right; opposite shifts restore exactly. Existing `sample reverse` shares the bounded range reversal and remains bit-exact.
+- Native `sample normalize [1-100]`, default 80% (26,214 peak), uses rounded, bounded integer arithmetic including signed −32,768 input; requested boost >16× or silence rejects before mutation. The 100% ceiling is 32,767. Same target repeats are exact no-ops; normalization rounding is destructive, so preserve the original slot. No extra PCM buffer, gain flag, hidden undo or file I/O.
+- All edits are explicit and owner-only on a completed volatile take with the entire transport quiescent (paused/active/incomplete/builtin/malformed reject). Help and autocomplete added. Slot router passes the commands to the same native FIFO; save into a separate host slot to retain original bytes. Default render path, sampler size/format, mix/session and factory data unchanged.
+
+```sh
+make build/take-shell
+./build/take-shell build/takes 'sample load 1' drain 'sample trim' 'sample normalize 80' 'sample save 2' drain
+./build/take-shell build/takes 'sample load 1' drain 'sample rotate 128' 'sample rotate -128' 'sample save 3' drain
+```
+
+## Evidence
+- `make test check-sources build/benchmark` passed: terminal, audio, library, sampler edits, mailbox/controller/slot, 5 capture, 12 transaction, 2 render and 12 take-shell groups; quick dense sampler rehearsal passed unchanged.
+- New library tests cover exact onset/quiet nonzero retention, signed extrema, zero/already-aligned states, ±8,191 inverse and INT32_MIN rejection, integer normalization at 50/80/100%, repeated default exact no-op, all-zero/peak-one rejection and 16× cap boundary at 2,047/2,048, malformed arguments, active/paused/incomplete rejection and exact session bytes.
+- AddressSanitizer + UndefinedBehaviorSanitizer host build of `tests/library.cpp` (`-fsanitize=address,undefined -fno-sanitize-recover=all`, run in a disposable directory with `ASAN_OPTIONS=detect_leaks=0`) exited 0 with no reported violations across edit extrema/guards and all library scenes. Leak detection was not run.
+- CLI tests prove trim followed by inverse rotate restores original WAV bit-for-bit; normalized output matches independent Python integer arithmetic, changes actual D2/D4 grain/slice PCM and repeats identical at the same target. Rejected normalization/rotation or attempted active edits leave canonical source unchanged.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: 104/104 factory PCM hashes and frame counts identical; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense quick fingerprints remain `3e15ecfc`/`343b99f9` and unedited control second section `d81e2e20`.
+- No hardware build/timing, SD, flash, physical audio, release version or main change. The edit computation is bounded but physical owner-task timing remains unqualified; normalization sample peak is not mixer/acoustic level, and no acoustic clipping guarantee is claimed.
+
+## Next checkpoint
+1. Further explicit sampler edge control (bounded in-place fade-in/out or click-smoothing with mathematically proven endpoints, no default flag) and/or read-only take analysis to show peak/onset and guide safe normalize/trim. Keep saved originals untouched and maintain exact factory PCM/session parity.
+2. Native UI/FIFO/SD remains gated on target compiler/atomics/heap/latency and read-only pin/mount qualification; no physical writes or auto-format.
+
+---
+
 # LittleSeed — checkpoint 07/100
 
 Sequence base: `71d942e`; previous published checkpoint: `4331044`. Read-only `git ls-remote` confirmed `origin/dot/checkpoints` at `433104467be0d77efb6ce60adbbe6c0c1988197c` and `origin/main` unchanged at `71d942e`. Work remains local to `dot/checkpoints`; publication is separate.

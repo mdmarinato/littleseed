@@ -50,6 +50,9 @@ inline constexpr HelpCard cards[] = {
 #ifndef __wasm__
     {Sound, "sample capture", "Record 8192 output samples. Use sample builtin to restore the vowel."},
     {Sound, "sample reverse", "Reverse a stopped, completed take. Repeat to restore it."},
+    {Sound, "sample trim", "Move exact leading silence to the tail. Stop first; quiet nonzero samples stay."},
+    {Sound, "sample rotate 128", "Shift take left by frames. Negative shifts right. Stop first."},
+    {Sound, "sample normalize 80", "Set take peak 1-100%. Max 16x boost. Stop first; save the original."},
     {Sound, "patch 5 osc 6", "Choose grains (6) or slices (7). Try map 5 position 8 76."},
 #endif
     {Rhythm, "groove1 set house rolling seed 42", "Set one of four recipes. Linked tracks change together on the next bar."},
