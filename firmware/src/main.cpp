@@ -756,10 +756,15 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
             canvas.setTextColor(white);canvas.setCursor(8,73);
             canvas.printf("Width %u -> frame %u",sampleRouteView.position(),sampleRouteView.frame());
             canvas.setCursor(8,86);
-            canvas.printf("Anchor 0..%u",seed::SampleRouteView::anchor(r.osc,100));
+            const bool current=sampleRouteView.routeCurrent(state.mixer);
+            if (current) canvas.printf("0 %s: %u free hits",sampleRouteView.hitsOnly()?"HITS":"ALL",sampleRouteView.freeHitCount(state.mixer));
+            else canvas.print("Route changed; refresh");
             canvas.setCursor(8,99);
-            if (sampleRouteView.step()) canvas.printf("Step %u/%u %s",sampleRouteView.step(),unsigned(r.cycle),sampleRouteView.stepBlocked()?"Locked":"");
-            else canvas.print("Base patch");
+            if (sampleRouteView.step()) {
+                const auto step=sampleRouteView.step();
+                const char* hint=!current?"?":sampleRouteView.programmed(state.mixer,step)?"Hit":"Rest";
+                canvas.printf("Step %u/%u %s%s",step,unsigned(r.cycle),hint,sampleRouteView.stepBlocked()?" Lock":"");
+            } else canvas.print("Base patch");
             canvas.setCursor(8,112);
             canvas.printf("Map %u/9 %s",sampleRouteView.stagedCount(),sampleRouteView.stagedHere()?"Staged":"");
             canvas.setCursor(8,125);canvas.print(sampleRouteView.stagedCount()?"Tab stage; Enter review":sampleRouteView.stepBlocked()?"Locked; no stage":"Tab stage; Enter draft");
@@ -1026,7 +1031,7 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
 #ifdef SEED_RTOS_TAKE_PROBE
     else if (isLiveCut(padFeedback)) canvas.print("Read-only cut points Bksp Exit");
     else if (isTakeOutcomes(padFeedback)) canvas.print("Last completed result Bksp Exit");
-    else if (isSampleRoutes(padFeedback)) canvas.print(sampleRouteView.reviewing()?"U/D Page BkspEdit EnterDraft":sampleRouteView.positioning()?"L/R Pos U/D Step Enter":"1-8 Ch TabG EnterS L/R Pos");
+    else if (isSampleRoutes(padFeedback)) canvas.print(sampleRouteView.reviewing()?"U/D Page BkspEdit EnterDraft":sampleRouteView.positioning()?"L/R Pos U/D Step 0 Filter":"1-8 Ch TabG EnterS L/R Pos");
 #endif
     else if (isSongPreview(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
     else if (showHelp && guide.card >= 0) canvas.print("Fn+;/. Browse  Tab Copy  Bksp Up");
@@ -1508,7 +1513,8 @@ void loop() {
 #ifdef SEED_RTOS_TAKE_PROBE
         } else if (!length && !toggle && !triggerPad && isSampleRoutes(padFeedback) &&
                    (enter || keys.backspace || keys.tab || keys.up || keys.down || keys.left || keys.right ||
-                    (!modifiers && count && typed[0]>='1' && typed[0]<='8'))) {
+                    (!modifiers && count && ((typed[0]>='1' && typed[0]<='8') ||
+                     (sampleRouteView.positioning() && typed[0]=='0'))))) {
             if (sampleRouteView.reviewing()) {
                 if (keys.backspace && !previousBackspace) sampleRouteView.leaveReview();
                 else if ((keys.up && !previousUp) || (keys.left && !previousLeft)) sampleRouteView.moveReview(false);
@@ -1525,8 +1531,12 @@ void loop() {
                 if (keys.backspace && !previousBackspace) sampleRouteView.leavePosition();
                 else if (keys.left && !previousLeft) sampleRouteView.nudgePosition(false);
                 else if (keys.right && !previousRight) sampleRouteView.nudgePosition(true);
-                else if (keys.up && !previousUp) sampleRouteView.nudgeStep(true);
-                else if (keys.down && !previousDown) sampleRouteView.nudgeStep(false);
+                else if ((keys.up && !previousUp) || (keys.down && !previousDown)) {
+                    ScreenState latest{};
+                    if (xQueuePeek(screenStates,&latest,0)!=pdTRUE) latest=screen;
+                    sampleRouteView.navigateStep(keys.up,latest.mixer);
+                }
+                else if (!modifiers && count && typed[0]=='0') sampleRouteView.toggleHitsOnly();
                 else if (keys.tab && !previousTab) sampleRouteView.stagePosition();
                 else if (enter && sampleRouteView.stagedCount()) sampleRouteView.beginReview();
                 else if (enter && !sampleRouteView.stepBlocked()) {

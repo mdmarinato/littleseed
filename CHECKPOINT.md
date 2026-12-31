@@ -1,7 +1,15 @@
+# LittleSeed — checkpoint 57/100
+
+Native SAMPLE POS key0 toggles all-step editing vs free programmed-hit filter, real mixer status rhythm stepsLow/stepsHigh and existing blocked-lock mask; base remains eligible. Hit/Rest/Lock indicator and eligible count help choose musical steps without new owner payload/terminal/render/storage or auto-apply. All-step fallback preserves intentional rest/locked-position review, existing staged-map and owner command unchanged.
+- Root actual queued-take/owner/source tests pass: true64-step mask 1/32/33/64, low/high boundaries, lock skip, staged width recall, live rhythm update, stale identity/cycle, exact source after actual reviewed command, 202 anchors and concurrent FIFO/ACK tests. Isolated full suite,104/104 exact scene PCM/factory and ASan/UBSan pass. One concurrent host control block 10.3ms over8.7ms goal but under11.6ms deadline; no physical timing claim.
+- Exact SD+RTOS target1,044,467/1,310,720 (+692 vs previous review), globals181,980 unchanged, bin1,044,608 SHA73d1fe5cd70d2be8d2f99e958da63ed6e00e2b792789ba4eaa7f222acacb0405; fresh stock exact footprint974375/164404 bin974528 SHA0f3958bf2240eb05a97a15aebeb3b016c6df063e98515ed696843f98f5c93128 (metadata variation). No physical board/SD/flash. Next source-role and safe native workflow improvements.
+
+---
+
 # LittleSeed — checkpoint 56/100
 
 USB RX diagnostics share source-owned RxDiagnostics/Follower while explicitly senderTimestamp=false (USB has no wire timestamp). Actual observed arrival intervals/dequeue age, accepted/ignored clock, packet validation rejects, stale/overflow/loss/timeouts, note/panic and source-local releases; wire/deviation/gap counters stay zero. Separate bounded eight-entry diagnostics-only queue for valid role-filtered transport cannot starve real16-entry musical RX, telemetry drops counted Dx not link fault; epoch-tagged first observed faults. No invented wire-time metrics, new render work or echo.
-- Root composed actual USB/transport/BLE/source tests pass: arrival wrap/125 BPM, invalid raw packets, observed age, accepted/ignored F8, stale/overflow, diagnostics flood isolation, exact source release on panic, previous clock/note/PCM parity. Isolated full native and source tests pass; target USB1,053,863/1,310,720 flash, globals199,508, bin1,054,016 SHA824bd6c2bb155caf943788560b8267d20ab8e7c5ac5202b546fd2f716b61f2c8. Stock bin byte-identical974528, no RX/scheduler/USB symbols. Separate BLE build recheck ongoing; actual physical USB timing not proven.
+- Root composed actual USB/transport/BLE/source tests pass: arrival wrap/125 BPM, invalid raw packets, observed age, accepted/ignored F8, stale/overflow, diagnostics flood isolation, exact source release on panic, previous clock/note/PCM parity. Isolated full native and source tests pass; target USB1,053,863/1,310,720 flash, globals199,508, bin1,054,016 SHA824bd6c2bb155caf943788560b8267d20ab8e7c5ac5202b546fd2f716b61f2c8. Stock bin byte-identical974528, no RX/scheduler/USB symbols. Separate BLE-only shared-RX-API compatibility target link1,288,263/1,310,720, globals172,268 passed; isolated ASan/UBSan passed, physical USB timing not proven.
 - No combined flags/partition/hardware/flash; next consistent session diagnostics and source role controls.
 
 ---

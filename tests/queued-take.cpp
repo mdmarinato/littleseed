@@ -951,6 +951,81 @@ void atomicRouteMap() {
     }
     std::puts("Atomic sample route maps: UI staging/read-only review, real typed console, late conflicts, capacity rollback, two modes and source parity.");
 }
+void programmedHitNavigation() {
+    const auto source=fixture();
+    for (const char* scene:{"study D1","study D3"}) {
+        seed::Terminal engine(rate);
+        seed::Player player;
+        assert(engine.importTake(source.data(),source.size())==R::Ok);
+        assert(player.submit(engine,scene)==seed::Reply::PresetStarted);
+        seed::NativeQueue<4> fifo;
+        auto execute=[&](const char* line) {
+            Event in{},out{};
+            assert(Event::console(in,line) && fifo.push(in) && fifo.pop(out) && fifo.empty());
+            return player.submit(engine,out.line);
+        };
+        assert(execute("rhythm 5 64 1 32 33 64")==seed::Reply::Updated);
+        assert(execute("lock 5 32 width 25")==seed::Reply::Updated);
+        assert(execute("lock 5 64 osc 6")==seed::Reply::Updated);
+        seed::Terminal::SampleRoutes routes{};
+        assert(engine.inspectSampleRoutes(routes)==R::Ok);
+        auto mixer=engine.mixerStatus();
+        seed::SampleRouteView view;
+        assert(view.open(routes) && view.select(5) && view.beginPosition());
+        assert(view.routeCurrent(mixer) && !view.hitsOnly());
+        assert(view.programmed(mixer,1) && view.programmed(mixer,32));
+        assert(view.programmed(mixer,33) && view.programmed(mixer,64));
+        assert(!view.programmed(mixer,0) && !view.programmed(mixer,65));
+        assert(!view.programmed(mixer,2) && view.freeHitCount(mixer)==2);
+        unsigned char before[sizeof(seed::StudioData)]{};
+        std::memcpy(before,&engine.studio(),sizeof before);
+        view.toggleHitsOnly();assert(view.hitsOnly() && view.step()==0);
+        view.navigateStep(false,mixer);assert(view.step()==0);
+        view.navigateStep(true,mixer);assert(view.step()==1);
+        view.navigateStep(true,mixer);assert(view.step()==33);
+        view.nudgePosition(true);const unsigned width=view.position();
+        assert(view.stagePosition() && view.stagedCount()==1);
+        view.navigateStep(true,mixer);assert(view.step()==33);
+        view.navigateStep(false,mixer);assert(view.step()==1);
+        view.navigateStep(false,mixer);assert(view.step()==0);
+        view.nudgePosition(true);
+        view.navigateStep(true,mixer);view.navigateStep(true,mixer);
+        assert(view.step()==33 && view.position()==width);
+        assert(!std::memcmp(before,&engine.studio(),sizeof before));
+        // The live mixer may update its pattern without changing identity,
+        // cycle or existing route metadata. Staged pairs remain intentional.
+        assert(execute("rhythm 5 64 2 64")==seed::Reply::Updated);
+        mixer=engine.mixerStatus();
+        assert(view.routeCurrent(mixer) && view.freeHitCount(mixer)==1);
+        assert(!view.programmed(mixer,33) && view.stagedHere());
+        view.navigateStep(false,mixer);assert(view.step()==2);
+        view.toggleHitsOnly();assert(!view.hitsOnly());
+        view.navigateStep(true,mixer);assert(view.step()==3 && !view.programmed(mixer,3));
+        view.toggleHitsOnly();
+        auto stale=mixer;stale.channels[4].trackId++;
+        view.navigateStep(false,stale);assert(view.step()==3 && !view.routeCurrent(stale));
+        assert(!view.programmed(stale,2) && !view.freeHitCount(stale));
+        assert(execute("rhythm 5 16 1")==seed::Reply::Updated);
+        mixer=engine.mixerStatus();view.navigateStep(false,mixer);
+        assert(view.step()==3 && !view.routeCurrent(mixer));
+        assert(view.beginReview());view.toggleHitsOnly();assert(view.hitsOnly());
+        view.navigateStep(false,mixer);assert(view.step()==3);
+        char line[seed::lineCapacity]="unchanged";
+        assert(!view.draftMap(mixer,line) && !std::strcmp(line,"unchanged"));
+        view.leaveReview();
+        assert(execute("rhythm 5 64 2 64")==seed::Reply::Updated);
+        mixer=engine.mixerStatus();assert(view.beginReview());
+        assert(view.draftMap(mixer,line));
+        const unsigned locks=engine.studio().count;
+        assert(execute(line)==seed::Reply::Updated && engine.studio().count==locks+1);
+        assert(execute("stop")==seed::Reply::Stopped);
+        seed::TakeBuffer after{};
+        assert(engine.exportTake(after.data(),after.size())==R::Ok && after==source);
+        assert(view.open(routes) && !view.hitsOnly() && !view.stagedCount());
+    }
+    std::puts("Sample hit navigation: real 64-step rhythm, low/high boundaries, lock skips, live/stale route guards, owner/source parity.");
+}
+
 void feedbackArbitration() {
     using F=seed::NativeTakeFeedback;
     using C=F::Channel;
@@ -1267,4 +1342,4 @@ void concurrent() {
                 unsigned(diagnostics.maxOwnerUs),unsigned(diagnostics.maxRoundtripUs),unsigned(diagnostics.full));
 }
 }
-int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); sampleRouteWorkflow(); atomicRouteMap(); feedbackArbitration(); concurrent(); }
+int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); sampleRouteWorkflow(); atomicRouteMap(); programmedHitNavigation(); feedbackArbitration(); concurrent(); }

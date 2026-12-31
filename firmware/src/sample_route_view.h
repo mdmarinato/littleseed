@@ -16,15 +16,15 @@ public:
         selected_=0;
         for (unsigned i=0;i<mixerChannels;++i)
             if (routes_.rows[i].melodic()) { selected_=i; break; }
-        valid_=true; positions_=false; stagedCount_=0;review_=0;
+        valid_=true; positions_=false; stagedCount_=0;review_=0;hitsOnly_=false;
         return true;
     }
     bool select(unsigned channel) {
         if (!valid_ || channel<1 || channel>mixerChannels) return false;
-        selected_=channel-1;positions_=false;stagedCount_=0;review_=0;return true;
+        selected_=channel-1;positions_=false;stagedCount_=0;review_=0;hitsOnly_=false;return true;
     }
     void move(bool forward) {
-        if (valid_) { selected_=(selected_+(forward?1:mixerChannels-1))%mixerChannels;positions_=false;stagedCount_=0;review_=0; }
+        if (valid_) { selected_=(selected_+(forward?1:mixerChannels-1))%mixerChannels;positions_=false;stagedCount_=0;review_=0;hitsOnly_=false; }
     }
     unsigned channel() const { return selected_+1; }
     Terminal::SampleRoutes::Row row() const { return routes_.rows[selected_]; }
@@ -45,11 +45,11 @@ public:
     bool beginPosition() {
         const auto r=row();
         if (!valid_ || !r.melodic() || (r.osc!=6 && r.osc!=7)) return false;
-        positions_=true;position_=r.width;step_=0;stagedCount_=0;review_=0;
+        positions_=true;position_=r.width;step_=0;stagedCount_=0;review_=0;hitsOnly_=false;
         return true;
     }
     bool positioning() const { return positions_; }
-    void leavePosition() { positions_=false;stagedCount_=0;review_=0; }
+    void leavePosition() { positions_=false;stagedCount_=0;review_=0;hitsOnly_=false; }
     unsigned position() const { return position_; }
     unsigned step() const { return step_; } // zero means base patch
     unsigned frame() const { return anchor(row().osc,position_); }
@@ -64,8 +64,46 @@ public:
         const unsigned cycle=row().cycle;
         if (forward && step_<cycle) ++step_;
         else if (!forward && step_) --step_;
-        for (unsigned i=0;i<stagedCount_;++i)
-            if (staged_[i].step==step_) {position_=staged_[i].width;break;}
+        recallStaged();
+    }
+    // The rhythm grid is already published by the real engine in MixerStatus;
+    // this view never queries or changes PCM/transport or authorizes a lock.
+    bool routeCurrent(const MixerStatus& latest) const {
+        const auto r=row();
+        const auto& c=latest.channels[selected_];
+        return valid_ && r.melodic() && r.matches(c) && r.cycle==c.cycle;
+    }
+    bool hitsOnly() const {return hitsOnly_;}
+    void toggleHitsOnly() {if (positions_ && !reviewing()) hitsOnly_=!hitsOnly_;}
+    bool programmed(const MixerStatus& latest,unsigned step) const {
+        if (!routeCurrent(latest) || !step || step>row().cycle || step>64) return false;
+        const auto& c=latest.channels[selected_];
+        return step<=32 ? bool(uint32_t(c.stepsLow)&(uint32_t(1)<<(step-1))) :
+                          bool(uint32_t(c.stepsHigh)&(uint32_t(1)<<(step-33)));
+    }
+    unsigned freeHitCount(const MixerStatus& latest) const {
+        if (!routeCurrent(latest)) return 0;
+        unsigned count=0;
+        for (unsigned i=1;i<=row().cycle;++i)
+            if (programmed(latest,i) && !row().blocked(i)) ++count;
+        return count;
+    }
+    // Filter affects navigation only. Base remains reachable; a rest may
+    // deliberately be authored using all-step mode. Existing stage/draft
+    // guards, including the authoritative owner guard, remain unchanged.
+    void navigateStep(bool forward,const MixerStatus& latest) {
+        if (!positions_ || reviewing()) return;
+        if (!hitsOnly_) {nudgeStep(forward);return;}
+        if (!routeCurrent(latest)) return;
+        int candidate=int(step_);
+        const int cycle=int(row().cycle);
+        while (forward ? candidate<cycle : candidate>0) {
+            candidate+=forward?1:-1;
+            const unsigned s=unsigned(candidate);
+            if (!s || (programmed(latest,s) && !row().blocked(s))) {
+                step_=s;recallStaged();return;
+            }
+        }
     }
     unsigned stagedCount() const {return stagedCount_;}
     bool stagedHere() const {
@@ -131,11 +169,15 @@ public:
         return true;
     }
 private:
+    void recallStaged() {
+        for (unsigned i=0;i<stagedCount_;++i)
+            if (staged_[i].step==step_) {position_=staged_[i].width;break;}
+    }
     Terminal::SampleRoutes routes_{};
     struct Position {uint8_t step,width;};
     Position staged_[Terminal::SampleRoutes::mapCapacity]{};
     unsigned selected_=0,position_=0,step_=0,stagedCount_=0;
-    bool valid_=false,positions_=false;
+    bool valid_=false,positions_=false,hitsOnly_=false;
     uint8_t review_=0; // zero outside review; one-based page while reviewing
 };
 static_assert(sizeof(SampleRouteView)<=184,"Routing metadata only");
