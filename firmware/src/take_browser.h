@@ -17,15 +17,14 @@ struct TakePreview {
     Bin waveform[bins]{};
 };
 static_assert(sizeof(TakePreview)<=80,"Take preview must not own PCM");
-inline bool summarizeTake(const TakeBuffer& bytes,TakePreview& summary) {
-    if (!Sampler::canonicalTakeWav(bytes.data(),bytes.size())) return false;
+inline bool summarizeTake(const TakeBuffer& bytes,TakePreview& summary,Sampler::TakeCrop crop={}) {
+    if (!crop.valid() || !Sampler::canonicalTakeWav(bytes.data(),bytes.size())) return false;
     TakePreview result{};
     result.result=TakeStorage::Result::Ok;
     constexpr unsigned width=Sampler::size/TakePreview::bins;
     static_assert(width*TakePreview::bins==Sampler::size,"Every frame in exactly one bin");
     for (unsigned i=0;i<Sampler::size;++i) {
-        const unsigned raw=unsigned(bytes[44+2*i]) | (unsigned(bytes[45+2*i])<<8);
-        const int16_t sample=int16_t(raw<32768 ? int(raw) : int(raw)-65536);
+        const int16_t sample=Sampler::takeCropFrame(bytes.data(),crop,i);
         const unsigned magnitude=sample<0 ? unsigned(-int(sample)) : unsigned(sample);
         if (magnitude>result.peak) result.peak=uint16_t(magnitude);
         result.nonzero+=sample!=0;
@@ -42,7 +41,7 @@ inline bool summarizeTake(const TakeBuffer& bytes,TakePreview& summary) {
 
 class TakeBrowser {
 public:
-    enum class Source { None, Sd, Ram };
+    enum class Source { None, Sd, Ram, RamCrop };
     Source source=Source::None;
     unsigned count=0;
     TakePreview rows[TakeSlotBank::count]{};
@@ -61,10 +60,10 @@ public:
         }
         *this=result;
     }
-    bool ram(const TakePreview& summary) {
+    bool ram(const TakePreview& summary,bool cropped=false) {
         if (summary.result!=TakeStorage::Result::Ok) return false;
         TakeBrowser result{};
-        result.source=Source::Ram;
+        result.source=cropped ? Source::RamCrop : Source::Ram;
         result.count=1;
         result.rows[0]=summary;
         *this=result;
@@ -76,7 +75,7 @@ public:
         if (page>=count || rows[page].result!=TakeStorage::Result::Ok) return false;
         if (source==Source::Sd && sdLoadEnabled)
             std::snprintf(command,sizeof command,"sample sdload %u",page+1);
-        else if (source==Source::Ram) std::strcpy(command,"sample ram load");
+        else if ((source==Source::Ram || source==Source::RamCrop)) std::strcpy(command,"sample ram load");
         else return false;
         return true;
     }

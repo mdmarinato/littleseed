@@ -68,6 +68,37 @@ public:
         useTake_ = true;
         return true;
     }
+    // Immutable crop plan for caller-owned canonical PCM. The all-zero plan
+    // means original; other plans retain [start,end) and zero-pad the rest.
+    struct TakeCrop {
+        uint16_t start=0,end=0,fade=0;
+        bool original() const { return !start && !end && !fade; }
+        bool valid() const { return original() || (start<end && end<=size && fade<=(end-start)/2); }
+    };
+    // Caller validates canonical bytes and plan once. Shared exact integer
+    // mapping for the UI waveform and owner import; no scratch PCM.
+    static int16_t takeCropFrame(const uint8_t* bytes,TakeCrop crop,unsigned i) {
+        if (!crop.original() && i>=unsigned(crop.end-crop.start)) return 0;
+        const unsigned source=crop.start+i;
+        const unsigned raw=bytes[44+2*source] | (unsigned(bytes[45+2*source])<<8);
+        const int16_t sample=int16_t(raw<32768 ? int(raw) : int(raw)-65536);
+        if (!crop.fade) return sample;
+        const unsigned length=crop.end-crop.start;
+        const unsigned distance=i<length-1-i ? i : length-1-i;
+        if (distance>=crop.fade) return sample;
+        if (crop.fade==1) return 0;
+        const unsigned last=crop.fade-1;
+        const unsigned level=((sample<0 ? unsigned(-int(sample)) : unsigned(sample))*distance+last/2)/last;
+        return int16_t(sample<0 ? -int(level) : int(level));
+    }
+    bool readTakeCropWav(const uint8_t* bytes,unsigned length,TakeCrop crop) {
+        if (!crop.valid() || !canonicalTakeWav(bytes,length)) return false;
+        if (crop.original()) return readTakeWav(bytes,length);
+        for (unsigned i=0;i<size;++i) pcm_[i]=takeCropFrame(bytes,crop,i);
+        written_=size;
+        useTake_=true;
+        return true;
+    }
     // Owner-task edits of the complete volatile take. No extra PCM or
     // playback-mode state; the caller must stop active/paused voices first.
     bool reverseTake() {

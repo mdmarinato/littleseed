@@ -142,6 +142,7 @@ public:
     // No queued mix changes, session data or renderer state are modified.
     enum class TakeResult { Ok, WrongRate, Busy, Incomplete, Invalid };
     TakeResult importTake(const uint8_t* bytes, unsigned length);
+    TakeResult importTakeCrop(const uint8_t* bytes,unsigned length,Sampler::TakeCrop crop);
     TakeResult exportTake(uint8_t* bytes, unsigned length) const;
     TakeResult inspectTake(Sampler::TakeStats& stats) const;
     TakeResult inspectWaveform(Sampler::Waveform& waveform, unsigned start = 0, unsigned end = Sampler::size) const;

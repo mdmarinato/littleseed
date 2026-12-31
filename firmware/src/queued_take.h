@@ -22,8 +22,9 @@ static_assert(std::is_trivially_copyable<QueuedTakeAck>::value,"ACK must be copy
 static_assert(sizeof(QueuedTakeAck)<=16,"ACK must not carry PCM");
 
 struct RamTakeCommand {
-    enum class Kind { Pass, Usage, Save, Load, Status, Cancel, Discard, View };
+    enum class Kind { Pass, Usage, Save, Load, Status, Cancel, Discard, View, Crop, Original };
     Kind kind=Kind::Pass;
+    Sampler::TakeCrop crop{};
     static RamTakeCommand parse(const char* text) {
         if (!text) return {};
         unsigned n=0;
@@ -39,9 +40,27 @@ struct RamTakeCommand {
         };
         if (!next().is("sample") || !next().is("ram")) return {};
         const auto verb=next();
+        if (verb.is("crop")) {
+            uint16_t values[3]{};
+            for (auto& v:values) {
+                const auto token=next();
+                if (!token.size) return {Kind::Usage};
+                unsigned number=0;
+                for (unsigned i=0;i<token.size;++i) {
+                    if (token.text[i]<'0' || token.text[i]>'9') return {Kind::Usage};
+                    number=number*10+unsigned(token.text[i]-'0');
+                    if (number>Sampler::size) return {Kind::Usage};
+                }
+                v=uint16_t(number);
+            }
+            Sampler::TakeCrop crop{values[0],values[1],values[2]};
+            return next().size || !crop.valid() || crop.original() ? RamTakeCommand{Kind::Usage}
+                                                                    : RamTakeCommand{Kind::Crop,crop};
+        }
         const auto kind=verb.is("save") ? Kind::Save : verb.is("load") ? Kind::Load :
                         verb.is("status") ? Kind::Status : verb.is("cancel") ? Kind::Cancel :
-                        verb.is("discard") ? Kind::Discard : verb.is("view") ? Kind::View : Kind::Usage;
+                        verb.is("discard") ? Kind::Discard : verb.is("view") ? Kind::View :
+                        verb.is("original") ? Kind::Original : Kind::Usage;
         return next().size ? RamTakeCommand{Kind::Usage} : RamTakeCommand{kind};
     }
 private:
@@ -61,7 +80,7 @@ public:
         Nothing, CancelPending, CancelTooLate, Cancelled, Loaded,
         LoadedAfterCancel, StopFirst, Incomplete, WrongRate, Invalid, Fault,
         StaleAck, EpochExhausted, Discarded, ReadMissing, ReadUnavailable,
-        ReadInvalid, ReadFailed, StagedQueueFull, View
+        ReadInvalid, ReadFailed, StagedQueueFull, View, CropPlanned, Original
     };
     explicit QueuedTakeUi(TakeBuffer& callerBuffer):buffer_(callerBuffer) {}
     QueuedTakeUi(const QueuedTakeUi&)=delete;
@@ -70,20 +89,28 @@ public:
     // UI-only: the caller must not touch the loaned buffer while active().
     bool active() const noexcept { return pendingEpoch_!=0; }
     bool hasSnapshot() const noexcept { return snapshot_; }
+    bool cropPlanned() const noexcept { return !crop_.original(); }
     Code status() const noexcept {
-        return active() ? Code::Waiting : snapshot_ ? Code::Saved : Code::Empty;
+        return active() ? Code::Waiting : snapshot_ ? (cropPlanned() ? Code::CropPlanned : Code::Saved) : Code::Empty;
     }
 
     template<typename Enqueue>
     Code submit(const char* line,Enqueue&& enqueue) noexcept {
         using K=RamTakeCommand::Kind;
-        switch (RamTakeCommand::parse(line).kind) {
+        const auto command=RamTakeCommand::parse(line);
+        switch (command.kind) {
             case K::Pass: return Code::Pass;
             case K::Usage: return Code::Usage;
             case K::Status: return status();
             case K::View:
                 if (active()) return Code::Busy;
                 return snapshot_ ? Code::View : Code::Empty;
+            case K::Crop:
+            case K::Original:
+                if (active()) return Code::Busy;
+                if (!snapshot_) return Code::Empty;
+                crop_=command.crop;
+                return command.kind==K::Crop ? Code::CropPlanned : Code::Original;
             case K::Cancel:
                 if (!active()) return Code::Nothing;
                 cancel_=true;
@@ -91,7 +118,7 @@ public:
             case K::Discard:
                 if (active()) return Code::Busy;
                 if (!snapshot_) return Code::Nothing;
-                snapshot_=false; return Code::Discarded;
+                snapshot_=false; crop_={}; return Code::Discarded;
             case K::Save:
                 if (active()) return Code::Busy;
                 if (snapshot_) return Code::Exists;
@@ -109,7 +136,7 @@ public:
     Code preview(TakePreview& summary) const {
         if (active()) return Code::Busy;
         if (!snapshot_) return Code::Empty;
-        return summarizeTake(buffer_,summary) ? Code::View : Code::Invalid;
+        return summarizeTake(buffer_,summary,crop_) ? Code::View : Code::Invalid;
     }
 
     // UI-only app-read-only import. The reader must finish and close its
@@ -131,7 +158,7 @@ public:
             default: return Code::ReadFailed;
         }
         if (!Sampler::canonicalTakeWav(buffer_.data(),buffer_.size())) return Code::ReadInvalid;
-        snapshot_=true;
+        snapshot_=true; crop_={};
         const auto result=dispatch(NativeEvent::Kind::TakeImport,static_cast<Enqueue&&>(enqueue));
         return result==Code::QueueFull ? Code::StagedQueueFull : result;
     }
@@ -150,14 +177,14 @@ public:
         cancel_=false;
         if (saving && cancelled) return Code::Cancelled;
         if (code!=Code::Loaded) return code;
-        if (saving) { snapshot_=true; return Code::Saved; }
+        if (saving) { snapshot_=true; crop_={}; return Code::Saved; }
         return cancelled ? Code::LoadedAfterCancel : Code::Loaded;
     }
 
     static const char* message(Code code) {
         switch (code) {
             case Code::Pass: return nullptr;
-            case Code::Usage: return "Use sample ram save/load/view/status/cancel/discard";
+            case Code::Usage: return "RAM save/load/view/crop/original";
             case Code::Empty: return "RAM take empty";
             case Code::Saved: return "RAM take saved";
             case Code::Busy: return "RAM take busy";
@@ -184,6 +211,8 @@ public:
             case Code::ReadFailed: return "SD take read failed";
             case Code::StagedQueueFull: return "SD staged. Use sample ram load";
             case Code::View: return "RAM preview";
+            case Code::CropPlanned: return "Crop planned. View or load";
+            case Code::Original: return "Original selected";
             default: return "RAM take protocol fault";
         }
     }
@@ -193,6 +222,10 @@ private:
         if (nextEpoch_==UINT32_MAX) return Code::EpochExhausted;
         NativeEvent event=NativeEvent::take(++nextEpoch_);
         event.kind=kind;
+        // The typed import uses the existing fixed line payload as a by-value
+        // plan; no pointers, no additional queue bytes, no shared plan reads.
+        static_assert(sizeof crop_<=sizeof event.line,"Crop plan fits event");
+        if (kind==NativeEvent::Kind::TakeImport) std::memcpy(event.line,&crop_,sizeof crop_);
         pendingEpoch_=event.epoch;
         pendingKind_=kind;
         cancel_=false;
@@ -216,6 +249,7 @@ private:
     uint32_t nextEpoch_=0,pendingEpoch_=0;
     NativeEvent::Kind pendingKind_=NativeEvent::Kind::None;
     bool snapshot_=false,cancel_=false;
+    Sampler::TakeCrop crop_{};
 };
 
 class QueuedTakeOwner {
@@ -234,8 +268,10 @@ public:
         if (!event.epoch || event.epoch<=lastEpoch_) return Result::Stale;
         lastEpoch_=event.epoch;
         const uint32_t start=clock();
+        Sampler::TakeCrop crop{};
+        if (event.kind==NativeEvent::Kind::TakeImport) std::memcpy(&crop,event.line,sizeof crop);
         const auto result=event.kind==NativeEvent::Kind::TakeImport
-            ? engine.importTake(buffer_.data(),buffer_.size())
+            ? engine.importTakeCrop(buffer_.data(),buffer_.size(),crop)
             : engine.exportTake(buffer_.data(),buffer_.size());
         const uint32_t elapsed=uint32_t(clock())-start; // wrap-safe microseconds
         const QueuedTakeAck ack{event.epoch,event.kind,result,elapsed};
@@ -250,6 +286,6 @@ private:
     uint32_t lastEpoch_=0;
 };
 
-static_assert(sizeof(QueuedTakeUi)<=32 && sizeof(QueuedTakeOwner)<=32,"Ownership metadata only; no PCM");
+static_assert(sizeof(QueuedTakeUi)<=40 && sizeof(QueuedTakeOwner)<=32,"Ownership metadata only; no PCM");
 } // namespace seed
 #endif

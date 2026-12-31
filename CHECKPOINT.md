@@ -1,3 +1,24 @@
+# LittleSeed — checkpoint 27/100
+
+Sequence base: `71d942e`; previous published checkpoint: `3d9ee3e`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `3d9ee3e67378ee320f5b1126826e1d9085665a29` and `origin/main` unchanged at `71d942e`; local HEAD/FETCH_HEAD aligned. Publication remains separate.
+
+## Completed
+- Experimental RAM `sample ram crop START END FADE` selects a single virtual non-destructive crop, zero-based [start,end), optional-zero symmetric fade in frames, retained length followed by silence up to canonical 8,192 frames. Requires all three numeric arguments, valid range/capped nonoverlapping fade and existing idle snapshot. Re-selection always uses original, never compounds changes. `sample ram original` clears selection, `sample ram status` shows selected crop and `sample ram view` shows exact prospective waveform/peak/nonzero with CUT title. Planning/preview do not change original RAM WAV, engine, SD, session or queue.
+- Only separate explicit `sample ram load` applies the selected plan to the engine, same Tab-draft/Enter flow. The typed import carries a tiny by-value plan in existing fixed event payload, same queue/ACK size, no shared plan pointer or cross-task reads. Actual engine owner validates native rate, stopped/unpaused/no capture and canonical input/region before importing cropped/faded/padded samples directly into native sampler. Shared integer mapping gives exact same preview and engine samples including signed extrema/unity endpoints. No additional PCM buffer, no storage or waits in owner, no default renderer changes.
+- Busy/ACK outstanding forbids selection/view/discard. Queue full/owner rejection keeps source and plan; matching ACK needed; cancel-too-late behavior unchanged. Source remains byte-identical after cropped load, selecting original + load restores it; discard/new save/staged SD read resets plan. No physical writer, media, flash or hardware execution. Stock excludes experimental commands.
+
+## Evidence
+- New real Terminal/queued owner test compares 8 region/fade variants byte-for-byte against independent legacy `sample crop` engine, including full identity, one-frame, zero-padding, signed extrema, single-frame and half-region fades. Virtual preview peak/nonzero/all 16 signed bins equal eventual output. Checks no event/engine mutation on selection, malformed plan rejection, queue full, stale ACK, Busy, owner running rejection, explicit original recovery, unchanged original buffer and new snapshot reset. Added 60 real concurrent crop/original imports atop existing 1,100 owner transfers, 300 console events/100 staged reads. ASan/UBSan and TSan actual queued tests passed exit 0, no reported violations. Host metrics only, not device timing.
+- `make -j2 test check-sources build/benchmark` passed all native and prior CLI groups (5 capture/12 transaction/11 edit/2 render/21 shell/11 preview/12 chops). `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: exact 104/104 PCM hashes/frame counts, `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense rehearsal hashes `3e15ecfc`/`343b99f9`, control `d81e2e20`; `git diff --check` passed.
+- **Actual combined ESP32-S3 compile-only passed** with pinned CLI/core/libs and both experimental flags: program 1,027,063 / 1,310,720 (78%; +992 vs checkpoint26), globals 181,404 / 327,680 unchanged, nominal locals 146,276. Ignored combined image SHA256 `f66fb5a2791536c603dc6fa5c9b31849810246dae62f669e6c2be0564b5848d8`; crop feedback present. No physical target runtime claim.
+- **Final stock ESP32-S3 compile-only passed exit 0**: 974,375 / 1,310,720 program (-36 bytes vs checkpoint26; not binary identical), 164,404 / 327,680 globals unchanged, nominal locals 163,276. Ignored image 974,528 bytes SHA256 `969f0a29fed022a410fa8c1e6e241d3a6073c2da0b8f511f6b09825961d506fd`, restored as normal build/littleseed.bin and byte-compared. Combined image 1,027,216 bytes separately labeled; crop feedback absent from stock. No physical flash/media, release or main changes.
+
+## Next checkpoint
+1. Extend immutable plan to optional normalized gain or loop audition using independently validated mapping, or add native owner live-view metadata ACK. Preserve one buffer, source and stock; no writer/physical SD.
+2. Physical audio deadline/heap/display validation remains separate and requires authorization; no deployment.
+
+---
+
 # LittleSeed — checkpoint 26/100
 
 Sequence base: `71d942e`; previous published checkpoint: `eed8003`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `eed8003994316bbc5981fc0fad5369a90c8d1042` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.
