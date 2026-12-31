@@ -49,7 +49,7 @@ struct LiveTakeAck {
     Terminal::SampleRoutes routes{};
     uint32_t serviceMicros=0; // owner inspection only, excludes ACK send
 };
-static_assert(std::is_trivially_copyable<LiveTakeAck>::value && sizeof(LiveTakeAck)<=164,
+static_assert(std::is_trivially_copyable<LiveTakeAck>::value && sizeof(LiveTakeAck)<=244,
               "Live ACK must remain bounded metadata");
 
 class LiveTakeUi {

@@ -1,3 +1,24 @@
+# LittleSeed — checkpoint 39/100
+
+Sequence base: `71d942e`; previous published checkpoint: `5a63d3e`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `5a63d3ebe26517f67214f956db9a949899bea94a` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.
+
+## Completed
+- SAMPLE ROUTE now opens position editor with L/R for melodic channel already using base grain/slice osc. L/R adjust normalized width 0–100 one point; show **exact integer anchor** from existing sampler mapping: grain floor((8192−1024−129)×width/100), slice floor((8192−1024)×width/100). Grain overlapping read heads remain unchanged; anchor is not first audible sample. Up/down selects base patch (step0) or step 1..current cycle, snapshot includes bounded cycle and union mask of existing Osc/Width step locks. Such step cannot be drafted. Base change does not remove/overwrite locks. Backspace returns to route view.
+- Enter drafts guarded `sample routepos CH STEP WIDTH OSC ID INSTRUMENT`; separate Enter explicitly submits through actual ordinary owner console path. Host/RTOS-probe-only owner branch revalidates actual channel identity/melodic role, base osc6/7, width and current cycle; for positive step, checks actual existing Osc/Width lock at execution before adding one Width lock via existing bounded table. Reusing stale/repeated draft refuses conflicts (no overwrite); step0 only changes base Width and sync controls, no sample source, transport, playback, other locks or step pattern mutation. UI identity/cycle guard remains advisory; actual guard authoritative. No new event kind, existing live route metadata ACK expanded only fixed bounded masks; stock dispatch/route reader/parser gates preserved. No physical action/SD/flash/writer.
+
+## Evidence
+- Actual D2 owner route test verifies mask vs actual studio locks/cycle, position draft no change, explicit guarded base and unoccupied position lock, existing OSC/Width conflicts blocked at UI and owner, repeated draft rejects existing lock, stale oscillator/id/cycle/width rejected, source PCM/export unchanged. 202 exact anchor cases across both modes and all 101 widths compare against actual Sampler::play reads from synthetic PCM ramp (grain first head offset accounted), no physical playback. Existing 630 metadata/1,160 RAM transfers/300 console/100 mock staged reads and all prior selectors/preview tests retained.
+- `make -j2 test check-sources build/benchmark` passed all native and CLI groups, including the final out-of-cycle/width guard assertions. `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: 104/104 exact factory PCM hashes/frame counts; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense rehearsal hashes `3e15ecfc`/`343b99f9`, control `d81e2e20`. `git diff --check` passed.
+- ASan/UBSan and ThreadSanitizer actual owner/queue tests both exited 0 without reported violations; host timing only.
+- **Actual combined ESP32-S3 compile-only passed** pinned core/CLI/libs: program 1,041,847 / 1,310,720 (79%; +1,816), globals 181,956 / 327,680 (+88 fixed UI metadata), nominal locals 145,724. Ignored combined artifact 1,042,000 bytes SHA256 `f16fa6699b63e8fca7f3d437456adc6ee3c471457ca650ca2ff3903a05f79a27`; routepos draft feedback present. No device deadlines, UI, playback or dynamic heap qualification.
+- **Final stock compile-only passed exact prior footprint**: 974,375 / 1,310,720 program and 164,404 / 327,680 globals, nominal locals 163,276; ignored image 974,528 bytes SHA256 `49dbbd65c0136c3f66f71372e5b2fc52c1bf70929c4a00f10ddc708b0e16414a`, normal build/littleseed.bin restored and byte-compared. Routepos string absent, stock ELF no inspectSampleRoutes/SampleRouteView symbols. No main/release/physical media/playback/flash changes.
+
+## Next checkpoint
+1. Host source-bound audition of a selected route/position with existing immutable sample plan, or position-grid/rehearsal UI for multiple safe step locks, without overwriting existing ones or auto-play.
+2. Physical audio/heap/display/media qualification remains separate; no hardware/flash or writer.
+
+---
+
 # LittleSeed — checkpoint 38/100
 
 Sequence base: `71d942e`; previous published checkpoint: `0f0cd4c`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `0f0cd4c0967b4a3be4d730ef55c90591a0c0696c` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.

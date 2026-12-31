@@ -2139,14 +2139,19 @@ Terminal::TakeResult Terminal::inspectSampleRoutes(SampleRoutes& output) const {
         row.id=uint8_t(track.id);
         row.osc=patch[Osc];
         row.width=patch[Width];
+        row.cycle=uint8_t(track.cycle);
     }
     for (unsigned i=0;i<studio_.count;++i) {
         const auto& lock=studio_.locks[i];
         if (!lock.channel || lock.channel>mixerChannels) continue;
         auto& row=routes.rows[lock.channel-1];
         if (!row.instrument) continue;
-        if (lock.param==Osc) ++row.oscLocks;
-        else if (lock.param==Width) ++row.positionLocks;
+        if (lock.param==Osc || lock.param==Width) {
+            if (lock.param==Osc) ++row.oscLocks;
+            else ++row.positionLocks;
+            if (lock.step<32) row.blockedLow|=uint32_t(1)<<lock.step;
+            else if (lock.step<64) row.blockedHigh|=uint32_t(1)<<(lock.step-32);
+        }
     }
     if (!routes.valid()) return TakeResult::Invalid;
     output=routes;
@@ -2197,6 +2202,36 @@ Reply Terminal::submit(const char* line) {
         // quiescent or explicitly stopped. Capture/builtin retain their
         // existing behavior.
         const auto editable = [&] { return !paused_ && !status().running; };
+#if defined(SEED_RTOS_TAKE_PROBE) || !defined(ARDUINO)
+        // Route-position draft carries expected channel identity and mode.
+        // Validate at actual owner execution, not merely UI snapshot; never
+        // overwrite an existing Osc or Width lock on the requested step.
+        if (input.word("routepos")) {
+            unsigned ch,step,width,osc,id,instrument;
+            if (!input.number(ch,mixerChannels) || !ch || !input.number(step,64) ||
+                !input.number(width,100) || !input.number(osc,7) || (osc!=6 && osc!=7) ||
+                !input.number(id,mixerChannels) || !input.number(instrument,LayerCount) ||
+                instrument<Bass+1 || !input.end()) return Reply::StudioArguments;
+            unsigned slot=0;
+            while (slot<slotCount && tracks_[slot].channel!=ch) ++slot;
+            if (slot==slotCount) return Reply::TrackRequired;
+            const auto& track=tracks_[slot];
+            auto& lane=studio_.lanes[ch-1];
+            if (track.id!=id || roleFor(slot,track)+1u!=instrument || lane.patch[Osc]!=osc || step>track.cycle)
+                return Reply::StudioArguments;
+            if (step) {
+                for (unsigned i=0;i<studio_.count;++i) {
+                    const auto& lock=studio_.locks[i];
+                    if (lock.channel==ch && lock.step==step-1 && (lock.param==Osc || lock.param==Width))
+                        return Reply::StudioArguments;
+                }
+                return studio_.lock(ch,step-1,Width,width) ? Reply::Updated : Reply::LocksFull;
+            }
+            lane.patch[Width]=width;
+            syncControls(slot);
+            return Reply::Updated;
+        } else
+#endif
         if (input.word("builtin")) {
             if (!input.end()) return Reply::StudioArguments;
             sampler_.builtin();

@@ -668,6 +668,19 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
         const auto r=sampleRouteView.row();
         const auto source=sampleRouteView.source();
         canvas.setTextColor(mint);canvas.setCursor(8,59);
+        if (sampleRouteView.positioning()) {
+            canvas.printf("SAMPLE POS Ch%u %s",sampleRouteView.channel(),r.osc==6?"Grain":"Slice");
+            canvas.setTextColor(white);canvas.setCursor(8,73);
+            canvas.printf("Width %u -> frame %u",sampleRouteView.position(),sampleRouteView.frame());
+            canvas.setCursor(8,86);
+            canvas.printf("Anchor 0..%u",seed::SampleRouteView::anchor(r.osc,100));
+            canvas.setCursor(8,99);
+            if (sampleRouteView.step()) canvas.printf("Step %u/%u %s",sampleRouteView.step(),unsigned(r.cycle),sampleRouteView.stepBlocked()?"Locked":"");
+            else canvas.print("Base patch");
+            canvas.setCursor(8,112);canvas.printf("Osc locks %u Pos %u",unsigned(r.oscLocks),unsigned(r.positionLocks));
+            canvas.setCursor(8,125);canvas.print(sampleRouteView.stepBlocked()?"Existing lock; no draft":"Guarded draft; no playback");
+            return;
+        }
         canvas.printf("SAMPLE ROUTE  Ch%u",sampleRouteView.channel());
         canvas.setTextColor(white);canvas.setCursor(8,73);
         if (r.instrument) canvas.printf("%s%u  %s",seed::instrumentName(r.instrument),unsigned(r.id),r.melodic()?"Melodic":"Drum");
@@ -677,7 +690,7 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
         canvas.setCursor(8,99);
         canvas.printf("Osc %u %s  Width %u",unsigned(r.osc),r.osc==6?"Grain":r.osc==7?"Slice":"",unsigned(r.width));
         canvas.setCursor(8,112);canvas.printf("Osc locks %u  Pos %u",unsigned(r.oscLocks),unsigned(r.positionLocks));
-        canvas.setCursor(8,125);canvas.print(r.melodic()?"Draft only; no sample load":"Melodic channels only");
+        canvas.setCursor(8,125);canvas.print(r.melodic()?"L/R Position; no sample load":"Melodic channels only");
         return;
     }
     if (isTakeOutcomes(feedback)) {
@@ -929,7 +942,7 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
 #ifdef SEED_RTOS_TAKE_PROBE
     else if (isLiveCut(padFeedback)) canvas.print("Read-only cut points Bksp Exit");
     else if (isTakeOutcomes(padFeedback)) canvas.print("Last completed result Bksp Exit");
-    else if (isSampleRoutes(padFeedback)) canvas.print("1-8 Ch TabGrain EnterSlice Exit");
+    else if (isSampleRoutes(padFeedback)) canvas.print(sampleRouteView.positioning()?"L/R Pos U/D Step EnterDraft":"1-8 Ch TabG EnterS L/R Pos");
 #endif
     else if (isSongPreview(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
     else if (showHelp && guide.card >= 0) canvas.print("Fn+;/. Browse  Tab Copy  Bksp Up");
@@ -1392,9 +1405,26 @@ void loop() {
             }
 #ifdef SEED_RTOS_TAKE_PROBE
         } else if (!length && !toggle && !triggerPad && isSampleRoutes(padFeedback) &&
-                   (enter || keys.backspace || keys.tab || keys.up || keys.down ||
+                   (enter || keys.backspace || keys.tab || keys.up || keys.down || keys.left || keys.right ||
                     (!modifiers && count && typed[0]>='1' && typed[0]<='8'))) {
-            if (keys.backspace && !previousBackspace) {padFeedback=nullptr;closedPage=true;}
+            if (sampleRouteView.positioning()) {
+                if (keys.backspace && !previousBackspace) sampleRouteView.leavePosition();
+                else if (keys.left && !previousLeft) sampleRouteView.nudgePosition(false);
+                else if (keys.right && !previousRight) sampleRouteView.nudgePosition(true);
+                else if (keys.up && !previousUp) sampleRouteView.nudgeStep(true);
+                else if (keys.down && !previousDown) sampleRouteView.nudgeStep(false);
+                else if (enter && !sampleRouteView.stepBlocked()) {
+                    ScreenState latest{};
+                    char command[seed::lineCapacity]{};
+                    if (xQueuePeek(screenStates,&latest,0)!=pdTRUE) latest=screen;
+                    if (sampleRouteView.draftPosition(latest.mixer,command)) {
+                        setLine(command);padFeedback=nullptr;closedPage=true;
+                    } else {padFeedback="Route changed; refresh";feedbackSince=millis();closedPage=true;}
+                }
+            } else if (keys.backspace && !previousBackspace) {padFeedback=nullptr;closedPage=true;}
+            else if (((keys.left && !previousLeft) || (keys.right && !previousRight)) && sampleRouteView.beginPosition()) {
+                sampleRouteView.nudgePosition(keys.right);
+            }
             else if (!modifiers && count && typed[0]>='1' && typed[0]<='8') sampleRouteView.select(unsigned(typed[0]-'0'));
             else if (keys.up && !previousUp) sampleRouteView.move(false);
             else if (keys.down && !previousDown) sampleRouteView.move(true);

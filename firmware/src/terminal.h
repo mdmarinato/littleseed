@@ -147,7 +147,13 @@ public:
     struct SampleRoutes {
         enum class Source : uint8_t { Builtin, Capture, Take };
         struct Row {
-            uint8_t instrument=0,id=0,osc=0,width=0,oscLocks=0,positionLocks=0;
+            uint8_t instrument=0,id=0,osc=0,width=0,oscLocks=0,positionLocks=0,cycle=0;
+            uint32_t blockedLow=0,blockedHigh=0;
+            bool blocked(unsigned step) const {
+                if (!step || step>64) return false;
+                return step<=32 ? bool(blockedLow&(uint32_t(1)<<(step-1))) :
+                                  bool(blockedHigh&(uint32_t(1)<<(step-33)));
+            }
             bool melodic() const { return instrument>=Bass+1 && instrument<=Pad+1; }
             bool matches(const ChannelStatus& ch) const { return instrument==ch.instrument && id==ch.trackId; }
         };
@@ -157,14 +163,18 @@ public:
             if (source!=Source::Builtin && source!=Source::Capture && source!=Source::Take) return false;
             unsigned locks=0;
             for (const auto& r:rows) {
-                if (r.instrument>LayerCount || r.id>mixerChannels || r.osc>7 || r.width>100) return false;
-                if (!r.instrument && (r.id || r.osc || r.width || r.oscLocks || r.positionLocks)) return false;
+                if (r.instrument>LayerCount || r.id>mixerChannels || r.osc>7 || r.width>100 || r.cycle>64) return false;
+                if (!r.instrument && (r.id || r.osc || r.width || r.oscLocks || r.positionLocks || r.cycle || r.blockedLow || r.blockedHigh)) return false;
+                if (r.instrument && !r.cycle) return false;
+                unsigned blocked=0;
+                for (unsigned step=1;step<=64;++step) blocked+=r.blocked(step);
+                if (blocked<r.oscLocks || blocked<r.positionLocks || blocked>unsigned(r.oscLocks)+r.positionLocks) return false;
                 locks+=r.oscLocks+r.positionLocks;
             }
             return locks<=StudioData::capacity;
         }
     };
-    static_assert(sizeof(SampleRoutes)<=56,"Sample routing metadata only");
+    static_assert(sizeof(SampleRoutes)<=136,"Sample routing metadata only");
     TakeResult inspectSampleRoutes(SampleRoutes& routes) const;
     TakeResult inspectTake(Sampler::TakeStats& stats) const;
     TakeResult inspectTakeEnvelope(Sampler::TakeEnvelope& envelope) const;

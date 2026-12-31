@@ -661,12 +661,17 @@ void sampleRouteWorkflow() {
         const auto& patch=engine.studio().lanes[i].patch;
         assert(routes.rows[i].osc==patch[seed::Osc] && routes.rows[i].width==patch[seed::Width]);
         unsigned osc=0,position=0;
+        uint64_t blocked=0;
         for (unsigned j=0;j<engine.studio().count;++j) {
             const auto& lock=engine.studio().locks[j];
             if (lock.channel!=i+1) continue;
             osc+=lock.param==seed::Osc; position+=lock.param==seed::Width;
+            if (lock.param==seed::Osc || lock.param==seed::Width) blocked|=uint64_t(1)<<lock.step;
         }
-        assert(routes.rows[i].oscLocks==osc && routes.rows[i].positionLocks==position);
+        assert(routes.rows[i].oscLocks==osc && routes.rows[i].positionLocks==position &&
+               routes.rows[i].cycle==mixer.channels[i].cycle);
+        for (unsigned step=1;step<=64;++step)
+            assert(routes.rows[i].blocked(step)==bool(blocked&(uint64_t(1)<<(step-1))));
     }
     assert(view.open(routes) && view.select(melodic));
     if (drum) {
@@ -688,6 +693,55 @@ void sampleRouteWorkflow() {
     assert(view.draft(engine.mixerStatus(),seed::SampleRouteView::Mode::Grain,line));
     std::snprintf(command,sizeof command,"patch %u osc 6",melodic);
     assert(!std::strcmp(line,command) && engine.submit(line)==seed::Reply::Updated);
+    // Refresh after oscillator edit. Draft exact normalized positions, then
+    // explicit guarded owner command applies only the requested field.
+    assert(submit("sample live routes")==L::Queued);service(engine);
+    assert(collect(ack)==L::RoutesReady && view.open(routes) && view.select(melodic));
+    const auto current=routes.rows[melodic-1];
+    assert(current.osc==6 && current.width==27 && current.blocked(1));
+    assert(view.beginPosition() && view.position()==27 && view.step()==0);
+    assert(view.frame()==(seed::Sampler::size-1024-129)*27/100);
+    view.nudgePosition(true);
+    assert(view.position()==28 && view.frame()==(seed::Sampler::size-1024-129)*28/100);
+    assert(view.draftPosition(engine.mixerStatus(),line));
+    std::snprintf(command,sizeof command,"sample routepos %u 0 28 6 %u %u",melodic,unsigned(current.id),unsigned(current.instrument));
+    assert(!std::strcmp(line,command) && engine.studio().lanes[melodic-1].patch[seed::Width]==27);
+    assert(engine.submit(line)==seed::Reply::Updated && engine.studio().lanes[melodic-1].patch[seed::Width]==28 &&
+           engine.studio().count==count);
+    view.nudgeStep(true);assert(view.step()==1 && view.stepBlocked());
+    std::strcpy(line,"unchanged");
+    assert(!view.draftPosition(engine.mixerStatus(),line) && !std::strcmp(line,"unchanged"));
+    std::snprintf(command,sizeof command,"sample routepos %u 1 99 6 %u %u",melodic,unsigned(current.id),unsigned(current.instrument));
+    assert(engine.submit(command)==seed::Reply::StudioArguments && engine.studio().count==count);
+    unsigned firstFree=2;
+    while (firstFree<=current.cycle && current.blocked(firstFree)) ++firstFree;
+    assert(firstFree<=current.cycle);
+    for (unsigned step=1;step<firstFree;++step) view.nudgeStep(true);
+    assert(view.step()==firstFree && !view.stepBlocked());
+    assert(view.draftPosition(engine.mixerStatus(),line));
+    assert(engine.studio().count==count);
+    assert(engine.submit(line)==seed::Reply::Updated && engine.studio().count==count+1);
+    // Same stale text cannot overwrite the now-existing Width lock.
+    assert(engine.submit(line)==seed::Reply::StudioArguments && engine.studio().count==count+1);
+    bool found=false;
+    for (unsigned i=0;i<engine.studio().count;++i) {
+        const auto& l=engine.studio().locks[i];
+        if (l.channel==melodic && l.step==firstFree-1 && l.param==seed::Width) {
+            assert(l.value==28);found=true;
+        }
+    }
+    assert(found);
+    std::snprintf(command,sizeof command,"sample routepos %u 0 99 7 %u %u",melodic,unsigned(current.id),unsigned(current.instrument));
+    assert(engine.submit(command)==seed::Reply::StudioArguments);
+    std::snprintf(command,sizeof command,"sample routepos %u 0 99 6 %u %u",melodic,unsigned((current.id+1)%9),unsigned(current.instrument));
+    assert(engine.submit(command)==seed::Reply::StudioArguments && engine.studio().lanes[melodic-1].patch[seed::Width]==28);
+    std::snprintf(command,sizeof command,"sample routepos %u %u 99 6 %u %u",melodic,unsigned(current.cycle)+1,unsigned(current.id),unsigned(current.instrument));
+    assert(engine.submit(command)==seed::Reply::StudioArguments && engine.studio().count==count+1);
+    std::snprintf(command,sizeof command,"sample routepos %u 0 101 6 %u %u",melodic,unsigned(current.id),unsigned(current.instrument));
+    assert(engine.submit(command)==seed::Reply::StudioArguments && engine.studio().lanes[melodic-1].patch[seed::Width]==28);
+    // Re-query after edit detects the added lock, while prior source is unchanged.
+    assert(submit("sample live routes")==L::Queued);service(engine);
+    assert(collect(ack)==L::RoutesReady && routes.rows[melodic-1].blocked(firstFree));
     assert(engine.submit("stop")==seed::Reply::Stopped);
     seed::TakeBuffer after{};
     assert(engine.exportTake(after.data(),after.size())==R::Ok && after==source);
@@ -696,7 +750,25 @@ void sampleRouteWorkflow() {
     assert(submit("sample live routes")==L::Queued);service(engine);
     assert(collect(ack)==L::RoutesReady && routes.source==Routes::Source::Capture);
     assert(engine.submit("stop")==seed::Reply::Stopped);
-    puts("Sample routing: real scene owner metadata, active melodic route drafts, stale identity/empty/drum guards, explicit patch only");
+    // Exact anchor computation is verified against actual Sampler::play
+    // on a synthetic signed ramp, all 101 normalized positions/mode.
+    seed::TakeBuffer ramp=fixture();
+    for (unsigned i=0;i<seed::Sampler::size;++i) {
+        const uint16_t v=uint16_t(int16_t(int(i)-4096));
+        ramp[44+2*i]=uint8_t(v);ramp[45+2*i]=uint8_t(v>>8);
+    }
+    seed::Sampler sampler;
+    assert(sampler.readTakeWav(ramp.data(),ramp.size()));
+    for (unsigned osc:{6u,7u}) for (unsigned position=0;position<=100;++position) {
+        float cursor=0;
+        const auto anchor=seed::SampleRouteView::anchor(osc,position);
+        // Slice starts at anchor, grain at cursor=0 weights second head
+        // (anchor+128+512) exactly one. No physical playback.
+        const unsigned frame=anchor+(osc==6?640:0);
+        const float expected=float(int(frame)-4096)/32768.0f;
+        assert(sampler.play(osc==6,position,cursor,1.0f,rate)==expected);
+    }
+    puts("Sample routing/position: exact anchors 202 cases, guarded base/step drafts, no overwrite, source preserved");
 }
 
 void feedbackArbitration() {
