@@ -4,6 +4,7 @@
 #include "take-edits.h"
 #include "preview-stats.h"
 #include "../firmware/src/queued_take.h"
+#include "../firmware/src/sample_route_view.h"
 #include <array>
 #include <cstdio>
 #include <cstring>
@@ -19,7 +20,9 @@ int usage() {
     std::fputs("Usage: take-preview INPUT.wav NEW.wav grain|slice ['sample crop START END FADE' ...]\n"
                "       take-preview INPUT.wav NEW.wav grain|slice --ab 'sample crop START END FADE' [...]\n"
                "       take-preview INPUT.wav NEW.wav grain|slice --ram-ab 'sample ram crop START END FADE'\n"
-               "          (one RAM crop, loop or normalize plan)\n", stderr);
+               "          (one RAM crop, loop or normalize plan)\n"
+               "       take-preview INPUT.wav NEW.wav grain|slice --route-ab STEP WIDTH [STEP WIDTH ...]\n"
+               "          (0=base, 1..16=triggered step, width 0..100)\n", stderr);
     return 1;
 }
 bool applyEdits(seed::Terminal& engine, int first, int argc, char** argv) {
@@ -98,12 +101,95 @@ int ramPreview(const char* path,const char* target,const char* mode,const char* 
     preview_stats::print(preview_stats::compare(rendered.data()+44,rendered.data()+44+2*editedStart,frames),frames);
     return 0;
 }
+// Rehearse position maps against the FIXED sampler studies D1/D3.
+// D2/D4 already lock every triggered step, so a new position draft would
+// correctly be refused or a base change masked by those immutable locks.
+struct RoutePosition { unsigned step=0,width=0; };
+bool routeNumber(const char* text,unsigned maximum,unsigned& value) {
+    value=0;
+    if (!*text) return false;
+    for (;*text;++text) {
+        if (*text<'0' || *text>'9') return false;
+        const unsigned next=value*10+unsigned(*text-'0'); // bounded at each digit
+        if (next>maximum) return false;
+        value=next;
+    }
+    return true;
+}
+int routePreview(const char* path,const char* target,const char* mode,int argc,char** argv) {
+    const unsigned count=unsigned(argc-5)/2;
+    std::array<RoutePosition,17> positions{};
+    if (argc<7 || (argc-5)%2 || count>positions.size()) return usage();
+    for (unsigned i=0;i<count;++i) {
+        auto& p=positions[i];
+        if (!routeNumber(argv[5+2*i],16,p.step) || !routeNumber(argv[6+2*i],100,p.width)) return usage();
+        for (unsigned j=0;j<i;++j) if (positions[j].step==p.step) return usage();
+    }
+    const unsigned osc=!std::strcmp(mode,"grain")?6:7;
+    const char* scene=osc==6?"study D1":"study D3";
+    seed::Terminal original(rate),edited(rate);
+    seed::TakeMailbox::Buffer source{};
+    take_transfer::FileStorage storage(path);
+    seed::TakeController loader(source,storage);
+    if (!take_transfer::execute(original,loader,seed::TakeController::Operation::Import) ||
+        edited.importTake(source.data(),source.size())!=seed::Terminal::TakeResult::Ok) {
+        std::fputs("Invalid canonical input. Output was not opened.\n",stderr);
+        return 1;
+    }
+    Comparison rendered{};
+    header(rendered);
+    unsigned channel=0;
+    auto configure=[&](seed::Terminal& engine,seed::Player& player) {
+        using R=seed::Terminal::SampleRoutes;
+        R routes{};
+        if (engine.inspectSampleRoutes(routes)!=seed::Terminal::TakeResult::Ok || routes.source!=R::Source::Take) return false;
+        // Fail closed if a future study changes its single sample route.
+        for (unsigned i=0;i<seed::mixerChannels;++i) {
+            const auto& row=routes.rows[i];
+            if (row.melodic() && (row.osc==6 || row.osc==7)) {
+                if (channel || row.osc!=osc) return false;
+                channel=i+1;
+            }
+        }
+        if (!channel) return false;
+        for (unsigned i=0;i<count;++i) {
+            const auto p=positions[i];
+            if (engine.inspectSampleRoutes(routes)!=seed::Terminal::TakeResult::Ok) return false;
+            const auto mixer=engine.mixerStatus();
+            const auto& ch=mixer.channels[channel-1];
+            if (p.step && (p.step>ch.cycle || !seed::gateAt(ch,p.step-1))) return false;
+            seed::SampleRouteView view;
+            if (!view.open(routes) || !view.select(channel) || !view.beginPosition()) return false;
+            while (view.step()<p.step && view.step()<view.row().cycle) view.nudgeStep(true);
+            if (view.step()!=p.step) return false;
+            while (view.position()!=p.width) view.nudgePosition(view.position()<p.width);
+            char line[seed::lineCapacity]{};
+            if (!view.draftPosition(mixer,line) || player.submit(engine,line)!=seed::Reply::Updated) return false;
+        }
+        return true;
+    };
+    if (!renderConfigured(edited,scene,rendered,editedStart,configure)) {
+        std::fputs("Position map rejected (route, step, or existing lock). Output was not opened.\n",stderr);
+        return 1;
+    }
+    if (!render(original,scene,rendered) || !publish(target,rendered)) return 1;
+    std::printf("Preview route A/B: %s (%s), original=[0,%u) silence=[%u,%u) edited=[%u,%u), rate=%u. Original unchanged.\n",
+                mode,scene,frames,frames,editedStart,editedStart,comparisonFrames,rate);
+    for (unsigned i=0;i<count;++i) {
+        const auto p=positions[i];
+        std::printf("route-position: channel=%u step=%u width=%u anchor=%u\n",channel,p.step,p.width,
+                    seed::SampleRouteView::anchor(osc,p.width));
+    }
+    preview_stats::print(preview_stats::compare(rendered.data()+44,rendered.data()+44+2*editedStart,frames),frames);
+    return 0;
+}
 } // namespace
 
 int main(int argc, char** argv) {
     if (argc < 4) return usage();
     const char* scene = sceneFor(argv[3]);
     if (!scene) return usage();
+    if (argc>=5 && !std::strcmp(argv[4],"--route-ab")) return routePreview(argv[1],argv[2],argv[3],argc,argv);
     const bool ramAb=argc>=5 && !std::strcmp(argv[4],"--ram-ab");
     if (ramAb) {
         if (argc!=6) return usage();

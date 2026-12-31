@@ -230,6 +230,68 @@ class Preview(unittest.TestCase):
                 self.assertEqual(repeated,(a,b))
         self.assertEqual(self.src.read_bytes(),self.original)
 
+    def test_route_ab_explicit_fixed_study_map(self):
+        # D1/D3 have the same triggered sampler steps as D2/D4 but no
+        # pre-existing position locks. Compare the typed guard against
+        # independent real Player console edits after study launch.
+        for mode,scene,osc in (("grain","study D1",6),("slice","study D3",7)):
+            a,b=self.comparison(mode,"0","5","1","100","4","50",flag="--route-ab",
+                                target=self.root/f"{mode}-route.wav")
+            def console_hash(*commands):
+                result=subprocess.run([BIN/"take-shell",self.root,"sample load 1","drain",scene,"drain",
+                                       *(part for command in commands for part in (command,"drain")),
+                                       "render 44100"],capture_output=True,text=True,check=True)
+                return re.search(r"pcm=(\w+)",result.stdout).group(1)
+            self.assertEqual(pcm_hash(a),console_hash())
+            self.assertEqual(pcm_hash(b),console_hash("patch 5 width 5","lock 5 1 width 100","lock 5 4 width 50"))
+            self.assertNotEqual(a,b)
+            repeat=self.comparison(mode,"0","5","1","100","4","50",flag="--route-ab",
+                                   target=self.root/f"{mode}-route-repeat.wav")
+            self.assertEqual(repeat,(a,b))
+            noop=self.comparison(mode,"0","16",flag="--route-ab",target=self.root/f"{mode}-route-noop.wav")
+            self.assertEqual(noop,(a,a))
+            only_step=self.comparison(mode,"1","100",flag="--route-ab",target=self.root/f"{mode}-step.wav")
+            self.assertEqual(pcm_hash(only_step[1]),console_hash("lock 5 1 width 100"))
+            self.assertNotEqual(only_step[0],only_step[1])
+            pairs=((0,0),(1,100),(4,50),(6,25),(8,75),(10,90),(12,15),(14,45),(16,80))
+            full=self.comparison(mode,*(str(n) for pair in pairs for n in pair),flag="--route-ab",
+                                 target=self.root/f"{mode}-all-triggers.wav")
+            expected=console_hash("patch 5 width 0",*(f"lock 5 {step} width {width}" for step,width in pairs[1:]))
+            self.assertEqual((pcm_hash(full[0]),pcm_hash(full[1])),(console_hash(),expected))
+            manifest=self.root/f"{mode}-route-manifest.wav"
+            result=subprocess.run([TOOL,self.src,manifest,mode,"--route-ab","0","0","1","100"],
+                                  capture_output=True,text=True,check=True)
+            self.assertIn("route-position: channel=5 step=0 width=0 anchor=0",result.stdout)
+            self.assertIn(f"route-position: channel=5 step=1 width=100 anchor={8192-1024-(129 if osc==6 else 0)}",result.stdout)
+
+    def test_route_ab_invalid_map_preserves_paths(self):
+        # Step 2 has no trigger; D1/D3 explicitly refuse inaudible locks.
+        for args in ((),("0",),("0","101"),("0","-1"),("0","10x"),("17","50"),
+                     ("2","50"),("1","20","1","30"),("0","10","0","20"),
+                     ("1","20","2","30"),("9999999999999999999","1"),("1","9999999999999999999")):
+            result=self.comparison("grain",*args,flag="--route-ab",ok=False)
+            self.assertNotIn("route-position:",result.stdout)
+            self.assertFalse(self.out.exists())
+            self.assertFalse(self.stage.exists())
+        self.comparison("grain","1","5",flag="--route-ab",target=self.src,ok=False)
+        self.out.write_bytes(b"keep")
+        self.comparison("slice","0","80",flag="--route-ab",ok=False)
+        self.assertEqual(self.out.read_bytes(),b"keep")
+        self.out.unlink()
+        self.stage.mkdir()
+        sentinel=self.stage/"notes";sentinel.write_bytes(b"keep")
+        self.comparison("slice","0","80",flag="--route-ab",ok=False)
+        self.assertEqual(sentinel.read_bytes(),b"keep")
+        self.assertFalse(self.out.exists())
+        broken=self.root/"broken.wav"
+        broken.write_bytes(self.original[:-2])
+        rejected=subprocess.run([TOOL,broken,self.root/"never.wav","slice","--route-ab","1","80"],
+                                capture_output=True,text=True)
+        self.assertNotEqual(rejected.returncode,0)
+        self.assertEqual(broken.read_bytes(),self.original[:-2])
+        self.assertFalse((self.root/"never.wav").exists())
+        self.assertFalse((self.root/"never.wav.ls-preview-pending").exists())
+
     def test_ram_ab_rejects_invalid_plan_and_preserves_paths(self):
         for plans in ((),("sample ram original",),("sample ram view",),("sample ram compare",),
                       ("sample crop 0 8 0",),("sample ram loop 0 8 1",),("sample ram crop 3 3 0",),

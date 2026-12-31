@@ -1,3 +1,22 @@
+# LittleSeed — checkpoint 40/100
+
+Sequence base: `71d942e`; previous published checkpoint: `971c3d9`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `971c3d976fd69a0647583b153cade0e87b033dd9` and `origin/main` unchanged at `71d942e`; HEAD clean and aligned before work. Publication remains separate.
+
+## Completed
+- Host `take-preview INPUT.wav NEW.wav grain|slice --route-ab STEP WIDTH [STEP WIDTH ...]` rehearses explicit base (0) and triggered step (1–16) position map from the same canonical sample, read once. D1/D3 fixed-position studies specifically avoid D2/D4's already-locked sample triggers. Two disposable engines, A unchanged, B uses actual owner route introspection, the same native `SampleRouteView` guard/draft and `Player::submit` → guarded Terminal routepos per pair after study launch but before render. Unique melodic matching route, exact trigger/cycle and lock guard, no duplicate steps, width 0–100, no silent-step additions. Failure before publication, no source changes, session writes, lock deletion or physical actions. Both engines render the same actual mixed groove via Player; 44,100 frames each + 5,512 zeros; exact applied anchors and audible A/B stats reported after verified no-replace publish. Host-only, existing firmware and older preview modes unchanged.
+- Actual CLI tests use synthetic signed PCM only: both modes, base+several locks, single trigger, full eight-trigger map, identity base, repeat determinism and independent take-shell Player hash after explicit ordinary patch/lock commands. Native FIFO shell drained between commands. Manifest anchors 0/7039/7168 and digital separation verified; malformed/out-of-range/duplicate/non-trigger/partially valid map, truncated input, source/output collision and occupied stage preserve all existing files and publish nothing.
+
+## Evidence
+- `make -j2 test check-sources build/benchmark` passed; final expanded `python3 tests/take-preview.py` 17/17 (all-trigger map and malformed canonical guards included). 104/104 exact factory PCM hashes/frame counts from baseline benchmark comparison and exact library.bin/factory_data.h SHA checks; dense rehearsal hashes `3e15ecfc`/`343b99f9`, control `d81e2e20`. `git diff --check` passed.
+- ASan/UBSan actual host CLI full eight-trigger + base maps both grain/slice and invalid late trigger rejection passed without reported violations. No physical playback or target timing/heap qualification.
+- **Actual pinned ESP32-S3 compile-only repeated without any firmware source changes**: combined 1,041,847 program / 181,956 globals (identical prior footprint), nominal locals 145,724, ignored artifact 1,042,000 bytes SHA256 `7f1a1d81abea516d115fe450de79c70126846f02cdae6a1064932d92eca92354`. Stock exact 974,375 program / 164,404 globals (nominal locals 163,276), ignored artifact 974,528 bytes SHA256 `95cf9bac75be53e691fea95ba8eaaa96f5af6c83970a936696a3487a83132448`; normal build/littleseed.bin restored and byte-compared. Experimental routepos string present combined and absent stock. No flash, physical target/SD operation, or main/release changes.
+
+## Next checkpoint
+1. Bring the useful position map into an explicit on-device draft workflow (e.g. per-trigger selector or guarded bounded multi-step table), or advance a source-bound RAM plan plus host route map rehearsal. Keep existing locks and source immutable unless explicitly applied.
+2. No physical audio/heap/display/media qualification, writer, SD mount or flash.
+
+---
+
 # LittleSeed — checkpoint 39/100
 
 Sequence base: `71d942e`; previous published checkpoint: `5a63d3e`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `5a63d3ebe26517f67214f956db9a949899bea94a` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.

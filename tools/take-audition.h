@@ -40,11 +40,11 @@ void header(std::array<uint8_t, N>& wav) {
     little(wav, 40, wav.size()-44, 4);
 }
 
-template<size_t N>
-bool render(seed::Terminal& engine, const char* scene, std::array<uint8_t, N>& wav, unsigned offset = 0) {
+template<size_t N, class Configure>
+bool renderConfigured(seed::Terminal& engine, const char* scene, std::array<uint8_t, N>& wav, unsigned offset, Configure configure) {
     if (offset > (N-44)/2 || frames > (N-44)/2-offset) return false;
     seed::Player player;
-    if (player.submit(engine, scene) != seed::Reply::PresetStarted) return false;
+    if (player.submit(engine, scene) != seed::Reply::PresetStarted || !configure(engine, player)) return false;
     unsigned pos = 0;
     const auto append = [&](int16_t sample) {
         little(wav, 44 + 2*(offset + pos++), static_cast<uint16_t>(sample), 2);
@@ -62,6 +62,11 @@ bool render(seed::Terminal& engine, const char* scene, std::array<uint8_t, N>& w
         append(one[0]);
     }
     return true;
+}
+
+template<size_t N>
+bool render(seed::Terminal& engine, const char* scene, std::array<uint8_t, N>& wav, unsigned offset = 0) {
+    return renderConfigured(engine,scene,wav,offset,[](seed::Terminal&,seed::Player&) {return true;});
 }
 
 // A preview is intentionally not a canonical take. It is reproducible,
