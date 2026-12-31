@@ -250,6 +250,36 @@ void boundedSmfWriter() {
     std::puts("Native SMF: note-event cap, tempo-boundary ledger and realtime rejection fail closed.");
 }
 
+void originalExerciseRecall() {
+    // Real legacy identifiers now select original exercise material. Check
+    // both v2 and a synthetic v1 record without old transcribed music.
+    for(const char* command:{"lead(subculture)","lead(subculture_alt)","bass(303,subculture)","pad(subculture)"}) {
+        Terminal source(rate),loaded(rate);
+        assert(source.submit(command)==Reply::Started);
+        assert(source.submit("stop")==Reply::Stopped);
+        const auto record=save(source);
+        assert(Session::loadBytes(loaded,record.bytes,record.size));
+        const auto again=save(loaded);
+        assert(record.size==again.size && !std::memcmp(record.bytes,again.bytes,record.size));
+        // No v2 edits: remove only the known default studio tail and
+        // recompute the v1 checksum from this locally created exercise.
+        Session v1=record;
+        constexpr unsigned tail=BusCount+mixerChannels*(Tune+8)+1;
+        assert(v1.size>tail+4);v1.size-=tail;v1.bytes[3]=1;
+        uint32_t hash=2166136261u;
+        for(unsigned i=0;i<v1.size-4;++i) hash=(hash^v1.bytes[i])*16777619u;
+        for(unsigned i=0;i<4;++i) v1.bytes[v1.size-4+i]=uint8_t(hash>>(8*i));
+        Terminal old(rate);
+        assert(Session::loadBytes(old,v1.bytes,v1.size));
+        assert(source.submit("play")==Reply::Resumed && loaded.submit("play")==Reply::Resumed &&
+               old.submit("play")==Reply::Resumed);
+        for(unsigned i=0;i<8192;++i) {
+            const auto pcm=source.sample();
+            assert(pcm==loaded.sample() && pcm==old.sample());
+        }
+    }
+    std::puts("Original exercises: legacy pattern IDs, exact v2 recall and equivalent synthetic v1 playback.");
+}
 void savedSlotInfo() {
     using R=Session::InfoResult;
     auto digest=[](const uint8_t* data,unsigned size) {
@@ -1538,4 +1568,4 @@ void visualMotion() {
     assert(draw().footer.find("Full ") != std::string::npos);
 }
 
-int main() { hostSha256(); consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); savedSlotInfo(); savedSlotReservation(); immutableSetRehearsal(); boundedSmfWriter(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); nativeFifoEvent(); sampleLoop(); sampleCutPoints(); library(); }
+int main() { hostSha256(); consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); originalExerciseRecall(); savedSlotInfo(); savedSlotReservation(); immutableSetRehearsal(); boundedSmfWriter(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); nativeFifoEvent(); sampleLoop(); sampleCutPoints(); library(); }

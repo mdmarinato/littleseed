@@ -234,6 +234,12 @@ private:
     static constexpr unsigned slotCount = LayerCount + mixerChannels;
     enum FilterMode { Unchanged, Off, Lowpass, Highpass };
     enum Pattern : unsigned { Default, Techno, House, Garage, Psytrance, Subculture, SubcultureAlt, Quantized, Shifted, ThreeAgainstFour, Groove, Manual, FirstNumbered };
+    // v1/v2 persisted numeric pattern identifiers; material can change,
+    // but saved records and legacy commands must keep their addresses.
+    static_assert(Default==0 && Techno==1 && House==2 && Garage==3 && Psytrance==4 &&
+                  Subculture==5 && SubcultureAlt==6 && Quantized==7 && Shifted==8 &&
+                  ThreeAgainstFour==9 && Groove==10 && Manual==11 && FirstNumbered==12,
+                  "Persisted pattern identifiers must not change");
     enum Variation { Straight, Rolling, Broken };
     enum Sound { Inherit, Sub, Drum808, Acid303, Sine, Triangle, Pulse, Drum909 };
     enum class SessionScale { Off, Major, Minor };

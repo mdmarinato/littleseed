@@ -17,7 +17,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Identify source candidate asset gate
+        id: asset_gate
+        run: |
+          if grep -Fq '<!-- source-candidate-no-assets -->' downloads/README.md; then
+            echo "pending=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Source candidate: hosted artifact verification intentionally not run; no public assets approved."
+          else
+            echo "pending=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Compare public files with the recorded checksums
+        if: steps.asset_gate.outputs.pending == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -34,6 +44,7 @@ jobs:
           done
           sha256sum -c "$RUNNER_TEMP/manifest"
       - name: Verify the separately published Studio build
+        if: steps.asset_gate.outputs.pending == 'false'
         run: |
           mkdir -p "$RUNNER_TEMP/hosted"
           cd "$RUNNER_TEMP/hosted"

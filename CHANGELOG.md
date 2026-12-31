@@ -1,5 +1,13 @@
 # littleseed changelog
 
+## 0.9.0 source candidate — original exercises (not released)
+
+- Replace historical reference masks and melodic tables with independent generic exercises; keep pattern IDs, scene addresses and v1/v2 schema.
+- Remove previous reference datasets and archived firmware binaries from the current source tree, without changing prior Git history.
+- Existing immutable set recipes still reject changed source bytes; rebuild stale recipes explicitly.
+- Compile/test/provenance gates remain active. Public artifacts, hosted comparisons and release packaging are blocked until the candidate distribution gate is deliberately cleared.
+
+
 [Install and verify](docs/install.md) · [Roadmap](docs/roadmap.md)
 
 ## 0.9.0 · In preparation

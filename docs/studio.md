@@ -1,6 +1,6 @@
 # Browser controls for littleseed
 
-[Install the firmware](install.md) · [Try commands online](https://mdmarinato.github.io/adv-emu/littleseed/) · [Terminal](commands.md) · [Project status](roadmap.md)
+[Release gates](install.md) · [Build the local original-material preview](development.md#hosted-simulator) · [Terminal](commands.md) · [Project status](roadmap.md)
 
 [Genre library, ORBIT and listening studies](rhythm-studies.md)
 

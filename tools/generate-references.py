@@ -1,90 +1,34 @@
-"""Compile local rhythm references into tables shared by the firmware and simulator."""
+"""Generate original generic rhythm and repeated-pitch exercises.
 
+Legacy names remain saved-session identifiers. No external music is read.
+"""
 import argparse
-import json
 from pathlib import Path
 
+HEADER = Path(__file__).resolve().parents[1] / "firmware/src/reference_notes.h"
+EXERCISES = {
+    "houseSteps": ((0,4,8,12),(4,12),(4,12),(2,6,10,14),(2,10),(6,14),(3,11),(0,4,8,12),(0,8),(0,)),
+    "garageSteps": ((0,8),(4,12),(4,12),(2,6,10,14),(2,10),(6,14),(3,11),(0,8),(0,8),(0,)),
+    "psytranceSteps": ((0,4,8,12),(4,12),(4,12),(2,6,10,14),(2,10),(6,14),(3,11),(1,5,9,13),(0,8),(0,)),
+}
+PITCHES = {"subcultureBass":45,"subcultureLead":60,"subcultureLeadAlt":67,"subculturePad":48}
 
-ROOT = Path(__file__).resolve().parents[1]
-REFERENCES = ROOT / "data" / "references"
-HEADER = ROOT / "firmware" / "src" / "reference_notes.h"
-TRACKS = (
-    "kick", "clap", "snare", "closed_hat", "open_hat",
-    "shaker", "percussion", "bass", "lead", "pad",
-)
-
-
-def load(name):
-    return json.loads((REFERENCES / name).read_text(encoding="utf-8"))
-
-
-def step_mask(steps, length):
-    mask = 0
-    for step in steps:
-        if not 0 <= step < length:
-            raise ValueError(f"Step {step} is outside a {length}-step pattern")
-        mask |= 1 << step
-    return mask
-
-
-def bar_table(study):
-    masks = []
-    for track in TRACKS:
-        source = study["layers"].get(track)
-        if source is None and track == "closed_hat":
-            source = study["layers"].get("hat")
-        source = source or {}
-        steps = source.get("steps", source.get("large_mark_steps", []))
-        if track == "shaker":
-            steps = steps + source.get("small_mark_steps", [])
-        masks.append(step_mask(steps, study["steps_per_bar"]))
-    return masks
-
-
-def note_table(name, notes):
-    entries = []
-    for note in sorted(notes, key=lambda event: event["step"]):
-        step, midi = note["step"], note["midi"]
-        step_mask([step], 64)
-        if not 0 <= midi <= 127:
-            raise ValueError(f"Invalid MIDI note {midi}")
-        entries.append(f"{{{step}, {midi}}}")
-    return [
-        f"constexpr ReferenceNote {name}[] = {{",
-        *("    " + ", ".join(entries[i:i + 8]) + "," for i in range(0, len(entries), 8)),
-        "};",
-        "",
-    ]
-
+def mask(steps):
+    return sum(1 << step for step in steps)
 
 def render():
-    studies = {}
-    for name in ("rhythm-studies-01.json", "rhythm-studies-02.json"):
-        for study in load(name)["studies"]:
-            studies[study["id"]] = study
-    layers = load("casepeat_subculture_midi_database.json")["layers"]
-    lines = [
-        "#pragma once", "#include <stdint.h>", "",
-        "namespace seed {", "",
-        "// Generated from the JSON in data/references by tools/generate-references.py.",
-        "struct ReferenceNote { unsigned char step, midi; };",
-        "",
-    ]
-    for name, study in (
-        ("houseSteps", "house_909"),
-        ("garageSteps", "united_kingdom_garage_two_step"),
-        ("psytranceSteps", "psytrance_full_drop"),
-    ):
-        masks = ", ".join(f"0x{mask:04x}" for mask in bar_table(studies[study]))
+    lines = ["#pragma once", "#include <stdint.h>", "", "namespace seed {", "",
+             "// Generated original exercise tables; legacy symbols are compatibility identifiers.",
+             "struct ReferenceNote { unsigned char step, midi; };", ""]
+    for name, tracks in EXERCISES.items():
+        masks = ", ".join(f"0x{mask(steps):04x}" for steps in tracks)
         lines.append(f"constexpr uint64_t {name}[] = {{{masks}}};")
-    kick_steps = step_mask((event["step"] for event in layers["kick"]["events"]), 64)
-    lines.extend([f"constexpr uint64_t subcultureKickSteps = 0x{kick_steps:016x}ULL;", ""])
-    lines.extend(note_table("subcultureBass", layers["bass"]["events"]))
-    for name, variant in (("subcultureLead", "variant_slide3"), ("subcultureLeadAlt", "variant_slide4")):
-        lines.extend(note_table(name, (event for part in layers["lead"][variant].values() for event in part)))
-    lines.extend(note_table("subculturePad", layers["pads_fx"]["events"]))
+    lines.append(f"constexpr uint64_t subcultureKickSteps = 0x{mask(range(0,64,4)):016x}ULL;")
+    lines.append("")
+    for name,pitch in PITCHES.items():
+        notes = ", ".join(f"{{{step}, {pitch}}}" for step in (1,17,33,49))
+        lines.extend([f"constexpr ReferenceNote {name}[] = {{{notes}}};", ""])
     return "\n".join([*lines, "} // namespace seed", ""])
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -93,10 +37,9 @@ def main():
     generated = render()
     if args.check:
         if HEADER.read_text(encoding="utf-8") != generated:
-            parser.error("Reference tables are stale. Run python3 tools/generate-references.py.")
+            parser.error("Original exercise tables are stale. Run python3 tools/generate-references.py.")
     else:
         HEADER.write_text(generated, encoding="utf-8")
-
 
 if __name__ == "__main__":
     main()

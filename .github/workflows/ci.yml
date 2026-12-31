@@ -17,6 +17,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Check candidate distribution gate
+        id: distribution
+        run: |
+          if grep -Fq '<!-- source-candidate-no-assets -->' downloads/README.md; then
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Source candidate: binary/demo publication blocked; build and tests still required."
+          else
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
@@ -28,6 +37,7 @@ jobs:
         working-directory: build
         run: sha256sum simulator.html > simulator.sha256
       - name: Upload the offline simulator
+        if: steps.distribution.outputs.allowed == 'true'
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: littleseed-simulator
@@ -39,6 +49,7 @@ jobs:
         working-directory: build
         run: sha256sum littleseed.wav littleseed-drone.wav night-garden.wav night-garden-master.wav night-garden.mid night-garden.seed genres.seed studies.seed crossovers.seed > demos.sha256
       - name: Upload the music demos and editable example
+        if: steps.distribution.outputs.allowed == 'true'
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: littleseed-wav-demos
@@ -55,6 +66,16 @@ jobs:
             build/demos.sha256
           if-no-files-found: error
 
+      - name: Retain candidate simulator and demo digests only
+        if: steps.distribution.outputs.allowed == 'false'
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: littleseed-candidate-host-evidence
+          path: |
+            build/simulator.sha256
+            build/demos.sha256
+          if-no-files-found: error
+
   firmware:
     name: Cardputer ADV firmware
     runs-on: ubuntu-24.04
@@ -62,6 +83,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Check candidate distribution gate
+        id: distribution
+        run: |
+          if grep -Fq '<!-- source-candidate-no-assets -->' downloads/README.md; then
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Source candidate: binary/demo publication blocked; build and tests still required."
+          else
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: arduino/setup-arduino-cli@b3cda96fddef6af6c56b4c5efb5c47e2357935db # v2.1.0
         with:
           version: '1.4.1'
@@ -93,6 +123,7 @@ jobs:
           sha256sum littleseed.bin > littleseed.sha256
           sha256sum flash-profile/bootloader.bin flash-profile/partitions.bin > flash-profile.sha256
       - name: Upload the Launcher application image
+        if: steps.distribution.outputs.allowed == 'true'
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: cardputer-adv-firmware
@@ -102,4 +133,15 @@ jobs:
             build/flash-profile.sha256
             build/firmware-provenance.json
             build/flash-profile/
+          if-no-files-found: error
+
+      - name: Retain candidate stock provenance and digests only
+        if: steps.distribution.outputs.allowed == 'false'
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: littleseed-candidate-firmware-evidence
+          path: |
+            build/littleseed.sha256
+            build/flash-profile.sha256
+            build/firmware-provenance.json
           if-no-files-found: error

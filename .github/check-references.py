@@ -56,7 +56,18 @@ for source, prose in sorted(pages.items()):
         ):
             errors.append(f"{source.relative_to(root)}: {link}")
 
-if len(versions) != 1:
+candidate = "<!-- source-candidate-no-assets -->" in (root / "downloads/README.md").read_text()
+if candidate:
+    legacy_assets = {".bin", ".fwsc", ".elf", ".wav", ".mp3", ".flac", ".ogg", ".mid", ".midi", ".zip", ".seed"}
+    if versions or any(p.suffix.lower() in legacy_assets for p in files):
+        errors.append("Source candidate must not advertise a public release or contain firmware/music archives")
+    if any((root / "data/references" / old) in files for old in (
+            "casepeat_subculture_midi_database.json", "rhythm-studies-01.json", "rhythm-studies-02.json")):
+        errors.append("Source candidate contains retired reference datasets")
+    simulator = (root / "simulator/page.html").read_text()
+    if "releases/latest/download/" in simulator or "source candidate · no firmware download" not in simulator:
+        errors.append("Source candidate simulator must not offer old firmware")
+elif len(versions) != 1:
     errors.append(f"Expected one release version across downloads, checksums and manuals, found {sorted(versions)}")
 else:
     version = next(iter(versions))

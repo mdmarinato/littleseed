@@ -31,7 +31,7 @@ Direct presets reproduce the available tracks in their source patterns. For exam
 
 Manual patterns use one-based steps and a 16-step cycle by default. Use `cycle=1` through `cycle=64` to change the length. `steps=()` removes the layer and frees its channel. An explicit `sound=` overrides the kit. Bass, lead and pad accept `note=a1` or `notes=(a1,c2,e2)` with note names or MIDI values 0–127. `notes=()` restores pattern pitches.
 
-`key(f#,minor)` sets the tonic and a major or minor scale for generated bass, lead and pad. Explicit notes and the direct Subculture transcriptions keep their pitches under `key()`. Use `key(off)` to restore the original pattern pitches. `transpose()` sets an absolute offset of −24 to +24 semitones for pitched tracks, including explicit notes. Both apply at the next bar and persist across `stop`. Drums retain their tuning.
+`key(f#,minor)` sets the tonic and a major or minor scale for generated bass, lead and pad. Explicit notes and the direct legacy repeated-pitch exercises keep their pitches under `key()`. Use `key(off)` to restore the original pattern pitches. `transpose()` sets an absolute offset of −24 to +24 semitones for pitched tracks, including explicit notes. Both apply at the next bar and persist across `stop`. Drums retain their tuning.
 
 ### Effects and mixer
 

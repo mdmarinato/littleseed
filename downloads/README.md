@@ -1,7 +1,10 @@
-# littleseed firmware for M5Stack Cardputer ADV
+# Source candidate release status
 
-**[Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.8.8/littleseed.bin)** · Stable 0.8.8 · [SHA-256](https://github.com/mdmarinato/littleseed/releases/download/v0.8.8/SHA256SUMS.txt) · [Verify and install with M5Launcher](../docs/install.md)
+<!-- source-candidate-no-assets -->
 
-Back up your projects. Compare the SHA-256 of `littleseed.bin` with the manifest, then use [M5Launcher WUI → Menu → OTA](../docs/install.md#cardputer-adv). The application image is the only file needed for this update.
+This 0.9.0 candidate intentionally contains no device images, previous firmware archives,
+audio recordings or demo packages. Historical release notes/checksums remain as records only;
+do not treat them as candidate assets. Previous Git history is preserved. Official release
+artifacts require fresh exact-source CI, distribution review and separate authorization.
 
-[Release notes](v0.8.8/README.md) · [Device checks](../docs/roadmap.md#device-validation) · [Version history](../CHANGELOG.md)
+[Release gates and recovery](../docs/install.md) · [Development](../docs/development.md)
