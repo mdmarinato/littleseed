@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 72/100
+
+Host-only actual dense BLE leader scheduling stress, unchanged safety policy: real 240BPM /32768 PCM frames checksum63726d91 in every scenario, intact205 events/143 F8. Modeled UI cadence1/2/5ms accepts; 10ms phase0 fails closed on overdue Stop/F8 grouping, phase5 accepts;15/20ms bunch fault. 2ms cadence with2/4ms stall accepts,8/12ms fails spacing/bunch,25/60ms stale; delayed write completion21ms fails <=20ms threshold. Actual modeled peak18/96 queue and7 stage, explicit source cleanup selected four lanes+FC and unrelated source retained. 13-bit/32-bit wrap matches no-wrap outcome. No policy/target source changes and no RF/jitter/physical deadline claim.
+- Root composed actual focused source tests and freshly recompiled ASan/UBSan EXIT0 after environment reattached; isolated full native104/factory and focused suite pass. Whole root composed host suite running separately; no flash or target delta.
+
+---
+
 # LittleSeed — checkpoint 71/100
 
 BLE flash headroom optimization source scan stores selected peer's address+type (seven bytes) by value before clearResults rather than full BLEAdvertisedDevice copy/payload/vectors. Reuses exact service UUID across filter/discovery, removes redundant parser/overload. Keeps fresh exact-name unique connect, duplicate refusal, RSSI advisory, all commands/guards and no automatic connect. No SDK/toolchain/partition modification or feature cuts.

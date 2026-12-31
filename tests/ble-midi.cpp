@@ -1,5 +1,6 @@
 #include "../firmware/src/ble_midi.h"
 #include "../firmware/src/library.h"
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <vector>
@@ -441,6 +442,170 @@ void highTempoDueTrace() {
                 clockCount,trace.size(),policy.stats.depthMax,policy.stats.lateMax);
 }
 
+// Offline stress of the actual local engine + shared BLE codec/scheduler.
+// Render is modeled at native 256-frame block boundaries; each block's
+// completed stage becomes available at its modeled start time (zero render
+// duration), and radio writes complete immediately except specified stalls.
+// This is deterministic queue/policy evidence, not target/ATT latency.
+struct StressCase {unsigned cadence,phase,stallAt,stallLength,writeDelay;};
+struct StressResult {unsigned peak=0,stagePeak=0,delivered=0,clocks=0,cleanup=0,held=0,faultAt=0;uint32_t pcm=2166136261u;DuePolicy::Stats stats{};bool fault=false;};
+StressResult timingCase(StressCase cfg,uint32_t anchor) {
+    constexpr unsigned rate=22050,block=256,frames=32768;
+    constexpr char dense[]="tempo 240; chords c; kick1 808 techno4; bass1 303 house1; lead1 sine house1; pad1 sine house1; pad2 sine house1";
+    seed::Terminal engine(rate),control(rate);seed::Player player,other;
+    assert(engine.midiLocalNotesSet(true,mdmaLaneMask));
+    Leader leader;leader.setLink(1,engine.midiClockState());
+    assert(player.submit(engine,dense)==seed::Reply::Started && other.submit(control,dense)==seed::Reply::Started);
+    RenderTimeline timeline;timeline.reset(anchor);
+    StressResult result;DuePolicy policy;Keys peer,unrelated;
+    unrelated.apply({0,0x90,36,90}); // another source survives the cleanup
+    std::vector<ClockEvent> queue,stage;unsigned head=0,rendered=0;
+    bool active=true,started=false,stopped=false;
+    auto observe=[&](ClockState state,unsigned frame,bool restart) {
+        const uint32_t due=timeline.stamp(frame,rate);
+        auto push=[&](ClockEvent ev) {
+            if(!stage.empty()) assert(int32_t(ev.milliseconds-stage.back().milliseconds)>=0);
+            assert(stage.size()<96);stage.push_back(ev);return true;
+        };
+        leader.observe(state,due,restart,push);
+        assert(engine.midiLocalNotesDrain([&](Message m){return push({due,m.status,m.a,m.b});}));
+    };
+    auto fail=[&](unsigned t) {
+        assert(active);active=false;result.fault=true;result.faultAt=t;
+        result.held=peer.count();
+        // Model only the driver's best-effort scoped cleanup accepted by
+        // the peer, not a promise of delivery on a lost physical link.
+        for(unsigned channel:{0u,1u,3u,4u}) {
+            uint8_t bytes[5]{};Batch rx{};
+            const auto n=encode({uint16_t((anchor+t)&8191),uint8_t(0xb0|channel),123,0},bytes);
+            assert(n && decode(bytes,n,rx) && rx.count==1);peer.apply(rx.events[0]);++result.cleanup;
+        }
+        uint8_t bytes[5]{};Batch rx{};
+        const auto n=encode({uint16_t((anchor+t)&8191),stop,0,0},bytes);
+        assert(n && decode(bytes,n,rx) && rx.count==1 && rx.events[0].status==stop);++result.cleanup;
+        assert(!peer.count() && unrelated.count()==1 && unrelated.held(0,36));
+        assert(engine.midiLocalNotesSet(false));
+        leader.setLink(0,engine.midiClockState());stage.clear();head=queue.size();
+    };
+    auto flush=[&](unsigned t) {
+        assert(!leader.fault());
+        result.stagePeak=std::max(result.stagePeak,unsigned(stage.size()));
+        if(queue.size()-head+stage.size()>96) {policy.linkFault();fail(t);return;}
+        queue.insert(queue.end(),stage.begin(),stage.end());stage.clear();
+        result.peak=std::max(result.peak,unsigned(queue.size()-head));
+    };
+    auto poll=[&](unsigned t) {
+        const uint32_t wall=anchor+t;
+        policy.begin(wall,unsigned(queue.size()-head));
+        for(unsigned budget=0;head<queue.size() && budget<32;) {
+            const auto first=queue[head];
+            const auto d=policy.check(first.milliseconds,first.status,wall);
+            if(d==DuePolicy::Decision::Wait) return;
+            if(d==DuePolicy::Decision::Fault) {fail(t);return;}
+            assert(int32_t(wall-first.milliseconds)>=0);
+            Packet packet{};bool hasStart=false,hasClock=false,realtime=false;unsigned events=0;
+            const unsigned begin=head;
+            while(head<queue.size() && budget<32 && queue[head].milliseconds==first.milliseconds) {
+                const auto m=queue[head];
+                if(!packet.append({uint16_t(m.milliseconds&8191),m.status,m.a,m.b})) break;
+                const auto next=policy.check(m.milliseconds,m.status,wall,hasStart);
+                if(next!=DuePolicy::Decision::Send) {assert(next==DuePolicy::Decision::Fault);fail(t);return;}
+                if(m.status==start) {hasStart=true;hasClock=false;}
+                else if(m.status==clock) hasClock=true;
+                realtime|=hasStart||hasClock||m.status==resume||m.status==stop;
+                ++head;++budget;++events;
+            }
+            Batch decoded{};assert(events && decode(packet.bytes,packet.size,decoded) && decoded.count==events);
+            for(unsigned i=0;i<events;++i) {
+                const auto m=decoded.events[i];const auto ev=queue[begin+i];
+                assert(m.timestamp==(ev.milliseconds&8191) && m.status==ev.status && m.a==ev.a && m.b==ev.b);
+                peer.apply(m);if(m.status==clock) ++result.clocks;
+            }
+            result.delivered+=events;
+            const uint32_t completion=wall+cfg.writeDelay;
+            if(!policy.sent(first.milliseconds,events,realtime,hasClock,hasStart,completion)) {fail(t+cfg.writeDelay);return;}
+            // Nonzero delay is used only for an intentionally over-limit
+            // first write; a surviving asynchronous wall model is excluded.
+            assert(!cfg.writeDelay);
+        }
+    };
+    const unsigned end=frames*1000/rate+24+100;
+    for(unsigned t=0;t<=end;++t) {
+        if(rendered<frames && t==rendered*1000/rate) {
+            int16_t a[block]{},b[block]{};
+            if(active) {
+                if(!started) {observe(engine.midiClockState(),0,false);started=true;}
+                player.renderObserved(engine,a,observe);
+                timeline.advance(block,rate);flush(t);
+            } else {
+                player.render(engine,a);
+                assert(engine.midiLocalNotesDrain([](Message){assert(false);return false;}));
+            }
+            other.render(control,b);
+            assert(!std::memcmp(a,b,sizeof a));
+            for(auto sample:a) {result.pcm^=uint16_t(sample);result.pcm*=16777619u;}
+            rendered+=block;
+        }
+        if(rendered==frames && !stopped && t==frames*1000/rate) {
+            assert(player.submit(engine,"stop")==seed::Reply::Stopped && other.submit(control,"stop")==seed::Reply::Stopped);
+            if(active) {engine.midiLocalNotesReconcile();observe(engine.midiClockState(),0,false);flush(t);}
+            stopped=true;
+        }
+        if(active && t>=cfg.phase && (t-cfg.phase)%cfg.cadence==0 &&
+           !(cfg.stallLength && t>=cfg.stallAt && t-cfg.stallAt<cfg.stallLength)) poll(t);
+    }
+    assert(rendered==frames && stopped && unrelated.count()==1);
+    assert(result.peak<=96 && result.stagePeak<=96);
+    if(active) assert(head==queue.size() && !peer.count() && !policy.stats.stale && !policy.stats.bunched &&
+                      !policy.stats.reversed && result.delivered==queue.size());
+    else assert(result.cleanup==5 && !peer.count() && (policy.stats.stale || policy.stats.bunched || policy.stats.linkFaults));
+    result.stats=policy.stats;
+    assert(result.delivered==result.stats.events && result.stats.depthMax<=result.peak);
+    return result;
+}
+void timingStressMatrix() {
+    // Poll phase 0 and half cadence, no physical sleeps. Anchor is chosen
+    // to cross both the uint32 wall clock and 13-bit wire stamp mid-scene.
+    uint32_t pcm=0;unsigned accept=0,fault=0,stallAccept=0,stallFault=0;
+    for(unsigned cadence:{1u,2u,5u,10u,15u,20u}) {
+        for(unsigned phaseIndex=0;phaseIndex<(cadence==1?1u:2u);++phaseIndex) {
+            const unsigned phase=phaseIndex?cadence/2:0;
+            auto r=timingCase({cadence,phase,0,0,0},0xffffff00u);
+            auto plain=timingCase({cadence,phase,0,0,0},10000);
+            assert(r.pcm==plain.pcm && r.delivered==plain.delivered && r.fault==plain.fault &&
+                   r.faultAt==plain.faultAt && r.peak==plain.peak && r.stats.lateMax==plain.stats.lateMax &&
+                   r.stats.depthMax==plain.stats.depthMax && r.stats.stale==plain.stats.stale && r.stats.bunched==plain.stats.bunched);
+            if(!pcm) pcm=r.pcm;
+            assert(r.pcm==pcm);
+            const bool expectedFault=cadence>=15 || (cadence==10 && phase==0);
+            assert(r.fault==expectedFault);
+            if(!r.fault) assert(r.delivered==205 && r.clocks==143);
+            else assert(r.stats.bunched==1 && !r.stats.stale);
+            if(r.fault) ++fault;else ++accept;
+            std::printf("BLE stress cadence=%u phase=%u stall=0: %s t=%u events=%u clocks=%u q=%u stage=%u late=%u stale=%u bunch=%u held=%u cleanup=%u pcm=%08lx\n",
+                        cadence,phase,r.fault?"FAIL-CLOSED":"ACCEPT",r.faultAt,r.delivered,r.clocks,r.peak,r.stagePeak,r.stats.lateMax,
+                        unsigned(r.stats.stale),unsigned(r.stats.bunched),r.held,r.cleanup,(unsigned long)r.pcm);
+        }
+    }
+    for(unsigned delay:{2u,4u,8u,12u,25u,60u}) {
+        auto r=timingCase({2,0,500,delay,0},0xffffff00u);
+        assert(r.pcm==pcm);
+        assert(r.fault==(delay>=8));
+        if(delay>=25) assert(r.stats.stale==1 && !r.stats.bunched);
+        else if(delay>=8) assert(r.stats.bunched==1 && !r.stats.stale);
+        else assert(r.delivered==205 && r.clocks==143);
+        if(r.fault) ++stallFault;else ++stallAccept;
+        std::printf("BLE stress cadence=2 phase=0 stall=%u@500: %s t=%u events=%u q=%u late=%u stale=%u bunch=%u held=%u cleanup=%u pcm=%08lx\n",
+                    delay,r.fault?"FAIL-CLOSED":"ACCEPT",r.faultAt,r.delivered,r.peak,r.stats.lateMax,
+                    unsigned(r.stats.stale),unsigned(r.stats.bunched),r.held,r.cleanup,(unsigned long)r.pcm);
+    }
+    auto slow=timingCase({2,0,0,0,21},0xffffff00u);
+    assert(slow.pcm==pcm && slow.fault && slow.stats.stale && slow.delivered && slow.cleanup==5);
+    std::printf("BLE stress first write completion +21ms: FAIL-CLOSED t=%u delivered=%u q=%u late=%u stale=%u cleanup=%u pcm=%08lx\n",
+                slow.faultAt,slow.delivered,slow.peak,slow.stats.lateMax,unsigned(slow.stats.stale),slow.cleanup,(unsigned long)slow.pcm);
+    assert(pcm==0x63726d91u && accept==6 && fault==5 && stallAccept==2 && stallFault==4);
+}
+
 void rxDiagnostics() {
     RxDiagnostics d;
     d.depth(2);d.depth(8);d.depth(0);
@@ -711,4 +876,4 @@ void actualLiveMonitorClock() {
 }
 
 }
-int main(){packets();leaderBehavior();actualEngine();actualFollower();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();rxDiagnostics();peerRoster();txLaneAllowlist();leaderCollision();collisionIsolation();liveMonitorOwnership();actualLiveMonitorClock();}
+int main(){packets();leaderBehavior();actualEngine();actualFollower();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();timingStressMatrix();rxDiagnostics();peerRoster();txLaneAllowlist();leaderCollision();collisionIsolation();liveMonitorOwnership();actualLiveMonitorClock();}
