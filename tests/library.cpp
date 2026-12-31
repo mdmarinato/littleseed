@@ -1084,6 +1084,67 @@ void sampleLoop() {
     std::puts("Take loop: exact tiling, overlap-add, signed extrema, period/seam, guards and session parity passed.");
 }
 
+
+void sampleCutPoints() {
+    using Result = Terminal::TakeResult;
+    Terminal engine(Sampler::wavRate), wrongRate(44100);
+    Sampler source;
+    Sampler::CutPoints result;
+    result.start.frame = 123; result.end.frame = 456; result.radius = 42;
+    auto unchanged = [&] { assert(result.start.frame == 123 && result.end.frame == 456 && result.radius == 42); };
+    assert(engine.inspectCutPoints(result,10,100) == Result::Incomplete); unchanged();
+    assert(wrongRate.inspectCutPoints(result,10,100) == Result::WrongRate); unchanged();
+    source.record();
+    for (unsigned i=0; i<Sampler::size; ++i) source.capture(0);
+    uint8_t wav[Sampler::wavSize]{}, out[Sampler::wavSize]{};
+    assert(source.writeTakeWav(wav,sizeof wav));
+    const auto put = [&](unsigned i, int value) {
+        uint16_t bits = uint16_t(value);
+        wav[44+2*i] = uint8_t(bits); wav[45+2*i] = uint8_t(bits>>8);
+    };
+    for (unsigned i=0;i<Sampler::size;++i) put(i,1000);
+    // Crossings with small retained values, intentionally at distinct nearby
+    // boundaries. A zero inside the retained side is better than loud jumps.
+    put(99,-32768); put(100,32767);
+    put(103,-12); put(104,0); put(105,100);
+    put(199,-200); put(200,300);
+    put(202,0); put(203,-100);
+    assert(engine.importTake(wav,sizeof wav) == Result::Ok);
+    const auto before = save(engine);
+    assert(engine.inspectCutPoints(result,100,200,8) == Result::Ok);
+    assert(result.start.frame == 104 && result.start.crossing && result.start.before == -12 && result.start.after == 0);
+    assert(result.end.frame == 203 && result.end.crossing && result.end.before == 0 && result.end.after == -100);
+    assert(result.start.requested == 100 && result.end.requested == 200 && result.radius == 8);
+    assert(engine.inspectCutPoints(result,100,200,0) == Result::Ok && result.start.frame == 100 && result.end.frame == 200);
+    assert(result.start.before == -32768 && result.start.after == 32767);
+    assert(engine.inspectCutPoints(result,500,520,4) == Result::Ok && result.start.frame == 500 && result.end.frame == 520);
+    assert(!result.start.crossing && !result.end.crossing);
+    assert(engine.inspectCutPoints(result,0,8192,0) == Result::Ok && !result.start.crossing && !result.end.crossing);
+    assert(result.start.before == 0 && result.start.after == 1000 && result.end.before == 1000 && result.end.after == 0);
+    assert(engine.inspectCutPoints(result,104,105,512) == Result::Ok && result.start.frame < result.end.frame);
+    assert(engine.exportTake(out,sizeof out) == Result::Ok && !std::memcmp(wav,out,sizeof wav));
+    const auto after = save(engine);
+    assert(before.size == after.size && !std::memcmp(before.bytes,after.bytes,before.size));
+    result = {}; result.start.frame = 123; result.end.frame = 456; result.radius = 42;
+    assert(engine.inspectCutPoints(result,2,2) == Result::Invalid); unchanged();
+    assert(engine.inspectCutPoints(result,0,8193) == Result::Invalid); unchanged();
+    assert(engine.inspectCutPoints(result,0,8192,513) == Result::Invalid); unchanged();
+    assert(engine.inspectCutPoints(result,UINT32_MAX,1) == Result::Invalid); unchanged();
+    assert(engine.inspectCutPoints(result,0,8192,UINT32_MAX) == Result::Invalid); unchanged();
+    assert(engine.submit("kick1 808 house1") == Reply::Started);
+    assert(engine.inspectCutPoints(result,100,200) == Result::Busy); unchanged();
+    assert(engine.submit("pause") == Reply::Paused);
+    assert(engine.inspectCutPoints(result,100,200) == Result::Busy); unchanged();
+    assert(engine.submit("stop") == Reply::Stopped);
+    assert(engine.submit("play") == Reply::Resumed && engine.submit("sample capture") == Reply::Updated);
+    for (unsigned i=0;i<100;++i) engine.sample();
+    assert(engine.submit("stop") == Reply::Stopped);
+    assert(engine.inspectCutPoints(result,100,200) == Result::Incomplete); unchanged();
+    assert(engine.submit("sample builtin") == Reply::Updated);
+    assert(engine.inspectCutPoints(result,100,200) == Result::Incomplete); unchanged();
+    std::puts("Take cutpoints: signed zero-crossing selection, retained edge, bounded fallback, guards and read-only parity passed.");
+}
+
 void consoleWalkthrough() {
     ConsoleGuide guide;
     assert(!guide.active() && !guide.example());
@@ -1167,4 +1228,4 @@ void visualMotion() {
     assert(draw().footer.find("Full ") != std::string::npos);
 }
 
-int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); nativeFifoEvent(); sampleLoop(); library(); }
+int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); nativeFifoEvent(); sampleLoop(); sampleCutPoints(); library(); }

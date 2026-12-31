@@ -225,6 +225,33 @@ public:
         return true;
     }
 
+    // Read-only bounded suggestions for a half-open cut. A boundary is
+    // between adjacent samples; select the smallest retained endpoint
+    // magnitude among genuine sign changes/zeros, then nearest distance,
+    // then smaller frame. Never move across the requested midpoint; if
+    // no qualifying crossing exists the requested point remains unchanged.
+    struct CutPoint {
+        unsigned requested = 0, frame = 0;
+        int16_t before = 0, after = 0;
+        bool crossing = false;
+    };
+    struct CutPoints {
+        static constexpr unsigned maxRadius = 512;
+        CutPoint start, end;
+        unsigned radius = 0;
+    };
+    static_assert(sizeof(CutPoints) <= 40, "Cut suggestions must not own PCM storage");
+    bool inspectCutPoints(CutPoints& points, unsigned start, unsigned end, unsigned radius = 64) const {
+        if (!editableTake() || start >= end || end > size || radius > CutPoints::maxRadius) return false;
+        const unsigned middle = start + (end-start-1)/2;
+        CutPoints result;
+        result.radius = radius;
+        result.start = suggestCut(start, radius, 0, middle, true);
+        result.end = suggestCut(end, radius, middle+1, size, false);
+        points = result;
+        return true;
+    }
+
     // The first head fades out while the second fades in. Restart a head
     // only at zero weight. Slice mode instead reads once to a faded end.
     float play(bool grains, unsigned position, float& cursor, float increment, unsigned rate) const {
@@ -256,6 +283,39 @@ private:
     bool editableTake() const { return useTake_ && !recording(); }
     static uint32_t magnitude(int16_t sample) {
         return sample < 0 ? uint32_t(-int32_t(sample)) : uint32_t(sample);
+    }
+    CutPoint suggestCut(unsigned requested, unsigned radius, unsigned minimum, unsigned maximum, bool start) const {
+        const unsigned low = requested > radius ? requested-radius : 0;
+        const unsigned from = low > minimum ? low : minimum;
+        const unsigned high = requested+radius;
+        const unsigned to = high < maximum ? high : maximum;
+        const auto describe = [&](unsigned frame) {
+            CutPoint point;
+            point.requested = requested;
+            point.frame = frame;
+            point.before = frame ? pcm_[frame-1] : 0;
+            point.after = frame < size ? pcm_[frame] : 0;
+            // Outside-buffer silence is for display only: an outer edge
+            // is a crossing only when its real endpoint is exactly zero.
+            point.crossing = frame == 0 ? point.after == 0 :
+                             frame == size ? point.before == 0 :
+                             !point.before || !point.after || ((point.before < 0) != (point.after < 0));
+            return point;
+        };
+        CutPoint best = describe(requested);
+        unsigned bestLevel = UINT32_MAX, bestDistance = UINT32_MAX;
+        for (unsigned frame = from; frame <= to; ++frame) {
+            const CutPoint candidate = describe(frame);
+            if (!candidate.crossing) continue;
+            const unsigned level = magnitude(start ? candidate.after : candidate.before);
+            const unsigned distance = frame > requested ? frame-requested : requested-frame;
+            if (level < bestLevel || (level == bestLevel && distance < bestDistance)) {
+                best = candidate;
+                bestLevel = level;
+                bestDistance = distance;
+            }
+        }
+        return best;
     }
     void fadeEdge(unsigned frames, bool tail, unsigned length) {
         if (!frames) return;

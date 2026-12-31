@@ -2130,6 +2130,13 @@ Terminal::TakeResult Terminal::inspectWaveform(Sampler::Waveform& waveform, unsi
     if (start >= end || end > Sampler::size) return TakeResult::Invalid;
     return sampler_.inspectWaveform(waveform, start, end) ? TakeResult::Ok : TakeResult::Incomplete;
 }
+
+Terminal::TakeResult Terminal::inspectCutPoints(Sampler::CutPoints& points, unsigned start, unsigned end, unsigned radius) const {
+    if (rate_ != Sampler::wavRate) return TakeResult::WrongRate;
+    if (paused_ || status().running) return TakeResult::Busy;
+    if (start >= end || end > Sampler::size || radius > Sampler::CutPoints::maxRadius) return TakeResult::Invalid;
+    return sampler_.inspectCutPoints(points, start, end, radius) ? TakeResult::Ok : TakeResult::Incomplete;
+}
 #endif
 
 Reply Terminal::submit(const char* line) {

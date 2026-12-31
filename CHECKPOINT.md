@@ -1,3 +1,30 @@
+# LittleSeed — checkpoint 17/100
+
+Sequence base: `71d942e`; previous published checkpoint: `2998df5`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `2998df52a954e90a1ed9e415177c17ebaaf47862`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.
+
+## Completed
+- Native read-only `Sampler::inspectCutPoints` / guarded `Terminal::inspectCutPoints` provide deterministic cut suggestions for an explicit half-open interval [START,END), radius 0–512 frames (default 64). Candidate boundaries are true adjacent sign changes or exact digital zeros (real sample must be zero to qualify at outer buffer edge). Minimize absolute **retained** first sample for start, last sample for end among candidates; ties nearest requested frame then lower frame. Candidate ranges separated at the original midpoint, so the suggestions cannot collapse or invert a selection. If no eligible crossing, leave requested point unchanged and mark crossing=0. No automatic edit, interpolation, PCM allocation, I/O or runtime/state change. Caller-owned snapshot capped at 40 bytes; rejected request leaves it unchanged.
+- `capture-wav cutpoints INPUT.wav START END [RADIUS]` validates canonical input and prints exact proposed coordinates, displacement, crossing status, adjacent signed PCM and retained signed code. `take-shell ROOT 'sample load 1' drain 'cutpoints START END [RADIUS]'` obtains the same snapshot through the native guarded owner only once stopped and FIFO drained. Existing waveform→suggestion→explicit crop/loop→A/B preview→optional edit workflow preserves the original. A low-amplitude discrete crossing is a guide, not an acoustic click guarantee.
+
+```sh
+make build/capture-wav build/take-shell
+./build/capture-wav cutpoints INPUT.wav 512 4096 64
+./build/take-shell ROOT 'sample load 1' drain 'cutpoints 512 4096 64'
+# Then use the printed start/end in an explicit preview or edit.
+```
+
+## Evidence
+- `make -j2 test check-sources build/benchmark` passed native terminal/audio/library/mailbox/controller/slot/statistics, 5 capture, 12 transaction, 11 edit, 2 render, 21 FIFO shell and 11 preview groups; final standalone edit/shell checks also passed. ASan/UBSan native library run (leak detection disabled, abort on UB, disposable directory) exited 0 including all new cutpoint guards and all 104 scenes.
+- Independent Python checks exact suggested crossings, retained extrema, ties, radius zero/max, no-crossing fallback, outer boundary, short interval and malformed/invalid ranges; on synthetic fixture [100,200) suggested [104,203) whose retained endpoints are zero. Feeding coordinates into actual crop CLI yields exact expected PCM; original preserved. Actual FIFO snapshot equals file inspection byte-for-byte; subsequent saved take identical; pending/active/invalid requests reject.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: 104/104 scene PCM hash/frame identical. `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact; dense quick rehearsal still `3e15ecfc`/`343b99f9`, control `d81e2e20`. `git diff --check` passed.
+- Host-only qualification. No physical cutpoint UI, hardware/SD/flash, target compilation, factory/default, live playback or main changes. Read-only suggestion computation is bounded but target timing not measured.
+
+## Next checkpoint
+1. Target-independent SPSC mixed typed FIFO stress/ownership (or caller-owned read-only waveform/cutpoint tickets) with UI/owner ACK separation; physical Take remains gated on compiler/atomics/heap/timing and pin/read-only mount validation.
+2. Alternatively add zero-crossing guided multi-chop or preview variants; preserve original, fixed PCM/session and all 104 scenes. No physical SD/auto-format/flash.
+
+---
+
 # LittleSeed — checkpoint 16/100
 
 Sequence base: `71d942e`; previous published checkpoint: `33cf47c`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `33cf47ce658dd49bb6d43415d9a58915e709839b`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.

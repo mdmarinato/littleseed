@@ -121,6 +121,20 @@ bool waveform(const char* path, unsigned start, unsigned end) {
     return true;
 }
 
+bool cutpoints(const char* path, unsigned start, unsigned end, unsigned radius) {
+    Take bytes{};
+    take_transfer::FileStorage storage(path);
+    seed::Sampler sampler;
+    seed::Sampler::CutPoints points;
+    if (storage.read(bytes) != seed::TakeStorage::Result::Ok ||
+        !sampler.readTakeWav(bytes.data(), bytes.size()) || !sampler.inspectCutPoints(points, start, end, radius)) {
+        std::fputs("Invalid canonical take or cut range. Input was not changed.\n", stderr);
+        return false;
+    }
+    take_inspect::print(points);
+    return true;
+}
+
 int edit(int argc, char** argv) {
     Take bytes{};
     seed::Terminal engine(seed::Sampler::wavRate);
@@ -160,6 +174,15 @@ int main(int argc, char** argv) {
         }
         return waveform(argv[2], start, end) ? 0 : 1;
     }
+    if (argc >= 2 && !std::strcmp(argv[1], "cutpoints")) {
+        unsigned start, end, radius = 64;
+        if ((argc != 5 && argc != 6) || !take_inspect::range(argv[3], argv[4], start, end) ||
+            (argc == 6 && !take_inspect::cutRadius(argv[5], radius))) {
+            std::fputs("Usage: capture-wav cutpoints INPUT.wav START END [RADIUS]\n", stderr);
+            return 1;
+        }
+        return cutpoints(argv[2], start, end, radius) ? 0 : 1;
+    }
     if (argc >= 5 && !std::strcmp(argv[1], "edit")) return edit(argc, argv);
     if (argc == 3 && !std::strcmp(argv[1], "recover"))
         return report(take_store::recover(argv[2]), argv[2], true);
@@ -169,7 +192,7 @@ int main(int argc, char** argv) {
     uint32_t startMs = 0;
     if (!(((rec || copy) && argc == 4) ||
           (importing && (argc == 4 || (argc == 5 && milliseconds(argv[4], startMs)))))) {
-        std::fputs("Usage:\n  capture-wav record NEW.wav 'preset acid'\n  capture-wav copy INPUT.wav NEW.wav\n  capture-wav import INPUT.wav NEW.wav [START_MS]\n  capture-wav recover NEW.wav\n  capture-wav inspect INPUT.wav\n  capture-wav waveform INPUT.wav [START END]\n  capture-wav edit INPUT.wav NEW.wav 'sample fade 64 128' ['sample ...']\n", stderr);
+        std::fputs("Usage:\n  capture-wav record NEW.wav 'preset acid'\n  capture-wav copy INPUT.wav NEW.wav\n  capture-wav import INPUT.wav NEW.wav [START_MS]\n  capture-wav recover NEW.wav\n  capture-wav inspect INPUT.wav\n  capture-wav waveform INPUT.wav [START END]\n  capture-wav cutpoints INPUT.wav START END [RADIUS]\n  capture-wav edit INPUT.wav NEW.wav 'sample fade 64 128' ['sample ...']\n", stderr);
         return 1;
     }
     Take bytes;

@@ -140,6 +140,50 @@ class TakeEdit(unittest.TestCase):
         self.assertFalse(self.tool("waveform", self.source, ok=False).stdout)
         self.assertEqual(self.source.read_bytes(), original[:-1])
 
+    def test_cutpoints_exact_selection_and_workflow(self):
+        samples = [1000]*FRAMES
+        for i,v in ((99,-32768),(100,32767),(103,-12),(104,0),(105,100),
+                    (199,-200),(200,300),(202,0),(203,-100),(509,-8),(510,8),(511,8),(512,-8),(513,8)):
+            samples[i] = v
+        original = write_take(self.source,samples)
+        def expected(requested, radius, lo, hi, start):
+            def describe(i):
+                before = samples[i-1] if i else 0
+                after = samples[i] if i<FRAMES else 0
+                cross = after==0 if i==0 else before==0 if i==FRAMES else before==0 or after==0 or (before<0)!=(after<0)
+                return (i,before,after,cross,after if start else before)
+            opts = [describe(i) for i in range(max(lo,requested-radius),min(hi,requested+radius)+1)]
+            good = [v for v in opts if v[3]]
+            return min(good,key=lambda v:(abs(v[4]),abs(v[0]-requested),v[0])) if good else describe(requested)
+        for start,end,radius in ((100,200,8),(100,200,0),(500,520,4),(510,515,512),(0,8192,0),
+                                 (0,8192,512),(104,105,512),(501,520,20),(511,520,1)):
+            lines = self.tool("cutpoints",self.source,str(start),str(end),str(radius)).stdout.splitlines()
+            self.assertEqual(len(lines),3)
+            mid = start+(end-start-1)//2
+            a,b = expected(start,radius,0,mid,True),expected(end,radius,mid+1,FRAMES,False)
+            self.assertEqual(lines[0],f"cutpoints: radius={radius} start={a[0]} end={b[0]}")
+            self.assertLess(a[0],b[0])
+            for name,line,req,v in (("start",lines[1],start,a),("end",lines[2],end,b)):
+                self.assertTrue(line.startswith("cut-"+name+": "))
+                fields = dict(x.split("=") for x in line.split(": ",1)[1].split())
+                self.assertEqual({k:int(x) for k,x in fields.items()},dict(requested=req,frame=v[0],shift=v[0]-req,
+                                crossing=int(v[3]),before=v[1],after=v[2],retained=v[4]))
+            self.assertEqual(self.source.read_bytes(),original)
+        report = self.tool("cutpoints",self.source,"100","200","8").stdout.splitlines()[0]
+        fields = dict(x.split("=") for x in report.split(": ",1)[1].split())
+        self.assertEqual((fields["start"],fields["end"]),("104","203"))
+        self.tool("edit",self.source,self.out,f"sample crop {fields['start']} {fields['end']}")
+        expected_pcm = samples[104:203]+[0]*(FRAMES-99)
+        self.assertEqual(self.out.read_bytes(),original[:44]+struct.pack("<8192h",*expected_pcm))
+        self.assertEqual(self.source.read_bytes(),original)
+        self.out.unlink()
+        for args in (("1",),("0","0"),("3","2"),("0","8193"),("0","20","513"),
+                     ("0","20","-1"),("1.5","4"),("0","4","2x")):
+            self.assertFalse(self.tool("cutpoints",self.source,*args,ok=False).stdout)
+        self.assertEqual(list(self.root.iterdir()),[self.source])
+        self.source.write_bytes(original[:-1])
+        self.assertFalse(self.tool("cutpoints",self.source,"0","10",ok=False).stdout)
+
     def test_waveform_to_crop_workflow(self):
         # Deliberately distinct active material in a known 256-frame bin.
         samples = [0] * FRAMES

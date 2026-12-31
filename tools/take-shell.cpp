@@ -95,6 +95,12 @@ public:
             else { std::puts("waveform: choose 0 <= START < END <= 8192"); inputError_ = true; }
             return;
         }
+        if (!std::strncmp(line, "cutpoints", 9) && (!line[9] || line[9] == ' ' || line[9] == '\t')) {
+            unsigned start, end, radius = 64;
+            if (take_inspect::cutRange(line+9, start, end, radius)) cutpoints(start, end, radius);
+            else { std::puts("cutpoints: choose START END [RADIUS 0-512]"); inputError_ = true; }
+            return;
+        }
         if (!std::strncmp(line, "render ", 7)) { render(line + 7, false); return; }
         if (!std::strncmp(line, "measure ", 8)) { render(line + 8, true); return; }
         if (ram_ && requestSession(line)) return;
@@ -217,6 +223,16 @@ private:
         take_inspect::print(overview);
     }
 
+    void cutpoints(unsigned start, unsigned end, unsigned radius) {
+        seed::Sampler::CutPoints points;
+        if (count_ || slots_.active() || engine_.inspectCutPoints(points, start, end, radius) != seed::Terminal::TakeResult::Ok) {
+            std::puts("cutpoints: drain FIFO, finish take operation and stop with a completed take");
+            inputError_ = true;
+            return;
+        }
+        take_inspect::print(points);
+    }
+
     void render(const char* countText, bool measure) {
         using Clock = std::chrono::steady_clock;
         char* end;
@@ -313,7 +329,7 @@ int main(int argc, char** argv) {
     const bool ram = argc >= 2 && !std::strcmp(argv[1], "--ram");
     if (argc < 3 || (!ram && !take_store::directory(argv[1]))) {
         std::fputs("Usage: take-shell EXISTING_TAKE_DIRECTORY|--ram 'console command' ...\n"
-                   "Host UI scheduling: tick, drain, poll, inspect, waveform [START END], render/measure FRAMES.\n"
+                   "Host UI scheduling: tick, drain, poll, inspect, waveform [START END], cutpoints START END [RADIUS], render/measure FRAMES.\n"
                    "Take commands: sample save/load 1-4, sample status/retry/cancel.\n"
                    "In --ram: save/load 1-4 also rehearse volatile mix sessions.\n", stderr);
         return 1;

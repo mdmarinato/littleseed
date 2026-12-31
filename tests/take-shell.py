@@ -322,6 +322,22 @@ class TakeShell(unittest.TestCase):
             b = self.shell("sample load 2","drain",scene,"drain","render 22050")
             self.assertNotEqual(re.findall(r"pcm=(\w+)",a),re.findall(r"pcm=(\w+)",b))
 
+    def test_cutpoints_fifo_matches_file_and_does_not_mutate(self):
+        slot1 = self.bank/"take1.wav"
+        original = fixture(slot1)
+        expected = subprocess.run([BIN/"capture-wav","cutpoints",slot1,"50","1000","64"],
+                                  capture_output=True,text=True,check=True).stdout.splitlines()
+        out = self.shell("sample load 1","drain","cutpoints 50 1000","sample save 2","drain")
+        actual = [line for line in out.splitlines() if line.startswith(("cutpoints: ","cut-start: ","cut-end: "))]
+        self.assertEqual(actual,expected)
+        self.assertEqual((self.bank/"take2.wav").read_bytes(),original)
+        self.assertEqual(slot1.read_bytes(),original)
+        self.shell("cutpoints 50 1000",ok=False)
+        self.shell("sample load 1","cutpoints 50 1000","drain",ok=False)
+        self.shell("sample load 1","drain","preset acid","drain","cutpoints 50 1000",ok=False)
+        self.shell("sample load 1","drain","cutpoints 50 1000 513",ok=False)
+        self.shell("sample load 1","drain","cutpoints 50 1000 2 extra",ok=False)
+
     def test_crop_fifo_retains_original_and_exact_segment(self):
         slot1 = self.bank / "take1.wav"
         original = fixture(slot1)

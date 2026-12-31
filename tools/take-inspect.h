@@ -48,6 +48,30 @@ inline bool range(const char* text, unsigned& start, unsigned& end) {
     return !*text && start < end;
 }
 
+inline bool cutRadius(const char* text, unsigned& radius) {
+    if (!frame(text, radius) || radius > seed::Sampler::CutPoints::maxRadius) return false;
+    while (*text == ' ' || *text == '\t') ++text;
+    return !*text;
+}
+inline bool cutRange(const char* text, unsigned& start, unsigned& end, unsigned& radius) {
+    if (!frame(text, start) || (*text != ' ' && *text != '\t') || !frame(text, end) || start >= end) return false;
+    if (!*text) return true;
+    if (*text != ' ' && *text != '\t') return false;
+    while (*text == ' ' || *text == '\t') ++text;
+    return !*text || cutRadius(text, radius);
+}
+inline void print(const seed::Sampler::CutPoints& points) {
+    const auto emit = [](const char* label, const seed::Sampler::CutPoint& point, bool start) {
+        const int retained = start ? point.after : point.before;
+        std::printf("cut-%s: requested=%u frame=%u shift=%d crossing=%u before=%d after=%d retained=%d\n",
+                    label, point.requested, point.frame, int(point.frame)-int(point.requested),
+                    unsigned(point.crossing), int(point.before), int(point.after), retained);
+    };
+    std::printf("cutpoints: radius=%u start=%u end=%u\n", points.radius, points.start.frame, points.end.frame);
+    emit("start", points.start, true);
+    emit("end", points.end, false);
+}
+
 // Fixed-scale min/max envelope (not a sample-accurate trace). Every row has
 // exact frame coordinates for crop commands. Plot is presentation only.
 inline void print(const seed::Sampler::Waveform& waveform) {

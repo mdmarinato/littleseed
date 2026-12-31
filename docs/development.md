@@ -430,3 +430,16 @@ No source mutation, no output opened before every edit and both renders succeed.
 
 
 A/B mode also prints read-only measurement lines after successful publication: `ab-a` and `ab-b` report signed PCM peak code, sample peak/RMS dBFS, exact sum of squares and full-scale count (absolute code ≥32767); `ab-diff` reports the number of changed aligned frames, peak and RMS of B−A (codes, not a clipped PCM difference), exact squared difference energy, and `rms_delta_db` (10 log10(sum B² / sum A²)). The silent separator is excluded. Both-silent gain is undefined; if just A or B is silent, the delta is +inf or −inf respectively. These are digital sample-code measurements from the actual rendered WAV, not loudness, true peak, quality scoring, clipping prediction or perceptual similarity. No automatic gain, level matching, or WAV processing is performed; a zero difference means the two sections are exactly identical.
+
+
+### Read-only cut point suggestions (host)
+
+```sh
+make build/capture-wav build/take-shell
+./build/capture-wav cutpoints INPUT.wav 512 4096 64
+./build/take-shell ROOT 'sample load 1' drain 'cutpoints 512 4096 64'
+```
+
+Select a rough [START,END) interval from the waveform. `cutpoints` searches at most RADIUS frames on either side (0–512, default 64) for a sign change or exact digital zero at a sample boundary. For the start it examines the first retained sample (after boundary); for the end it examines the last retained sample (before boundary). It picks the smallest absolute retained sample among qualifying crossings, then nearest displacement, then lower frame. The two candidate ranges are separated at the original midpoint so the result never inverts or collapses a valid selection. At frame 0 or 8,192 an outer edge qualifies only if its actual PCM endpoint is zero, not because outside-buffer display silence is zero. With no crossing the requested point is retained and crossing=0. Exact requested/suggested frame, shift, crossing flag, adjacent PCM codes, retained code and radius are printed. This is a bounded discrete suggestion, not interpolation or a guarantee of an inaudible edit; choose the suggested bounds or keep the original and audition before saving.
+
+No cut is applied automatically. Pass suggested coordinates to `sample crop START END [FADE]` / `sample loop START END [XFADE]` in the preview or canonical edit commands. The native owner snapshot is caller-owned and guarded against active/paused/incomplete/builtin/wrong-rate/invalid access. Host file inspection is read-only; host FIFO inspection requires a drained queue and a completed stopped take. No physical UI, SD or transport changes.
