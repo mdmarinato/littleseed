@@ -4,7 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import test from 'node:test';
 import { chromium } from 'playwright-core';
-import { syntheticLegacySlot } from '../tests/legacy-slot.mjs';
+import { syntheticLegacySlot, legacySlotBpm } from '../tests/legacy-slot.mjs';
+import { SeedEngine } from './engine.mjs';
+import { decode, unpack } from './project.mjs';
 
 test('the standalone simulator plays and edits a terminal sequence', async t => {
   const html = await readFile(new URL('../build/simulator.html', import.meta.url));
@@ -189,13 +191,14 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await pressed('Kick step 1', true);
 
   // Start from independently constructed v0.4 wire-format bytes.
-  const previous = syntheticLegacySlot(await WebAssembly.compile(await readFile(new URL('../build/terminal.wasm', import.meta.url))));
+  const legacyModule = await WebAssembly.compile(await readFile(new URL('../build/terminal.wasm', import.meta.url)));
+  const previous = syntheticLegacySlot(legacyModule);
   await page.evaluate(value => localStorage.setItem('littleseed.v1.mix.1',value), previous);
   await page.click('#load');
   const notice = text => page.waitForFunction(s => document.querySelector('#notice').textContent.includes(s),text);
   await notice('Loaded slot 1');
   assert.equal(await byName('Bass resonance').inputValue(), '71');
-  assert.equal(await page.inputValue('#tempo'), '137');
+  assert.equal(await page.inputValue('#tempo'), String(legacySlotBpm));
   await page.click('#editor');
   const pianoKey = byName('G1 step 3');
   await page.setViewportSize({ width: 360, height: 640 });
@@ -276,7 +279,13 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
     return readFile(await item.path());
   };
   const project = await download('#save-project');
-  assert.equal(JSON.parse(project).song.length, 2);
+  const exported = unpack(project.toString('utf8'), legacyModule);
+  assert.deepEqual(exported.song.map(({key, bars}) => ({key, bars})), [{key:'A1',bars:1},{key:'A2',bars:1}]);
+  const checkPart = new SeedEngine(legacyModule, 48000);
+  for (const {key} of exported.song) {
+    assert.ok(checkPart.load(decode(exported.bank[key])));
+    assert.equal(checkPart.bpm(), legacySlotBpm);
+  }
   await page.selectOption('#bounce','song');
   const midi = await download('#midi');
   assert.equal(midi.toString('ascii',0,4),'MThd');
@@ -284,11 +293,12 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   const wav = await download('#wav');
   assert.equal(wav.toString('ascii',0,4),'RIFF');
   assert.equal(wav.readUInt16LE(22),2);
-  const frames = 2 * Math.round(48000 * 240 / 136);
+  const frames = 2 * Math.round(48000 * 240 / legacySlotBpm);
   assert.equal(wav.readUInt32LE(24),48000);
   assert.equal(wav.readUInt16LE(20),1);
   assert.equal(wav.readUInt16LE(34),24);
   assert.equal(wav.length,44 + 6 * frames);
+  assert.equal(wav.readUInt32LE(40),6 * frames);
   assert.ok(wav.subarray(44).some(v => v !== 0));
   const master = await download('#float');
   assert.equal(master.readUInt16LE(20),3);
@@ -299,6 +309,7 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   assert.equal(master.readUInt32LE(46),frames);
   assert.equal(master.toString('ascii',50,54),'data');
   assert.equal(master.length,58 + 8 * frames);
+  assert.equal(master.readUInt32LE(54),8 * frames);
   for (let i = 0; i < 2 * frames; i++) {
     const sample = master.readFloatLE(58 + i * 4);
     assert.ok(Math.abs(wav.readIntLE(44 + i * 3,3) - sample * 8388608) <= 1.5);
