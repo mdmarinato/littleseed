@@ -1045,6 +1045,87 @@ void programmedHitNavigation() {
     std::puts("Sample hit navigation: real 64-step rhythm, low/high boundaries, lock skips, live/stale route guards, owner/source parity.");
 }
 
+void sampleDraftUndo() {
+    const auto source=fixture();
+    for (const char* scene:{"study D1","study D3"}) {
+        seed::Terminal engine(rate);
+        seed::Player player;
+        assert(engine.importTake(source.data(),source.size())==R::Ok);
+        assert(player.submit(engine,scene)==seed::Reply::PresetStarted);
+        seed::NativeQueue<4> fifo;
+        auto execute=[&](const char* line) {
+            Event in{},out{};
+            assert(Event::console(in,line) && fifo.push(in) && fifo.pop(out) && fifo.empty());
+            return player.submit(engine,out.line);
+        };
+        assert(execute("lock 5 2 width 40")==seed::Reply::Updated);
+        const unsigned originalLocks=engine.studio().count;
+        seed::Terminal::SampleRoutes routes{};
+        assert(engine.inspectSampleRoutes(routes)==R::Ok);
+        seed::SampleRouteView view;
+        assert(view.open(routes) && view.select(5) && view.beginPosition());
+        auto width=[&](unsigned w) {while(view.position()!=w)view.nudgePosition(view.position()<w);};
+        auto step=[&](unsigned s) {while(view.step()!=s)view.nudgeStep(view.step()<s);};
+        unsigned char before[sizeof(seed::StudioData)]{};
+        std::memcpy(before,&engine.studio(),sizeof before);
+        assert(!view.canUndoStage() && !view.undoStage());
+        width(21);assert(view.stagePosition() && view.canUndoStage());
+        assert(view.undoStage() && !view.stagedCount() && view.step()==0 && view.position()==21);
+        assert(!view.undoStage());
+        assert(view.stagePosition());step(1);width(50);assert(view.stagePosition());
+        step(4);width(80);assert(view.stagePosition());
+        step(6);width(90);assert(view.stagePosition());
+        // Replace then undo recalls the old width without disturbing others.
+        step(1);width(51);assert(view.stagePosition());
+        assert(view.undoStage() && view.step()==1 && view.position()==50 && view.stagedCount()==4);
+        // Remove the middle row (swap-removal), visit a locked step, fail to
+        // stage there, then recover exact original insertion order.
+        assert(view.stagePosition() && view.stagedCount()==3);
+        step(2);assert(view.stepBlocked() && !view.stagePosition() && view.canUndoStage());
+        assert(view.undoStage() && view.step()==1 && view.position()==50 && view.stagedCount()==4);
+        assert(view.beginReview() && !view.canUndoStage());
+        const unsigned expectedStep[]={0,1,4,6},expectedWidth[]={21,50,80,90};
+        unsigned s=0,w=0;
+        for(unsigned i=0;i<3;++i)assert(view.reviewEntry(i,s,w) && s==expectedStep[i] && w==expectedWidth[i]);
+        view.moveReview(true);assert(view.reviewEntry(0,s,w) && s==6 && w==90);
+        assert(view.editReviewEntry(0) && view.stagePosition() && view.stagedCount()==3);
+        // Review itself preserves undo and never admits it while read-only.
+        assert(view.beginReview() && !view.undoStage());view.leaveReview();
+        assert(view.canUndoStage() && view.undoStage() && view.stagedCount()==4 && view.step()==6);
+        for(unsigned i=7;view.stagedCount()<9;++i){step(i);width(i);assert(view.stagePosition());}
+        step(12);assert(!view.stagePosition() && view.canUndoStage());
+        assert(view.undoStage() && view.stagedCount()==8 && view.step()==11 && view.position()==11);
+        assert(!view.undoStage() && !std::memcmp(before,&engine.studio(),sizeof before));
+        // New route metadata or leaving editor clears the draft/undo.
+        assert(view.open(routes) && view.select(5) && view.beginPosition());
+        assert(!view.stagedCount() && !view.canUndoStage());
+        width(21);assert(view.stagePosition());view.leavePosition();
+        assert(!view.beginReview() && !view.canUndoStage() && !view.stagedCount());
+        assert(view.beginPosition());width(21);assert(view.stagePosition());
+        step(1);width(50);assert(view.stagePosition());
+        step(4);width(80);assert(view.stagePosition());assert(view.stagePosition());
+        assert(view.undoStage() && view.stagedCount()==3);
+        assert(view.beginReview());
+        char line[seed::lineCapacity]{};assert(view.draftMap(engine.mixerStatus(),line));
+        assert(!std::memcmp(before,&engine.studio(),sizeof before));
+        assert(execute(line)==seed::Reply::Updated && engine.studio().lanes[4].patch[seed::Width]==21);
+        assert(engine.studio().count==originalLocks+2);
+        bool one=false,four=false;
+        for(unsigned i=0;i<engine.studio().count;++i) {
+            const auto& lock=engine.studio().locks[i];
+            if(lock.channel==5 && lock.param==seed::Width) {
+                if(lock.step==0){assert(lock.value==50);one=true;}
+                if(lock.step==3){assert(lock.value==80);four=true;}
+            }
+        }
+        assert(one && four);
+        assert(execute("stop")==seed::Reply::Stopped);
+        seed::TakeBuffer after{};
+        assert(engine.exportTake(after.data(),after.size())==R::Ok && after==source);
+    }
+    std::puts("Sample staged undo: add/replace/remove, exact order/full/locked guards, real owner commit and source parity.");
+}
+
 void feedbackArbitration() {
     using F=seed::NativeTakeFeedback;
     using C=F::Channel;
@@ -1361,4 +1442,4 @@ void concurrent() {
                 unsigned(diagnostics.maxOwnerUs),unsigned(diagnostics.maxRoundtripUs),unsigned(diagnostics.full));
 }
 }
-int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); sampleRouteWorkflow(); atomicRouteMap(); programmedHitNavigation(); feedbackArbitration(); concurrent(); }
+int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); sampleRouteWorkflow(); atomicRouteMap(); programmedHitNavigation(); sampleDraftUndo(); feedbackArbitration(); concurrent(); }

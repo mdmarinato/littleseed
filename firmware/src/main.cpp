@@ -766,7 +766,7 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
                 canvas.printf("Step %u/%u %s%s",step,unsigned(r.cycle),hint,sampleRouteView.stepBlocked()?" Lock":"");
             } else canvas.print("Base patch");
             canvas.setCursor(8,112);
-            canvas.printf("Map %u/9 %s",sampleRouteView.stagedCount(),sampleRouteView.stagedHere()?"Staged":"");
+            canvas.printf("Map %u/9 %s%s",sampleRouteView.stagedCount(),sampleRouteView.stagedHere()?"Staged ":"",sampleRouteView.canUndoStage()?"u Undo":"");
             canvas.setCursor(8,125);canvas.print(sampleRouteView.stagedCount()?"Tab stage; Enter review":sampleRouteView.stepBlocked()?"Locked; no stage":"Tab stage; Enter draft");
             return;
         }
@@ -1514,7 +1514,7 @@ void loop() {
         } else if (!length && !toggle && !triggerPad && isSampleRoutes(padFeedback) &&
                    (enter || keys.backspace || keys.tab || keys.up || keys.down || keys.left || keys.right ||
                     (!modifiers && count && ((typed[0]>='1' && typed[0]<='8') ||
-                     (sampleRouteView.positioning() && typed[0]=='0'))))) {
+                     (sampleRouteView.positioning() && (typed[0]=='0' || typed[0]=='u')))))) {
             if (sampleRouteView.reviewing()) {
                 if (keys.backspace && !previousBackspace) sampleRouteView.leaveReview();
                 else if ((keys.up && !previousUp) || (keys.left && !previousLeft)) sampleRouteView.moveReview(false);
@@ -1538,6 +1538,7 @@ void loop() {
                     sampleRouteView.navigateStep(keys.up,latest.mixer);
                 }
                 else if (!modifiers && count && typed[0]=='0') sampleRouteView.toggleHitsOnly();
+                else if (!modifiers && count && typed[0]=='u') sampleRouteView.undoStage();
                 else if (keys.tab && !previousTab) sampleRouteView.stagePosition();
                 else if (enter && sampleRouteView.stagedCount()) sampleRouteView.beginReview();
                 else if (enter && !sampleRouteView.stepBlocked()) {

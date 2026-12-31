@@ -16,15 +16,15 @@ public:
         selected_=0;
         for (unsigned i=0;i<mixerChannels;++i)
             if (routes_.rows[i].melodic()) { selected_=i; break; }
-        valid_=true; positions_=false; stagedCount_=0;review_=0;hitsOnly_=false;
+        valid_=true; positions_=false; stagedCount_=0;review_=0;hitsOnly_=false;undo_={};
         return true;
     }
     bool select(unsigned channel) {
         if (!valid_ || channel<1 || channel>mixerChannels) return false;
-        selected_=channel-1;positions_=false;stagedCount_=0;review_=0;hitsOnly_=false;return true;
+        selected_=channel-1;positions_=false;stagedCount_=0;review_=0;hitsOnly_=false;undo_={};return true;
     }
     void move(bool forward) {
-        if (valid_) { selected_=(selected_+(forward?1:mixerChannels-1))%mixerChannels;positions_=false;stagedCount_=0;review_=0;hitsOnly_=false; }
+        if (valid_) { selected_=(selected_+(forward?1:mixerChannels-1))%mixerChannels;positions_=false;stagedCount_=0;review_=0;hitsOnly_=false;undo_={}; }
     }
     unsigned channel() const { return selected_+1; }
     Terminal::SampleRoutes::Row row() const { return routes_.rows[selected_]; }
@@ -45,11 +45,11 @@ public:
     bool beginPosition() {
         const auto r=row();
         if (!valid_ || !r.melodic() || (r.osc!=6 && r.osc!=7)) return false;
-        positions_=true;position_=r.width;step_=0;stagedCount_=0;review_=0;hitsOnly_=false;
+        positions_=true;position_=r.width;step_=0;stagedCount_=0;review_=0;hitsOnly_=false;undo_={};
         return true;
     }
     bool positioning() const { return positions_; }
-    void leavePosition() { positions_=false;stagedCount_=0;review_=0;hitsOnly_=false; }
+    void leavePosition() { positions_=false;stagedCount_=0;review_=0;hitsOnly_=false;undo_={}; }
     unsigned position() const { return position_; }
     unsigned step() const { return step_; } // zero means base patch
     unsigned frame() const { return anchor(row().osc,position_); }
@@ -115,13 +115,42 @@ public:
     bool stagePosition() {
         if (!positions_ || reviewing() || stepBlocked()) return false;
         for (unsigned i=0;i<stagedCount_;++i) if (staged_[i].step==step_) {
-            if (staged_[i].width==position_) staged_[i]=staged_[--stagedCount_];
-            else staged_[i].width=uint8_t(position_);
+            if (staged_[i].width==position_) {
+                undo_={UndoKind::Remove,uint8_t(i),staged_[i]};
+                staged_[i]=staged_[--stagedCount_];
+            } else {
+                undo_={UndoKind::Replace,uint8_t(i),staged_[i]};
+                staged_[i].width=uint8_t(position_);
+            }
             return true;
         }
         if (stagedCount_==Terminal::SampleRoutes::mapCapacity) return false;
-        staged_[stagedCount_++]={uint8_t(step_),uint8_t(position_)};
+        const Position entry{uint8_t(step_),uint8_t(position_)};
+        undo_={UndoKind::Add,uint8_t(stagedCount_),entry};
+        staged_[stagedCount_++]=entry;
         return true;
+    }
+    bool canUndoStage() const {return positions_ && !reviewing() && undo_.kind!=UndoKind::None;}
+    // Undo the last successful local Tab edit only. Reconstruct the original
+    // order after swap-removal, so review and eventual command agree exactly.
+    bool undoStage() {
+        if (!canUndoStage()) return false;
+        const unsigned i=undo_.index;
+        switch (undo_.kind) {
+        case UndoKind::Add:
+            if (!stagedCount_ || i!=stagedCount_-1 || staged_[i].step!=undo_.value.step) return false;
+            --stagedCount_;break;
+        case UndoKind::Replace:
+            if (i>=stagedCount_ || staged_[i].step!=undo_.value.step) return false;
+            staged_[i]=undo_.value;break;
+        case UndoKind::Remove:
+            if (i>stagedCount_ || stagedCount_==Terminal::SampleRoutes::mapCapacity) return false;
+            if (i<stagedCount_) staged_[stagedCount_]=staged_[i];
+            staged_[i]=undo_.value;++stagedCount_;break;
+        default:return false;
+        }
+        step_=undo_.value.step;position_=undo_.value.width;
+        undo_={};return true;
     }
     // Three compact rows fit in the native 240x135 display below its header.
     // Review presents the exact staged order, not an unstaged current width.
@@ -183,7 +212,10 @@ private:
     }
     Terminal::SampleRoutes routes_{};
     struct Position {uint8_t step,width;};
+    enum class UndoKind : uint8_t { None, Add, Replace, Remove };
+    struct Undo {UndoKind kind=UndoKind::None;uint8_t index=0;Position value{};};
     Position staged_[Terminal::SampleRoutes::mapCapacity]{};
+    Undo undo_{};
     unsigned selected_=0,position_=0,step_=0,stagedCount_=0;
     bool valid_=false,positions_=false,hitsOnly_=false;
     uint8_t review_=0; // zero outside review; one-based page while reviewing

@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 64/100
+
+Native SAMPLE POS single-step local undo, lowercase u in editing: reverses last successful Tab add/replace/remove, including exact original insertion index after swap-remove, recalls affected step/width; failed/full/locked staging retains undo, no redo, review stays read-only, channel/refresh/cancel resets. Fixed four-byte record, no owner/audio/terminal/storage changes. Existing separate review and confirmation, immutable source and real owner guard remain.
+- Root actual queued-take owner/source tests pass: two Grain/Slice modes, add/replace/remove middle/last, original order/full and blocked attempt, review unchanged and final actual FIFO guarded commit with exact original source. Prior actual route/mask/hit navigation and concurrent630/1160 owner/ACK regressions pass.
+- Exact gated SD+RTOS target1,044,963/1,310,720 (+364 vs jump), globals181,988 (+8 incl possible padding), bin1,045,104 SHAdde529f35e036e82e351dd3ee2e64f9b6f113dbbd0e8c5bfceefc1c59260c9b4. Fresh isolated full host/factory104 exact and dense PCM parity pass; stock exact footprint974375/164404 bin974528 SHAaa9da8ea58e3493b07fea90a94e73741a0028a9473bb6d31d31868694f49dfe8 (metadata variation), restored. No physical board/SD/flash.
+
+---
+
 # LittleSeed — checkpoint 63/100
 
 Independent USB competing-leader parity uses shared LeaderCollision with actual validated arrival-only FA/FB/F8, no wire timestamps. Evaluates realtime before diagnostics/musical queues and due sends, conflicts cannot be hidden by diagnostic drops or musical queue saturation. Explicit conflict reason/status/diag; owner source-local panic, only accepted TX keys scoped release + Stop if prior Start accepted, no pending note write, no local role/PCM change or auto rearm. Monitor/follower unaffected.
