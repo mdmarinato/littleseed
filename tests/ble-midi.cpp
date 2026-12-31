@@ -642,5 +642,73 @@ void collisionIsolation() {
     std::puts("BLE leader collision: immediate fresh FA/FB, corroborated F8 only, wrap/duplicate/gap and source-local cleanup without local PCM change.");
 }
 
+void liveMonitorOwnership() {
+    RemoteNotes notes;notes.reset(true);MonitorOwner owner;owner.bind(7);
+    notes.apply({0,0x90,60,100},22050);notes.apply({0,0x91,60,90},22050);
+    assert(notes.keys()==2 && notes.voices()==2 && notes.audible());
+    assert(!owner.apply({6,1,false},notes) && !owner.apply({7,0,false},notes));
+    assert(notes.keys()==2 && notes.voices()==2 && owner.ack()==0);
+    assert(owner.apply({7,10,false},notes));
+    assert(!notes.audible() && notes.keys()==2 && notes.voices()==0 && owner.ack()==10);
+    assert(!owner.apply({7,10,true},notes) && !owner.apply({7,9,true},notes));
+    notes.apply({0,0x90,64,100},22050); // received while muted, still tracked
+    assert(notes.keys()==3 && notes.voices()==0);
+    assert(owner.apply({7,11,true},notes) && notes.audible() && notes.keys()==3 && notes.voices()==0);
+    notes.apply({0,0x90,60,100},22050); // duplicate held, never revoiced
+    notes.apply({0,0x91,60,90},22050);
+    assert(notes.voices()==0 && notes.keys()==3);
+    notes.apply({0,0x80,60,0},22050);notes.apply({0,0x90,60,100},22050);
+    assert(notes.keys()==3 && notes.voices()==1);
+    notes.apply({0,0xb1,123,0},22050);assert(notes.keys()==2 && notes.held(0,60));
+    assert(owner.apply({7,12,false},notes) && notes.keys()==2 && notes.voices()==0);
+    owner.bind(8);notes.reset(false); // link loss
+    assert(!owner.apply({7,13,true},notes) && !notes.audible() && !notes.keys());
+    assert(owner.apply({8,0xfffffffeu,true},notes) && owner.apply({8,0xffffffffu,false},notes));
+    assert(owner.apply({8,1,true},notes) && !owner.apply({8,0xffffffffu,false},notes));
+    assert(notes.audible() && owner.ack()==1);
+    RxDiagnostics diagnostics;
+    diagnostics.message({0,clock,0,0},0,true);
+    diagnostics.monitorChange(3);
+    diagnostics.message({20,clock,0,0},20,true);
+    assert(diagnostics.stats.monitorChanges==1 && diagnostics.stats.monitorMutedVoices==3 &&
+           diagnostics.stats.wire.count==1 && diagnostics.stats.wire.last==20 && !diagnostics.stats.panics);
 }
-int main(){packets();leaderBehavior();actualEngine();actualFollower();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();rxDiagnostics();peerRoster();txLaneAllowlist();leaderCollision();collisionIsolation();}
+void actualLiveMonitorClock() {
+    seed::Terminal engine(22050),control(22050);seed::Player player,other;
+    Leader aClock,bClock;aClock.setLink(1,engine.midiClockState());bClock.setLink(1,control.midiClockState());
+    assert(player.submit(engine,"study D1")==seed::Reply::PresetStarted && other.submit(control,"study D1")==seed::Reply::PresetStarted);
+    std::vector<ClockEvent> aEvents,bEvents;
+    auto aEmit=[&](ClockEvent e){aEvents.push_back(e);return true;};
+    auto bEmit=[&](ClockEvent e){bEvents.push_back(e);return true;};
+    aClock.observe(engine.midiClockState(),0,true,aEmit);bClock.observe(control.midiClockState(),0,true,bEmit);
+    RemoteNotes notes;notes.reset(true);MonitorOwner owner;owner.bind(1);
+    notes.apply({0,0x90,69,127},22050);
+    unsigned frame=0;
+    for(unsigned block=0;block<120;++block) {
+        if(block==16) assert(owner.apply({1,1,false},notes) && notes.keys()==1 && notes.voices()==0);
+        if(block==32) {
+            assert(owner.apply({1,2,true},notes) && notes.keys()==1 && notes.voices()==0);
+            notes.apply({0,0x90,69,127},22050);assert(notes.voices()==0);
+        }
+        if(block==48) {
+            notes.apply({0,0x80,69,0},22050);notes.apply({0,0x90,69,127},22050);assert(notes.voices()==1);
+        }
+        if(block==64) assert(owner.apply({1,3,false},notes) && notes.keys()==1 && notes.voices()==0);
+        if(block==80) assert(!owner.apply({99,4,true},notes) && !notes.audible());
+        int16_t a[256]{},b[256]{};
+        player.renderObserved(engine,a,[&](ClockState state,unsigned pos,bool restart){aClock.observe(state,frame+pos,restart,aEmit);});
+        other.renderObserved(control,b,[&](ClockState state,unsigned pos,bool restart){bClock.observe(state,frame+pos,restart,bEmit);});
+        assert(!std::memcmp(a,b,sizeof a));
+        notes.mix(a,22050);
+        if(block<16 || (block>=48 && block<64)) assert(std::memcmp(a,b,sizeof a)!=0);
+        else assert(!std::memcmp(a,b,sizeof a));
+        frame+=256;
+    }
+    assert(!aClock.fault() && !bClock.fault() && aEvents.size()==bEvents.size() && aEvents.size()>70);
+    for(unsigned i=0;i<aEvents.size();++i) assert(aEvents[i].status==bEvents[i].status && aEvents[i].milliseconds==bEvents[i].milliseconds);
+    assert(notes.keys()==1 && !notes.voices());
+    std::printf("BLE live monitor: %u generated local samples, %zu identical clock events across mute/re-enable/no held retrigger.\n",frame,aEvents.size());
+}
+
+}
+int main(){packets();leaderBehavior();actualEngine();actualFollower();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();rxDiagnostics();peerRoster();txLaneAllowlist();leaderCollision();collisionIsolation();liveMonitorOwnership();actualLiveMonitorClock();}

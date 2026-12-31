@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 65/100
+
+Live connected-only ble monitor on/off: one-entry by-value epoch+nonzero ticket request and actual owner ACK, query pending vs applied keys/voices. Mute clears only independent remote voices; key ledger/drops/clock/link/transport/local sequencer unchanged. Re-enable never revoices already held keys, new off/attack normal; wrong epoch/duplicate/stale/wrapped ticket refused, initial disconnected ble notes config untouched. Explicit monitor diagnostic counts separate from panic.
+- Root composed actual BLE/USB focus/source checks pass; actual Player30720 PCM raw identical and77 exact clock events through mute/on/held suppression/new attack. Isolated full104 exact/factory/dense controls and ASan/UBSan, epoch/ticket/stale tests pass.
+- Actual BLE-only target1,292,403/1,310,720 (18,317 free), globals172,460, bin1,292,544 SHA357c639d9b66b10bb261b4eb6f41ad6bb9c1fe8cf9cf15a6bcdac2ab849a80e7; stock974375/164404 bin974528 SHA13eb6bc95b29c37b2cb55b6fe864fcb527332e54f819e72b565d08c45ec5fae0, restored/monitor absent stock. No physical or partition/flash. Next USB live monitor and host-only actual native MIDI trace.
+
+---
+
 # LittleSeed — checkpoint 64/100
 
 Native SAMPLE POS single-step local undo, lowercase u in editing: reverses last successful Tab add/replace/remove, including exact original insertion index after swap-remove, recalls affected step/width; failed/full/locked staging retains undo, no redo, review stays read-only, channel/refresh/cancel resets. Fixed four-byte record, no owner/audio/terminal/storage changes. Existing separate review and confirmation, immutable source and real owner guard remain.

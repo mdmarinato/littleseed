@@ -162,6 +162,15 @@ public:
     static constexpr unsigned capacity=8;
     void reset(bool audible) {keys_.clear();for(auto& v:voices_) v={};audible_=audible;dropped_=0;}
     unsigned keys() const {return keys_.count();}
+    bool audible() const {return audible_;}
+    bool monitor(bool enabled) {
+        if(audible_==enabled) return false;
+        audible_=enabled;
+        if(!enabled) for(auto& v:voices_) v={};
+        // Ledger deliberately retained. Re-enable never revoices an already
+        // held key; only a subsequent normal release/new attack can sound.
+        return true;
+    }
     unsigned voices() const {unsigned n=0;for(const auto& v:voices_) n+=v.active;return n;}
     unsigned dropped() const {return dropped_;}
     bool held(unsigned channel,unsigned note) const {return keys_.held(channel,note);}
@@ -209,6 +218,21 @@ public:
 private:
     Keys keys_{}; Voice voices_[capacity]{};
     bool audible_=false;unsigned dropped_=0;
+};
+// One by-value UI request belongs only to the active source epoch.
+// Owner ACKs exact ticket; accepting a request changes only monitor voices.
+struct MonitorRequest {uint32_t epoch=0,ticket=0;bool enabled=false;};
+class MonitorOwner {
+public:
+    void bind(uint32_t epoch) {epoch_=epoch;ack_=0;}
+    uint32_t ack() const {return ack_;}
+    bool apply(MonitorRequest request,RemoteNotes& notes) {
+        if(!epoch_ || request.epoch!=epoch_ || !request.ticket ||
+           (ack_ && int32_t(request.ticket-ack_)<=0)) return false;
+        notes.monitor(request.enabled);ack_=request.ticket;return true;
+    }
+private:
+    uint32_t epoch_=0,ack_=0;
 };
 // Explicit MDMA native drum lanes are note%6, NOT GM percussion.
 inline constexpr uint8_t mdmaDrumNotes[]={36,39,45,37,38,41,40};
@@ -432,7 +456,7 @@ public:
     };
     struct Stats {
         uint32_t packets=0,messages=0,bytes=0,clocks=0,accepted=0,ignored=0,starts=0,continues=0,stops=0;
-        uint32_t noteOn=0,noteOff=0,cc123=0,drops=0,panics=0,clearedKeys=0,clearedVoices=0;
+        uint32_t noteOn=0,noteOff=0,cc123=0,drops=0,panics=0,clearedKeys=0,clearedVoices=0,monitorChanges=0,monitorMutedVoices=0;
         uint32_t malformed=0,overflow=0,stale=0,wireGaps=0,arrivalGaps=0,timeouts=0,losses=0,localStops=0,otherFaults=0,conflicts=0;
         PeerClockConflict lastConflict=PeerClockConflict::None;
         Range depth{},age{},wire{},arrival{},deviation{};
@@ -470,6 +494,7 @@ public:
         else if(kind==0x80 || (kind==0x90 && !m.b)) inc(stats.noteOff);
         else if(kind==0xb0 && m.a==123) inc(stats.cc123);
     }
+    void monitorChange(unsigned clearedVoices){inc(stats.monitorChanges);add(stats.monitorMutedVoices,clearedVoices);}
     void panic(unsigned keys,unsigned voices){inc(stats.panics);add(stats.clearedKeys,keys);add(stats.clearedVoices,voices);segment();}
     void timeout(){inc(stats.timeouts);segment();}
     void localStop(){inc(stats.localStops);segment();}
