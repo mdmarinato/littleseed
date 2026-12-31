@@ -6,10 +6,11 @@ ENGINE = firmware/src/studio.cpp firmware/src/session.cpp firmware/src/terminal.
 CORE = firmware/src/command_help.h firmware/src/sound.h firmware/src/sampler.h firmware/src/studio.h firmware/src/session.h $(ENGINE) firmware/src/terminal.h firmware/src/drone.h firmware/src/key_analysis.h firmware/src/pitch.h firmware/src/reference_notes.h firmware/src/numbered_patterns.h
 
 .PHONY: test demo firmware setup simulator check check-sources check-simulator
-test: build/terminal-test build/library-test build/audio-test build/capture-wav build/render
+test: build/terminal-test build/library-test build/audio-test build/capture-wav build/render build/take-mailbox-test
 	./build/terminal-test
 	./build/library-test
 	./build/audio-test
+	./build/take-mailbox-test
 	$(PYTHON) tests/capture-wav.py
 	$(PYTHON) tests/take-store.py
 	$(PYTHON) tests/render-take.py
@@ -49,11 +50,15 @@ build/audio-test: tests/audio.cpp $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSEED_TEST_TABLE tests/audio.cpp firmware/src/drone.cpp firmware/src/studio.cpp $(LDFLAGS) -o $@
 
-build/render: tools/render.cpp $(CORE)
+build/render: tools/render.cpp tools/take-transfer.h firmware/src/take_mailbox.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tools/render.cpp $(ENGINE) $(LDFLAGS) -o $@
 
-build/capture-wav: tools/capture-wav.cpp tools/wav-import.h tools/take-store.h $(CORE)
+build/take-mailbox-test: tests/take-mailbox.cpp firmware/src/take_mailbox.h $(CORE)
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -pthread -UNDEBUG tests/take-mailbox.cpp $(ENGINE) $(LDFLAGS) -o $@
+
+build/capture-wav: tools/capture-wav.cpp tools/wav-import.h tools/take-store.h tools/take-transfer.h firmware/src/take_mailbox.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tools/capture-wav.cpp $(ENGINE) $(LDFLAGS) -o $@
 

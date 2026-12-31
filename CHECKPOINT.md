@@ -1,3 +1,27 @@
+# LittleSeed — checkpoint 04/100
+
+Sequence base: `71d942e`; previous published checkpoint: `4a8cdc2`. Read-only `git ls-remote` confirmed `origin/main` still at `71d942e` and `origin/dot/checkpoints` at `4a8cdc2`. Changes local to `dot/checkpoints`; publishing is separate.
+
+## Completed
+- Added `firmware/src/take_mailbox.h`: single UI producer/collector, single audio owner, four-byte ticket, lock-free 32-bit atomic queued/owned/done/cancelled state with acquire/release ordering. No I/O, allocation, blocking, polling or PCM storage in the owner-service callback. Unique nonzero epochs saturate instead of wrapping; stale/duplicate queued events cannot claim a new request.
+- UI lends exactly one caller-owned 16,428-byte canonical WAV buffer until acknowledgment. The mailbox is 24 bytes on this host (metadata/pointer only). Existing 12,288-byte session buffer and save format untouched. Busy until collection, queue-full cancellation/retry, early cancellation, late-cancel rejection, and conservative ownership when an adapter reports an ambiguous enqueue failure.
+- `capture-wav record` and `render --take` now use the same mailbox path through a synchronous host ticket adapter. Two actual host threads exercise a bounded FIFO, transport command ordering, rapid cancellation/reuse and exact data snapshots; player and file I/O stay outside the owner callback.
+- No render-loop, engine data, session serialization, physical board command queue, factory assets, SD or release version changes.
+
+## Evidence
+- `make test check-sources` passed: terminal, native library/audio, mailbox, CLI WAV/import/store/render and source checks.
+- `make build/take-mailbox-test && ./build/take-mailbox-test`: deterministic admission/guard/session/PCM checks and 2,003 concurrent ticket events; full-suite run observed 1,169 owner services and 834 stale cancelled events, 24-byte mailbox, 16,428-byte buffer, mean 3.54 µs/max 171.46 µs service time on Linux host (not hardware timing).
+- ThreadSanitizer host build and run (`g++ -std=c++17 -O1 -g -pthread -fsanitize=thread -fno-omit-frame-pointer tests/take-mailbox.cpp firmware/src/studio.cpp firmware/src/session.cpp firmware/src/terminal.cpp firmware/src/drone.cpp firmware/src/key_analysis.cpp -o build/take-mailbox-tsan && ./build/take-mailbox-tsan`) exited 0, no reported data race. 2,003 events processed in that run too; sanitizer timing is not comparable.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1` matched all 104 factory PCM hashes and frame counts; `sha256sum -c build/checkpoint01-state.sha256` confirmed unchanged factory_data.h and library.bin.
+- Arduino compile, target atomics, FreeRTOS queue, heap, physical latency, SD/FAT remain unverified. The UI/audio adapter on Cardputer is not connected yet, and this checkpoint does not expose on-device commands. Host mailbox static assertion requires lock-free 32-bit atomics; prove it on target before enabling native queue.
+
+## Next checkpoint
+1. Implement a testable end-to-end UI persistence controller using a mock storage backend plus this ownership protocol (not a per-sample callback, not a 16 KiB stack object). Distinguish UI-owned, queued, owner-owned and acknowledged states and make cancellation/failure handling explicit. Wire native queue only after build/heap/task ownership checks.
+2. SD planning/read-only qualification only: ADV pins CS12/MOSI14/CLK40/MISO39 share Cap-Bus; generic ESP32-S3 FQBN needs explicit SPI routing rather than assuming defaults. No auto-format or writes/flash until board and media behavior are qualified. Host hard-link persistence is not an SD/FAT implementation.
+3. Continue PCM/factory evidence and later targeted pad ties/dense workflow improvements.
+
+---
+
 # LittleSeed — checkpoint 03/100
 
 Sequence base: `71d942e`; previous published checkpoint: `146b5db`. Before work, read-only `git ls-remote` confirmed `origin/main` still at `71d942e` and `origin/dot/checkpoints` at `146b5db`. Changes are local to `dot/checkpoints`; publishing is separate.

@@ -4,6 +4,7 @@
 #include <cstring>
 #include "wav-import.h"
 #include "take-store.h"
+#include "take-transfer.h"
 
 namespace {
 using Take = take_store::Take;
@@ -18,7 +19,7 @@ bool record(const char* command, Take& bytes) {
     if (engine.submit("sample capture") != seed::Reply::Updated) return false;
     for (unsigned i = 0; i < seed::Sampler::size; ++i) engine.sample();
     if (engine.submit("stop") != seed::Reply::Stopped) return false;
-    return engine.exportTake(bytes.data(), bytes.size()) == seed::Terminal::TakeResult::Ok;
+    return take_transfer::execute(engine, seed::TakeMailbox::Operation::Export, bytes);
 }
 
 bool restore(const char* path, Take& bytes) {

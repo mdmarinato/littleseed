@@ -1,4 +1,5 @@
 #include "../firmware/src/terminal.h"
+#include "take-transfer.h"
 
 #include <array>
 #include <cstdint>
@@ -15,13 +16,13 @@ void writeLE(std::FILE* file, uint32_t value, unsigned bytes) {
 }
 
 bool loadTake(seed::Terminal& engine, const char* path) {
-    std::array<uint8_t, seed::Sampler::wavSize> bytes{};
+    seed::TakeMailbox::Buffer bytes{};
     auto* file = std::fopen(path, "rb");
     if (!file) return false;
     const bool exact = std::fread(bytes.data(), 1, bytes.size(), file) == bytes.size() &&
                        std::fgetc(file) == EOF && !std::ferror(file);
     const bool closed = std::fclose(file) == 0;
-    return exact && closed && engine.importTake(bytes.data(), bytes.size()) == seed::Terminal::TakeResult::Ok;
+    return exact && closed && take_transfer::execute(engine, seed::TakeMailbox::Operation::Import, bytes);
 }
 
 int usage() {
