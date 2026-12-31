@@ -486,12 +486,12 @@ seed::SampleRouteAuditionUi::State routeAuditionReply(seed::Reply reply) {
 const char* routeAuditionText() {
     using S=seed::SampleRouteAuditionUi::State;
     switch (routeAudition.state()) {
-        case S::Pending:return "Audition pending";
-        case S::Rendering:return "Audition rendering";
-        case S::Rendered:return "Audition rendered";
-        case S::Refused:return "Audition refused; refresh";
-        case S::CancelQueued:return "Audition cancel queued";
-        case S::Cancelled:return "Audition cancelled";
+        case S::Pending:return "pending";
+        case S::Rendering:return "rendering";
+        case S::Rendered:return "rendered";
+        case S::Refused:return "refused";
+        case S::CancelQueued:return "cancel queued";
+        case S::Cancelled:return "cancelled";
         default:return nullptr;
     }
 }
@@ -872,10 +872,16 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
             canvas.printf("Map %u/9 %s%s",sampleRouteView.stagedCount(),sampleRouteView.stagedHere()?"Staged ":"",sampleRouteView.canUndoStage()?"u Undo":"");
             canvas.setCursor(8,125);
 #ifdef SEED_ANCHOR_AUDITION
-            if (const char* auditionText=routeAuditionText()) canvas.print(auditionText);
-            else if (source==seed::Terminal::SampleRoutes::Source::Take && state.auditionReady &&
-                     routeAudition.sourceMatches(state.auditionSourceRevision))
-                canvas.print(sampleRouteView.stagedCount()?"a Hear; Tab; Enter review":sampleRouteView.stepBlocked()?"a Hear; locked step":"a Hear; Tab; Enter draft");
+            if (const char* auditionText=routeAuditionText()) {
+                const char* side=routeAudition.side()==seed::SampleRouteAuditionUi::Side::Draft?"A Draft":"B Original";
+                if (routeAudition.width()<=100) canvas.printf("%s W%u %s",side,routeAudition.width(),auditionText);
+                else canvas.printf("%s %s",side,auditionText);
+            } else if (source==seed::Terminal::SampleRoutes::Source::Take && state.auditionReady &&
+                     routeAudition.sourceMatches(state.auditionSourceRevision)) {
+                unsigned original=0;
+                if (sampleRouteView.originalAnchorWidth(original)) canvas.printf("a Draft / b Orig W%u",original);
+                else canvas.print("a Draft; b locked/unknown");
+            }
             else
 #endif
                 canvas.print(sampleRouteView.stagedCount()?"Tab stage; Enter review":sampleRouteView.stepBlocked()?"Locked; no stage":"Tab stage; Enter draft");
@@ -1604,7 +1610,7 @@ void loop() {
         const auto match = startup.ready() && keyCount <= 2 ? hotkeys.match(modifiers, chord[0], chord[1]) : seed::Hotkeys::Match{nullptr, false};
         const bool triggerPad = match.command && !padHeld;
 #ifdef SEED_ANCHOR_AUDITION
-        const bool previewKey=!length && !toggle && !triggerPad && !modifiers && count==1 && typed[0]=='a' &&
+        const bool previewKey=!length && !toggle && !triggerPad && !modifiers && count==1 && (typed[0]=='a' || typed[0]=='b') &&
             isSampleRoutes(padFeedback) && sampleRouteView.positioning() && !sampleRouteView.reviewing();
         bool previewBlocked=false;
         if (pressed && !previewKey && routeAudition.pending()) {
@@ -1629,7 +1635,8 @@ void loop() {
             ScreenState latest{};
             if (xQueuePeek(screenStates,&latest,0)!=pdTRUE) latest=screen;
             routeAudition.request(sampleRouteView,latest.mixer,latest.auditionReady,
-                latest.revision,latest.auditionSourceRevision,queueRouteAuditionEvent);
+                latest.revision,latest.auditionSourceRevision,queueRouteAuditionEvent,
+                typed[0]=='a'?seed::SampleRouteAuditionUi::Side::Draft:seed::SampleRouteAuditionUi::Side::Original);
             feedbackSince=millis();
         } else
 #endif

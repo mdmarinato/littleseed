@@ -54,6 +54,14 @@ public:
     unsigned step() const { return step_; } // zero means base patch
     unsigned frame() const { return anchor(row().osc,position_); }
     bool stepBlocked() const { return row().blocked(step_); }
+    // The route ACK has exact base oscillator/width, but only a combined
+    // Osc/Width lock mask, not the effective values on locked steps.
+    bool originalAnchorWidth(unsigned& width) const {
+        const auto r=row();
+        if (!valid_ || !positions_ || reviewing() || step_>r.cycle || r.blocked(step_) ||
+            (r.osc!=6 && r.osc!=7))return false;
+        width=r.width;return true;
+    }
     void nudgePosition(bool forward) {
         if (!positions_ || reviewing()) return;
         if (forward && position_<100) ++position_;

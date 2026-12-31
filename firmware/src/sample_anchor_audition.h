@@ -101,20 +101,29 @@ static_assert(sizeof(SampleAnchorAudition)<=16,"Anchor audition metadata only");
 class SampleRouteAuditionUi {
 public:
     enum class State { Idle, Pending, Rendering, Rendered, Refused, CancelQueued, Cancelled };
-    void open(uint32_t sourceRevision) {source_=sourceRevision;bound_=true;pending_=false;state_=State::Idle;}
+    enum class Side : uint8_t { Draft, Original };
+    void open(uint32_t sourceRevision) {source_=sourceRevision;bound_=true;pending_=false;state_=State::Idle;side_=Side::Draft;width_=255;}
     State state() const {return state_;}
+    Side side() const {return side_;}
+    unsigned width() const {return width_;} // 255 = unknown/refused
     bool pending() const {return pending_;}
     bool sourceMatches(uint32_t source) const {return bound_ && source==source_;}
     template<class Send>
     bool request(const SampleRouteView& view,const MixerStatus& mixer,bool ready,
-                 uint32_t revision,uint32_t sourceRevision,Send send) {
+                 uint32_t revision,uint32_t sourceRevision,Send send,Side side=Side::Draft) {
         if (pending_) return false;
+        side_=side;width_=255;
         const auto row=view.row();
         if (!sourceMatches(sourceRevision) || !ready || !view.positioning() || view.reviewing() ||
             view.source()!=Terminal::SampleRoutes::Source::Take || !view.routeCurrent(mixer) ||
             (row.osc!=6 && row.osc!=7)) {state_=State::Refused;return false;}
+        unsigned position=view.position();
+        if (side_==Side::Original && !view.originalAnchorWidth(position)) {
+            state_=State::Refused;return false;
+        }
+        width_=uint8_t(position);
         NativeEvent e{};
-        if (!SampleAnchorAudition::event({row.osc==6,uint8_t(view.position())},revision,e) || !send(e)) {
+        if (!SampleAnchorAudition::event({row.osc==6,width_},revision,e) || !send(e)) {
             state_=State::Refused;return false;
         }
         ticket_=revision;pending_=true;state_=State::Pending;return true;
@@ -147,6 +156,8 @@ private:
     uint32_t source_=0,ticket_=0;
     State state_=State::Idle;
     bool bound_=false,pending_=false;
+    Side side_=Side::Draft;
+    uint8_t width_=255;
 };
 static_assert(sizeof(SampleRouteAuditionUi)<=16,"Audition UI metadata only");
 }

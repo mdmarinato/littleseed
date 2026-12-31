@@ -687,10 +687,18 @@ In the SD/RTOS-take probe (not BLE/USB probe combinations), stop the
 instrument, complete or load an existing live take, then explicitly enter
 `sample audition grain WIDTH` or `sample audition slice WIDTH` (0–100).
 Use the width shown in SAMPLE POS, or open the stopped completed-take
-SAMPLE POS page and press lowercase **a** to audition its exact selected
-Grain/Slice width directly. This is a deliberate one-shot key, never an
-automatic preview on scrolling, staging or review; the staged map stays
-unchanged. The route ACK's source revision must still match the current
+SAMPLE POS page and press lowercase **a** to audition its exact displayed
+draft Grain/Slice width (a staged row recalled from review restores its
+staged width). Press **b** for the original owner-published base width at
+the base or an unlocked step that inherits both oscillator and width.
+The screen identifies A Draft/B Original and the exact width for the
+matching result. B refuses a step with an existing Osc/Width lock
+because the route snapshot has a combined lock mask, not the effective
+locked values; it never guesses them. A is a dry preview of the displayed
+draft/base oscillator, not a reproduction of other step effects.
+Auditioning either side is a deliberate one-shot key, never an
+automatic preview or alternation on scrolling, staging or review;
+the staged map stays unchanged. The route ACK's source revision must still match the current
 owner source snapshot. Repeated explicit auditions are allowed after the
 matching owner completion. Pending/rendering/rendered/refused status is
 shown on SAMPLE POS; any other deliberate key enqueues targeted cancel

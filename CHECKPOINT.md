@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 78/100
+
+Native stopped sample audition A/B via existing exact owner route: lowercase a previews current displayed draft width, b previews actual known original owner ACK base width at base or unlocked inherited step. Blocked steps explicitly refuse B because effective stored oscillator/width unavailable; never guess. Matching UI side/actual width/status, same source/ticket/cancel, no automatic alternation, no source/map mutation or second DSP path.
+- Root actual composed queued owner/source tests EXIT0; isolated Grain/Slice exact A/B 2048-frame vectors differ as expected, original remains16 after editing/staging draft, locked width83 refuses without inferring, owner state/Studio/source unchanged. Full104 exact PCM/factory/dense and source checks pass.
+- Actual SD+RTOS target1,048,239/1,310,720 (+272), globals182,004 unchanged, bin1,048,384 SHA1bd3f4475c298b9613a592e34a6731d6f169147d7cce17d51a137af8f1eaf938; stock exact974375/164404 bin974528 SHA99a30595b4ed1c51756e0b3058aa46152b3916da0a2d7183dc3da9b2125eaa51 metadata variation. No acoustic, board/SD/hardware/flash claim. Next exhaustive boundary test with exact native audition reference.
+
+---
+
 # LittleSeed — checkpoint 77/100
 
 Host-only actual native-note Standard MIDI File export: midi-trace --smf BPM --stop binary stdout, fixed explicit tempo, SMF0/960 PPQN, nearest render-frame tick mapping documented, native MDMA channels/pitches/velocities/gates unchanged (not General MIDI remap), no realtime wire transport encoded, explicit Stop closes notes and EOT at requested frame. Reject open notes/clock-only/anchor/other packet formats, no implicit note generation, bounded duration. Separate from existing Studio export pre-mute/solo GM-like/browser path, useful DAW import of actual local native trace.

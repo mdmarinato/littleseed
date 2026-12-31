@@ -1310,6 +1310,89 @@ void routeAuditionShortcut() {
     std::puts("Direct anchor preview: exact selected width, route/source identity, pending/ACK, queue-full edit guard, targeted stale cancel and staged/source parity.");
 }
 
+void routeAuditionAB() {
+    using A=seed::SampleAnchorAudition;
+    using U=seed::SampleRouteAuditionUi;
+    using S=U::State;
+    const auto source=fixture();
+    for (const char* scene:{"study D1","study D3"}) {
+        seed::Terminal engine(rate);
+        seed::Player player;
+        assert(engine.importTake(source.data(),source.size())==R::Ok);
+        assert(player.submit(engine,scene)==seed::Reply::PresetStarted);
+        assert(player.submit(engine,"lock 5 4 width 83")==seed::Reply::Updated);
+        assert(player.submit(engine,"stop")==seed::Reply::Stopped);
+        seed::NativeQueue<4> fifo;
+        auto enqueue=[&](const Event& e){return fifo.push(e);};
+        seed::LiveTakeUi liveUi;seed::LiveTakeOwner liveOwner;
+        uint32_t sourceRevision=27,revision=40;
+        assert(liveUi.submit("sample live routes",enqueue)==seed::LiveTakeUi::Code::Queued);
+        Event inspect{};seed::LiveTakeAck ack{};
+        assert(fifo.pop(inspect));
+        assert(liveOwner.serviceTimed(engine,inspect,[]{return uint32_t(0);},
+            [&](seed::LiveTakeAck value){ack=value;return true;},sourceRevision)==seed::LiveTakeOwner::Result::Acked);
+        seed::Sampler::TakeEnvelope envelope{};seed::LiveCutInfo cut{};seed::Terminal::SampleRoutes routes{};
+        assert(liveUi.collect(ack,envelope,cut,routes)==seed::LiveTakeUi::Code::RoutesReady);
+        seed::SampleRouteView view;
+        assert(view.open(routes) && view.select(5) && view.beginPosition());
+        const auto mixer=engine.mixerStatus();
+        const unsigned original=routes.rows[4].width;
+        assert(original==16 && routes.rows[4].blocked(4));
+        unsigned known=255;
+        assert(view.originalAnchorWidth(known) && known==original);
+        for(unsigned i=0;i<13;++i)view.nudgePosition(true);
+        const unsigned draft=view.position();
+        assert(draft==29 && view.stagePosition() && view.stagedCount()==1);
+        U ui;A owner;
+        ui.open(ack.ownerSourceRevision);
+        unsigned char studio[sizeof(seed::StudioData)]{};
+        std::memcpy(studio,&engine.studio(),sizeof studio);
+        auto renderSide=[&](U::Side side,unsigned expectedWidth) {
+            assert(ui.request(view,mixer,true,revision,sourceRevision,enqueue,side));
+            assert(ui.side()==side && ui.width()==expectedWidth && ui.state()==S::Pending);
+            Event e{};assert(fifo.pop(e) && e.epoch==revision && uint8_t(e.line[1])==expectedWidth);
+            const bool grains=routes.rows[4].osc==6;
+            assert(e.line[0]==(grains?'G':'S'));
+            const uint32_t ticket=revision++;
+            assert(owner.ownerEvent(engine,e,ticket,rate)==A::Service::Armed);
+            ui.observe(sourceRevision,ticket,S::Rendering);assert(ui.state()==S::Rendering);
+            float cursor=0;unsigned elapsed=0,nonzero=0;uint32_t hash=2166136261u;
+            while(owner.active()) {
+                int16_t block[256]{};
+                assert(owner.render(engine,block,rate));
+                for(int16_t sample:block) {
+                    const unsigned edge=std::min(elapsed,A::frames-1-elapsed);
+                    const float fade=edge<A::fade?float(edge)/A::fade:1.0f;
+                    const auto expected=int16_t(engine.sampler().play(grains,expectedWidth,cursor,130.81278f/float(rate),rate)*A::gain*fade*32767.0f);
+                    assert(sample==expected);
+                    nonzero+=sample!=0;hash=(hash^uint16_t(sample))*16777619u;++elapsed;
+                }
+            }
+            ++revision;ui.observe(sourceRevision,ticket,S::Rendered);
+            assert(ui.state()==S::Rendered && !ui.pending() && ui.side()==side && ui.width()==expectedWidth);
+            assert(elapsed==A::frames && nonzero>0);
+            return hash;
+        };
+        const uint32_t baseDraft=renderSide(U::Side::Draft,draft),baseOriginal=renderSide(U::Side::Original,original);
+        assert(baseDraft!=baseOriginal && view.position()==draft && view.stagedCount()==1 && view.stagedHere());
+        // An unlocked step inherits actual base width; B never follows the
+        // current editing width or the staged step override.
+        view.nudgeStep(true);assert(view.step()==1 && view.originalAnchorWidth(known) && known==original);
+        view.nudgePosition(true);assert(view.stagePosition());
+        assert(renderSide(U::Side::Draft,view.position())!=renderSide(U::Side::Original,original));
+        while(view.step()<4)view.nudgeStep(true);
+        known=222;assert(!view.originalAnchorWidth(known) && known==222 && view.stepBlocked());
+        assert(!ui.request(view,mixer,true,revision,sourceRevision,enqueue,U::Side::Original));
+        assert(fifo.empty() && ui.state()==S::Refused && ui.side()==U::Side::Original && ui.width()==255);
+        // A is a dry draft at the display's base oscillator, not a claimed
+        // locked-step patch; B is refused without the effective lock values.
+        assert(view.stagedCount()==2 && !std::memcmp(studio,&engine.studio(),sizeof studio));
+        seed::TakeBuffer after{};
+        assert(engine.exportTake(after.data(),after.size())==R::Ok && after==source);
+    }
+    std::puts("Anchor A/B: exact draft and owner base/inherited width on both native oscillators, locked original refused, staged/source parity.");
+}
+
 void feedbackArbitration() {
     using F=seed::NativeTakeFeedback;
     using C=F::Channel;
@@ -1626,4 +1709,4 @@ void concurrent() {
                 unsigned(diagnostics.maxOwnerUs),unsigned(diagnostics.maxRoundtripUs),unsigned(diagnostics.full));
 }
 }
-int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); sampleRouteWorkflow(); atomicRouteMap(); programmedHitNavigation(); sampleDraftUndo(); anchorAuditionProof(); routeAuditionShortcut(); feedbackArbitration(); concurrent(); }
+int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); sampleRouteWorkflow(); atomicRouteMap(); programmedHitNavigation(); sampleDraftUndo(); anchorAuditionProof(); routeAuditionShortcut(); routeAuditionAB(); feedbackArbitration(); concurrent(); }
