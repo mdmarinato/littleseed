@@ -6,6 +6,9 @@
 #endif
 #include "drone.h"
 #include "key_analysis.h"
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+#include "ble_midi.h"
+#endif
 
 namespace seed {
 
@@ -23,6 +26,9 @@ enum class Reply {
     Paused, Resumed, TrackMuted, TrackUnmuted, TrackRequired, Tracks, Grooves,
     GrooveUnavailable, GroovePartUnavailable, ChordArguments, PresetArguments, PresetStarted, StudioArguments, LocksFull, SessionReset, LiveEditUndone, NoLiveEdit,
     GestureArguments, GestureEmpty, GestureReady, GestureArmed, GestureRecording, GestureQueued, GesturePlaying
+#if defined(SEED_RTOS_TAKE_PROBE) && !defined(SEED_BLE_MIDI_PROBE) && !defined(SEED_USB_MIDI_PROBE)
+    , AuditionArmed, AuditionRendered, AuditionRefused, AuditionCancelled
+#endif
 };
 
 const char* message(Reply reply);
@@ -121,7 +127,31 @@ public:
           attackStep_(attackSamples_ ? 1.0f / attackSamples_ : 0) {}
     Reply submit(const char* line);
     float sample();
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    // Exact sequencer position: six MIDI clocks per sixteenth. No drone
+    // clock, no transport mutation, and no BLE dependency in the engine.
+    ble_midi::ClockState midiClockState() const {
+        return {uint32_t(step_*6u+stepPhase_*6u/stepPeriod_),running_&&!paused_&&!stopped_,paused_&&running_};
+    }
+    void midiFollowerMode(bool enabled);
+    void midiFollowerReset();
+    void midiFollowerFirst();
+    void midiFollowerTick();
+    void midiFollowerPause();
+    void midiFollowerResume();
+    void midiFollowerTempo(unsigned bpm) {if(bpm>=40 && bpm<=240) bpm_=bpm;}
+    bool midiFollowing() const {return midiFollowing_;}
+    bool midiLocalNotesSet(bool enabled,unsigned lanes=ble_midi::mdmaLaneMask) {
+        if(!ble_midi::validMdmaLanes(lanes)) return false;
+        return midiNotes_.set(enabled && !midiFollowing_,lanes);
+    }
+    void midiLocalNotesReconcile() {midiNotes_.reconcile([&](unsigned slot){return midiNoteEligible(slot);});}
+    template<class Emit> bool midiLocalNotesDrain(Emit emit) {return midiNotes_.drain(emit);}
+#endif
     unsigned untilBar() const {
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+        if(midiFollowing_) return 0; // chain bar prediction is internal-clock only
+#endif
         if (paused_ || stopped_ || !running_) return 0;
         return ((16 - step_ % 16) * stepPeriod_ - stepPhase_ + bpm_ * 4 - 1) / (bpm_ * 4);
     }
@@ -137,6 +167,50 @@ public:
     uint8_t pulse(unsigned index) const { return pulses_[index]; }
     float fraction() const { return float(stepPhase_) / stepPeriod_; }
     const Sampler& sampler() const { return sampler_; }
+    // A canonical take transfer belongs to the engine owner, between render
+    // calls. External storage and the bounded buffer belong to the caller.
+    // No queued mix changes, session data or renderer state are modified.
+    enum class TakeResult { Ok, WrongRate, Busy, Incomplete, Invalid };
+    TakeResult importTake(const uint8_t* bytes, unsigned length);
+    TakeResult importTakePlan(const uint8_t* bytes,unsigned length,Sampler::TakePlan crop);
+    TakeResult exportTake(uint8_t* bytes, unsigned length) const;
+    struct SampleRoutes {
+        static constexpr unsigned mapCapacity=9; // base + up to eight step positions
+        enum class Source : uint8_t { Builtin, Capture, Take };
+        struct Row {
+            uint8_t instrument=0,id=0,osc=0,width=0,oscLocks=0,positionLocks=0,cycle=0;
+            uint32_t blockedLow=0,blockedHigh=0;
+            bool blocked(unsigned step) const {
+                if (!step || step>64) return false;
+                return step<=32 ? bool(blockedLow&(uint32_t(1)<<(step-1))) :
+                                  bool(blockedHigh&(uint32_t(1)<<(step-33)));
+            }
+            bool melodic() const { return instrument>=Bass+1 && instrument<=Pad+1; }
+            bool matches(const ChannelStatus& ch) const { return instrument==ch.instrument && id==ch.trackId; }
+        };
+        Row rows[mixerChannels]{};
+        Source source=Source::Builtin;
+        bool valid() const {
+            if (source!=Source::Builtin && source!=Source::Capture && source!=Source::Take) return false;
+            unsigned locks=0;
+            for (const auto& r:rows) {
+                if (r.instrument>LayerCount || r.id>mixerChannels || r.osc>7 || r.width>100 || r.cycle>64) return false;
+                if (!r.instrument && (r.id || r.osc || r.width || r.oscLocks || r.positionLocks || r.cycle || r.blockedLow || r.blockedHigh)) return false;
+                if (r.instrument && !r.cycle) return false;
+                unsigned blocked=0;
+                for (unsigned step=1;step<=64;++step) blocked+=r.blocked(step);
+                if (blocked<r.oscLocks || blocked<r.positionLocks || blocked>unsigned(r.oscLocks)+r.positionLocks) return false;
+                locks+=r.oscLocks+r.positionLocks;
+            }
+            return locks<=StudioData::capacity;
+        }
+    };
+    static_assert(sizeof(SampleRoutes)<=136,"Sample routing metadata only");
+    TakeResult inspectSampleRoutes(SampleRoutes& routes) const;
+    TakeResult inspectTake(Sampler::TakeStats& stats) const;
+    TakeResult inspectTakeEnvelope(Sampler::TakeEnvelope& envelope) const;
+    TakeResult inspectWaveform(Sampler::Waveform& waveform, unsigned start = 0, unsigned end = Sampler::size) const;
+    TakeResult inspectCutPoints(Sampler::CutPoints& points, unsigned start, unsigned end, unsigned radius = 64) const;
 #endif
     Reply borrowRhythm(const char* track, const SceneRhythm& rhythm);
     Status status() const;
@@ -379,6 +453,18 @@ private:
     TrackTransport extraDroneTransport_ = Active;
     unsigned bpm_ = 130, stepPhase_ = 0, step_ = 0, hits_ = 0;
     bool running_ = false, queueAtBar_ = false, paused_ = false, stopped_ = false, softClip_ = false;
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    bool midiFollowing_=false,midiFollowerActive_=false;
+    uint8_t midiSubphase_=0;
+    ble_midi::LocalNotes<slotCount> midiNotes_;
+    bool midiNoteEligible(unsigned slot) const {
+        if(slot>=slotCount) return false;
+        const auto& t=tracks_[slot];
+        return !midiFollowing_ && running_ && !paused_ && !stopped_ &&
+               t.enabled && t.transport==Active && t.channel && channels_[t.channel-1].level>0 &&
+               performance_[slot].target>0 && (!soloMask_ || t.synth.solo);
+    }
+#endif
     StudioData studio_;
     ChannelDSP dsp_[mixerChannels]{};
     BusDSP bus_;

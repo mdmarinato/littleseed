@@ -569,7 +569,8 @@ bool completeCommand(char (&line)[lineCapacity]) {
             }
         }
     } else if (fields == 1 && target.word("sample")) {
-        offer("capture"); offer("builtin");
+        offer("capture"); offer("builtin"); offer("reverse");
+        offer("rotate"); offer("trim"); offer("normalize"); offer("fade"); offer("crop"); offer("loop");
 #endif
     } else {
         for (unsigned role = 0; role < Terminal::LayerCount; ++role) {
@@ -634,6 +635,12 @@ const char* message(Reply reply) {
         case Reply::GestureRecording: return "Gesture recording";
         case Reply::GestureQueued: return "Gesture plays from next bar";
         case Reply::GesturePlaying: return "Gesture looping";
+#if defined(SEED_RTOS_TAKE_PROBE) && !defined(SEED_BLE_MIDI_PROBE) && !defined(SEED_USB_MIDI_PROBE)
+        case Reply::AuditionArmed: return "Audition rendering";
+        case Reply::AuditionRendered: return "Audition rendered";
+        case Reply::AuditionRefused: return "Audition refused; refresh";
+        case Reply::AuditionCancelled: return "Audition cancelled";
+#endif
         case Reply::ChordArguments: return "Use chords am f c g or chords off";
         case Reply::PresetArguments: return "Use preset acid, house, dusk or empty";
         case Reply::PresetStarted: return "Preset playing";
@@ -2101,6 +2108,90 @@ void Terminal::gestureStep() {
     if (changed) syncControls(slot);
 }
 
+#ifndef __wasm__
+Terminal::TakeResult Terminal::importTake(const uint8_t* bytes, unsigned length) {
+    if (rate_ != Sampler::wavRate) return TakeResult::WrongRate;
+    // Paused voices keep their cursor and envelope; replacing the sample there
+    // would jump to the new waveform on resume. An explicit stop clears them.
+    if (paused_ || status().running || sampler_.recording()) return TakeResult::Busy;
+    return sampler_.readTakeWav(bytes, length) ? TakeResult::Ok : TakeResult::Invalid;
+}
+
+Terminal::TakeResult Terminal::importTakePlan(const uint8_t* bytes,unsigned length,Sampler::TakePlan crop) {
+    if (rate_ != Sampler::wavRate) return TakeResult::WrongRate;
+    if (paused_ || status().running || sampler_.recording()) return TakeResult::Busy;
+    return sampler_.readTakePlanWav(bytes,length,crop) ? TakeResult::Ok : TakeResult::Invalid;
+}
+
+Terminal::TakeResult Terminal::exportTake(uint8_t* bytes, unsigned length) const {
+    if (rate_ != Sampler::wavRate) return TakeResult::WrongRate;
+    if (paused_ || status().running) return TakeResult::Busy;
+    if (!sampler_.usingTake()) return TakeResult::Incomplete;
+    return sampler_.writeTakeWav(bytes, length) ? TakeResult::Ok : TakeResult::Invalid;
+}
+
+#if defined(SEED_RTOS_TAKE_PROBE) || !defined(ARDUINO)
+Terminal::TakeResult Terminal::inspectSampleRoutes(SampleRoutes& output) const {
+    if (rate_ != Sampler::wavRate) return TakeResult::WrongRate;
+    SampleRoutes routes{};
+    routes.source=sampler_.recording() ? SampleRoutes::Source::Capture :
+                  sampler_.usingTake() ? SampleRoutes::Source::Take : SampleRoutes::Source::Builtin;
+    for (unsigned slot=0;slot<slotCount;++slot) {
+        const auto& track=tracks_[slot];
+        if (!track.channel) continue;
+        const auto& patch=studio_.lanes[track.channel-1].patch;
+        auto& row=routes.rows[track.channel-1];
+        row.instrument=uint8_t(roleFor(slot,track)+1);
+        row.id=uint8_t(track.id);
+        row.osc=patch[Osc];
+        row.width=patch[Width];
+        row.cycle=uint8_t(track.cycle);
+    }
+    for (unsigned i=0;i<studio_.count;++i) {
+        const auto& lock=studio_.locks[i];
+        if (!lock.channel || lock.channel>mixerChannels) continue;
+        auto& row=routes.rows[lock.channel-1];
+        if (!row.instrument) continue;
+        if (lock.param==Osc || lock.param==Width) {
+            if (lock.param==Osc) ++row.oscLocks;
+            else ++row.positionLocks;
+            if (lock.step<32) row.blockedLow|=uint32_t(1)<<lock.step;
+            else if (lock.step<64) row.blockedHigh|=uint32_t(1)<<(lock.step-32);
+        }
+    }
+    if (!routes.valid()) return TakeResult::Invalid;
+    output=routes;
+    return TakeResult::Ok;
+}
+#endif
+
+Terminal::TakeResult Terminal::inspectTake(Sampler::TakeStats& stats) const {
+    if (rate_ != Sampler::wavRate) return TakeResult::WrongRate;
+    if (paused_ || status().running) return TakeResult::Busy;
+    return sampler_.inspectTake(stats) ? TakeResult::Ok : TakeResult::Incomplete;
+}
+
+Terminal::TakeResult Terminal::inspectTakeEnvelope(Sampler::TakeEnvelope& envelope) const {
+    if (rate_ != Sampler::wavRate) return TakeResult::WrongRate;
+    if (paused_ || status().running) return TakeResult::Busy;
+    return sampler_.inspectEnvelope(envelope) ? TakeResult::Ok : TakeResult::Incomplete;
+}
+
+Terminal::TakeResult Terminal::inspectWaveform(Sampler::Waveform& waveform, unsigned start, unsigned end) const {
+    if (rate_ != Sampler::wavRate) return TakeResult::WrongRate;
+    if (paused_ || status().running) return TakeResult::Busy;
+    if (start >= end || end > Sampler::size) return TakeResult::Invalid;
+    return sampler_.inspectWaveform(waveform, start, end) ? TakeResult::Ok : TakeResult::Incomplete;
+}
+
+Terminal::TakeResult Terminal::inspectCutPoints(Sampler::CutPoints& points, unsigned start, unsigned end, unsigned radius) const {
+    if (rate_ != Sampler::wavRate) return TakeResult::WrongRate;
+    if (paused_ || status().running) return TakeResult::Busy;
+    if (start >= end || end > Sampler::size || radius > Sampler::CutPoints::maxRadius) return TakeResult::Invalid;
+    return sampler_.inspectCutPoints(points, start, end, radius) ? TakeResult::Ok : TakeResult::Incomplete;
+}
+#endif
+
 Reply Terminal::submit(const char* line) {
     unsigned length = 0;
     while (line[length]) {
@@ -2113,9 +2204,117 @@ Reply Terminal::submit(const char* line) {
     if (input.word("rhythm")) return rhythmCommand(input, 1);
     if (input.word("answer")) return rhythmCommand(input, 2);
     if (input.word("sample")) {
-        if (input.word("builtin") && input.end()) sampler_.builtin();
-        else if (input.word("capture") && input.end() && status().running) sampler_.record();
-        else return Reply::StudioArguments;
+        // Paused voices retain their cursors; edit only after transport is
+        // quiescent or explicitly stopped. Capture/builtin retain their
+        // existing behavior.
+        const auto editable = [&] { return !paused_ && !status().running; };
+#if defined(SEED_RTOS_TAKE_PROBE) || !defined(ARDUINO)
+        // Route-position draft carries expected channel identity and mode.
+        // Validate at actual owner execution, not merely UI snapshot; never
+        // overwrite an existing Osc or Width lock on the requested step.
+        if (input.word("routepos")) {
+            unsigned ch,step,width,osc,id,instrument;
+            if (!input.number(ch,mixerChannels) || !ch || !input.number(step,64) ||
+                !input.number(width,100) || !input.number(osc,7) || (osc!=6 && osc!=7) ||
+                !input.number(id,mixerChannels) || !input.number(instrument,LayerCount) ||
+                instrument<Bass+1 || !input.end()) return Reply::StudioArguments;
+            unsigned slot=0;
+            while (slot<slotCount && tracks_[slot].channel!=ch) ++slot;
+            if (slot==slotCount) return Reply::TrackRequired;
+            const auto& track=tracks_[slot];
+            auto& lane=studio_.lanes[ch-1];
+            if (track.id!=id || roleFor(slot,track)+1u!=instrument || lane.patch[Osc]!=osc || step>track.cycle)
+                return Reply::StudioArguments;
+            if (step) {
+                for (unsigned i=0;i<studio_.count;++i) {
+                    const auto& lock=studio_.locks[i];
+                    if (lock.channel==ch && lock.step==step-1 && (lock.param==Osc || lock.param==Width))
+                        return Reply::StudioArguments;
+                }
+                return studio_.lock(ch,step-1,Width,width) ? Reply::Updated : Reply::LocksFull;
+            }
+            lane.patch[Width]=width;
+            syncControls(slot);
+            return Reply::Updated;
+        } else if (input.word("routemap")) {
+            // Atomic within one audio-owner command: parse and preflight the
+            // entire map, then append only verified new Width locks. Base
+            // width and cycle are additional stale-snapshot guards.
+            unsigned ch,osc,id,instrument,cycle,base;
+            if (!input.number(ch,mixerChannels) || !ch || !input.number(osc,7) || (osc!=6 && osc!=7) ||
+                !input.number(id,mixerChannels) || !input.number(instrument,LayerCount) || instrument<Bass+1 ||
+                !input.number(cycle,64) || !cycle || !input.number(base,100)) return Reply::StudioArguments;
+            struct Position { uint8_t step,width; };
+            Position positions[SampleRoutes::mapCapacity]{};
+            unsigned count=0, additions=0;
+            while (!input.end()) {
+                unsigned step,width;
+                if (count==SampleRoutes::mapCapacity || !input.number(step,cycle) || !input.number(width,100))
+                    return Reply::StudioArguments;
+                for (unsigned i=0;i<count;++i) if (positions[i].step==step) return Reply::StudioArguments;
+                positions[count++]={uint8_t(step),uint8_t(width)};
+                additions+=step!=0;
+            }
+            if (!count) return Reply::StudioArguments;
+            unsigned slot=0;
+            while (slot<slotCount && tracks_[slot].channel!=ch) ++slot;
+            if (slot==slotCount) return Reply::TrackRequired;
+            const auto& track=tracks_[slot];
+            auto& lane=studio_.lanes[ch-1];
+            if (track.id!=id || roleFor(slot,track)+1u!=instrument || track.cycle!=cycle ||
+                lane.patch[Osc]!=osc || lane.patch[Width]!=base) return Reply::StudioArguments;
+            for (unsigned i=0;i<studio_.count;++i) {
+                const auto& lock=studio_.locks[i];
+                if (lock.channel!=ch || (lock.param!=Osc && lock.param!=Width)) continue;
+                for (unsigned j=0;j<count;++j)
+                    if (positions[j].step && positions[j].step-1u==lock.step) return Reply::StudioArguments;
+            }
+            if (additions>StudioData::capacity-studio_.count) return Reply::LocksFull;
+            bool changedBase=false;
+            for (unsigned i=0;i<count;++i) {
+                const auto p=positions[i];
+                if (!p.step) { lane.patch[Width]=p.width;changedBase=true; }
+                else studio_.locks[studio_.count++]={uint8_t(ch),uint8_t(p.step-1),uint8_t(Width),p.width};
+            }
+            if (changedBase) syncControls(slot);
+            return Reply::Updated;
+        } else
+#endif
+        if (input.word("builtin")) {
+            if (!input.end()) return Reply::StudioArguments;
+            sampler_.builtin();
+        } else if (input.word("capture")) {
+            if (!input.end() || !status().running) return Reply::StudioArguments;
+            sampler_.record();
+        } else if (input.word("reverse")) {
+            if (!input.end() || !editable() || !sampler_.reverseTake()) return Reply::StudioArguments;
+        } else if (input.word("rotate")) {
+            const bool negative = input.take("-");
+            if (!negative) input.take("+");
+            unsigned frames;
+            if (!input.number(frames, Sampler::size - 1) || !input.end() || !editable() ||
+                !sampler_.rotateTake(negative ? -int(frames) : int(frames))) return Reply::StudioArguments;
+        } else if (input.word("trim")) {
+            if (!input.end() || !editable() || !sampler_.trimTake()) return Reply::StudioArguments;
+        } else if (input.word("normalize")) {
+            unsigned percent = 80;
+            if (!input.end() && (!input.number(percent, 100) || !percent || !input.end())) return Reply::StudioArguments;
+            if (!editable() || !sampler_.normalizeTake(percent)) return Reply::StudioArguments;
+        } else if (input.word("fade")) {
+            unsigned inFrames, outFrames;
+            if (!input.number(inFrames, Sampler::size) || !input.number(outFrames, Sampler::size) ||
+                !input.end() || !editable() || !sampler_.fadeTake(inFrames, outFrames)) return Reply::StudioArguments;
+        } else if (input.word("crop")) {
+            unsigned start, end, fadeFrames = 0;
+            if (!input.number(start, Sampler::size) || !input.number(end, Sampler::size) ||
+                (!input.end() && (!input.number(fadeFrames, Sampler::size) || !input.end())) ||
+                !editable() || !sampler_.cropTake(start, end, fadeFrames)) return Reply::StudioArguments;
+        } else if (input.word("loop")) {
+            unsigned start, end, crossfade = 0;
+            if (!input.number(start, Sampler::size) || !input.number(end, Sampler::size) ||
+                (!input.end() && (!input.number(crossfade, Sampler::size) || !input.end())) ||
+                !editable() || !sampler_.loopTake(start, end, crossfade)) return Reply::StudioArguments;
+        } else return Reply::StudioArguments;
         return Reply::Updated;
     }
 #endif
@@ -2226,6 +2425,9 @@ Reply Terminal::submitLine(const char* line, const SceneRhythm* rhythm) {
             if (!input.noArguments()) return Reply::Syntax;
             if (!running_ && !drone_.active() && !extraDrone_.active()) return Reply::Stopped;
             paused_ = true;
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+            midiNotes_.releaseAll();
+#endif
             return Reply::Paused;
         }
         if (input.word("play")) {
@@ -2867,6 +3069,9 @@ unsigned Terminal::sessionRoot(unsigned reference) const {
 }
 
 void Terminal::trigger(unsigned layer, unsigned step) {
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    if(layer>=slotCount) return;
+#endif
     const auto& track = tracks_[layer];
     auto& voice = voices_[layer];
     const Layer role = roleFor(layer, tracks_[layer]);
@@ -2892,6 +3097,9 @@ void Terminal::trigger(unsigned layer, unsigned step) {
             if (match) {
                 const unsigned duration = stepPeriod_ / (bpm_ * 4);
                 voice.gate = voice.age + (hit.gate ? hit.gate * duration / 100 : duration);
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+                if(midiNotes_.enabled() && midiNoteEligible(layer)) midiNotes_.extend(layer,voice.gate-voice.age);
+#endif
                 return;
             }
         }
@@ -2920,6 +3128,12 @@ void Terminal::trigger(unsigned layer, unsigned step) {
     voice.gate = hit.gate ? hit.gate * duration / 100 :
                  (voice.values[Sustain] || voice.values[Release]) ? duration : 0;
     voice.level = 1;
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    const bool midiSend=midiNotes_.enabled() && midiNoteEligible(layer);
+    const unsigned midiGate=voice.gate?voice.gate:duration;
+    const unsigned midiVelocity=(hit.velocity*127u+50)/100;
+    if(midiSend && role<Bass) midiNotes_.trigger(layer,0,&ble_midi::mdmaDrumNotes[role],1,midiVelocity,midiGate);
+#endif
 #ifdef __wasm__
     auto emit = [&](unsigned note) {
         if (eventCount < 64) events[eventCount++] = {frame, track.channel, role, note, hit.velocity,
@@ -2952,6 +3166,9 @@ void Terminal::trigger(unsigned layer, unsigned step) {
     } else {
         uint8_t notes[3];
         const auto count = pitches(layer, step, notes);
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+        if(midiSend) midiNotes_.trigger(layer,ble_midi::mdmaMelodicChannels[role-Bass],notes,count,midiVelocity,midiGate);
+#endif
         for (unsigned i = 0; i < count; ++i) {
 #ifdef __wasm__
             emit(notes[i]);
@@ -3077,6 +3294,9 @@ Reply Terminal::play() {
 }
 
 void Terminal::stop() {
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    midiNotes_.suspend();
+#endif
     undo_.slot = slotCount;
     applyQueued();
     haltGesture();
@@ -3122,6 +3342,9 @@ void Terminal::stop() {
     for (auto& sidechain : sidechains_) sidechain.envelope = 0;
     delayFilled_ = delayWrite_ = 0;
     masterPeak_ = sendPeak_ = 0;
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    midiNotes_.resumeCapture();
+#endif
 }
 
 float Terminal::noiseSample() {
@@ -3373,8 +3596,42 @@ SEED_KERNEL float Terminal::layerSample(unsigned layer) {
     return finish(sample);
 }
 
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+void Terminal::midiFollowerMode(bool enabled) {
+    if(enabled==midiFollowing_) return;
+    midiFollowing_=enabled;midiFollowerReset();
+}
+void Terminal::midiFollowerReset() {
+    midiFollowerActive_=false;midiSubphase_=0;stop();
+}
+void Terminal::midiFollowerFirst() {
+    if(!midiFollowing_) return;
+    midiFollowerActive_=true;midiSubphase_=0;play();
+}
+void Terminal::midiFollowerPause() {
+    if(!midiFollowing_) return;
+    midiFollowerActive_=false;paused_=true;
+}
+void Terminal::midiFollowerResume() {
+    if(!midiFollowing_) return;
+    midiFollowerActive_=true;play();
+}
+void Terminal::midiFollowerTick() {
+    if(!midiFollowing_ || !midiFollowerActive_ || paused_ || stopped_) return;
+    if(++midiSubphase_==6) {
+        midiSubphase_=0;stepPhase_=0;++step_;
+        const unsigned boundary=queueAtBar_?stepsPerBar:4;
+        if(queued_ && step_%boundary==0) applyQueued();
+        gestureStep();triggerStep();
+    } else stepPhase_=(stepPeriod_*midiSubphase_+5)/6;
+}
+#endif
+
 SEED_HOT float Terminal::sample() {
     side_ = 0;
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    if(midiFollowing_ && !midiFollowerActive_) return 0;
+#endif
     if (paused_ || stopped_) return 0;
     const float increment = fadeStep_;
     const auto renderDrone = [&](Drone& engine, bool muted, TrackTransport transport, float level, float& gain) {
@@ -3393,7 +3650,11 @@ SEED_HOT float Terminal::sample() {
         const float silence[slotCount]{};
         return mix(silence, audibleDrone);
     }
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    if (!midiFollowing_ && stepPhase_ >= stepPeriod_) {
+#else
     if (stepPhase_ >= stepPeriod_) {
+#endif
         stepPhase_ -= stepPeriod_;
         ++step_;
         const unsigned boundary = queueAtBar_ ? stepsPerBar : 4;
@@ -3406,7 +3667,11 @@ SEED_HOT float Terminal::sample() {
         for (unsigned slot = 0; slot < slotCount; ++slot) schedule(slot, true);
     }
     const unsigned stepPhase = stepPhase_;
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    if(!midiFollowing_) stepPhase_ += bpm_ * 4;
+#else
     stepPhase_ += bpm_ * 4;
+#endif
     float inputs[slotCount];
     for (unsigned index = 0; index < renderCount_; ++index) {
         const unsigned layer = renderSlots_[index];
@@ -3441,6 +3706,9 @@ SEED_HOT float Terminal::sample() {
             }
         }
     }
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    if(midiNotes_.enabled()) midiNotes_.advance([&](unsigned slot){return midiNoteEligible(slot);});
+#endif
     return output;
 }
 

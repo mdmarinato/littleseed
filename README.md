@@ -8,6 +8,12 @@
 
 A live-coding groovebox for the M5Stack Cardputer ADV. Sequence eight tracks, layer two drones, shape sounds and turn patterns into songs.
 
+[Product overview](docs/overview.html) (HTML: open from a local checkout).
+
+## Development builds
+
+The [MDMA connection guide](https://github.com/mdmarinato/MDMA/blob/main/docs/interoperability.md) covers both clock directions. See [USB MIDI](docs/usb-midi.md), [BLE MIDI](docs/development.md#experimental-reciprocal-ble-follower-and-optional-note-monitor) and the [distribution review](docs/firmware-inputs.md) before using a development build. Experimental profiles remain separate from the download above.
+
 ## Explore
 
 | Library | Orbit | Mixer |

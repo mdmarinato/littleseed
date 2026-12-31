@@ -2,6 +2,13 @@
 
 [Install and verify](docs/install.md) · [Roadmap](docs/roadmap.md)
 
+## 0.9.0 · In preparation
+
+- Expand live editing, sample preparation, session inspection tools and offline production checks. Preserve the existing scene and session formats.
+- Keep BLE and USB MIDI in separate opt-in builds. Each has explicit leader and follower roles, channel-scoped monitor volume and recovery diagnostics.
+- Add local sample-map undo and redo to the SD/RTOS profile. The default firmware does not include experimental MIDI or storage profiles.
+- Identify the stock application in diagnostics and document the [remaining binary distribution review](docs/firmware-inputs.md). Published downloads stay on 0.8.8 pending release.
+
 ## 0.8.8
 
 - Update the ADV diagnostics label to 0.8.8. The audio engine, save format and flash layout are unchanged.

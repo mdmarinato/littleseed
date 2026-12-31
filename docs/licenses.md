@@ -4,6 +4,8 @@
 
 ## Cardputer ADV firmware
 
+See the [exact binary inputs and open distribution checks](firmware-inputs.md) for the stock application and bootloader.
+
 The [firmware build](../.github/workflows/ci.yml) pins these upstream components. Retain their notices when redistributing a build and check the license of each file you modify.
 
 | Component | Version and source | License information |
