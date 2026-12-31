@@ -3,6 +3,7 @@
 import hashlib
 import re
 import shutil
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -20,10 +21,20 @@ def verify_ci(run, sha):
     if not re.fullmatch('[0-9a-f]{40}', sha):
         raise ValueError('Invalid expected SHA')
     # PR head_sha can refer to source while checkout used the merge ref.
-    allowed = {f'Build and tests:.github/workflows/ci.yml:{event}:success:{sha}'
-               for event in ('push', 'workflow_dispatch')}
-    if run not in allowed:
+    # The Actions REST path may include @main or @refs/tags/<tag>.
+    # Check the exact workflow filename before validating that optional ref.
+    fields = run.split(':')
+    if len(fields) != 5:
+        raise ValueError('Invalid CI run identity')
+    name, path, event, conclusion, actual = fields
+    workflow, separator, ref = path.partition('@')
+    if (name != 'Build and tests' or workflow != '.github/workflows/ci.yml'
+            or event not in ('push', 'workflow_dispatch') or conclusion != 'success' or actual != sha):
         raise ValueError('CI must be the named successful push/dispatch at the exact tagged commit')
+    if separator and (not ref or ref.startswith('-') or subprocess.run(
+            ['git', 'check-ref-format', '--allow-onelevel', ref],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0):
+        raise ValueError('Invalid workflow reference')
 
 
 def digest(stream):

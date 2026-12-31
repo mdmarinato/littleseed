@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 94/100
+
+Actual GitHub Actions REST example documents workflow path `.github/workflows/build.yml@main` (https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run); initial bare-path-only checker would refuse real successful runs. Release packager validates exactly five fields, exact ci.yml filename and optional nonempty valid ref via git check-ref-format, still exact workflow name, push/dispatch, success and tagged SHA; PR merge-ref, wrong prefix/path, empty/traversal/option/whitespace/extra fields/wrong SHA rejected.
+- Root actual make check-sources EXIT0; 13-input integrity/ZIP regression still passes with documented bare/@main/@refs/heads/feature/next/@refs/tags positive and malformed negative fixtures. Actual disposable packaging rehearsal using existing local stock image/flash-profile and exact LS91 project demo/WASM artifacts generated all four product hashes and 19MiB staged package and verified then removed. This is local packaging proof, not CI provenance or a new release; no remote workflow dispatch/tag/deploy/physical actions. Stable pins unchanged.
+
+---
+
 # LittleSeed — checkpoint 93/100
 
 Standalone saved-slot probe now reserves genuinely stopped owner before UI slot NVS read. Two-phase existing FIFO/boolean ACK+one-flight Session loan (no new session buffer/render/queue): owner checks actual stopped before grant, continues silence while gated, rejects unexpected owner events; UI read only after grant, closes Inspect or Cancel after NVS end, retries close on full FIFO, no timeout/optimistic release. Cancel before grant skips read, failure closes; owner may refuse if queued Play already started. Explicit plain Stop (case-sensitive, trimmed spaces/tabs) defers through close/refusal and queues before later Play; shows Stop queued only after actual FIFO acceptance and if foreground still owns status, no newer busy overwrite. No destructive legacy stop() conversion. UI NVS synchronous; no physical responsiveness/DMA/flash timing claim; unrelated recipe NVS not same slot.

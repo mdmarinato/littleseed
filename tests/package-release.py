@@ -74,11 +74,21 @@ with tempfile.TemporaryDirectory() as tmp:
     assert {p.name for p in out.iterdir()} == expected
     sha = '1' * 40
     for event in ('push', 'workflow_dispatch'):
-        run('--check-ci', sha, text=f'Build and tests:.github/workflows/ci.yml:{event}:success:{sha}\n')
+        for suffix in ('', '@main', '@refs/heads/feature/next', '@refs/tags/v1.2.3'):
+            run('--check-ci', sha, text=f'Build and tests:.github/workflows/ci.yml{suffix}:{event}:success:{sha}\n')
+    for path in ('.github/workflows/ci.yml@', '.github/workflows/ci.yml@../main',
+                 '.github/workflows/ci.yml@refs//heads/main', '.github/workflows/ci.yml@-main',
+                 '.github/workflows/ci.yml@bad ref', '.github/workflows/ci.yml@bad:ref',
+                 '.github/workflows/ci.yml.bak@main', '.github/workflows/ci.yml/evil@main',
+                 '.github/workflows/other.yml@main', 'prefix/.github/workflows/ci.yml@main'):
+        run('--check-ci', sha, text=f'Build and tests:{path}:push:success:{sha}\n', good=False)
     for name, path, event, result, actual in (
         ('Other', '.github/workflows/ci.yml', 'push', 'success', sha),
         ('Build and tests', '.github/workflows/other.yml', 'push', 'success', sha),
         ('Build and tests', '.github/workflows/ci.yml', 'pull_request', 'success', sha),
+        ('Build and tests', '.github/workflows/ci.yml@main', 'pull_request', 'success', sha),
+        ('Build and tests', '.github/workflows/ci.yml@main', 'push', 'failure', sha),
+        ('Build and tests', '.github/workflows/ci.yml@refs/tags/v1.2.3', 'push', 'success', '2' * 40),
         ('Build and tests', '.github/workflows/ci.yml', 'push', 'failure', sha),
         ('Build and tests', '.github/workflows/ci.yml', 'push', 'success', '2' * 40),
     ):
