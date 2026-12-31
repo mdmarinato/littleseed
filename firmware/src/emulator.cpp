@@ -4,7 +4,12 @@
 #include "library.h"
 
 #include <Arduino.h>
+#ifdef SEED_USB_MIDI_PROBE
+#include <USBCDC.h>
+#include "usb_midi_device.h"
+#else
 #include <HWCDC.h>
+#endif
 #include <cstring>
 
 namespace seed {
@@ -70,7 +75,13 @@ void screen(const Terminal& terminal, Reply reply) {
 }
 
 SerialLine usbLine;
+#ifdef SEED_USB_MIDI_PROBE
+// Same physical PHY: replace hardware CDC with one native TinyUSB CDC
+// interface in this opt-in build. Do not initialize HWCDC simultaneously.
+USBCDC usbConsole;
+#else
 HWCDC usbConsole;
+#endif
 
 void audio(Print& port, const int16_t (&samples)[blockSize]) {
     constexpr char digits[] = "0123456789abcdef";
@@ -93,8 +104,14 @@ Emulator connectEmulator() {
     constexpr char start[] = "ADVEMU START 1";
     Serial0.begin(921600);
     Serial0.setRxFIFOFull(1);
+#ifdef SEED_USB_MIDI_PROBE
+    usbConsole.begin();
+    usbConsole.enableReboot(false);
+    usb_midi::beginDevice();
+#else
     usbConsole.setTxBufferSize(2048);
     usbConsole.begin();
+#endif
     usbConsole.setTxTimeoutMs(2);
     Serial0.println(ready);
     usbConsole.println(ready);

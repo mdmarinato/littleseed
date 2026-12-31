@@ -20,6 +20,9 @@
 #endif
 #include <M5Cardputer.h>
 #include "emulated_keyboard.h"
+#ifdef SEED_USB_MIDI_PROBE
+#include "usb_midi_device.h"
+#endif
 #include <freertos/queue.h>
 #include <esp_heap_caps.h>
 #include <cstdio>
@@ -1238,6 +1241,10 @@ void setup() {
 void loop() {
 #ifdef SEED_BLE_MIDI_PROBE
     if(!emulated) bleMidi.service();
+#endif
+#ifdef SEED_USB_MIDI_PROBE
+    // Descriptor/transport probe only: no owner is armed, drain bounded input.
+    if (!emulated) seed::usb_midi::device().poll([](seed::usb_midi::Input) {});
 #endif
     static uint64_t previousKeys = 0;
     static bool previousEnter = false, previousBackspace = false, previousTab = false;

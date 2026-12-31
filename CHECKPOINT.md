@@ -1,3 +1,9 @@
+# LittleSeed — checkpoint 44/100
+
+Opt-in USB MIDI TinyUSB + CDC profile, distinct artifact from stock HWCDC; descriptor and bounded transport probe only, no owner armed or engine mutation. Explicit connection semantics, input eight packets per loop, ledger/clock source and echo tests, source-local release on disconnect, no MIDI output forwarded by default. Build refuses simultaneous BLE+USB probe profiles. Isolated actual Arduino 3.3.10 ESP32-S3 compile/link 1,039,075/1,310,720 flash (79%), globals196,740/327,680 (60%), app bin1,039,216 SHA f1205d99a9527820704ec2e768344bf5c439c971192d5be9e97a6727695e85a2; stock exact footprint. Root composed BLE+USB source with independent test targets and loop gates, actual make test check-sources pass (both host transport tests). No actual USB enumeration, MIDI-send verification, heap/latency/RF proof or flash; next isolated owner integration, physical connection requires proper host and FM-1 support.
+
+---
+
 # LittleSeed — checkpoint 43/100
 
 Previous remote checkpoint 05a8ca6; main unchanged. Explicit opt-in SEED_BLE_MIDI_PROBE central scans validated MDMA-xxxx prefix (confirmed actual FM-1 source), standard service/characteristic and CCC. Native owner emits 24PPQN FA + first F8, FC/FB, uses source-local key ledger/CC123, bounded queue and loss handling; no received note injection, RX transport or automatic reconnection/echo. Scan/connect explicit, no hardware access initiated.
