@@ -29,11 +29,12 @@ Run `make setup` once per checkout and again when the simulator dependencies cha
 | Rhythm data or docs | `make check-sources` | Generated tables and local links |
 | Audio or commands | `make test demo` | Native tests and two WAV files under `build/` |
 | Browser UI | `make simulator` | Open `build/simulator.html` locally |
-| Browser audio or controls | `make check-simulator` | A fresh bundle, WebAssembly tests and playback in a headless browser |
+| Offline WebAssembly engine | `make check-wasm` | Fresh bundle, demo export and Node-based engine tests; no browser claim |
+| Browser audio or controls | `make check-simulator` | All WebAssembly tests plus playback in a working headless browser |
 | USB MIDI transport | `make usb-midi-test` | [Experimental device profile](usb-midi.md) |
 | Board support | `make firmware` | [Build the ESP32-S3 application](#cardputer-adv-firmware), then [boot it in ADV-emu](#test-with-adv-emu) |
 
-`make check` runs the first two checks and `make check-simulator`. The firmware toolchain, emulation and physical checks are separate.
+`make check` runs the first two checks and `make check-simulator`. The firmware toolchain, emulation and physical checks are separate. A local `make check-wasm` is useful when Chromium is unavailable, but is not a substitute for the full browser gate. `make setup` keeps npm cache in ignored `build/npm-cache` by default; override `npm_config_cache` if needed.
 
 ## Native engine
 

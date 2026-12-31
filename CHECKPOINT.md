@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 90/100
+
+Reproducible local WebAssembly qualification without weakening required browser gate. Fresh isolated LS88 setup initially failed because npm default home cache unavailable; actual fixed repo-ignored cache default (overridable) made pinned Zig0.15.2 + exact npm lock install pass. New check-wasm builds actual offline simulator, exports Night Garden and runs ten real WebAssembly engine tests independently. check-simulator still runs those plus actual browser test, explicitly fails on unusable configured Chromium binary; full make check unchanged gate.
+- Actual isolated make setup PASS, make check-wasm PASS10/10, 1.5MiB bundle SHA f85adb0ff3287403dda62c858544d386bba6159112eee1cc199dff815189a114 at prior exact base; independent real native compiler and WASM match60 genres/24 studies/12 crossovers byte for byte, 104 native scenes. Actual check-simulator fail-closed after 10/10 because /usr/bin/chromium wrapper lacks binary; normal pinned Playwright browser download explicitly inaccessible, no real browser result. Root composed source checks verified. Native runtime/firmware unchanged, no flash/deploy.
+
+---
+
 # LittleSeed — checkpoint 89/100
 
 Reproduced native SAMPLE POS lifecycle defect: deliberate physical/emulated button or UART Stop could leave asynchronous snap intent active, and a stale/hidden ACK could modify a retained local draft or clear unrelated queue-busy. Shared stop logic dismisses snap immediately; accepted real owner Stop alone cancels preview (no extra FIFO event). Full FIFO retains editor/draft/busy and does not claim Stop/cancel; non-Stop UART input follows targeted cancellation guard. ACK applies only visible active matching editor/source/revision/intent; stale/dismissed/hidden ACKs drain without clearing unrelated busy.
