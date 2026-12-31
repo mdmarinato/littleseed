@@ -45,6 +45,7 @@ setup:
 check-sources:
 	$(PYTHON) -B tests/package-release.py
 	$(PYTHON) -B tests/firmware-provenance.py
+	$(PYTHON) -B tests/qualify-profiles.py
 	$(PYTHON) tests/adv-emu-cli.py
 	$(PYTHON) .github/check-references.py
 	$(PYTHON) tools/generate-references.py --check

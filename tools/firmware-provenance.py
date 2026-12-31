@@ -69,9 +69,9 @@ def source_state(root):
     return {'commit': commit, 'native_sources': source_hashes(root)}
 
 
-def check_sketch(root, build, source):
-    staged = build / 'arduino/seed'
-    compiled = build / 'arduino/compiled/sketch'
+def check_sketch(root, build, source, workdir='arduino'):
+    staged = build / workdir / 'seed'
+    compiled = build / workdir / 'compiled/sketch'
     expected = {Path(name).name: root / name for name in source['native_sources']}
     expected['factory_data.h'] = build / 'factory_data.h'
     names = set(expected)
