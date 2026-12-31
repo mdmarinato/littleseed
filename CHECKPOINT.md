@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 95/100
+
+Release tag/source/application version binding. Exact checked-out native diagnostics literal supplies one numeric source version, actual regular non-symlink bounded application must contain matching set of NUL-terminated diagnostic labels (no fixed offset, absence/mixed/wrong/unterminated labels rejected). Firmware CI checks actual compiled label before artifact checksums; release checks exact vX.Y.Z tag against source and image. Prevents old stock binary packaged under a new version even if all digests valid; not independent code/runtime or physical provenance.
+- Root actual make check-sources EXIT0, existing final isolated stock 0.8.8 binary verified by real entry, same binary tagged v0.8.9 refused as expected. Synthetic source/target version negatives and 13-member artifact/CI-ref regression pass. Existing stable pins/source version unchanged, no firmware build mutation, no tag/release/remote workflow dispatch. Arduino/library pinned versions still need resolved toolchain/SDK artifact provenance and physical profile qualification.
+
+---
+
 # LittleSeed — checkpoint 94/100
 
 Actual GitHub Actions REST example documents workflow path `.github/workflows/build.yml@main` (https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run); initial bare-path-only checker would refuse real successful runs. Release packager validates exactly five fields, exact ci.yml filename and optional nonempty valid ref via git check-ref-format, still exact workflow name, push/dispatch, success and tagged SHA; PR merge-ref, wrong prefix/path, empty/traversal/option/whitespace/extra fields/wrong SHA rejected.

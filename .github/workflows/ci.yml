@@ -75,6 +75,8 @@ jobs:
           git clone --depth 1 --branch 1.2.0 https://github.com/m5stack/M5Cardputer.git build/libraries/M5Cardputer
       - name: Build the ESP32-S3 application and flash profile
         run: ./tools/build-arduino.sh --libraries build/libraries
+      - name: Verify the compiled diagnostics version
+        run: python3 tools/package-release.py --check-built-version build/littleseed.bin
       - name: Write the application and flash profile checksums
         working-directory: build
         run: |

@@ -37,6 +37,30 @@ def verify_ci(run, sha):
         raise ValueError('Invalid workflow reference')
 
 
+VERSION = r'[0-9]+\.[0-9]+\.[0-9]+'
+
+
+def verify_firmware_version(binary, tag=None):
+    # Source is the exact checked-out native diagnostics screen; do not infer
+    # the version from a filename or the release's display title.
+    source = Path(__file__).resolve().parents[1] / 'firmware/src/main.cpp'
+    labels = re.findall(r'canvas\.print\("Audio (' + VERSION + r') / "\);', source.read_text())
+    if len(labels) != 1:
+        raise ValueError('Native firmware must have one explicit numeric diagnostics version')
+    version = labels[0]
+    if tag is not None and tag != 'v' + version:
+        raise ValueError(f'Tag does not match source firmware version {version}')
+    if not binary.is_file() or binary.is_symlink() or not 0 < binary.stat().st_size <= 4 * 1024 * 1024:
+        raise ValueError('Invalid application image')
+    # Verify the actual NUL-terminated diagnostics literal in the application,
+    # not an uncompiled source or arbitrary substring. This is a version
+    # check, not proof of target behavior or the full firmware's provenance.
+    compiled = set(re.findall(rb'Audio ([0-9]+\.[0-9]+\.[0-9]+) / \x00', binary.read_bytes()))
+    if compiled != {version.encode('ascii')}:
+        raise ValueError(f'Application diagnostics version does not match source {version}')
+    print(f'Application diagnostics version verified: {version}')
+
+
 def digest(stream):
     h = hashlib.sha256()
     for block in iter(lambda: stream.read(65536), b''):
@@ -106,10 +130,14 @@ def stage(root, output):
 def main(args):
     if len(args) == 2 and args[0] == '--check-ci':
         verify_ci(sys.stdin.read().rstrip('\n'), args[1])
+    elif len(args) == 2 and args[0] == '--check-built-version':
+        verify_firmware_version(Path(args[1]))
+    elif len(args) == 3 and args[0] == '--check-version':
+        verify_firmware_version(Path(args[2]), args[1])
     elif len(args) == 2:
         stage(Path(args[0]), Path(args[1]))
     else:
-        raise ValueError('Usage: package-release.py BUILD_DIR NEW_OUTPUT_DIR | --check-ci SHA')
+        raise ValueError('Usage: package-release.py BUILD_DIR NEW_OUTPUT_DIR | --check-ci SHA | --check-built-version BIN | --check-version TAG BIN')
 
 
 if __name__ == '__main__':

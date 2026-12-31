@@ -43,6 +43,7 @@ jobs:
           gh run download "$RUN_ID" --name cardputer-adv-firmware --dir build/firmware
           gh run download "$RUN_ID" --name littleseed-simulator --dir build/offline
           gh run download "$RUN_ID" --name littleseed-wav-demos --dir build/demos
+          python3 tools/package-release.py --check-version "$RELEASE_TAG" build/firmware/littleseed.bin
           python3 tools/package-release.py build build/release
           (cd build/release && sha256sum --strict -c SHA256SUMS.txt)
           # Recheck the draft before upload; this workflow never publishes it.

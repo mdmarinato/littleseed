@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Synthetic artifact-byte fixtures, no real media or package/publish action."""
 import hashlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -72,6 +73,23 @@ with tempfile.TemporaryDirectory() as tmp:
             path.write_text(text)
     run(root, out, good=False)  # no overwriting the staged package
     assert {p.name for p in out.iterdir()} == expected
+    # Version guard checks the actual source and application literal; this test
+    # uses byte-only fixtures, never a fake executable or physical firmware.
+    source = (ROOT / 'firmware/src/main.cpp').read_text()
+    version = re.search(r'canvas\.print\("Audio ([0-9]+\.[0-9]+\.[0-9]+) / "\);', source).group(1)
+    good_label = f'Audio {version} / '.encode() + b'\x00'
+    wrong_version = '9.9.9' if version != '9.9.9' else '8.8.8'
+    wrong_label = f'Audio {wrong_version} / '.encode() + b'\x00'
+    binary = root / 'version-fixture.bin'
+    binary.write_bytes(b'fixture\x00' + good_label + b'fixture')
+    run('--check-built-version', binary)
+    run('--check-version', 'v' + version, binary)
+    run('--check-version', 'v' + wrong_version, binary, good=False)
+    run('--check-version', version, binary, good=False)
+    for payload in (b'no version', wrong_label, good_label + wrong_label, good_label[:-1]):
+        binary.write_bytes(payload)
+        run('--check-built-version', binary, good=False)
+        run('--check-version', 'v' + version, binary, good=False)
     sha = '1' * 40
     for event in ('push', 'workflow_dispatch'):
         for suffix in ('', '@main', '@refs/heads/feature/next', '@refs/tags/v1.2.3'):
