@@ -744,11 +744,11 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
                 unsigned step=0,width=0;
                 if (!sampleRouteView.reviewEntry(i,step,width)) break;
                 canvas.setCursor(8,73+13*i);
-                if (step) canvas.printf("Step %02u W%03u F%04u",step,width,seed::SampleRouteView::anchor(r.osc,width));
-                else canvas.printf("Base    W%03u F%04u",width,seed::SampleRouteView::anchor(r.osc,width));
+                if (step) canvas.printf("%u S%02u W%03u F%04u",i+1,step,width,seed::SampleRouteView::anchor(r.osc,width));
+                else canvas.printf("%u Base W%03u F%04u",i+1,width,seed::SampleRouteView::anchor(r.osc,width));
             }
-            canvas.setCursor(8,112);canvas.print("W Width F Frame; U/D Page");
-            canvas.setCursor(8,125);canvas.print("Bksp Edit; Enter Draft");
+            canvas.setCursor(8,112);canvas.print("1-3 Edit; U/D Page");
+            canvas.setCursor(8,125);canvas.print("Bksp Back; Enter Draft");
             return;
         }
         if (sampleRouteView.positioning()) {
@@ -1031,7 +1031,7 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
 #ifdef SEED_RTOS_TAKE_PROBE
     else if (isLiveCut(padFeedback)) canvas.print("Read-only cut points Bksp Exit");
     else if (isTakeOutcomes(padFeedback)) canvas.print("Last completed result Bksp Exit");
-    else if (isSampleRoutes(padFeedback)) canvas.print(sampleRouteView.reviewing()?"U/D Page BkspEdit EnterDraft":sampleRouteView.positioning()?"L/R Pos U/D Step 0 Filter":"1-8 Ch TabG EnterS L/R Pos");
+    else if (isSampleRoutes(padFeedback)) canvas.print(sampleRouteView.reviewing()?"1-3 Edit U/D Page EnterDraft":sampleRouteView.positioning()?"L/R Pos U/D Step 0 Filter":"1-8 Ch TabG EnterS L/R Pos");
 #endif
     else if (isSongPreview(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
     else if (showHelp && guide.card >= 0) canvas.print("Fn+;/. Browse  Tab Copy  Bksp Up");
@@ -1519,6 +1519,7 @@ void loop() {
                 if (keys.backspace && !previousBackspace) sampleRouteView.leaveReview();
                 else if ((keys.up && !previousUp) || (keys.left && !previousLeft)) sampleRouteView.moveReview(false);
                 else if ((keys.down && !previousDown) || (keys.right && !previousRight)) sampleRouteView.moveReview(true);
+                else if (!modifiers && count && typed[0]>='1' && typed[0]<='3') sampleRouteView.editReviewEntry(unsigned(typed[0]-'1'));
                 else if (enter) {
                     ScreenState latest{};
                     char command[seed::lineCapacity]{};

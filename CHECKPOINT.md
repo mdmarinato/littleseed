@@ -1,7 +1,15 @@
+# LittleSeed — checkpoint 61/100
+
+Native SAMPLE POS read-only staged-map review now numbered rows1–3; key jumps directly to exact displayed staged step+width (even pages2/3), exits review without changing other pairs. Tab intentionally replaces/removes at selected row; empty row ignored. No staged data mutation by navigation, no owner guard/confirmation bypass, no new fields or audio/render behavior.
+- Root actual queued-take owner/source tests pass: partial invalid row, full map row jump/replace, exact preview width, real atomic FIFO commit/lock and original take export parity, 202 anchors, prior actual rhythm-hit filtering and concurrent owner/ACK regressions. Isolated focused actual owner and source checks pass.
+- Actual pinned combined SD+RTOS target1,044,599/1,310,720 (+132 vs hit-navigation), globals181,980 unchanged, app1,044,752 SHA11b23b40db2bc363ade28063902d18da75a78b9b94d647b20b9a5f3f2bca93bf. Stock-gated UI only; previous stock exact footprint. No physical SD/board test, flash or release.
+
+---
+
 # LittleSeed — checkpoint 60/100
 
 USB owner boundary now detects corrupt in-flight same-epoch role/lane changes instead of allowing resetting active tracker references even though UI already rejects mutation. Fault closed via existing successful-send ledger; no unaccepted lane attack, exact old-lane targeted offs and Stop after accepted Start, local engine behavior preserved. No new generic CC123, no auto switch.
-- Root actual focused owner/source tests pass: injected lane4→lane1 same epoch after accepted note-on, owner fault with exactly old lane4 keys released, no lane1 send. Existing 9/7 lane pairs, 44 default native pairs and clock/diagnostic/PCM tests preserved. Isolated prior full native suite and sanitizer pass; focused exact guard target tests pass.
+- Root actual focused owner/source tests pass: injected lane4→lane1 same epoch after accepted note-on, owner fault with exactly old lane4 keys released, no lane1 send. Existing 9/7 lane pairs, 44 default native pairs and clock/diagnostic/PCM tests preserved. Isolated full native lane suite, exact focused guard ASan/UBSan and actual target tests pass.
 - Actual opt-in USB target1,054,611/1,310,720, globals199,516, bin1,054,752 SHA2b069f19c2e60c2107e1a476afa371aeca98ed152539c327e60e951699282645 (+96 bytes application over previous lane profile). No physical USB/hardware/partition/flash. Next competing clock guard and source-local monitor controls.
 
 ---

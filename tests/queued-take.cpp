@@ -831,7 +831,10 @@ void atomicRouteMap() {
         view.moveReview(true);assert(view.reviewPage()==1);
         assert(view.reviewEntry(0,reviewStep,reviewWidth) && reviewStep==6 && reviewWidth==60);
         assert(!view.reviewEntry(1,reviewStep,reviewWidth));
-        view.leaveReview();assert(view.stagePosition() && view.stagedCount()==3);
+        assert(!view.editReviewEntry(1) && !view.editReviewEntry(99) && view.reviewing() && view.reviewPage()==1);
+        assert(view.editReviewEntry(0) && !view.reviewing() && view.step()==6 && view.position()==60 && view.stagedHere());
+        assert(!view.editReviewEntry(0) && view.stagedCount()==4);
+        assert(view.stagePosition() && view.stagedCount()==3);
         assert(view.beginReview());
         assert(view.draftMap(engine.mixerStatus(),line) && !std::strcmp(expected,line));
         auto stale=engine.mixerStatus();stale.channels[ch-1].cycle=15;
@@ -941,10 +944,26 @@ void atomicRouteMap() {
             view.moveReview(true);
         }
         assert(reviewed==9 && view.reviewPage()==2);view.moveReview(false);assert(view.reviewPage()==1);
+        assert(view.reviewEntry(1,reviewStep,reviewWidth) && reviewStep>0);
+        assert(view.editReviewEntry(1) && !view.reviewing());
+        assert(view.step()==reviewStep && view.position()==reviewWidth && view.stagedCount()==9);
+        assert(!view.draftMap(engine.mixerStatus(),line));
+        const unsigned editedStep=reviewStep,editedWidth=reviewWidth+1;
+        view.nudgePosition(true);assert(view.stagePosition() && view.stagedCount()==9);
+        assert(view.beginReview());view.moveReview(true);
+        assert(view.reviewEntry(1,reviewStep,reviewWidth) && reviewStep==editedStep && reviewWidth==editedWidth);
         assert(view.draftMap(engine.mixerStatus(),line));
         const unsigned mapCount=engine.studio().count;
         assert(execute(line)==seed::Reply::Updated && engine.studio().count==mapCount+8);
         assert(engine.studio().lanes[ch-1].patch[seed::Width]==0);
+        bool foundEdited=false;
+        for(unsigned i=0;i<engine.studio().count;++i) {
+            const auto& lock=engine.studio().locks[i];
+            if(lock.channel==ch && lock.step==editedStep-1 && lock.param==seed::Width) {
+                assert(lock.value==editedWidth);foundEdited=true;
+            }
+        }
+        assert(foundEdited);
         assert(execute("stop")==seed::Reply::Stopped);
         seed::TakeBuffer after{};
         assert(engine.exportTake(after.data(),after.size())==R::Ok && after==source);

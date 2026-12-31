@@ -145,6 +145,14 @@ public:
         if (index>=stagedCount_) return false;
         step=staged_[index].step;width=staged_[index].width;return true;
     }
+    // Select one displayed review row for editing. No owner call or
+    // change to any staged pair; a subsequent Tab explicitly replaces or
+    // removes the selected pair as in the ordinary position editor.
+    bool editReviewEntry(unsigned rowIndex) {
+        unsigned step=0,width=0;
+        if (!reviewEntry(rowIndex,step,width)) return false;
+        step_=step;position_=width;leaveReview();return true;
+    }
     bool draftMap(const MixerStatus& latest,char (&line)[lineCapacity]) const {
         const auto r=row();
         if (!positions_ || !reviewing() || !stagedCount_ || !r.melodic() || !r.matches(latest.channels[selected_]) ||
