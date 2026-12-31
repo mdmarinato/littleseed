@@ -22,7 +22,7 @@ struct AdvTakeSd {
 };
 
 struct SdProbeRequest {
-    enum class Kind { Pass, Usage, Slot };
+    enum class Kind { Pass, Usage, Slot, Load };
     Kind kind = Kind::Pass;
     unsigned slot = 0;
     static SdProbeRequest parse(const char* text) {
@@ -39,12 +39,20 @@ struct SdProbeRequest {
             return unsigned(text-begin)==std::strlen(expected) &&
                    !std::memcmp(begin,expected,text-begin);
         };
-        if (!matchWord("sample") || !matchWord("sdcheck")) return {};
+        if (!matchWord("sample")) return {};
+        // Capture the command token once; both SD commands share the same
+        // fixed numeric grammar. Only the combined build routes sdload.
+        while (text<end && blank(*text)) ++text;
+        const char* verb=text;
+        while (text<end && !blank(*text)) ++text;
+        const unsigned length=unsigned(text-verb);
+        const bool load=length==6 && !std::memcmp(verb,"sdload",6);
+        if (!load && (length!=7 || std::memcmp(verb,"sdcheck",7))) return {};
         while (text<end && blank(*text)) ++text;
         if (text==end || *text<'1' || *text>'4') return {Kind::Usage};
         const unsigned slot=unsigned(*text++-'0');
         while (text<end && blank(*text)) ++text;
-        return text==end ? SdProbeRequest{Kind::Slot,slot} : SdProbeRequest{Kind::Usage};
+        return text==end ? SdProbeRequest{load ? Kind::Load : Kind::Slot,slot} : SdProbeRequest{Kind::Usage};
     }
 };
 

@@ -58,9 +58,10 @@ public:
         Pass, Usage, Empty, Saved, Busy, Exists, Queued, QueueFull, Waiting,
         Nothing, CancelPending, CancelTooLate, Cancelled, Loaded,
         LoadedAfterCancel, StopFirst, Incomplete, WrongRate, Invalid, Fault,
-        StaleAck, EpochExhausted, Discarded
+        StaleAck, EpochExhausted, Discarded, ReadMissing, ReadUnavailable,
+        ReadInvalid, ReadFailed, StagedQueueFull
     };
-    QueuedTakeUi()=default;
+    explicit QueuedTakeUi(TakeBuffer& callerBuffer):buffer_(callerBuffer) {}
     QueuedTakeUi(const QueuedTakeUi&)=delete;
     QueuedTakeUi& operator=(const QueuedTakeUi&)=delete;
 
@@ -96,6 +97,30 @@ public:
                 return dispatch(NativeEvent::Kind::TakeImport,static_cast<Enqueue&&>(enqueue));
         }
         return Code::Fault;
+    }
+
+    // UI-only app-read-only import. The reader must finish and close its
+    // source before returning. Reject a busy/occupied slot BEFORE any storage
+    // callback; a failed read leaves no valid snapshot or owner event.
+    // A validated read creates the RAM snapshot even if the FIFO is full,
+    // so an explicit sample ram load retries the same bytes without I/O.
+    template<typename Read,typename Enqueue>
+    Code loadReadOnly(unsigned slot,Read&& read,Enqueue&& enqueue) {
+        if (!slot || slot>TakeSlotBank::count) return Code::Usage;
+        if (active()) return Code::Busy;
+        if (snapshot_) return Code::Exists;
+        if (nextEpoch_==UINT32_MAX) return Code::EpochExhausted;
+        switch (read(slot,buffer_)) {
+            case TakeStorage::Result::Ok: break;
+            case TakeStorage::Result::Missing: return Code::ReadMissing;
+            case TakeStorage::Result::Unavailable: return Code::ReadUnavailable;
+            case TakeStorage::Result::Invalid: return Code::ReadInvalid;
+            default: return Code::ReadFailed;
+        }
+        if (!Sampler::canonicalTakeWav(buffer_.data(),buffer_.size())) return Code::ReadInvalid;
+        snapshot_=true;
+        const auto result=dispatch(NativeEvent::Kind::TakeImport,static_cast<Enqueue&&>(enqueue));
+        return result==Code::QueueFull ? Code::StagedQueueFull : result;
     }
 
     // UI-only ACK collection. Never release/reuse the buffer on a stale,
@@ -140,6 +165,11 @@ public:
             case Code::StaleAck: return "Stale RAM ACK ignored";
             case Code::EpochExhausted: return "RAM tickets exhausted";
             case Code::Discarded: return "RAM snapshot discarded";
+            case Code::ReadMissing: return "SD take missing";
+            case Code::ReadUnavailable: return "SD read unavailable";
+            case Code::ReadInvalid: return "SD take invalid";
+            case Code::ReadFailed: return "SD take read failed";
+            case Code::StagedQueueFull: return "SD staged. Use sample ram load";
             default: return "RAM take protocol fault";
         }
     }
@@ -168,6 +198,7 @@ private:
         }
         return Code::Fault;
     }
+    TakeBuffer& buffer_;
     uint32_t nextEpoch_=0,pendingEpoch_=0;
     NativeEvent::Kind pendingKind_=NativeEvent::Kind::None;
     bool snapshot_=false,cancel_=false;

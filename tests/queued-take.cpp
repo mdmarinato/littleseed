@@ -48,7 +48,7 @@ void grammar() {
 }
 void sequential() {
     seed::TakeBuffer buffer{}, restored{};
-    UI ui;
+    UI ui(buffer);
     Owner owner(buffer);
     seed::Terminal engine(rate);
     Event pending{};
@@ -129,7 +129,7 @@ private:
 void concurrent() {
     seed::TakeBuffer buffer{};
     const auto expected=fixture();
-    UI ui;
+    UI ui(buffer);
     Owner owner(buffer);
     seed::NativeQueue<4> commands;
     AckSlot acknowledgments;
@@ -186,10 +186,31 @@ void concurrent() {
         assert(ack()==Code::Cancelled && !ui.hasSnapshot());
         assert(buffer==expected);
     }
+    // Read-only staging uses the SAME caller buffer before enqueue, and
+    // owner cannot access it while UI prepares the next idle snapshot.
+    const auto uiThread=std::this_thread::get_id();
+    constexpr unsigned reads=100;
+    for (unsigned i=0;i<reads;++i) {
+        auto file=expected;
+        file[44+2*(i%seed::Sampler::size)]^=uint8_t(i+1);
+        unsigned opened=0;
+        auto source=[&](unsigned slot,seed::TakeBuffer& bytes) {
+            assert(std::this_thread::get_id()==uiThread && !ui.active() && !ui.hasSnapshot() && slot==1 && &bytes==&buffer);
+            ++opened; bytes=file; return seed::TakeStorage::Result::Ok;
+        };
+        const auto code=ui.loadReadOnly(1,source,enqueue);
+        assert(code==Code::Queued || code==Code::StagedQueueFull);
+        if (code==Code::StagedQueueFull) dispatch("sample ram load");
+        assert(ack()==Code::Loaded && ui.hasSnapshot() && buffer==file && opened==1);
+        assert(ui.submit("sample ram discard",enqueue)==Code::Discarded);
+        dispatch("sample ram save");
+        assert(ack()==Code::Saved && buffer==file);
+        assert(ui.submit("sample ram discard",enqueue)==Code::Discarded);
+    }
     stop.store(true,std::memory_order_release);
     audio.join();
-    assert(transfers==rounds*3 && ordinary==rounds);
-    std::printf("Queued RAM Take: %u concurrent owner transfers, %u console events, exact ACK ownership.\n",transfers,ordinary);
+    assert(transfers==rounds*3+reads*2 && ordinary==rounds);
+    std::printf("Queued RAM Take: %u concurrent owner transfers, %u console events, %u staged reads, exact ACK ownership.\n",transfers,ordinary,reads);
 }
 }
 int main() { grammar(); sequential(); concurrent(); }

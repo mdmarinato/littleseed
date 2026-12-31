@@ -47,7 +47,7 @@ seed::Session sessionSlot;
 // Experimental single volatile caller-owned buffer. No SD/NVS persistence;
 // its lifetime is the firmware, and UI never accesses it while loaned.
 seed::TakeBuffer ramTakeBuffer{};
-seed::QueuedTakeUi ramTakeUi;
+seed::QueuedTakeUi ramTakeUi(ramTakeBuffer);
 seed::QueuedTakeOwner ramTakeOwner(ramTakeBuffer);
 QueueHandle_t ramTakeResults;
 #endif
@@ -728,14 +728,28 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
 #ifdef SEED_SD_READ_PROBE
     const auto sdRequest=seed::SdProbeRequest::parse(text);
     if (sdRequest.kind!=seed::SdProbeRequest::Kind::Pass) {
-        if (sdRequest.kind==seed::SdProbeRequest::Kind::Usage) feedback="Use sample sdcheck 1-4";
-        else if (emulated || M5.getBoard()!=m5gfx::board_t::board_M5CardputerADV) feedback="SD check: ADV only";
+        if (sdRequest.kind==seed::SdProbeRequest::Kind::Usage) feedback="Use sample sdcheck/sdload 1-4";
+#ifndef SEED_RTOS_TAKE_PROBE
+        else if (sdRequest.kind==seed::SdProbeRequest::Kind::Load) feedback="SD load requires RAM probe";
+#endif
+        else if (emulated || M5.getBoard()!=m5gfx::board_t::board_M5CardputerADV) feedback="SD: ADV only";
         else {
             ScreenState last{};
             if (uxQueueMessagesWaiting(commands) || xQueuePeek(screenStates,&last,0)!=pdTRUE ||
                 last.status.running || last.status.paused || !last.status.stopped)
                 feedback="Stop before SD check";
-            else feedback=seed::probeAdvTake(sdRequest.slot);
+            else {
+#ifdef SEED_RTOS_TAKE_PROBE
+                if (sdRequest.kind==seed::SdProbeRequest::Kind::Load) {
+                    const auto code=ramTakeUi.loadReadOnly(sdRequest.slot,seed::readAdvTake,
+                        [&](const Command& event) noexcept {
+                            return xQueueSendToBack(commands,&event,0)==pdTRUE;
+                        });
+                    feedback=seed::QueuedTakeUi::message(code);
+                } else
+#endif
+                feedback=seed::probeAdvTake(sdRequest.slot);
+            }
         }
     } else
 #endif

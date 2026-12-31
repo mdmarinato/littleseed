@@ -533,3 +533,22 @@ ARDUINO_CLI="$PWD/build/toolchain/bin/arduino-cli" SEED_BUILD_JOBS=4 \
 ```
 
 Compile-only and host SPSC/ACK concurrency tests do not qualify target timing, actual RAM headroom, FreeRTOS runtime scheduling or physical audio. Keep the experimental artifact distinctly labeled; no flash based on compilation alone.
+
+### Combined SD app-read-only → RTOS owner import (experimental)
+
+With **both** `SEED_SD_READ_PROBE` and `SEED_RTOS_TAKE_PROBE` defined, an explicit UI `sample sdload 1-4` is available on detected ADV after startup and the same stopped/empty-queue advisory check as sdcheck. The UI and owner are bound to the *same* permanent caller-owned 16,428-byte RAM buffer. Before opening a file, the UI refuses active handoff or an existing snapshot (explicit `sample ram discard` first). The shared read-only target function performs guarded heap/mount admission, reads exactly a canonical take from the fixed slot path into that buffer, then closes/unmounts/releases SPI before returning. It does not allocate another PCM buffer, format, create or write a file. A failed/partial/malformed read produces no valid RAM snapshot or owner event. An additional canonical header check precedes loan even if the backend erroneously reported success.
+
+On complete read, the bytes become a valid volatile RAM snapshot and the existing RTOS queue/ACK import is requested. A full FIFO keeps that snapshot and reports `SD staged. Use sample ram load`; retry uses exactly the already-read bytes without touching SD again. If the transport is busy when the owner receives the event, the real engine guard rejects the import and preserves the RAM snapshot for later retry. Once accepted, the UI must wait for matching ACK (no timeout reuse/rollback); late load cancellation reports the actual result. Existing `sample ram save` cannot overwrite this snapshot and discard is explicit/idle-only. The stock build has no SD/RTOS route; the SD-only build's sdload command reports that the RAM probe is required and never mounts on that command.
+
+This is still **application-read-only**: Arduino SD.begin uses a FAT mount with a disk-write callback; false disables auto-format but does not enforce block-level read-only. No physical SD, flash, target writer, automatic mount or runtime qualification. Preserve the user's media and verify actual write protection/Cap-Bus/heap/latency separately before device testing. The real board must not have conflicting Cap modules attached.
+
+Compile-only combined build:
+
+```sh
+ARDUINO_CLI="$PWD/build/toolchain/bin/arduino-cli" SEED_BUILD_JOBS=4 \
+  ./tools/build-arduino.sh --config-file "$PWD/build/toolchain/arduino-cli.yaml" \
+    --libraries "$PWD/build/libraries" \
+    --build-property 'compiler.cpp.extra_flags=-DSEED_SD_READ_PROBE -DSEED_RTOS_TAKE_PROBE'
+```
+
+Host tests exercise the actual stopped owner import and ACK path from read-only mock files, including short/invalid reads, existing/busy no-open, queue-full staging with changed source before retry, owner transport rejection, exact stored bytes, and concurrent UI/owner handoff. This does not establish physical FreeRTOS queue timing or FAT write protection.

@@ -1,5 +1,6 @@
 #include "../firmware/src/read_only_take.h"
 #include "../firmware/src/take_slots.h"
+#include "../firmware/src/queued_take.h"
 #include "../firmware/src/terminal.h"
 #include <algorithm>
 #include <cassert>
@@ -63,10 +64,15 @@ void grammar() {
         assert(!std::strcmp(seed::AdvTakeSd::path(slot),expected));
         const auto parsed=Req::parse(command);
         assert(parsed.kind==Req::Kind::Slot && parsed.slot==slot);
+        std::snprintf(command,sizeof command,"sample sdload %u",slot);
+        const auto load=Req::parse(command);
+        assert(load.kind==Req::Kind::Load && load.slot==slot);
     }
     assert(!seed::AdvTakeSd::path(0) && !seed::AdvTakeSd::path(5) && !seed::AdvTakeSd::path(~0u));
     for (auto* text : {"sample sdcheck","sample sdcheck 0","sample sdcheck 5","sample sdcheck 01",
-                       "sample sdcheck 1;stop","sample sdcheck 1/../","sample sdcheck 1 extra"})
+                       "sample sdcheck 1;stop","sample sdcheck 1/../","sample sdcheck 1 extra",
+                       "sample sdload","sample sdload 0","sample sdload 5","sample sdload 01","sample sdload 1;stop",
+                       "sample sdload ../../x","sample sdload 1 extra"})
         assert(Req::parse(text).kind==Req::Kind::Usage);
     for (auto* text : {"sample load 1","sample save 1","sample sdcheckx 1","stop"})
         assert(Req::parse(text).kind==Req::Kind::Pass);
@@ -134,8 +140,84 @@ void ownerContract() {
     assert(source.opens==opens && source.reads==reads);
     assert(slots.submit("sample cancel",enqueue).code==Code::Cancelled);
 }
+void queuedReadOnlyImport() {
+    using UI=seed::QueuedTakeUi;
+    using U=UI::Code;
+    using Q=seed::QueuedTakeOwner;
+    using E=seed::NativeEvent;
+    Mock source;
+    Bank bank(source);
+    seed::TakeBuffer buffer{}, out{};
+    UI ui(buffer);
+    Q owner(buffer);
+    seed::Terminal engine(seed::Sampler::wavRate);
+    E event{};
+    seed::QueuedTakeAck ack{};
+    unsigned enqueues=0;
+    auto read=[&](unsigned slot,seed::TakeBuffer& bytes) {
+        assert(!ui.active() && !ui.hasSnapshot() && &bytes==&buffer);
+        return bank.read(slot,bytes);
+    };
+    auto enqueue=[&](const E& request) noexcept {
+        assert(!source.opened); // fd closed before lending to the FIFO
+        event=request; ++enqueues; return true;
+    };
+    auto load=[&](unsigned slot){return ui.loadReadOnly(slot,read,enqueue);};
+    auto service=[&] {
+        assert(!source.opened);
+        assert(owner.service(engine,event,[&](seed::QueuedTakeAck a) noexcept {ack=a;return true;})==Q::Result::Acked);
+    };
+    assert(load(0)==U::Usage && !source.opens && !enqueues);
+    source.openResult=R::Missing;
+    assert(load(1)==U::ReadMissing && !ui.active() && !ui.hasSnapshot() && !enqueues);
+    source.openResult=R::Unavailable;
+    assert(load(2)==U::ReadUnavailable && !enqueues);
+    source.openResult=R::Ok;
+    source.stopAfter=wavSize-1;
+    assert(load(2)==U::ReadFailed && !source.opened && !enqueues && !ui.hasSnapshot());
+    source.stopAfter=wavSize;
+    source.data[0]^=1;
+    assert(load(3)==U::ReadInvalid && !enqueues && !ui.hasSnapshot());
+    source.data[0]^=1;
+    // Defence in depth: even an erroneous backend 'Ok' cannot lend invalid
+    // canonical bytes to the owner.
+    assert(ui.loadReadOnly(1,[](unsigned,seed::TakeBuffer& bytes){bytes[0]=0;return R::Ok;},enqueue)==U::ReadInvalid);
+    assert(!enqueues);
+    const auto expected=source.data;
+    auto full=[&](const E&) noexcept {assert(!source.opened);++enqueues;return false;};
+    assert(ui.loadReadOnly(4,read,full)==U::StagedQueueFull && !ui.active() && ui.hasSnapshot());
+    assert(buffer==expected);
+    const auto readsBefore=source.reads,opensBefore=source.opens;
+    source.data[44]^=1; // media contents change after read; retry still exact snapshot
+    assert(load(1)==U::Exists && source.opens==opensBefore);
+    assert(ui.submit("sample ram load",enqueue)==U::Queued && ui.active());
+    assert(load(1)==U::Busy && source.opens==opensBefore);
+    assert(ui.collect({event.epoch+1,event.kind,seed::Terminal::TakeResult::Ok})==U::StaleAck && ui.active());
+    service();
+    assert(ui.collect(ack)==U::Loaded && ui.hasSnapshot());
+    assert(source.reads==readsBefore && source.opens==opensBefore);
+    assert(engine.exportTake(out.data(),out.size())==seed::Terminal::TakeResult::Ok && out==expected);
+    assert(ui.submit("sample ram discard",enqueue)==U::Discarded);
+
+    // A genuine read occurs now, but owner is running by service time. Its
+    // guard rejects mutation; validated source remains a usable RAM snapshot.
+    const auto changed=source.data;
+    assert(engine.submit("kick1 808 house1")==seed::Reply::Started);
+    assert(load(2)==U::Queued && ui.active());
+    assert(ui.submit("sample ram cancel",enqueue)==U::CancelTooLate);
+    service();
+    assert(ui.collect(ack)==U::StopFirst && ui.hasSnapshot());
+    assert(engine.submit("stop")==seed::Reply::Stopped);
+    assert(engine.exportTake(out.data(),out.size())==seed::Terminal::TakeResult::Ok && out==expected);
+    const auto readsAfter=source.reads;
+    assert(ui.submit("sample ram load",enqueue)==U::Queued);
+    service();
+    assert(ui.collect(ack)==U::Loaded);
+    assert(source.reads==readsAfter && engine.exportTake(out.data(),out.size())==seed::Terminal::TakeResult::Ok && out==changed);
+    assert(bank.write(1,buffer)==R::Unavailable && !source.opened);
+}
 }
 int main() {
-    grammar(); reads(); ownerContract();
-    std::puts("Read-only SD contract: fixed ADV paths/pins, exact bounded canonical reads, failure/close guards, UI-only transfer and no writer passed.");
+    grammar(); reads(); ownerContract(); queuedReadOnlyImport();
+    std::puts("Read-only SD contract: fixed ADV paths/pins, exact bounded canonical reads, failure/close guards, UI-only transfer, queue-owned SD import staging/retry/guards and no writer passed.");
 }

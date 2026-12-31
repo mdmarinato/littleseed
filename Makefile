@@ -81,7 +81,7 @@ build/queued-take-test: tests/queued-take.cpp firmware/src/queued_take.h firmwar
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild -pthread -UNDEBUG tests/queued-take.cpp $(ENGINE) $(LDFLAGS) -o $@
 
-build/read-only-take-test: tests/read-only-take.cpp firmware/src/read_only_take.h firmware/src/take_slots.h firmware/src/take_controller.h firmware/src/take_mailbox.h $(CORE)
+build/read-only-take-test: tests/read-only-take.cpp firmware/src/read_only_take.h firmware/src/queued_take.h firmware/src/native_fifo.h firmware/src/take_slots.h firmware/src/take_controller.h firmware/src/take_mailbox.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG tests/read-only-take.cpp $(ENGINE) $(LDFLAGS) -o $@
 
