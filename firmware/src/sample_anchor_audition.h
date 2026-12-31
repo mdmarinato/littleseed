@@ -151,6 +151,9 @@ public:
             pending_=false;state_=cancelling?State::Cancelled:reply;
         }
     }
+    // A successfully queued ordinary owner command (e.g. Stop) is itself
+    // the preview cancellation. Never reserve an extra FIFO slot for it.
+    void ownerCommandQueued() {state_=pending_?State::CancelQueued:State::Idle;}
     void dismiss() {if (!pending_)state_=State::Idle;}
 private:
     uint32_t source_=0,ticket_=0;

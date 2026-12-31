@@ -97,20 +97,23 @@ public:
         osc_=row.osc;width_=uint8_t(view.position());
         pending_=wantApply_=true;state_=State::Pending;return true;
     }
-    void collect(const SampleAnchorSnap::Ack& a,SampleRouteView& view,uint32_t revision,uint32_t sourceRevision) {
-        if(!pending_ || a.ticket!=ticket_)return;
+    // Return true only when a foreground ACK actually owns the current
+    // editor feedback. Draining stale/hidden replies must not clear a
+    // later command's queue-busy message or modify a retained local view.
+    bool collect(const SampleAnchorSnap::Ack& a,SampleRouteView& view,uint32_t revision,uint32_t sourceRevision,bool activeEditor) {
+        if(!pending_ || a.ticket!=ticket_)return false;
         pending_=false;
-        if(!wantApply_)return;
+        if(!wantApply_ || !activeEditor) {dismiss();return false;}
         wantApply_=false;
         if(a.sourceRevision!=source_ || sourceRevision!=source_ || revision!=a.completedRevision ||
            !view.positioning() || view.reviewing() || view.stepBlocked() || view.channel()!=channel_ ||
            view.step()!=step_ || view.row().osc!=osc_ || view.position()!=width_ ||
-           a.osc!=osc_ || a.requestedWidth!=width_) {state_=State::Refused;return;}
-        if(a.result==SampleAnchorSnap::Result::NoCrossing) {state_=State::NoCrossing;return;}
+           a.osc!=osc_ || a.requestedWidth!=width_) {state_=State::Refused;return false;}
+        if(a.result==SampleAnchorSnap::Result::NoCrossing) {state_=State::NoCrossing;return true;}
         if(!SampleAnchorSnap::validFound(a,osc_,width_) || !view.setDraftPosition(a.width)) {
-            state_=State::Refused;return;
+            state_=State::Refused;return true;
         }
-        state_=State::Found;
+        state_=State::Found;return true;
     }
 private:
     uint32_t source_=0,ticket_=0;
@@ -119,5 +122,23 @@ private:
     bool pending_=false,wantApply_=false;
 };
 static_assert(sizeof(SampleAnchorSnapUi)<=24,"Anchor snap UI metadata only");
+
+// Shared UI lifecycle for deliberate nonkeyboard actions. Stop is itself
+// an owner event: if the real Stop cannot be queued, do not claim it or
+// consume another FIFO slot on a separate audition cancellation.
+template<class SendStop>
+bool stopSampleEditor(SampleAnchorSnapUi& snap,SampleRouteAuditionUi& audition,SendStop sendStop) {
+    snap.dismiss();
+    if(!sendStop())return false;
+    audition.ownerCommandQueued();
+    return true;
+}
+template<class SendCancel>
+bool leaveSampleEditorForCommand(SampleAnchorSnapUi& snap,SampleRouteAuditionUi& audition,SendCancel sendCancel) {
+    snap.dismiss();
+    if(!audition.cancel(sendCancel))return false;
+    audition.dismiss();
+    return true;
+}
 }
 #endif

@@ -130,14 +130,14 @@ void actualDraft() {
         assert(view.position()==50 && view.stagedHere());
         assert(view.setDraftPosition(10) && request() && fifo.pop(e));
         auto noCross=Snap::inspect(engine,e,revision++,source,rate);
-        ui.collect(noCross,view,revision,source);
+        ui.collect(noCross,view,revision,source,true);
         assert(ui.state()==UI::State::NoCrossing && view.position()==10 && view.stagedCount()==1);
         assert(view.setDraftPosition(50));
         assert(request() && ui.pending() && !request());
         assert(fifo.pop(e) && e.kind==NativeEvent::Kind::TakeAnchorSnap);
         auto ack=Snap::inspect(engine,e,revision++,source,rate);
         assert(ack.width==52 && ack.completedRevision==revision);
-        ui.collect(ack,view,revision,source);
+        ui.collect(ack,view,revision,source,true);
         assert(ui.state()==UI::State::Found && view.position()==52 && view.stagedCount()==1);
         assert(view.beginReview());
         unsigned step=99,width=99;
@@ -147,20 +147,20 @@ void actualDraft() {
         assert(request() && fifo.pop(e));
         ack=Snap::inspect(engine,e,revision++,source,rate);
         ui.dismiss();assert(view.setDraftPosition(49));
-        ui.collect(ack,view,revision,source);
+        ui.collect(ack,view,revision,source,true);
         assert(!ui.pending() && view.position()==49 && ui.state()==UI::State::Idle);
         assert(view.setDraftPosition(50) && request() && fifo.pop(e));
         ack=Snap::inspect(engine,e,revision++,source,rate);
-        ui.collect(ack,view,revision+1,source); // newer ordinary owner command
+        ui.collect(ack,view,revision+1,source,true); // newer ordinary owner command
         assert(ui.state()==UI::State::Refused && view.position()==50);
         assert(request() && fifo.pop(e));
         ack=Snap::inspect(engine,e,revision++,source,rate);
         auto corrupt=ack;corrupt.probe++;
-        ui.collect(corrupt,view,revision,source);
+        ui.collect(corrupt,view,revision,source,true);
         assert(ui.state()==UI::State::Refused && view.position()==50);
         assert(request() && fifo.pop(e));
         ack=Snap::inspect(engine,e,revision++,source,rate);
-        ui.collect(ack,view,revision,source);
+        ui.collect(ack,view,revision,source,true);
         assert(view.position()==52 && view.stagedCount()==1 && ui.state()==UI::State::Found);
         verifySource(engine,wav);
         assert(!std::memcmp(before,&engine.studio(),sizeof before));
@@ -186,6 +186,113 @@ void actualDraft() {
             player.render(engine,a);controlPlayer.render(control,b);assert(!std::memcmp(a,b,sizeof a));
         }
     }
+}
+
+void nonkeyboardLifecycle() {
+    using A=SampleAnchorAudition;
+    using AUI=SampleRouteAuditionUi;
+    using S=AUI::State;
+    auto wav=constant();crossing(wav,Snap::probeFrame(7,52),40);
+    Terminal engine(rate);
+    Player player;
+    assert(engine.importTake(wav.data(),wav.size())==Terminal::TakeResult::Ok);
+    assert(player.submit(engine,"study D3")==Reply::PresetStarted);
+    assert(player.submit(engine,"stop")==Reply::Stopped);
+    Terminal::SampleRoutes routes{};
+    assert(engine.inspectSampleRoutes(routes)==Terminal::TakeResult::Ok);
+    SampleRouteView view;
+    assert(view.open(routes) && view.select(5) && view.beginPosition());
+    assert(view.setDraftPosition(50) && view.stagePosition());
+    uint32_t revision=73,source=16;
+    UI snap;
+    AUI audition;
+    audition.open(source);
+    NativeQueue<4> fifo;
+    auto enqueue=[&](const NativeEvent& event){return fifo.push(event);};
+    auto sendStop=[&](){NativeEvent event{};return NativeEvent::console(event,"stop") && fifo.push(event);};
+    auto requestSnap=[&](){return snap.request(view,engine.mixerStatus(),true,true,revision,source,enqueue);};
+    auto full=[&](){
+        for(unsigned i=0;i<4;++i){NativeEvent item{};assert(NativeEvent::console(item,"mix") && fifo.push(item));}
+    };
+    auto drain=[&](){NativeEvent item{};while(fifo.pop(item)){};};
+    auto exactDraft=[&](){
+        assert(view.position()==50 && view.stagedCount()==1);
+        verifySource(engine,wav);
+    };
+
+    // Owner already produced the read-only result, but UI has not consumed
+    // it yet. A physical/emulated Stop with full FIFO must not apply the
+    // now-dismissed snap or clear the Stop's unrelated busy indication.
+    NativeEvent event{};
+    assert(requestSnap() && fifo.pop(event));
+    auto ack=Snap::inspect(engine,event,revision++,source,rate);
+    assert(ack.width==52 && ack.completedRevision==revision);
+    full();
+    bool pageVisible=true;
+    bool busy=!stopSampleEditor(snap,audition,sendStop);
+    if(!busy)pageVisible=false;
+    assert(pageVisible && busy && snap.pending() && snap.state()==UI::State::Idle);
+    if(snap.collect(ack,view,revision,source,pageVisible))busy=false;
+    assert(busy && pageVisible && !snap.pending());exactDraft();
+    drain();
+
+    // Real Stop admitted before the matching ACK reaches the UI. Even
+    // before owner services Stop (same revision), hidden draft is untouched.
+    assert(requestSnap() && fifo.pop(event));ack=Snap::inspect(engine,event,revision++,source,rate);
+    pageVisible=true;busy=!stopSampleEditor(snap,audition,sendStop);
+    if(!busy)pageVisible=false;
+    assert(!busy && !pageVisible && !snap.collect(ack,view,revision,source,pageVisible));
+    exactDraft();
+    assert(fifo.pop(event) && !std::strcmp(event.line,"stop") && fifo.empty());
+    assert(player.submit(engine,event.line)==Reply::Stopped);++revision;++source;
+    audition.open(source);
+
+    // Defensive visibility guard also catches a lifecycle caller which
+    // forgot to dismiss. UART UI-only commands dismiss intent separately.
+    assert(requestSnap() && fifo.pop(event));ack=Snap::inspect(engine,event,revision++,source,rate);
+    assert(!snap.collect(ack,view,revision,source,false));exactDraft();
+    assert(requestSnap() && fifo.pop(event));ack=Snap::inspect(engine,event,revision++,source,rate);
+    busy=true;
+    if(snap.collect(ack,view,revision+1,source,true))busy=false;
+    assert(busy && snap.state()==UI::State::Refused);exactDraft();
+    assert(requestSnap() && fifo.pop(event));ack=Snap::inspect(engine,event,revision++,source,rate);
+    assert(leaveSampleEditorForCommand(snap,audition,enqueue) && fifo.empty());
+    assert(!snap.collect(ack,view,revision,source,true));exactDraft();
+
+    // A failed real Stop cannot claim the pending audition was cancelled.
+    A owner;
+    assert(audition.request(view,engine.mixerStatus(),true,revision,source,enqueue));
+    assert(fifo.pop(event));
+    const uint32_t ticket=revision++;
+    assert(owner.ownerEvent(engine,event,ticket,rate)==A::Service::Armed);
+    audition.observe(source,ticket,S::Rendering);
+    int16_t block[256]{};
+    assert(owner.render(engine,block,rate) && owner.active());
+    full();
+    assert(!stopSampleEditor(snap,audition,sendStop));
+    assert(audition.pending() && audition.state()==S::Rendering && owner.active());
+    // UART non-Stop cannot make a local edit if targeted cancel won't queue.
+    assert(!leaveSampleEditorForCommand(snap,audition,enqueue) && audition.state()==S::Rendering);
+    drain(); // test fixture releases unprocessed filler, not a hidden Stop
+    assert(stopSampleEditor(snap,audition,sendStop) && audition.state()==S::CancelQueued);
+    assert(fifo.pop(event) && !std::strcmp(event.line,"stop") && fifo.empty()); // only actual Stop, no extra cancel
+    assert(owner.ownerEvent(engine,event,revision,rate)==A::Service::Pass && !owner.active());
+    assert(player.submit(engine,event.line)==Reply::Stopped);++revision;++source;
+    audition.observe(source,ticket,S::Idle);assert(audition.state()==S::Cancelled && !audition.pending());
+    exactDraft();
+
+    // A real non-Stop UART edit queues targeted cancel before any edit.
+    audition.open(source);
+    assert(audition.request(view,engine.mixerStatus(),true,revision,source,enqueue));
+    assert(fifo.pop(event));
+    const uint32_t uartTicket=revision++;
+    assert(owner.ownerEvent(engine,event,uartTicket,rate)==A::Service::Armed);
+    assert(leaveSampleEditorForCommand(snap,audition,enqueue));
+    assert(fifo.pop(event) && event.kind==NativeEvent::Kind::TakeAuditionCancel && event.epoch==uartTicket);
+    assert(owner.ownerEvent(engine,event,revision,rate)==A::Service::Cancelled && !owner.active());
+    audition.observe(source,uartTicket,S::Cancelled);
+    assert(audition.state()==S::Cancelled && !audition.pending());exactDraft();
+    std::puts("Nonkeyboard Stop/UART lifecycle: full FIFO retains page/busy; accepted Stop only cancels owner, hidden/dismissed ACKs never mutate draft or clear unrelated busy.");
 }
 
 // Independent grid/PCM reference: do not call Snap::probeFrame,
@@ -284,7 +391,7 @@ void denseCase(const char* label,const TakeBuffer& input,Sampler::TakePlan plan,
             } else {
                 ++totals.none;assert(ack.result==Snap::Result::NoCrossing);
             }
-            ui.collect(ack,view,revision,sourceRevision);
+            ui.collect(ack,view,revision,sourceRevision,true);
             assert(ui.state()==(expected.found?UI::State::Found:UI::State::NoCrossing));
             assert(view.position()==(expected.found?expected.width:w) && view.stagedCount()==1);
             // Every successful snap remains a local draft adjustment; the
@@ -308,12 +415,12 @@ void denseCase(const char* label,const TakeBuffer& input,Sampler::TakePlan plan,
                 assert(ui.request(view,mixer,true,true,revision,sourceRevision,enqueue));
                 assert(fifo.pop(query));
                 ack=Snap::inspect(engine,query,revision++,sourceRevision,rate);
-                ui.collect(ack,view,revision+1,sourceRevision);
+                ui.collect(ack,view,revision+1,sourceRevision,true);
                 assert(ui.state()==UI::State::Refused && view.position()==w);
                 assert(ui.request(view,mixer,true,true,revision,sourceRevision,enqueue));
                 assert(fifo.pop(query));
                 ack=Snap::inspect(engine,query,revision++,sourceRevision,rate);
-                ui.dismiss();ui.collect(ack,view,revision,sourceRevision);
+                ui.dismiss();ui.collect(ack,view,revision,sourceRevision,true);
                 assert(ui.state()==UI::State::Idle && view.position()==w);
                 totals.stale+=2;
                 if(expected.found){
@@ -321,7 +428,7 @@ void denseCase(const char* label,const TakeBuffer& input,Sampler::TakePlan plan,
                     assert(fifo.pop(query));
                     ack=Snap::inspect(engine,query,revision++,sourceRevision,rate);
                     ack.after=513; // cannot claim near-zero retained sample
-                    ui.collect(ack,view,revision,sourceRevision);
+                    ui.collect(ack,view,revision,sourceRevision,true);
                     assert(ui.state()==UI::State::Refused && view.position()==w);
                     ++totals.stale;
                 }
@@ -415,6 +522,6 @@ void reliabilityMatrix() {
 }
 }
 int main(){
-    matrix();actualDraft();reliabilityMatrix();
+    matrix();actualDraft();nonkeyboardLifecycle();reliabilityMatrix();
     std::puts("Anchor snap: exact representable Slice/Grain first-audible crossings, threshold/ties/edges/no-crossing guards, actual read-only owner and draft-only ACK, source and resumed PCM parity.");
 }

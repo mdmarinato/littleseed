@@ -704,8 +704,16 @@ matching owner completion. Pending/rendering/rendered/refused status is
 shown on SAMPLE POS; any other deliberate key enqueues targeted cancel
 before editing (if the cancel queue is busy, retry the edit). A later
 ordinary owner command independently cancels and invalidates the route.
-Already handed-off speaker buffers may finish draining; no physical
-playback is claimed. This is a short independent read of the
+The physical Stop button, emulated GPIO Stop, and standalone UART Stop
+dismiss any pending snap intent before attempting the real Stop event.
+A successful Stop enqueue cancels audition through ordinary owner
+processing (no extra cancellation slot). If the FIFO is full, the
+editor stays open, Stop is not applied and queue-busy remains visible.
+Other deliberate UART commands use the same targeted preview-cancel
+guard as keyboard edits. A hidden/dismissed or stale snap ACK drains
+without changing the draft or clearing later unrelated queue-busy
+feedback. Already handed-off speaker buffers may finish draining; no
+physical playback is claimed. This is a short independent read of the
 current completed owner-local take, not a sample edit, staged map apply,
 music track, or preview of a saved RAM/SD plan. Built-in and in-progress
 capture sources, running/paused/queued transports and stale owner-revision

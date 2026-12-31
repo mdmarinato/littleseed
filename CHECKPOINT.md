@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 89/100
+
+Reproduced native SAMPLE POS lifecycle defect: deliberate physical/emulated button or UART Stop could leave asynchronous snap intent active, and a stale/hidden ACK could modify a retained local draft or clear unrelated queue-busy. Shared stop logic dismisses snap immediately; accepted real owner Stop alone cancels preview (no extra FIFO event). Full FIFO retains editor/draft/busy and does not claim Stop/cancel; non-Stop UART input follows targeted cancellation guard. ACK applies only visible active matching editor/source/revision/intent; stale/dismissed/hidden ACKs drain without clearing unrelated busy.
+- Root composed full make test check-sources EXIT0, exact lifecycle full Stop/accepted Stop/UART/hidden stale ACK and exhaustive3838 snap+6060 audition, full104 scenes and source/PCM regressions. Isolated focused ASan/UBSan/float-cast-overflow PASS.
+- Actual isolated SD+RTOS target: program1,050,647/1,310,720 (+344), globals182,028, bin1,050,800 SHA8a06944045f9d8762d0f8048ebcbb30a8d62b199dffeee61c751124b7ccb7208; separately stock974375/164404 bin974528 SHAcd31e2d4a292ec42598b97243d758031c2cc9f0248bc2902d85aaf7b1c1f2afb, stock restored. No flash/physical RTOS/DMA claim.
+
+---
+
 # LittleSeed — checkpoint 88/100
 
 Actual native Session record budget and bounded immutable two-snapshot host feasibility: factory 104 min633/median858/p95 923/max953B, empty515 and acid663/house735/dusk648. Dense 8 tracks/512 steps/128 locks3875B, +20 drones4337B, +12 long bindings7150B. Two large records11487 exceed fixed8192 arena; packed object8220B incl28 metadata, heavy+factory953=8103 with89 spare. Explicit admission/refusal, clear before replanning, stale/partial/corrupt/sample-source/patch/lock guards and old slot replacement cannot change snapshots. Exact independent PCM76976 frames b00cfdca. Native storage raw20KiB not four maximum-size records; separate profile static RAM/task stack/FIFO budgets cannot prove concurrent heap or deadline headroom.

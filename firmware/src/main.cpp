@@ -1541,6 +1541,18 @@ void loop() {
         redraw=true;
 #endif
     }
+#ifdef SEED_ANCHOR_AUDITION
+    auto stopEditor=[&]() {
+        takeFeedback.dismiss();
+        const bool accepted=seed::stopSampleEditor(routeSnap,routeAudition,[]{return queue("stop");});
+        queueBusy=!accepted;
+        if (accepted) {
+            tutorial.leave();
+            showMixer = showHelp = showAudio = false;
+            padFeedback = nullptr;
+        }
+    };
+#endif
     bool stopPressed = false, receivedCommand = false;
     if (emulated) {
         auto& keyboard = M5Cardputer.Keyboard;
@@ -1553,6 +1565,18 @@ void loop() {
         bool tooLong;
         if (const char* command = seed::readEmulatorCommand(tooLong)) {
             receivedCommand = true;
+#ifdef SEED_ANCHOR_AUDITION
+            const char* trimmed=command;
+            while (seed::blank(*trimmed))++trimmed;
+            // UART Stop has the same real owner event as the physical
+            // button. Other deliberate UART input follows the same edit
+            // cancellation guard as keyboard input before changing pages.
+            if (!tooLong && startup.ready() && seed::matches(trimmed,"stop")) stopEditor();
+            else if ((tooLong || *trimmed) &&
+                     !seed::leaveSampleEditorForCommand(routeSnap,routeAudition,queueRouteAuditionEvent)) {
+                queueBusy=true; // do not apply the incoming command if cancel could not queue
+            } else
+#endif
             if (tooLong) {
 #ifdef SEED_RTOS_TAKE_PROBE
                 takeFeedback.dismiss();
@@ -1569,6 +1593,9 @@ void loop() {
         stopPressed = M5Cardputer.BtnA.wasPressed();
     }
     if (stopPressed && startup.ready()) {
+#ifdef SEED_ANCHOR_AUDITION
+        stopEditor();
+#else
 #ifdef SEED_RTOS_TAKE_PROBE
         takeFeedback.dismiss();
 #endif
@@ -1576,6 +1603,7 @@ void loop() {
         showMixer = showHelp = showAudio = false;
         queueBusy = !queue("stop");
         padFeedback = nullptr;
+#endif
         feedbackSince = millis();
         redraw = true;
     }
@@ -1908,8 +1936,12 @@ void loop() {
     if (xQueuePeek(anchorSnapResults,&snapAck,0)==pdTRUE &&
         int32_t(screen.revision-snapAck.completedRevision)>=0 &&
         xQueueReceive(anchorSnapResults,&snapAck,0)==pdTRUE) {
-        routeSnap.collect(snapAck,sampleRouteView,screen.revision,screen.auditionSourceRevision);
-        queueBusy=false;feedbackSince=millis();redraw=true;
+        const bool activeEditor=visuals.page==seed::Visuals::Console && !length && !closedPage &&
+            isSampleRoutes(padFeedback) && sampleRouteView.positioning() && !sampleRouteView.reviewing();
+        const auto oldSnapState=routeSnap.state();
+        if (routeSnap.collect(snapAck,sampleRouteView,screen.revision,screen.auditionSourceRevision,activeEditor)) {
+            queueBusy=false;feedbackSince=millis();redraw=true;
+        } else if (activeEditor && oldSnapState!=routeSnap.state()) redraw=true;
     }
 #endif
     currentScene = screen.visual.current;
