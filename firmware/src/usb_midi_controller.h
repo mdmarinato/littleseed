@@ -57,6 +57,9 @@ public:
                         snapshot.txArmed?"on":transmit_?"wait":"off",lanes,snapshot.keys,snapshot.voices,sentNotes_.count());
                 else std::snprintf(feedback_,sizeof feedback_,"USB %s%c; keys %u v%u d%u %u BPM",
                     role,role_==ClockRole::Remote?phase:' ',snapshot.keys,snapshot.voices,snapshot.dropped,snapshot.bpm);
+            } else if (peerConflict_!=PeerClockConflict::None) {
+                std::snprintf(feedback_,sizeof feedback_,"USB fault clock conflict %s; %s",conflictName(peerConflict_),
+                    unconfirmed_?"peer release unconfirmed":"explicit rearm");
             } else std::snprintf(feedback_,sizeof feedback_,"USB %s; %s RX%s TX%s L%s",
                 device().ready()?"ready":"unmounted",unconfirmed_?"fault; peer release unconfirmed":faulted_?"fault, rearm":"off",
                 audible_?"on":"off",transmit_?"on":"off",lanes);
@@ -111,6 +114,7 @@ public:
         role_=role;epoch_=candidate;faulted_=false;runningSent_=false;
         unconfirmed_=unconfirmedNotes_=false;sentNotes_.clear();
         clockSeen_=false;clockArrival_=0;due_.reset();releaseStats_={};rejectedPackets_=diagnosticDrops_=0;
+        collision_.reset();peerConflict_=PeerClockConflict::None;
         Link next{epoch_,role_,audible_,transmit_,transmitLanes_};xQueueOverwrite(link_,&next);
         return role==ClockRole::Local?"USB leader: stop/play":
             role==ClockRole::Remote?"USB follower: await Start":"USB MIDI monitoring";
@@ -122,10 +126,18 @@ public:
         serviceNow_=now;
         if (closing_) {cleanup();return;}
         FaultInfo fault{};xQueuePeek(fault_,&fault,0);
-        if (epoch_ && fault.epoch==epoch_) {due_.linkFault();off(true,fault.reason);return;}
+        if (epoch_ && fault.epoch==epoch_) {due_.linkFault();off(true,fault.reason,fault.conflict);return;}
         RxFault rxFault=RxFault::None;
         const auto queueInput=[&](Input event,bool ignored) {
-            if (rxFault!=RxFault::None || event.epoch!=epoch_) return;
+            if (event.epoch!=epoch_) return;
+            // Valid role-filtered realtime still provides collision evidence.
+            // Examine it before both RX queues or their overflow/faults.
+            if (ignored && role_==ClockRole::Local) {
+                const auto m=event.message;
+                const auto reason=collision_.observe({0,m.status,m.data1,m.data2},now,false);
+                if (reason!=PeerClockConflict::None) {peerConflict_=reason;return;}
+            }
+            if (rxFault!=RxFault::None || peerConflict_!=PeerClockConflict::None) return;
             if (!ignored && role_==ClockRole::Remote) {
                 const auto status=event.message.status;
                 if (status==0xFA || status==0xFB || status==0xFC) clockSeen_=false;
@@ -148,6 +160,9 @@ public:
         if (epoch_) {
             if(UINT32_MAX-rejectedPackets_<polled.rejected) rejectedPackets_=UINT32_MAX;
             else rejectedPackets_+=polled.rejected;
+        }
+        if (epoch_ && peerConflict_!=PeerClockConflict::None) {
+            due_.linkFault();off(true,RxFault::Conflict,peerConflict_);return;
         }
         if (epoch_ && (!device().armed() || device().epoch()!=epoch_ || rxFault!=RxFault::None)) {
             due_.linkFault();off(true,rxFault==RxFault::None?RxFault::Loss:rxFault);return;
@@ -193,9 +208,11 @@ public:
     template<class Wall> void ownerBegin(Terminal& engine,Player& player,uint32_t now,Wall wall) {
         Link link{};FaultInfo fault{};
         xQueuePeek(link_,&link,0);xQueuePeek(fault_,&fault,0);
-        const RxFault previousFault=fault.epoch && fault.epoch==owner_.connectionEpoch()?fault.reason:RxFault::Loss;
+        const bool previous=fault.epoch && fault.epoch==owner_.connectionEpoch();
+        const RxFault previousFault=previous?fault.reason:RxFault::Loss;
+        const PeerClockConflict previousConflict=previous?fault.conflict:PeerClockConflict::None;
         if (link.epoch==fault.epoch) link={};
-        owner_.beginBlock(link,engine,player,now,previousFault);
+        owner_.beginBlock(link,engine,player,now,previousFault,previousConflict);
         owner_.receiveDepth(uxQueueMessagesWaiting(rx_)+uxQueueMessagesWaiting(ignored_));
         TimedInput input{};unsigned clocks=0;
         for (unsigned i=0;i<rxCapacity && xQueueReceive(rx_,&input,0)==pdTRUE;++i) {
@@ -244,6 +261,8 @@ private:
     struct RxSnapshot {uint32_t epoch=0;ble_midi::RxDiagnostics::Stats stats{};};
     SentNotes sentNotes_;
     ble_midi::DuePolicy due_;
+    ble_midi::LeaderCollision collision_;
+    PeerClockConflict peerConflict_=PeerClockConflict::None;
     struct ReleaseStats {unsigned attempted=0,released=0,failed=0,unresolved=0,stopFailed=0;} releaseStats_;
     uint32_t epoch_=0,serviceNow_=0,closingSince_=0,rejectedPackets_=0,diagnosticDrops_=0;
     ClockRole role_=ClockRole::None;
@@ -259,11 +278,19 @@ private:
         xQueueOverwrite(status_,&snapshot);
     }
     void publishRx() {const RxSnapshot snapshot{owner_.receiveEpoch(),owner_.receiveStats()};xQueueOverwrite(rxReport_,&snapshot);}
-    void signalFault(uint32_t epoch,RxFault reason) {
+    void signalFault(uint32_t epoch,RxFault reason,PeerClockConflict conflict=PeerClockConflict::None) {
         if (!epoch) return;
         FaultInfo prior{};xQueuePeek(fault_,&prior,0);
         if (prior.epoch==epoch) return;
-        FaultInfo next{epoch,reason};xQueueOverwrite(fault_,&next);
+        FaultInfo next{epoch,reason,conflict};xQueueOverwrite(fault_,&next);
+    }
+    static const char* conflictName(PeerClockConflict reason) {
+        switch(reason) {
+            case PeerClockConflict::Start:return "FA";
+            case PeerClockConflict::Continue:return "FB";
+            case PeerClockConflict::Clocks:return "F8";
+            default:return "none";
+        }
     }
     const char* rxDiagnostic(const char* suffix) {
         RxSnapshot snapshot{};xQueuePeek(rxReport_,&snapshot,0);
@@ -279,18 +306,20 @@ private:
             (unsigned long)d.noteOn,(unsigned long)d.noteOff,(unsigned long)d.cc123,(unsigned long)d.drops);
         else if(!std::strcmp(suffix," fault")) std::snprintf(feedback_,sizeof feedback_,"Reject%lu Ov%lu Old%lu GapA%lu F%lu Dx%lu",
             (unsigned long)rejectedPackets_,(unsigned long)d.overflow,(unsigned long)d.stale,(unsigned long)d.arrivalGaps,(unsigned long)d.otherFaults,(unsigned long)diagnosticDrops_);
+        else if(!std::strcmp(suffix," conflict")) std::snprintf(feedback_,sizeof feedback_,"USB peer %s; owner C%lu",
+            conflictName(peerConflict_!=PeerClockConflict::None?peerConflict_:d.lastConflict),(unsigned long)d.conflicts);
         else if(!std::strcmp(suffix," state")) std::snprintf(feedback_,sizeof feedback_,"Tout%lu Loss%lu Loc%lu P%lu K%lu V%lu",
             (unsigned long)d.timeouts,(unsigned long)d.losses,(unsigned long)d.localStops,(unsigned long)d.panics,(unsigned long)d.clearedKeys,(unsigned long)d.clearedVoices);
         else return "usb diag rx clock/jitter/notes";
         return feedback_;
     }
-    Close off(bool faulted,RxFault reason=RxFault::Other) {
+    Close off(bool faulted,RxFault reason=RxFault::Other,PeerClockConflict conflict=PeerClockConflict::None) {
         if (closing_) return Close::Pending;
         if (!epoch_) return unconfirmed_?Close::Unconfirmed:Close::Done; // retain previous fault status
         // Disable the producer and RX owner first. USB stays armed solely for
         // targeted cleanup of already accepted notes; no queued music escapes.
         closingFault_=faulted;closing_=true;closingSince_=serviceNow_;
-        signalFault(epoch_,faulted?reason:RxFault::Loss);
+        signalFault(epoch_,faulted?reason:RxFault::Loss,conflict);
         Link idle{};xQueueOverwrite(link_,&idle);
         return cleanup();
     }

@@ -794,5 +794,117 @@ void ownerEpochMutationCleanup() {
     std::puts("USB same-epoch role/lane mutation: owner fault, exactly the previously accepted old-lane keys released.");
 }
 
+void usbCompetingLeader() {
+    // A peer Start while local clock is only armed must disarm, but must
+    // neither stop a pre-existing local groove nor send a spurious Stop.
+    Controller idleLeader(22050);Terminal engine(22050),control(22050);Player player,other;
+    assert(idleLeader.begin());idleLeader.service(0);
+    assert(player.submit(engine,"study D1")==Reply::PresetStarted);
+    assert(other.submit(control,"study D1")==Reply::PresetStarted);
+    assert(!std::strcmp(idleLeader.command("usb arm leader"),"USB leader: stop/play"));
+    idleLeader.ownerBegin(engine,player,100);
+    const auto before=outgoing.size();
+    incoming.push_back({0xF,0xFA,0,0});idleLeader.service(101);
+    idleLeader.ownerBegin(engine,player,101);
+    assert(!idleLeader.ownerActive() && !device().armed() && outgoing.size()==before);
+    assert(std::strstr(idleLeader.command("usb status"),"clock conflict FA"));
+    assert(!std::strcmp(idleLeader.command("usb diag rx conflict"),"USB peer FA; owner C1"));
+    for(unsigned i=0;i<8;++i) {
+        int16_t a[256]{},b[256]{};
+        player.prepare(engine);other.prepare(control);player.render(engine,a);other.render(control,b);
+        idleLeader.mixRemote(a);assert(!std::memcmp(a,b,sizeof a));
+    }
+    assert(engine.midiClockState().active);
+    idleLeader.service(102);assert(!device().armed() && outgoing.size()==before);
+
+    // A peer Continue after actual local lane-4 output releases only keys
+    // accepted by the endpoint, drops all pending music, and preserves PCM.
+    Controller activeLeader(22050);Terminal local(22050),reference(22050);Player lp,rp;
+    assert(activeLeader.begin());activeLeader.service(200);
+    assert(std::strstr(activeLeader.command("usb tx lanes 4"),"4 selected"));
+    assert(!std::strcmp(activeLeader.command("usb tx notes on"),"USB local notes TX on"));
+    assert(!std::strcmp(activeLeader.command("usb arm leader"),"USB leader: stop/play"));
+    activeLeader.ownerBegin(local,lp,210);
+    const auto reply=lp.submit(local,"study D1");assert(reply==Reply::PresetStarted);
+    assert(rp.submit(reference,"study D1")==reply);
+    activeLeader.ownerLocal(local,lp,reply);
+    int16_t a[256]{},b[256]{};
+    lp.prepare(local);rp.prepare(reference);
+    lp.renderObserved(local,a,[&](ClockState state,unsigned frame,bool restart){
+        activeLeader.observe(state,frame,restart);activeLeader.collectLocal(local,frame);
+    });
+    rp.render(reference,b);assert(!std::memcmp(a,b,sizeof a));
+    activeLeader.ownerFinish(256,true,local,lp);
+    const auto start=outgoing.size();activeLeader.service(234);
+    SentNotes accepted;
+    for(unsigned i=start;i<outgoing.size();++i) {
+        const auto p=outgoing[i];
+        if(p.status>>4==9) assert((p.status&15)==3);
+        accepted.committed({p.status,p.data1,p.data2});
+    }
+    assert(accepted.count() && outgoing[start].status==0xFA);
+    const TimedOutput queued{device().epoch(),235,{0x93,99,100}};
+    auto* tx=latestTxQueue();assert(tx && xQueueSendToBack(tx,&queued,0)==pdTRUE);
+    const auto releaseStart=outgoing.size();
+    incoming.push_back({0xF,0xFB,0,0});activeLeader.service(235);
+    activeLeader.ownerBegin(local,lp,235);
+    assert(!activeLeader.ownerActive() && !device().armed());
+    for(unsigned i=releaseStart;i<outgoing.size();++i) {
+        const auto p=outgoing[i];if(p.status==0xFC) continue;
+        assert(p.status==0x83 && accepted.held(3,p.data1));accepted.committed({p.status,p.data1,p.data2});
+    }
+    assert(!accepted.count() && outgoing.back().status==0xFC);
+    assert(!std::strcmp(activeLeader.command("usb diag rx conflict"),"USB peer FB; owner C1"));
+    for(unsigned i=0;i<8;++i) {
+        lp.prepare(local);rp.prepare(reference);lp.render(local,a);rp.render(reference,b);
+        activeLeader.mixRemote(a);assert(!std::memcmp(a,b,sizeof a));
+    }
+    assert(local.midiClockState().active); // local groove never stopped/reassigned
+    activeLeader.service(236);
+
+    // Arrival-only F8 detection cannot be hidden by telemetry queue drops.
+    Controller cadence(22050);Terminal ce(22050);Player cp;
+    assert(cadence.begin());cadence.service(300);
+    assert(!std::strcmp(cadence.command("usb arm leader"),"USB leader: stop/play"));
+    cadence.ownerBegin(ce,cp,301);
+    const auto cadenceBefore=outgoing.size();
+    incoming.push_back({0x1F,0xF8,0,0});cadence.service(310); // invalid cable: no evidence
+    incoming.push_back({0xF,0xF8,0,0});incoming.push_back({0xF,0xF8,0,0});cadence.service(320);
+    incoming.push_back({0xF,0xF8,0,0});cadence.service(325); // too close, reseed
+    assert(device().armed() && std::strstr(cadence.command("usb diag rx conflict"),"none"));
+    for(unsigned i=0;i<8;++i) incoming.push_back({0xF,0xFC,0,0});
+    cadence.service(330); // fills ignored queue, FC resets candidate
+    for(unsigned ms:{350u,370u}) {incoming.push_back({0xF,0xF8,0,0});cadence.service(ms);assert(device().armed());}
+    incoming.push_back({0xF,0xF8,0,0});cadence.service(390);
+    cadence.ownerBegin(ce,cp,390);
+    assert(!cadence.ownerActive() && !device().armed() && outgoing.size()==cadenceBefore);
+    assert(!std::strcmp(cadence.command("usb diag rx conflict"),"USB peer F8; owner C1"));
+    assert(!std::strcmp(cadence.command("usb diag rx jitter"),"USB no wire A0-0 N0") ||
+           std::strstr(cadence.command("usb diag rx jitter"),"USB no wire"));
+    cadence.service(391);
+
+    // A real musical queue overflow earlier in the same UI pass cannot
+    // mask a subsequently decoded peer Start. Conflict reason wins.
+    assert(!std::strcmp(cadence.command("usb arm leader"),"USB leader: stop/play"));
+    cadence.ownerBegin(ce,cp,400);
+    for(unsigned i=0;i<16;++i) incoming.push_back({9,0x90,uint8_t(i),100});
+    cadence.service(401);cadence.service(402);
+    incoming.push_back({9,0x90,70,100});incoming.push_back({0xF,0xFA,0,0});
+    cadence.service(403);cadence.ownerBegin(ce,cp,403);
+    assert(!device().armed() && !cadence.ownerActive() && outgoing.size()==cadenceBefore);
+    assert(!std::strcmp(cadence.command("usb diag rx conflict"),"USB peer FA; owner C1"));
+    cadence.service(404);
+    assert(!std::strcmp(cadence.command("usb arm monitor"),"USB MIDI monitoring"));
+    cadence.ownerBegin(ce,cp,405);
+    incoming={{0xF,0xFA,0,0},{0xF,0xFB,0,0},{0xF,0xF8,0,0}};
+    cadence.service(410);cadence.ownerBegin(ce,cp,410);
+    for(unsigned ms:{430u,450u,470u}) {incoming.push_back({0xF,0xF8,0,0});cadence.service(ms);cadence.ownerBegin(ce,cp,ms);}
+    assert(cadence.ownerActive() && device().armed() && outgoing.size()==cadenceBefore);
+    assert(!std::strcmp(cadence.command("usb diag rx conflict"),"USB peer none; owner C0"));
+    assert(!std::strcmp(cadence.command("usb off"),"USB MIDI off"));
+    cadence.ownerBegin(ce,cp,471);
+    std::puts("USB competing-leader guard: FA/FB/F8 arrival-only, false candidate/FC reset, queue saturation cannot mask, scoped cleanup and local PCM parity.");
 }
-int main() {actualEngine();model();controllerEntry();actualUsbFollower();audibleMonitor();sentLedger();actualUsbOutgoingNotes();controllerOutgoingAndRelease();denseUsbService();sharedUsbDueFaults();highTempoActualUsbDue();receiverDiagnostics();actualUsbLaneMask();controllerLaneMask();ownerEpochMutationCleanup();std::puts("USB reciprocal owner and real UI/audio queue contract: pass.");}
+
+}
+int main() {actualEngine();model();controllerEntry();actualUsbFollower();audibleMonitor();sentLedger();actualUsbOutgoingNotes();controllerOutgoingAndRelease();denseUsbService();sharedUsbDueFaults();highTempoActualUsbDue();receiverDiagnostics();actualUsbLaneMask();controllerLaneMask();ownerEpochMutationCleanup();usbCompetingLeader();std::puts("USB reciprocal owner and real UI/audio queue contract: pass.");}

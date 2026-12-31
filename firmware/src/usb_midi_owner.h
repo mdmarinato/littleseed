@@ -6,7 +6,8 @@
 namespace seed::usb_midi {
 struct Link { uint32_t epoch=0; ClockRole role=ClockRole::None; bool audible=false, transmit=false;uint16_t lanes=ble_midi::mdmaLaneMask; };
 using RxFault=ble_midi::RxFault;
-struct FaultInfo {uint32_t epoch=0;RxFault reason=RxFault::None;};
+using PeerClockConflict=ble_midi::PeerClockConflict;
+struct FaultInfo {uint32_t epoch=0;RxFault reason=RxFault::None;PeerClockConflict conflict=PeerClockConflict::None;};
 struct TimedInput { Input input{}; uint32_t arrived=0;bool ignored=false; };
 struct TimedOutput { uint32_t epoch=0, due=0; Message message{}; };
 struct OwnerStatus {
@@ -24,7 +25,7 @@ public:
     explicit Owner(unsigned sampleRate) : sampleRate_(sampleRate) {}
 
     template<class Engine,class Player>
-    void beginBlock(Link link, Engine& engine, Player& player, uint32_t now,RxFault previousFault=RxFault::Loss) {
+    void beginBlock(Link link, Engine& engine, Player& player, uint32_t now,RxFault previousFault=RxFault::Loss,PeerClockConflict previousConflict=PeerClockConflict::None) {
         const bool changedRole=link.role!=link_.role || link.audible!=link_.audible ||
             link.transmit!=link_.transmit || link.lanes!=link_.lanes;
         // Role and lane selection belong to the immutable connection epoch.
@@ -34,7 +35,10 @@ public:
             reject(engine,player);return;
         }
         if (link.epoch!=link_.epoch || changedRole) {
-            if (active()) {rxStats_.lost(previousFault);rxStats_.panic(notes_.keys(),notes_.voices());}
+            if (active()) {
+                if (previousFault==RxFault::Conflict) rxStats_.conflict(previousConflict);
+                rxStats_.lost(previousFault);rxStats_.panic(notes_.keys(),notes_.voices());
+            }
             if (following()) {follower_.disconnect(engine);player.clear();}
             engine.midiLocalNotesSet(false);
             link_=link;

@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 63/100
+
+Independent USB competing-leader parity uses shared LeaderCollision with actual validated arrival-only FA/FB/F8, no wire timestamps. Evaluates realtime before diagnostics/musical queues and due sends, conflicts cannot be hidden by diagnostic drops or musical queue saturation. Explicit conflict reason/status/diag; owner source-local panic, only accepted TX keys scoped release + Stop if prior Start accepted, no pending note write, no local role/PCM change or auto rearm. Monitor/follower unaffected.
+- Root actual USB focused and source checks pass: FA before Start no output, FB after accepted lane4 + queued pending note exact offs/Stop, arrival-only F8 train/noise/duplicate/FC reset, overflow/telemetry isolation and local PCM identical. Isolated full native suite/source tests pass.
+- Actual USB target1,055,159/1,310,720, globals199,540, app1,055,312 SHA90b940f2601380def7453944a9dc1b5bcdb54770582da925c34771fb56f551d3. Stock byte-identical previous974528, no collision/USB symbols. Physical cable, clock routing/latency unqualified, no flash/partition. Next live source monitor parity.
+
+---
+
 # LittleSeed — checkpoint 62/100
 
 Explicit BLE competing-leader interlock, leader-only: fresh decoded peer FA/FB immediate conflict; F8 needs three distinct plausible sender intervals8–70ms, at least two distinct callback arrival observations with <=100ms gaps. Duplicate timestamp ignored, invalid/implausible/delayed reset, FC clears evidence; stale/single/one batch not corroborated. Owner latches scoped link fault, UI checks before each ATT write, clears source-owned monitor/TX references, best-effort selected-channel CC123/FC, conflict reason/status and diag; local sequencer keeps running, no auto role switch/restart or echo.

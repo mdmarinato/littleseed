@@ -78,6 +78,7 @@ clock leaders. On the Cardputer, enter one command at a time:
 | `usb diag rx notes` | Source-local Note On, Note Off, CC123, and monitor capacity/Nyquist drops. |
 | `usb diag rx fault` | Invalid/unsupported packet rejects, musical RX overflow (Ov), stale owner input (Old), arrival gaps (GapA), other observed link faults (F), diagnostics-only drops (Dx). |
 | `usb diag rx state` | Follower timeouts (Tout), link endings/losses (Loss), local follower stops (Loc), source-local panics (P) and cleared keys/voices (K/V). |
+| `usb diag rx conflict` | Last detected competing-peer reason (FA/FB/F8) and conflicts acknowledged by the audio owner (C). |
 | `usb notes on` / `usb notes off` | Select opt-in local audible RX monitor before arming. Default is off. |
 | `usb tx notes on` / `usb tx notes off` | Select opt-in outgoing local sequencer notes before arming. TX notes default off and require the leader role. |
 | `usb tx lanes` / `usb tx lanes 14` | Query or choose the shared MDMA lane allowlist. Default 1245; set only while off, using unique digits 1/2/4/5. |
@@ -141,6 +142,35 @@ music escapes. If unplugged or blocked, the peer release may be unconfirmed.
 Use the receiver's local panic before reconnecting when this is reported.
 An accepted USB endpoint write is not proof that a remote instrument played
 or released the note.
+
+### Competing-clock safety
+
+While explicitly armed as a local leader, the USB profile examines valid
+role-filtered realtime input before either RX queue and before scheduled
+outgoing writes. A peer Start (FA) or Continue (FB) is immediate conflict
+evidence; three corroborated F8 pulses with distinct observed intervals
+of 8–70 ms indicate another clock (or a feedback loop). A Stop (FC)
+resets an unfinished candidate; duplicate/batched timestamps and isolated
+or implausibly spaced pulses do not add confidence. USB uses only the
+shared arrival-time path, with no fabricated wire timestamp. A malformed
+or unsupported cable packet is not evidence.
+
+A detected conflict disarms the transport epoch, discards queued output
+and attempts scoped note release and a Stop only if this link previously
+accepted a local Start/Continue. The local sequencer is not stopped,
+retimed or switched to follower automatically. Query `usb status` or
+`usb diag rx conflict`, eliminate the other clock/Thru route and explicitly
+re-arm. The conflict detector runs even if the diagnostics-only queue is
+full, and valid conflict evidence takes priority over a same-poll musical
+RX overflow. It never runs in monitor or follower role. The UI retains
+the reason even if the audio owner did not yet acknowledge that epoch
+(C may be zero in that case). The offending packet may be absent from
+dequeued-watch counters because cleanup intentionally drops pending RX.
+
+This only detects competing realtime that reaches the selected MIDI route;
+it cannot prove an external setup has no second leader if that clock is not
+routed to LittleSeed. Physical host scheduling/arrival jitter still needs
+measurement.
 
 The shared follower interprets FA followed by first F8 as first downbeat;
 subsequent six F8 advance one sixteenth. It holds on FC, resumes on FB + F8,
@@ -224,7 +254,12 @@ FreeRTOS interleaving, latency, CDC console usability, heap use or real audio
 stability. Receiver tests additionally check sender-timestamp absence and
 32-bit arrival wrap, accepted versus ignored clock, owner dequeue ages,
 invalid packet rejects, real RX overflow, diagnostic-only flood isolation,
-and source-local note drop/panic counts without MIDI echo.
+and source-local note drop/panic counts without MIDI echo. Competing-clock
+tests inject FA before any accepted Start, FB after accepted lane-4 notes
+and a pending due note, and corroborated arrival-only F8 under diagnostic
+and musical queue saturation. They verify scoped release, no pending note
+write, no automatic role change, unchanged independent local PCM, and
+ordinary follower/monitor behavior.
 
 ## Transport-only qualification on ESP32-S3 toolchain
 
@@ -367,3 +402,23 @@ faulted and the USB endpoint released exactly its previously accepted
 lane-4 keys, followed by Stop. The additional guard was target-linked at
 1,054,611 flash bytes, 199,516 global RAM bytes, 1,054,752 application bytes
 (USB-only). No hardware was contacted.
+
+## Competing-leader qualification
+
+The USB profile consumes the shared peer-clock collision classifier through
+the explicit arrival-only path. It remains a separate build from the BLE
+profile:
+
+| Build | Program flash (bytes) | Reported global RAM (bytes) | Application image (bytes) |
+| --- | ---: | ---: | ---: |
+| Stock, both MIDI probes disabled | 974,375 | 164,404 | 974,528 |
+| USB with competing-leader guard | 1,055,159 | 199,540 | 1,055,312 |
+
+The stock application is byte-identical to the previous stock build. The
+focused actual-owner tests verified competing FA before local transmission,
+competing FB after accepted local notes, corroborated arrival-only F8, candidate
+reset/noise/duplicate handling, queue saturation, scoped accepted-key cleanup,
+dropped pending music and unchanged independent local PCM. Full native host
+and pinned target compile checks passed. Physical link behavior, actual
+clock jitter, delivery of panic notes, and hardware memory/audio deadlines
+remain unqualified.
