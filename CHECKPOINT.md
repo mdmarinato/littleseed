@@ -1,3 +1,25 @@
+# LittleSeed — checkpoint 20/100
+
+Sequence base: `71d942e`; previous published checkpoint: `0e24eb2`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `0e24eb2a652e384265e967ce6edec322a30a952e`, `origin/main` unchanged at `71d942e`; local branch clean/aligned before work. Publication remains separate.
+
+## Completed
+- Portable `NativeQueue<4>` SPSC adapter for typed native console/session/take events: exact four usable slots plus one spare ring entry, byte-copyable 264-byte record, lock-free uint32 indices, release/acquire publication and ownership return, bounded push/pop (false on full/empty), no heap allocation or mutex. Native target still uses original FreeRTOS queue, and physical Take producer/servicing remains explicitly disabled. Host `take-shell` deterministic scheduler now uses the shared adapter rather than custom indexing.
+- Dedicated concurrent test actual host producer/owner, 100,000 mixed ordered event copies and 300 mixed real Player/Terminal/TakeSlots/Session rounds. Queue-full retry, stop/save/load ordering, PCM reverse/export, session and take ACK isolation, cancel before claim, stale ticket then new load, storage called on UI only. Not physical audio queue or timing qualification.
+- Restored pinned local Arduino toolchain in ignored `build/toolchain`: CLI 1.4.1 official Linux x86_64 archive SHA256 verified against release checksum; Espressif core 3.3.10 installed; M5GFX 0.2.21, M5Unified 0.2.11, M5Cardputer 1.2.0 exact tags cloned under ignored `build/libraries`. Direct CLI network initially blocked, isolated config and transient network proxy setting resolved it. No global install or credentials in repository. Official Arduino/Espressif/M5Stack links in development docs, including ADV microSD explicit GPIO12 CS / 14 MOSI / 40 CLK / 39 MISO and Cap-Bus SPI sharing. SD remains disabled; no flash or physical board action.
+
+## Evidence
+- `make -j2 test check-sources build/benchmark` passed all native tests plus 100k FIFO and mixed owner stress, 5 capture, 12 transaction, 11 edit, 2 render, 21 shell, 11 preview, 12 chops. Queue four-event adapter uses 1,328 bytes measured host. In 3,000 mixed owner events: 900 serviced take tickets, 300 stale cancelled tickets, 600 session ACKs, 1,200 console calls; mock verifies UI-only backend, original session bytes and exact reverse PCM snapshots.
+- ThreadSanitizer host mixed FIFO binary (`-fsanitize=thread -fno-pie -no-pie`, halt on error) exited 0 with no reported races on 100,000 + 3,000 events. Physical concurrency/timing not inferred.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: 104/104 factory PCM hashes/frame counts exact; `sha256sum -c build/checkpoint01-state.sha256`: library.bin and factory_data.h exact; dense quick rehearsal `3e15ecfc`/`343b99f9`, control `d81e2e20` unchanged. `git diff --check` passed.
+- **Actual ESP32-S3 cross-compilation succeeded (exit 0)** with pinned CLI/core/libs, `ARDUINO_CLI="$PWD/build/toolchain/bin/arduino-cli" SEED_BUILD_JOBS=4 ./tools/build-arduino.sh --config-file "$PWD/build/toolchain/arduino-cli.yaml" --libraries "$PWD/build/libraries"`. Compiler reports program storage 974,379 / 1,310,720 bytes (74%), global variables 164,404 / 327,680 bytes (50%), 163,276 bytes nominally available to locals. ELF identified as 32-bit Tensilica Xtensa. Untracked application image 974,528 bytes, SHA256 `fcab420de5e849c6e14f12270bf12383e25f0739e1060d73b0203925ff1eb992`; bootloader 18,736 bytes and partitions 3,072 bytes emitted locally. No flash/upload or device connection. This qualifies compile only; not runtime heap headroom (actual free heap may be lower), atomic hardware operation, SD, audio timing or physical UI.
+- No protected music or external sample material used. No factory/default, target storage activation, hardware/SD/flash, release or main changes.
+
+## Next checkpoint
+1. With cross-compiler now available, implement a separately gated native take owner/UI adapter (prefer RAM-only or read-only bounded storage mock; default physical route disabled) with actual target compile in both modes and host ownership tests. Measure static memory changes and keep explicit heap admission; do not flash or enable physical SD based on compile alone.
+2. Future SD qualification requires official ADV pins (not generic board defaults), Cap-Bus contention review, explicit read-only mount and no auto-format, physical runtime heap/latency/queue evidence. Preserve original, fixed PCM/session and 104 scenes.
+
+---
+
 # LittleSeed — checkpoint 19/100
 
 Sequence base: `71d942e`; previous published checkpoint: `282ed4f`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `282ed4f4efd70bb80f4f9e04a54063d87677bce1`, `origin/main` unchanged at `71d942e`; local HEAD and FETCH_HEAD matched before changes. Publication remains separate.

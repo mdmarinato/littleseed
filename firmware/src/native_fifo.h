@@ -3,6 +3,8 @@
 #ifndef __wasm__
 #include "session.h"
 #include <cstdint>
+#include <array>
+#include <atomic>
 #include <cstring>
 #include <type_traits>
 
@@ -51,6 +53,45 @@ struct NativeEvent {
 };
 static_assert(std::is_trivially_copyable<NativeEvent>::value, "Native FIFO must copy events by value");
 static_assert(sizeof(NativeEvent) <= lineCapacity + 8, "Native FIFO must not carry PCM or session payload");
+
+// Portable SPSC rehearsal adapter. Exactly Capacity usable events; one
+// extra ring slot distinguishes full from empty. One producer owns push,
+// one consumer owns pop/empty; release/acquire publishes bytes and returns
+// slot ownership without a mutex, allocation or unbounded wait. Not a
+// replacement for the physical FreeRTOS queue until target qualification.
+template<unsigned Capacity>
+class NativeQueue {
+    static_assert(Capacity > 0 && Capacity < 1024, "Bounded native queue capacity");
+    static_assert(std::atomic<uint32_t>::is_always_lock_free, "Native queue indices must be lock-free");
+public:
+    NativeQueue() = default;
+    NativeQueue(const NativeQueue&) = delete;
+    NativeQueue& operator=(const NativeQueue&) = delete;
+    bool push(const NativeEvent& event) noexcept {
+        const auto write = write_.load(std::memory_order_relaxed);
+        const auto next = advance(write);
+        if (next == read_.load(std::memory_order_acquire)) return false;
+        events_[write] = event;
+        write_.store(next,std::memory_order_release);
+        return true;
+    }
+    bool pop(NativeEvent& event) noexcept {
+        const auto read = read_.load(std::memory_order_relaxed);
+        if (read == write_.load(std::memory_order_acquire)) return false;
+        event = events_[read];
+        read_.store(advance(read),std::memory_order_release);
+        return true;
+    }
+    bool empty() const noexcept {
+        return read_.load(std::memory_order_relaxed) == write_.load(std::memory_order_acquire);
+    }
+private:
+    static uint32_t advance(uint32_t index) noexcept {
+        return index == Capacity ? 0 : index+1;
+    }
+    std::array<NativeEvent,Capacity+1> events_{};
+    std::atomic<uint32_t> read_{0}, write_{0};
+};
 
 } // namespace seed
 #endif

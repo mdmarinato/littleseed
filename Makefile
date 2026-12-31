@@ -6,13 +6,14 @@ ENGINE = firmware/src/studio.cpp firmware/src/session.cpp firmware/src/terminal.
 CORE = firmware/src/command_help.h firmware/src/sound.h firmware/src/sampler.h firmware/src/studio.h firmware/src/session.h $(ENGINE) firmware/src/terminal.h firmware/src/drone.h firmware/src/key_analysis.h firmware/src/pitch.h firmware/src/reference_notes.h firmware/src/numbered_patterns.h
 
 .PHONY: test demo firmware setup simulator check check-sources check-simulator
-test: build/terminal-test build/library-test build/audio-test build/capture-wav build/render build/take-mailbox-test build/take-controller-test build/take-slots-test build/take-shell build/take-preview build/preview-stats-test build/take-chops
+test: build/terminal-test build/library-test build/audio-test build/capture-wav build/render build/take-mailbox-test build/take-controller-test build/take-slots-test build/take-shell build/take-preview build/preview-stats-test build/take-chops build/native-fifo-test
 	./build/terminal-test
 	./build/library-test
 	./build/audio-test
 	./build/take-mailbox-test
 	./build/take-controller-test
 	./build/take-slots-test
+	./build/native-fifo-test
 	./build/preview-stats-test
 	$(PYTHON) tests/capture-wav.py
 	$(PYTHON) tests/take-store.py
@@ -73,6 +74,10 @@ build/take-controller-test: tests/take-controller.cpp firmware/src/take_controll
 build/take-slots-test: tests/take-slots.cpp firmware/src/take_slots.h firmware/src/take_controller.h firmware/src/take_mailbox.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG tests/take-slots.cpp $(ENGINE) $(LDFLAGS) -o $@
+
+build/native-fifo-test: tests/native-fifo.cpp firmware/src/native_fifo.h firmware/src/take_slots.h firmware/src/take_controller.h firmware/src/take_mailbox.h firmware/src/library.h build/factory_data.h $(CORE)
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild -pthread -UNDEBUG tests/native-fifo.cpp $(ENGINE) $(LDFLAGS) -o $@
 
 build/take-shell: tools/take-shell.cpp firmware/src/native_fifo.h tools/take-inspect.h tools/take-transfer.h tools/take-store.h firmware/src/take_slots.h firmware/src/take_controller.h firmware/src/take_mailbox.h firmware/src/library.h firmware/src/audio_stats.h build/factory_data.h $(CORE)
 	mkdir -p build

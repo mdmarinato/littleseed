@@ -85,7 +85,7 @@ public:
 
     void submit(const char* line) {
         if (!std::strcmp(line, "tick")) { tick(); return; }
-        if (!std::strcmp(line, "drain")) { while (count_) tick(); return; }
+        if (!std::strcmp(line, "drain")) { while (!fifo_.empty()) tick(); return; }
         if (!std::strcmp(line, "poll")) { poll(true); return; }
         if (!std::strcmp(line, "inspect")) { inspect(); return; }
         if (!std::strcmp(line, "waveform")) { waveform(0, seed::Sampler::size); return; }
@@ -125,7 +125,7 @@ public:
     }
 
     int finish() {
-        if (count_ || slots_.active() || sessionPending_) {
+        if (!fifo_.empty() || slots_.active() || sessionPending_) {
             std::fputs("Pending FIFO or take operation; no implicit drain or save.\n", stderr);
             return 1;
         }
@@ -136,12 +136,7 @@ public:
     }
 
 private:
-    bool push(const Event& event) noexcept {
-        if (count_ == fifo_.size()) return false;
-        fifo_[(head_ + count_) % fifo_.size()] = event;
-        ++count_;
-        return true;
-    }
+    bool push(const Event& event) noexcept { return fifo_.push(event); }
     // RAM rehearsal of the real session owner exchange. The UI prepares or
     // copies bytes before enqueue, writes the RAM slot only after owner ACK.
     bool requestSession(const char* line) {
@@ -187,10 +182,8 @@ private:
         if (force || reply.code != last_.code || reply.slot != last_.slot) print(reply);
     }
     void tick() {
-        if (count_) {
-            const Event event = fifo_[head_];
-            head_ = (head_ + 1) % fifo_.size();
-            --count_;
+        Event event{};
+        if (fifo_.pop(event)) {
             if (event.kind == Event::Kind::Take) {
                 std::printf("owner: %s\n", slots_.service(engine_, {event.epoch}) ? "take" : "stale");
             } else if (event.isSession()) {
@@ -205,7 +198,7 @@ private:
     }
     void inspect() {
         seed::Sampler::TakeStats stats;
-        if (count_ || slots_.active() || engine_.inspectTake(stats) != seed::Terminal::TakeResult::Ok) {
+        if (!fifo_.empty() || slots_.active() || engine_.inspectTake(stats) != seed::Terminal::TakeResult::Ok) {
             std::puts("inspect: drain FIFO, finish take operation and stop with a completed take");
             inputError_ = true;
             return;
@@ -215,7 +208,7 @@ private:
 
     void waveform(unsigned start, unsigned end) {
         seed::Sampler::Waveform overview;
-        if (count_ || slots_.active() || engine_.inspectWaveform(overview, start, end) != seed::Terminal::TakeResult::Ok) {
+        if (!fifo_.empty() || slots_.active() || engine_.inspectWaveform(overview, start, end) != seed::Terminal::TakeResult::Ok) {
             std::puts("waveform: drain FIFO, finish take operation and stop with a completed take");
             inputError_ = true;
             return;
@@ -225,7 +218,7 @@ private:
 
     void cutpoints(unsigned start, unsigned end, unsigned radius) {
         seed::Sampler::CutPoints points;
-        if (count_ || slots_.active() || engine_.inspectCutPoints(points, start, end, radius) != seed::Terminal::TakeResult::Ok) {
+        if (!fifo_.empty() || slots_.active() || engine_.inspectCutPoints(points, start, end, radius) != seed::Terminal::TakeResult::Ok) {
             std::puts("cutpoints: drain FIFO, finish take operation and stop with a completed take");
             inputError_ = true;
             return;
@@ -238,7 +231,7 @@ private:
         char* end;
         const auto frames = std::strtoul(countText, &end, 10);
         const unsigned maximum = 22050 * (measure ? 60 : 8);
-        if (count_ || *end || frames < 1 || frames > maximum || (measure && frames % 256)) {
+        if (!fifo_.empty() || *end || frames < 1 || frames > maximum || (measure && frames % 256)) {
             std::puts(measure ? "measure: drain FIFO first; choose whole 256-frame blocks (up to 60 sec)"
                               : "render: drain FIFO first; choose 1-176400 frames");
             inputError_ = true;
@@ -313,8 +306,7 @@ private:
     Slots slots_;
     seed::Terminal engine_{seed::Sampler::wavRate};
     seed::Player player_;
-    std::array<Event, 4> fifo_{};
-    unsigned head_ = 0, count_ = 0;
+    seed::NativeQueue<4> fifo_;
     Slots::Reply last_{};
     bool inputError_ = false;
     bool ram_ = false, sessionPending_ = false;
