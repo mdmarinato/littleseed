@@ -92,6 +92,23 @@ class Preview(unittest.TestCase):
             self.assertEqual(pcm_hash(edited), self.shell_hash(scene, *edits))
             self.assertNotEqual(edited, original)
 
+    def test_loop_preview_matches_canonical_edit(self):
+        edit = "sample loop 512 4096 96"
+        expected = self.root/"loop.wav"
+        subprocess.run([BIN/"capture-wav", "edit", self.src, expected, edit], check=True, capture_output=True)
+        for mode, scene in (("grain","study D2"),("slice","study D4")):
+            original = self.preview(mode,target=self.root/f"{mode}-orig.wav")
+            edited = self.preview(mode,edit,target=self.root/f"{mode}-loop.wav")
+            out = self.root/f"{mode}-saved.wav"
+            subprocess.run([TOOL, expected, out, mode], check=True, capture_output=True)
+            with wave.open(str(out),"rb") as file:
+                self.assertEqual(file.readframes(FRAMES),edited)
+            self.assertEqual(pcm_hash(edited),self.shell_hash(scene,edit))
+            self.assertNotEqual(original,edited)
+        self.preview("grain","sample loop 0 8 1",ok=False)
+        self.assertFalse(self.out.exists())
+        self.assertFalse(self.stage.exists())
+
     def test_rejected_edits_and_paths_never_open_output(self):
         for args in (("bad-mode",), ("grain", "sample reverse", "sample crop 4 2"),
                      ("grain", "sample reverse", "preset acid"), ("slice", "sample builtin"),

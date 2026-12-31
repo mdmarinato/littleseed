@@ -570,7 +570,7 @@ bool completeCommand(char (&line)[lineCapacity]) {
         }
     } else if (fields == 1 && target.word("sample")) {
         offer("capture"); offer("builtin"); offer("reverse");
-        offer("rotate"); offer("trim"); offer("normalize"); offer("fade"); offer("crop");
+        offer("rotate"); offer("trim"); offer("normalize"); offer("fade"); offer("crop"); offer("loop");
 #endif
     } else {
         for (unsigned role = 0; role < Terminal::LayerCount; ++role) {
@@ -2177,6 +2177,11 @@ Reply Terminal::submit(const char* line) {
             if (!input.number(start, Sampler::size) || !input.number(end, Sampler::size) ||
                 (!input.end() && (!input.number(fadeFrames, Sampler::size) || !input.end())) ||
                 !editable() || !sampler_.cropTake(start, end, fadeFrames)) return Reply::StudioArguments;
+        } else if (input.word("loop")) {
+            unsigned start, end, crossfade = 0;
+            if (!input.number(start, Sampler::size) || !input.number(end, Sampler::size) ||
+                (!input.end() && (!input.number(crossfade, Sampler::size) || !input.end())) ||
+                !editable() || !sampler_.loopTake(start, end, crossfade)) return Reply::StudioArguments;
         } else return Reply::StudioArguments;
         return Reply::Updated;
     }

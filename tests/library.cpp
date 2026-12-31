@@ -994,6 +994,96 @@ void nativeFifoEvent() {
     std::printf("Native FIFO: typed byte-copy events, bounded console, session isolation (%zu bytes).\n", sizeof(Event));
 }
 
+
+void sampleLoop() {
+    using Result = Terminal::TakeResult;
+    Terminal engine(Sampler::wavRate);
+    Sampler source;
+    source.record();
+    for (unsigned i=0; i<Sampler::size; ++i) source.capture(0);
+    uint8_t wav[Sampler::wavSize]{}, out[Sampler::wavSize]{};
+    assert(source.writeTakeWav(wav,sizeof wav));
+    const auto value = [](unsigned i) {
+        return i%5 == 0 ? -32768 : i%5 == 1 ? 32767 : i%2 ? -int(i) : int(i);
+    };
+    for (unsigned i=0; i<Sampler::size; ++i) {
+        const uint16_t bits = uint16_t(value(i));
+        wav[44+2*i] = uint8_t(bits); wav[45+2*i] = uint8_t(bits>>8);
+    }
+    assert(engine.submit("sample loop 0 8192") == Reply::StudioArguments);
+    char complete[lineCapacity] = "sample lo";
+    assert(completeCommand(complete) && !std::strcmp(complete,"sample loop "));
+    assert(engine.importTake(wav,sizeof wav) == Result::Ok);
+    const auto before = save(engine);
+    const auto unchanged = [&] {
+        assert(engine.exportTake(out,sizeof out) == Result::Ok && !std::memcmp(out,wav,sizeof wav));
+    };
+    for (const auto* bad : {"sample loop", "sample loop 1", "sample loop 2 2", "sample loop 5 4",
+                            "sample loop -1 8", "sample loop 0 8193", "sample loop 0 8 -2",
+                            "sample loop 0 8 1", "sample loop 0 8 5", "sample loop 0 1 2",
+                            "sample loop 1 8 2 junk", "sample loop 0 8 2;stop"}) {
+        assert(engine.submit(bad) == Reply::StudioArguments);
+        unchanged();
+    }
+    assert(engine.submit("sample loop 0 8192") == Reply::Updated);
+    unchanged();
+    struct Case { unsigned start,end,fade; };
+    for (const auto c : {Case{8191,8192,0}, Case{0,1,0}, Case{512,4096,0}, Case{0,8192,4096},
+                         Case{3,7,2}, Case{7,16,4}, Case{128,4096,64}, Case{7900,8192,32}}) {
+        assert(engine.importTake(wav,sizeof wav) == Result::Ok);
+        char command[64];
+        std::snprintf(command,sizeof command,"sample loop %u %u %u",c.start,c.end,c.fade);
+        assert(engine.submit(command) == Reply::Updated);
+        assert(engine.exportTake(out,sizeof out) == Result::Ok && !std::memcmp(out,wav,44));
+        const auto period = c.end-c.start-c.fade;
+        const auto read = [&](unsigned i) {
+            const unsigned bits = out[44+2*i] | (unsigned(out[45+2*i])<<8);
+            return bits < 32768 ? int(bits) : int(bits)-65536;
+        };
+        for (unsigned i=0; i<Sampler::size; ++i) {
+            const auto index = i%period;
+            const int head = value(c.start+index);
+            int expected = head;
+            if (index < c.fade) {
+                const int tail = value(c.start+period+index);
+                const int denominator = int(c.fade-1);
+                const int sum = int(index)*head + (denominator-int(index))*tail;
+                expected = sum < 0 ? -((-sum+denominator/2)/denominator) : (sum+denominator/2)/denominator;
+                assert(expected >= std::min(head,tail) && expected <= std::max(head,tail));
+            }
+            assert(read(i) == expected);
+        }
+        // The wrap into the crossfade begins at the source-adjacent tail;
+        // the exit reaches the original head before continuing its samples.
+        if (c.fade) {
+            assert(read(0) == value(c.start+period));
+            assert(read(c.fade-1) == value(c.start+c.fade-1));
+            assert(read(period-1) == value(c.start+period-1));
+            assert(read(c.fade) == value(c.start+c.fade));
+        }
+    }
+    const auto after = save(engine);
+    assert(before.size == after.size && !std::memcmp(before.bytes,after.bytes,before.size));
+    assert(source.readTakeWav(wav,sizeof wav));
+    assert(!source.loopTake(UINT32_MAX,1) && !source.loopTake(0,UINT32_MAX) &&
+           !source.loopTake(0,8192,UINT32_MAX) && !source.loopTake(0,8192,1));
+    assert(source.writeTakeWav(out,sizeof out) && !std::memcmp(out,wav,sizeof wav));
+    assert(engine.importTake(wav,sizeof wav) == Result::Ok);
+    assert(engine.submit("kick1 808 house1") == Reply::Started);
+    assert(engine.submit("sample loop 2 100 8") == Reply::StudioArguments);
+    assert(engine.submit("pause") == Reply::Paused);
+    assert(engine.submit("sample loop 2 100 8") == Reply::StudioArguments);
+    assert(engine.submit("stop") == Reply::Stopped);
+    unchanged();
+    assert(engine.submit("play") == Reply::Resumed && engine.submit("sample capture") == Reply::Updated);
+    for (unsigned i=0;i<100;++i) engine.sample();
+    assert(engine.submit("stop") == Reply::Stopped);
+    assert(engine.submit("sample loop 2 100 8") == Reply::StudioArguments && engine.sampler().recording());
+    assert(engine.submit("sample builtin") == Reply::Updated);
+    assert(engine.submit("sample loop 2 100 8") == Reply::StudioArguments);
+    std::puts("Take loop: exact tiling, overlap-add, signed extrema, period/seam, guards and session parity passed.");
+}
+
 void consoleWalkthrough() {
     ConsoleGuide guide;
     assert(!guide.active() && !guide.example());
@@ -1077,4 +1167,4 @@ void visualMotion() {
     assert(draw().footer.find("Full ") != std::string::npos);
 }
 
-int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); nativeFifoEvent(); library(); }
+int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); nativeFifoEvent(); sampleLoop(); library(); }

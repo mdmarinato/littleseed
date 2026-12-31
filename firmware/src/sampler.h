@@ -137,6 +137,32 @@ public:
         return true;
     }
 
+    // Bake a selected loop into the existing fixed take, with optional
+    // linear overlap-add at each seam. No new playback flag or PCM buffer.
+    // For a crossfade of N frames, period = length-N. The first N frames
+    // blend the tail into the head; the seam enters/exits at adjacent source
+    // frames, not a zero fade. Zero fade tiles the exact original range.
+    bool loopTake(unsigned start, unsigned end, unsigned crossfade = 0) {
+        if (!editableTake() || start >= end || end > size) return false;
+        const unsigned length = end-start;
+        if (crossfade == 1 || crossfade > length/2) return false;
+        const unsigned period = length-crossfade;
+        if (start) std::memmove(pcm_, pcm_+start, length*sizeof pcm_[0]);
+        if (crossfade) {
+            const int32_t denominator = int32_t(crossfade-1);
+            for (unsigned i = 0; i < crossfade; ++i) {
+                const int32_t head = int32_t(i), tail = denominator-head;
+                // Convex combination of signed PCM values; round symmetrically
+                // without overflow, attenuation beyond endpoints or gain.
+                const int32_t sum = int32_t(pcm_[period+i])*tail + int32_t(pcm_[i])*head;
+                pcm_[i] = int16_t(sum < 0 ? -((-sum + denominator/2)/denominator)
+                                          : (sum + denominator/2)/denominator);
+            }
+        }
+        for (unsigned i = period; i < size; ++i) pcm_[i] = pcm_[i-period];
+        return true;
+    }
+
     struct TakeStats {
         uint64_t sumSquares = 0;
         int32_t sum = 0;

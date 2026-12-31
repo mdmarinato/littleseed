@@ -156,6 +156,43 @@ class TakeEdit(unittest.TestCase):
         self.assertEqual(self.out.read_bytes(), original[:44] + struct.pack("<8192h", *expected))
         self.assertEqual(self.source.read_bytes(), original)
 
+    def test_loop_bake_exact_period_and_source_preserved(self):
+        samples = [-32768 if i%3==0 else 32767 if i%3==1 else i for i in range(FRAMES)]
+        original = write_take(self.source, samples)
+        for start, end, fade in ((0,8192,0), (8191,8192,0), (512,4096,0),
+                                 (17,543,32), (32,36,2), (3,12,4), (0,8192,4096)):
+            self.tool("edit", self.source, self.out, f"sample loop {start} {end} {fade}")
+            period = end-start-fade
+            first = samples[start:start+period]
+            for i in range(fade):
+                total = first[i]*i + samples[start+period+i]*(fade-1-i)
+                first[i] = gain(total,1,fade-1)
+            expected = [first[i%period] for i in range(FRAMES)]
+            self.assertEqual(self.out.read_bytes(), original[:44]+struct.pack("<8192h",*expected))
+            self.assertEqual(self.source.read_bytes(), original)
+            self.out.unlink()
+        for bad in ("sample loop 1 1", "sample loop 0 8 1", "sample loop 0 8 5", "sample loop 0 8193",
+                    "sample loop 5 2", "sample loop 0 8 2;stop"):
+            self.tool("edit", self.source, self.out, "sample reverse", bad, ok=False)
+            self.assertFalse(self.out.exists())
+            self.assertFalse(self.pending.exists())
+            self.assertEqual(self.source.read_bytes(), original)
+
+    def test_loop_crossfade_replaces_large_wrap_jump(self):
+        start, end, fade = 512, 1536, 64
+        samples = [0]*FRAMES
+        samples[start:end] = [-15000 + 29*i for i in range(end-start)]
+        original = write_take(self.source, samples)
+        plain = self.root/"plain.wav"
+        self.tool("edit", self.source, plain, f"sample loop {start} {end}")
+        self.tool("edit", self.source, self.out, f"sample loop {start} {end} {fade}")
+        a = struct.unpack("<8192h", plain.read_bytes()[44:])
+        b = struct.unpack("<8192h", self.out.read_bytes()[44:])
+        l, p = end-start, end-start-fade
+        self.assertEqual(abs(a[l]-a[l-1]), 29*(l-1))
+        self.assertEqual(abs(b[p]-b[p-1]), 29)
+        self.assertEqual(self.source.read_bytes(), original)
+
     def test_crop_retained_edges_and_original_unchanged(self):
         samples = [-32768 if i % 2 else 32767 for i in range(FRAMES)]
         original = write_take(self.source, samples)

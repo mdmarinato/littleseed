@@ -1,3 +1,32 @@
+# LittleSeed — checkpoint 14/100
+
+Sequence base: `71d942e`; previous published checkpoint: `faa4ab5`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `faa4ab57b1dff02ac639b998408571254fcee16a`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.
+
+## Completed
+- Native opt-in `sample loop START END [XFADE]` bakes a selected half-open PCM range into the fixed 8,192-frame take, with optional tail→head linear overlap-add before tiling. Valid start/end 0 ≤ START < END ≤ 8,192; N=0 default exact tiling, or 2 ≤ N ≤ floor((END−START)/2). A one-frame selection without fade is valid; N=1 rejects; full range/no fade is a byte-exact no-op. Period P=length−N, first N frames linearly blend tail P+j to head j with symmetric signed rounding and exact endpoints. Every output frame repeats that period, including any partial final period.
+- The wrapped seam enters at source-adjacent P−1→P and exits the blend at original head N−1→N. Convex integer arithmetic stays bounded in PCM extrema; no extra PCM, new playback mode, runtime loop point, mix/session field or I/O. Explicit in-place destructive edit on a completed stopped/idle take only; invalid/overlap/active/paused/builtin/incomplete rejects before PCM mutation. Factory and default grain/slice behavior unchanged.
+- Native help/autocomplete and shared edit whitelist expose the same command to real host FIFO, canonical transactional edit and actual grain/slice audition. Preserve the source in a separate slot/file. The preview is listening WAV, not canonical take. Example:
+
+```sh
+make build/take-preview build/capture-wav
+./build/take-preview INPUT.wav LOOP-AUDITION.wav grain 'sample loop 512 4096 32'
+./build/capture-wav edit INPUT.wav LOOP-TAKE.wav 'sample loop 512 4096 32'
+./build/take-shell ROOT 'sample load 1' drain 'sample loop 512 4096 32' 'sample save 2' drain
+```
+
+## Evidence
+- `make -j2 test check-sources build/benchmark` passed native exact tiling/period/seam/extrema and guarded session parity, existing terminal/audio/library/mailbox/controller/slot, 5 capture, 12 transaction, 10 edit, 2 render, 20 FIFO shell and 7 preview groups. ASan/UBSan native library run in disposable work directory (leak detection disabled, abort on UB) exited 0 with no reported violations, including all 104 scenes.
+- Independent Python verifies exact signed PCM blend/period boundaries, no amplification of adjacent extrema and exact full-range/single-frame/no-fade behavior. A synthetic ramp demonstrates the raw wrap step of 29,667 PCM codes reduced to 29 at the baked seam with 64-frame overlap; this is arithmetic evidence, not a claim of acoustic click removal. Failed later edit produces no stage/destination; original untouched.
+- Real FIFO edit → separate slot → render D2/D4 changes actual PCM without changing source; active edit rejection preserves it. Preview of a transient loop edit is byte-identical to preview of persisted canonical edited take and matches actual Player FIFO fingerprints for both modes.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: 104/104 factory scene PCM hashes/frame counts identical; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense rehearsal still `3e15ecfc`/`343b99f9`, control `d81e2e20`. `git diff --check` passed.
+- Host-only qualification; no target compilation, physical UI/SD/flash/timing, factory/default or main changes. A baked loop is simply fixed-length PCM and still uses existing grain/slice behavior and end-window rules.
+
+## Next checkpoint
+1. Strengthen shared typed FIFO and caller-owned snapshot path via target-independent SPSC concurrent stress (owner/UI acknowledgement, mixed session/take events, stale/cancel/retry and queue capacity). Keep physical take route disabled until target compiler/atomics/heap/timing evidence.
+2. Alternatively add explicit paired preview or chop workflow (no source overwrite) and maintain 104-scene/session parity. No physical SD, auto-format or flash.
+
+---
+
 # LittleSeed — checkpoint 13/100
 
 Sequence base: `71d942e`; previous published checkpoint: `e4fc001`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `e4fc0013137fb87bf1d3a7071fda726a5c15d330`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.

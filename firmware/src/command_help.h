@@ -55,6 +55,7 @@ inline constexpr HelpCard cards[] = {
     {Sound, "sample normalize 80", "Set take peak 1-100%. Max 16x boost. Stop first; save the original."},
     {Sound, "sample fade 64 128", "Fade in/out in frames. No overlap. Stop first; save the original."},
     {Sound, "sample crop 512 4096 32", "Keep frames start to end (excluded); zero-pad. Optional edge fade. Save original."},
+    {Sound, "sample loop 512 4096 32", "Repeat range with optional crossfade (2+ frames). Stop first; save original."},
     {Sound, "patch 5 osc 6", "Choose grains (6) or slices (7). Try map 5 position 8 76."},
 #endif
     {Rhythm, "groove1 set house rolling seed 42", "Set one of four recipes. Linked tracks change together on the next bar."},

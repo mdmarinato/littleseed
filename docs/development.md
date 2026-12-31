@@ -398,6 +398,20 @@ make build/take-preview
 ./build/take-preview build/takes/take1.wav build/chop-preview.wav slice 'sample crop 512 4096 32' 'sample normalize 80'
 ```
 
-The preview tool imports the canonical take into a disposable engine through the existing controller and optionally applies the same explicit native take-edit grammar as `capture-wav edit` (reverse/rotate/trim/normalize/fade/crop). It then plays the actual immutable sampler study D2 (grain) or D4 (slice) through host Player prepare/render for exactly 44,100 mono PCM16 frames at 22,050 Hz (2 seconds). The input, volatile live device state, factory presets and session files are untouched. The preview is regular listening WAV, **not** a canonical 8,192-frame take; it is not accepted by slot import. For an edited canonical take, use the existing `capture-wav edit` only after audition. Use waveform bounds to choose crops and preview both versions separately.
+The preview tool imports the canonical take into a disposable engine through the existing controller and optionally applies the same explicit native take-edit grammar as `capture-wav edit` (reverse/rotate/trim/normalize/fade/crop/loop). It then plays the actual immutable sampler study D2 (grain) or D4 (slice) through host Player prepare/render for exactly 44,100 mono PCM16 frames at 22,050 Hz (2 seconds). The input, volatile live device state, factory presets and session files are untouched. The preview is regular listening WAV, **not** a canonical 8,192-frame take; it is not accepted by slot import. For an edited canonical take, use the existing `capture-wav edit` only after audition. Use waveform bounds to choose crops and preview both versions separately.
 
 Only after input, all edits, and rendering succeed is a dedicated sibling `.ls-preview-pending` directory reserved. Its staged WAV is written exclusively, synced and byte-verified, then published using an atomic no-replace hard link on the host filesystem. Existing final files, symlinks and pending directories are never replaced. A failed write leaves no final output and retains the stage for explicit inspection; use another output filename to repeat a preview. No automatic recovery/cleanup of unknown stages or SD/FAT compatibility is claimed. Host-only; no target integration or physical playback changes.
+
+
+### Baked loop selection (native, host-qualified)
+
+`sample loop START END [XFADE]` replaces a complete stopped/idle volatile take with repeated copies of the selected half-open interval. For selection length L=END−START and crossfade N, require 0 ≤ START < END ≤ 8,192 and either N=0 (default) or 2 ≤ N ≤ floor(L/2). The baked period P=L−N, so every output frame i reads period frame i mod P. The first N frames blend original range tail at P+j into head at j with weight j/(N−1), using symmetric integer rounding. At the seam the preceding source frame P−1 joins P; the crossfade exits at the original head N−1 and continues at N. These are source-adjacent transitions, not a guarantee of perfectly inaudible clicks. For N=0 the interval is repeated exactly; a single-frame selection is valid without a fade. Full-range/no-fade is an exact no-op. The last 8,192-frame buffer may end in a partial period.
+
+This is an explicit destructive PCM bake, **not** runtime loop-point metadata or a change to grain/slice playback, sampler size, session format, factory defaults or timing. It uses bounded in-place movement, blend and tiling, no extra PCM allocation or I/O. Save the original before editing. Use waveform to select coordinates, audition without writing a new take, then save only if desired:
+
+```sh
+make build/take-preview build/capture-wav
+./build/take-preview INPUT.wav LOOP-AUDITION.wav grain 'sample loop 512 4096 32'
+./build/capture-wav edit INPUT.wav LOOP-TAKE.wav 'sample loop 512 4096 32'
+```
+The 2-second preview is for listening (not a canonical take). The canonical edit retains exactly 8,192 PCM frames; both tools preserve existing destination/source files. Physical device timing remains unqualified.
