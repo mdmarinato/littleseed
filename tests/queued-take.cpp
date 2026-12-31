@@ -1,5 +1,6 @@
 #include "../firmware/src/queued_take.h"
 #include "../firmware/src/live_take_view.h"
+#include "../firmware/src/native_take_feedback.h"
 #include "../firmware/src/ram_cut_selection.h"
 #include "../firmware/src/take_diag.h"
 #include "../firmware/src/library.h"
@@ -532,6 +533,109 @@ void liveSequential() {
     puts("Live view/cuts: exact legacy waveform/stats and 4 boundary queries, no PCM transfer, stale/malformed/queue/transport guards");
 }
 
+void feedbackArbitration() {
+    using F=seed::NativeTakeFeedback;
+    using C=F::Channel;
+    using L=seed::LiveTakeUi::Code;
+    F feedback;
+    seed::TakeBuffer buffer{},source=fixture();
+    UI ui(buffer);Owner owner(buffer);
+    seed::LiveTakeUi live;seed::LiveTakeOwner liveOwner;
+    seed::Terminal engine(rate);
+    assert(engine.importTake(source.data(),source.size())==R::Ok);
+    Event ramEvent{},liveEvent{};
+    Ack ramAck{};
+    seed::LiveTakeAck liveAck{};
+    auto ramEnqueue=[&](const Event& e){ramEvent=e;assert(feedback.admit(C::Ram,e.epoch));return true;};
+    auto liveEnqueue=[&](const Event& e){liveEvent=e;assert(feedback.admit(C::Live,e.epoch));return true;};
+    auto ramSubmit=[&](const char* text){feedback.dismiss();return ui.submit(text,ramEnqueue);};
+    auto liveSubmit=[&](const char* text){feedback.dismiss();return live.submit(text,liveEnqueue);};
+    auto serviceRam=[&]{assert(owner.service(engine,ramEvent,[&](Ack a){ramAck=a;return true;})==Result::Acked);};
+    auto serviceLive=[&]{assert(liveOwner.service(engine,liveEvent,[&](seed::LiveTakeAck a){liveAck=a;return true;})==seed::LiveTakeOwner::Result::Acked);};
+    auto collectRam=[&](Ack a) {
+        const bool active=ui.active();
+        const auto code=ui.collect(a);
+        return feedback.complete(C::Ram,a.epoch,active&&!ui.active(),UI::message(code));
+    };
+    auto collectLive=[&](seed::LiveTakeAck a) {
+        const bool active=live.active();
+        seed::Sampler::TakeEnvelope envelope{};
+        seed::LiveCutInfo cut{};
+        const auto code=live.collect(a,envelope,cut);
+        return feedback.complete(C::Live,a.epoch,active&&!live.active(),seed::LiveTakeUi::message(code));
+    };
+    assert(feedback.foreground()==C::None && !feedback.admit(C::None,1));
+    assert(!feedback.admit(C::Ram,0) && !feedback.adopt(C::Ram));
+    // Real owner ACKs, both arrival permutations; newer live intent wins.
+    for (unsigned order=0;order<2;++order) {
+        assert(ramSubmit("sample ram save")==Code::Queued);
+        assert(liveSubmit("sample live cut 0 512 64")==L::Queued);
+        serviceRam();serviceLive();
+        assert(ui.active() && live.active() && feedback.foreground()==C::Live);
+        if (order==0) {
+            assert(!collectRam(ramAck) && ui.hasSnapshot() && feedback.foreground()==C::Live);
+            assert(collectLive(liveAck));
+        } else {
+            assert(collectLive(liveAck));
+            assert(!collectRam(ramAck));
+        }
+        assert(feedback.foreground()==C::None);
+        assert(!feedback.outcome(C::Ram).ticket && !feedback.outcome(C::Live).ticket);
+        assert(!std::strcmp(feedback.outcome(C::Ram).last,UI::message(Code::Saved)));
+        assert(!std::strcmp(feedback.outcome(C::Live).last,seed::LiveTakeUi::message(L::CutReady)));
+        assert(!collectLive(liveAck) && !collectRam(ramAck)); // duplicates do not present or overwrite
+        assert(ramSubmit("sample ram discard")==Code::Discarded);
+    }
+    // A new typed draft (dismiss) prevents a completed older ACK from
+    // clobbering UI. Ledger still sees exact actual controller outcome.
+    assert(ramSubmit("sample ram save")==Code::Queued);
+    serviceRam();
+    feedback.dismiss();
+    assert(!collectRam(ramAck) && ui.hasSnapshot());
+    assert(ramSubmit("sample ram load")==Code::Queued);
+    serviceRam();
+    feedback.dismiss(); // status request can explicitly re-adopt same pending task
+    assert(ui.submit("sample ram status",ramEnqueue)==Code::Waiting);
+    assert(feedback.adopt(C::Ram) && feedback.foreground()==C::Ram);
+    auto old=ramAck;old.epoch++;
+    assert(!collectRam(old) && ui.active() && feedback.outcome(C::Ram).ticket==ramAck.epoch);
+    old=ramAck;old.result=static_cast<R>(99);
+    assert(collectRam(old) && ui.active() && feedback.outcome(C::Ram).ticket==ramAck.epoch);
+    assert(!std::strcmp(feedback.outcome(C::Ram).last,UI::message(Code::Saved)));
+    assert(collectRam(ramAck) && !ui.active());
+    assert(!std::strcmp(feedback.outcome(C::Ram).last,UI::message(Code::Loaded)));
+    // Queue-full admission failure cannot reserve foreground or replace ledger.
+    feedback.dismiss();
+    assert(ui.submit("sample ram load",[](const Event&){return false;})==Code::QueueFull);
+    assert(feedback.foreground()==C::None && !feedback.outcome(C::Ram).ticket);
+    assert(!std::strcmp(feedback.outcome(C::Ram).last,UI::message(Code::Loaded)));
+    // Session uses existing one-flight bool ACK, no added session protocol.
+    assert(feedback.admit(C::Session,1));
+    assert(liveSubmit("sample live view")==L::Queued);
+    assert(!feedback.complete(C::Session,1,true,"Session saved"));
+    assert(!std::strcmp(feedback.outcome(C::Session).last,"Session saved"));
+    serviceLive();assert(collectLive(liveAck));
+    assert(feedback.admit(C::Session,1));
+    feedback.dismiss();
+    assert(!feedback.complete(C::Session,1,true,"Invalid session"));
+    assert(!feedback.complete(C::Session,1,true,"Duplicate invalid"));
+    assert(!std::strcmp(feedback.outcome(C::Session).last,"Invalid session"));
+    // Late live completion cannot replace newer session intent; adoption of
+    // cancelled RAM operation preserves controller's outcome too.
+    assert(liveSubmit("sample live view")==L::Queued);
+    serviceLive();
+    assert(feedback.admit(C::Session,1));
+    assert(!collectLive(liveAck));
+    assert(feedback.complete(C::Session,1,true,"Session saved"));
+    assert(ramSubmit("sample ram discard")==Code::Discarded);
+    assert(ramSubmit("sample ram save")==Code::Queued);
+    feedback.dismiss();
+    assert(ui.submit("sample ram cancel",ramEnqueue)==Code::CancelPending && feedback.adopt(C::Ram));
+    serviceRam();assert(collectRam(ramAck));
+    assert(!ui.hasSnapshot() && !std::strcmp(feedback.outcome(C::Ram).last,UI::message(Code::Cancelled)));
+    puts("Native feedback: actual RAM/live ACK permutations, draft dismiss, adopt, full/stale/fault, session ledger");
+}
+
 // Host-only SPSC ACK mock: release publishes completed result/buffer,
 // acquire returns ownership. Target uses a real FreeRTOS length-one queue.
 template<typename A>
@@ -724,4 +828,4 @@ void concurrent() {
                 unsigned(diagnostics.maxOwnerUs),unsigned(diagnostics.maxRoundtripUs),unsigned(diagnostics.full));
 }
 }
-int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); concurrent(); }
+int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); feedbackArbitration(); concurrent(); }

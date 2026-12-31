@@ -1,3 +1,24 @@
+# LittleSeed — checkpoint 34/100
+
+Sequence base: `71d942e`; previous published checkpoint: `af17b01`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `af17b01e46415d471e0e083dd5cd586bee406c60` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.
+
+## Completed
+- Experimental UI-only NativeTakeFeedback model binds admitted RAM/live operation ticket (existing one-flight session bool ACK uses presentation ID 1) to current foreground intent. New submitted command/deliberate key press or stop/draft dismisses prior foreground; mere release does not. RAM waiting status or explicit cancellation re-adopts actual pending RAM transfer; duplicate live request reports existing pending rather than confusing earlier query for new. Only matching foreground ACK may present result/clear busy; older completions still collect ownership, finish authorized session storage and diagnostics, regardless arrival order. Wrong/stale ticket ignored; matching unreleased protocol fault can show without clearing pending/last verified outcome. No owner synchronization or session format changes.
+- `sample outcomes` read-only native page displays last verified completed status and pending indicator for RAM, LIVE, SESSION; last result survives dismissal so an older completion is not lost. No owner command, auto retry, storage access or engine/PCM mutation. Existing controllers remain authoritative, fixed bounded UI-only metadata, static result strings. Stock excludes arbiter/ledger route and feedback. No physical UI/key/display test, flash/SD/writer.
+
+## Evidence
+- Actual controller integration test uses real RAM export/import and live cut/view ACKs in both consumption permutations, verifies only newer foreground shows, older verified result logged, draft dismissal, status re-adoption, cancel, wrong epoch/malformed nonterminal, duplicate ACK, rejected queue, prior result retention, separate session bool ledger matching and newer-session precedence. Existing concurrent actual owner FIFO regression 530 live metadata/1,160 RAM transfers, 300 console, 100 staged SD reads; previous selector/plan/legacy comparisons intact.
+- `make -j2 test check-sources build/benchmark` passed all current/previous groups. `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: exact 104/104 factory PCM hashes/frame counts; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense rehearsal hashes `3e15ecfc`/`343b99f9`, control `d81e2e20`; `git diff --check` passed.
+- ASan/UBSan and ThreadSanitizer actual owner/queue integration tests both exited 0 without reported violations. Host scheduling/timing only, not device deadline evidence.
+- **Actual combined ESP32-S3 compile-only passed** with pinned CLI/core/libs and both experimental flags: program 1,035,851 / 1,310,720 (79%; +796), globals 181,684 / 327,680 (+32 bounded presentation metadata), nominal locals 145,996. Ignored combined image SHA256 `68a73ca1e451ebb3bfdc1a4955d7827e3095135f88592f5810211c872cef29cb`; outcomes feedback present. No physical runtime qualification.
+- **Final stock ESP32-S3 compile-only passed exit 0**: unchanged 974,375 / 1,310,720 program, 164,404 / 327,680 globals, nominal locals 163,276. Ignored stock image 974,528 bytes SHA256 `dda79cb4a6d4f03cd2a8d146f603de1d9c18015c71765bcdba98d2d1b022ef3e`, normal build/littleseed.bin restored and byte-compared; combined 1,036,000 bytes separate. Outcomes feedback absent stock, present combined. No physical media/flash, main/release changes.
+
+## Next checkpoint
+1. Consider a host-qualified source-bound audition or performance pattern workflow (explicit transport, preserved source), or compact live diagnostics for actual owner command+metadata service timing; no auto-play.
+2. Physical audio/heap/display/media qualification remains separate; no device/flash or writer.
+
+---
+
 # LittleSeed — checkpoint 33/100
 
 Sequence base: `71d942e`; previous published checkpoint: `e1e3921`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `e1e3921e9f1ef122490d1c5929f4ad9676a47b88` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.

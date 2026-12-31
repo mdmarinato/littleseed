@@ -9,6 +9,7 @@
 #include "queued_take.h"
 #include "live_take_view.h"
 #include "ram_cut_selection.h"
+#include "native_take_feedback.h"
 #endif
 #ifdef SEED_SD_READ_PROBE
 #include "sd_take_probe.h"
@@ -66,6 +67,10 @@ seed::QueuedTakeOwner ramTakeOwner(ramTakeBuffer);
 seed::RamCutSelection ramCutSelection;
 QueueHandle_t ramTakeResults;
 seed::LiveTakeUi liveTakeUi;
+seed::NativeTakeFeedback takeFeedback;
+using FeedbackChannel=seed::NativeTakeFeedback::Channel;
+const char takeOutcomesTag[]="Take outcomes";
+bool isTakeOutcomes(const char* feedback) { return feedback==takeOutcomesTag; }
 seed::LiveTakeOwner liveTakeOwner;
 QueueHandle_t liveTakeResults;
 const char liveViewWaiting[]="Waiting for live inspection";
@@ -306,6 +311,7 @@ bool enqueueRamTake(const Command& event) noexcept {
     const uint32_t start=takeMicros();
     const bool accepted=xQueueSendToBack(commands,&event,0)==pdTRUE;
     takeDiag.queue.attempt(event,accepted,start);
+    if (accepted) takeFeedback.admit(FeedbackChannel::Ram,event.epoch);
     return accepted;
 }
 #endif
@@ -339,6 +345,9 @@ const char* requestSlot(const char* text) {
     const Transfer op = save ? Transfer::Save : Transfer::Load;
     if (!queue("", op)) return "Audio queue busy";
     pending = op;
+#ifdef SEED_RTOS_TAKE_PROBE
+    takeFeedback.admit(FeedbackChannel::Session,1); // existing session ACK is untagged and one-flight
+#endif
     return save ? "Saving..." : "Loading...";
 }
 
@@ -371,7 +380,7 @@ constexpr bool sdDraftEnabled=false;
 #endif
 bool isListing(const char* feedback) {
 #ifdef SEED_RTOS_TAKE_PROBE
-    if (isLiveCut(feedback)) return true;
+    if (isLiveCut(feedback) || isTakeOutcomes(feedback)) return true;
 #endif
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
     if (isTakeBrowser(feedback) || isTakeDiag(feedback)) return true;
@@ -450,7 +459,7 @@ unsigned bindingLines(const char* text, int page = -1) {
 
 unsigned pageCount(const ScreenState& state, const char* feedback) {
 #ifdef SEED_RTOS_TAKE_PROBE
-    if (isLiveCut(feedback)) return 1;
+    if (isLiveCut(feedback) || isTakeOutcomes(feedback)) return 1;
 #endif
     if (showAudio || showHelp) return 1;
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
@@ -602,6 +611,19 @@ void drawTakeBrowser(unsigned page) {
 
 void drawPage(const ScreenState& state, const char* feedback, unsigned page, unsigned count) {
 #ifdef SEED_RTOS_TAKE_PROBE
+    if (isTakeOutcomes(feedback)) {
+        canvas.setTextColor(mint); canvas.setCursor(8,59); canvas.print("TAKE / SESSION OUTCOMES");
+        const FeedbackChannel channels[]={FeedbackChannel::Ram,FeedbackChannel::Live,FeedbackChannel::Session};
+        const char* names[]={"RAM","LIVE","SESSION"};
+        for (unsigned i=0;i<3;++i) {
+            const auto state=takeFeedback.outcome(channels[i]);
+            canvas.setCursor(8,73+i*20);canvas.setTextColor(mint);
+            canvas.printf("%s%s",names[i],state.ticket?" pending":"");
+            canvas.setCursor(8,83+i*20);canvas.setTextColor(white);
+            canvas.print(state.last?state.last:"No completed result");
+        }
+        return;
+    }
     if (isLiveCut(feedback)) {
         const auto& cut=liveCutSnapshot;
         canvas.setTextColor(mint);canvas.setCursor(8,59);
@@ -837,6 +859,7 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
 #endif
 #ifdef SEED_RTOS_TAKE_PROBE
     else if (isLiveCut(padFeedback)) canvas.print("Read-only cut points Bksp Exit");
+    else if (isTakeOutcomes(padFeedback)) canvas.print("Last completed result Bksp Exit");
 #endif
     else if (isSongPreview(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
     else if (showHelp && guide.card >= 0) canvas.print("Fn+;/. Browse  Tab Copy  Bksp Up");
@@ -880,6 +903,9 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
 }
 
 void submitLine(const char* text, bool& busy, const char*& feedback) {
+#ifdef SEED_RTOS_TAKE_PROBE
+    takeFeedback.dismiss();
+#endif
     if (!startup.ready()) {
         const auto reply = startup.submit(text);
         feedback = startup.ready() ? nullptr : seed::message(reply);
@@ -919,7 +945,9 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
 #ifdef SEED_RTOS_TAKE_PROBE
     const auto ramCode=ramTakeUi.submit(text,enqueueRamTake);
     const auto liveCode=liveTakeUi.submit(text,[](const Command& event) noexcept {
-        return xQueueSendToBack(commands,&event,0)==pdTRUE;
+        const bool accepted=xQueueSendToBack(commands,&event,0)==pdTRUE;
+        if (accepted) takeFeedback.admit(FeedbackChannel::Live,event.epoch);
+        return accepted;
     });
 #endif
 #ifdef SEED_SD_READ_PROBE
@@ -982,10 +1010,17 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
     } else
 #endif
 #ifdef SEED_RTOS_TAKE_PROBE
-    if (liveCode!=seed::LiveTakeUi::Code::Pass) {
+    if (!std::strcmp(text,"sample outcomes")) {
+        feedback=takeOutcomesTag;
+        tutorial.leave();
+    } else if (liveCode!=seed::LiveTakeUi::Code::Pass) {
         using Code=seed::LiveTakeUi::Code;
-        feedback=(liveCode==Code::Queued || liveCode==Code::Pending) ? liveViewWaiting : seed::LiveTakeUi::message(liveCode);
+        feedback=liveCode==Code::Queued ? liveViewWaiting :
+                 liveCode==Code::Pending ? "Inspection pending; retry later" : seed::LiveTakeUi::message(liveCode);
     } else if (ramCode!=seed::QueuedTakeUi::Code::Pass) {
+        using Code=seed::QueuedTakeUi::Code;
+        if (ramCode==Code::Waiting || ramCode==Code::CancelPending || ramCode==Code::CancelTooLate)
+            takeFeedback.adopt(FeedbackChannel::Ram);
         if (ramCode==seed::QueuedTakeUi::Code::Select) {
             seed::TakePreview summary{};
             if (ramCutSelection.open(ramTakeUi,summary) && takeBrowser.ram(summary,seed::TakeBrowser::Source::RamSelect)) {
@@ -1079,20 +1114,15 @@ void loop() {
     static ScreenState screen{{130, 1, 1, 40, 40, false, false, false, 0}, seed::Reply::Empty, 0, {}, {}, {}};
 
 #ifdef SEED_RTOS_TAKE_PROBE
-    bool livePresented=false;
-    auto preserveLiveFeedback=[&] {
-        return livePresented || padFeedback==liveViewWaiting || isLiveCut(padFeedback) ||
-            (isTakeBrowser(padFeedback) && takeBrowser.source==seed::TakeBrowser::Source::Live);
-    };
     seed::LiveTakeAck liveAck{};
     if (xQueueReceive(liveTakeResults,&liveAck,0)==pdTRUE) {
         seed::Sampler::TakeEnvelope envelope{};
         seed::LiveCutInfo cut{};
+        const bool wasActive=liveTakeUi.active();
         const auto code=liveTakeUi.collect(liveAck,envelope,cut);
-        // A later UI command can dismiss the waiting page; never reopen
-        // an old inspection over a newer console/browser action.
-        if (padFeedback==liveViewWaiting) {
-            livePresented=true;
+        const bool released=wasActive && !liveTakeUi.active();
+        const char* message=seed::LiveTakeUi::message(code);
+        if (takeFeedback.complete(FeedbackChannel::Live,liveAck.epoch,released,message)) {
             if (code==seed::LiveTakeUi::Code::CutReady) {
                 liveCutSnapshot=cut;
                 padFeedback=liveCutTag;
@@ -1102,31 +1132,44 @@ void loop() {
                 padFeedback=takeBrowserTag;
                 tutorial.leave();
                 helpPage=0;
-            } else padFeedback=seed::LiveTakeUi::message(code);
+            } else padFeedback=message;
             feedbackSince=millis();
             redraw=true;
-        }
+        } else if (released && isTakeOutcomes(padFeedback)) redraw=true;
     }
     seed::QueuedTakeAck ramAck{};
     if (xQueueReceive(ramTakeResults,&ramAck,0)==pdTRUE) {
+        const bool wasActive=ramTakeUi.active();
         const auto code=ramTakeUi.collect(ramAck);
-        takeDiag.queue.acknowledge(ramAck,!ramTakeUi.active(),takeMicros());
-        if (!preserveLiveFeedback()) padFeedback=seed::QueuedTakeUi::message(code);
-        queueBusy=false;
-        feedbackSince=millis();
-        redraw=true;
+        const bool released=wasActive && !ramTakeUi.active();
+        takeDiag.queue.acknowledge(ramAck,released,takeMicros());
+        const char* message=seed::QueuedTakeUi::message(code);
+        if (takeFeedback.complete(FeedbackChannel::Ram,ramAck.epoch,released,message)) {
+            padFeedback=message;
+            queueBusy=false;
+            feedbackSince=millis();
+            redraw=true;
+        } else if (released && isTakeOutcomes(padFeedback)) redraw=true;
     }
 #endif
     bool result;
     if (xQueueReceive(slotResults, &result, 0) == pdTRUE) {
-        const char* finished=finishSlot(result);
 #ifdef SEED_RTOS_TAKE_PROBE
-        if (!preserveLiveFeedback())
+        if (pending!=Transfer::None) {
+            const char* finished=finishSlot(result);
+            if (takeFeedback.complete(FeedbackChannel::Session,1,true,finished)) {
+                padFeedback=finished;
+                queueBusy=false;
+                feedbackSince=millis();
+                redraw=true;
+            } else if (isTakeOutcomes(padFeedback)) redraw=true;
+        }
+#else
+        padFeedback=finishSlot(result);
+        queueBusy=false;
+        feedbackSince=millis();
+        redraw=true;
 #endif
-        padFeedback=finished;
-        queueBusy = false;
-        feedbackSince = millis();
-        redraw = true;
     }
     bool stopPressed = false, receivedCommand = false;
     if (emulated) {
@@ -1141,6 +1184,9 @@ void loop() {
         if (const char* command = seed::readEmulatorCommand(tooLong)) {
             receivedCommand = true;
             if (tooLong) {
+#ifdef SEED_RTOS_TAKE_PROBE
+                takeFeedback.dismiss();
+#endif
                 queueBusy = false;
                 padFeedback = seed::message(startup.ready() ? seed::Reply::LineTooLong : seed::Reply::StartRequired);
             } else if (*command) submitLine(command, queueBusy, padFeedback);
@@ -1153,6 +1199,9 @@ void loop() {
         stopPressed = M5Cardputer.BtnA.wasPressed();
     }
     if (stopPressed && startup.ready()) {
+#ifdef SEED_RTOS_TAKE_PROBE
+        takeFeedback.dismiss();
+#endif
         tutorial.leave();
         showMixer = showHelp = showAudio = false;
         queueBusy = !queue("stop");
@@ -1179,6 +1228,11 @@ void loop() {
     }
     if (held != previousKeys) {
         const auto pressed = held & ~previousKeys;
+#ifdef SEED_RTOS_TAKE_PROBE
+        // A new deliberate key press/draft supersedes older ACK feedback;
+        // mere key release does not dismiss an admitted command.
+        if (pressed) takeFeedback.dismiss();
+#endif
         previousKeys = held;
         redraw = true;
         unsigned modifiers = (keys.fn ? seed::Hotkeys::Function : 0) | (keys.ctrl ? seed::Hotkeys::Control : 0)
@@ -1239,7 +1293,7 @@ void loop() {
                 padHeld = true;
             }
 #ifdef SEED_RTOS_TAKE_PROBE
-        } else if (!length && !toggle && !triggerPad && isLiveCut(padFeedback) &&
+        } else if (!length && !toggle && !triggerPad && (isLiveCut(padFeedback) || isTakeOutcomes(padFeedback)) &&
                    (enter || keys.backspace || keys.tab)) {
             if (keys.backspace && !previousBackspace) {padFeedback=nullptr; closedPage=true;}
 #endif
