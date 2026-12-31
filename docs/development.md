@@ -933,3 +933,18 @@ Admission copies each bounded Session byte stream and validates/starts it on a s
 `set show` reports source label, bars, BPM, cumulative start/end frame, byte size and a 32-bit source checksum (not a cryptographic identity). `set rehearse` also reports each segment's PCM hash and total PCM hash; it renders only in a fresh isolated software engine through the existing Session load/play and Player render semantics. A later write to a mix slot cannot change an admitted snapshot; explicitly plan again to use new bytes. The fixed bar duration is ceil(22,050 × 240 × bars / loaded BPM), and the real engine must reach the exact old bar edge before loading the new bytes. Each boundary uses the existing reset of voices and effect tails, not crossfade or seamless ties. Rendering uses bounded blocks and produces no files or audio stream; only the metadata/hashes are printed after successful rehearsal.
 
 Host tests compare saved mixes and factory segments against independent native renders, including fractional 137 BPM durations, all-factory chain boundaries, corrupted/truncated sources, overwrite-after-plan and failed draft admission, FIFO gating, sample-reference refusal, and unchanged live PCM. This supports performance preflight, not a new device set format, NVS slot type, physical timing claim or firmware behavior. No changes to target sources/stock session format.
+
+To take the admitted draft into a DAW as one continuous local audio file, add an explicit export:
+
+```sh
+build/take-shell --ram \
+  'tempo 120; kick1 808 house1' stop 'save 1' drain \
+  'preset empty' 'tempo 80; bass1 303 house1' stop 'save 2' drain \
+  'set plan mix1:1 mix2:1' 'set rehearse' 'set export native-set.wav'
+```
+
+The destination must be a new lowercase `.wav` path with an existing parent directory. Quote the whole `set export PATH` console argument if the path contains spaces. This explicit command is the only set operation that writes a file: it renders the same admitted snapshots and sample boundaries as rehearsal into exactly-sized preallocated RAM, then writes 22,050 Hz mono signed 16-bit PCM (44-byte header; maximum 2,646,044 bytes for 60 seconds). Printed segment starts/ends and PCM checksums are the same manifest as rehearsal, plus total WAV bytes. No audio device is opened; a later slot overwrite or other live engine edits cannot alter this draft's PCM.
+
+Publication reuses the existing host audition writer: exclusive same-directory `NEW.wav.ls-set-pending/set.wav`, sync and exact read-back of all bytes before atomic no-replace hard link; existing destination, symlink, staging directory or invalid parent are refused. Competing exporters cannot replace each other. A short write or failed publication leaves **no partial final WAV**, and may leave a stage for explicit inspection. A completed final file with a sync/cleanup problem is reported separately. Do not automatically remove an existing stage or treat it as a valid final audio file. Hard-link filesystem support is required; no power-cut/FAT/SD hardware durability claim. This is a disposable host export, not persistent take storage or a new firmware feature.
+
+Host tests independently compare exported PCM byte-for-byte against two native renders, verify per-segment/total hashes, overwrite isolation and live PCM, 60-second cap, concurrent no-overwrite, symlink/stage conflict, and a child-only file-size-limit short-write fault. Existing fixed-size take/preview writers retain their behavior.

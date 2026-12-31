@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <type_traits>
 #ifdef _WIN32
 #include <io.h>
 #else
@@ -70,12 +71,13 @@ inline bool directory(const fs::path& path) {
     return fs::is_directory(fs::symlink_status(path, ec)) && !ec;
 }
 
-template<size_t N>
-bool readExact(const fs::path& path, std::array<uint8_t, N>& bytes) {
+template<class Bytes>
+bool readExact(const fs::path& path, Bytes& bytes) {
+    static_assert(std::is_same<typename Bytes::value_type,uint8_t>::value,"raw byte buffer required");
     if (!regular(path)) return false;
     auto* file = std::fopen(path.string().c_str(), "rb");
     if (!file) return false;
-    const bool exact = std::fread(bytes.data(), 1, N, file) == N &&
+    const bool exact = std::fread(bytes.data(), 1, bytes.size(), file) == bytes.size() &&
                        std::fgetc(file) == EOF && !std::ferror(file);
     const bool closed = std::fclose(file) == 0;
     return exact && closed;
@@ -110,11 +112,12 @@ inline fs::path parentOf(const fs::path& path) {
     return parent.empty() ? fs::path(".") : parent;
 }
 
-template<size_t N>
-bool writeExclusive(const fs::path& path, const std::array<uint8_t, N>& bytes) {
+template<class Bytes>
+bool writeExclusive(const fs::path& path, const Bytes& bytes) {
+    static_assert(std::is_same<typename Bytes::value_type,uint8_t>::value,"raw byte buffer required");
     auto* file = std::fopen(path.string().c_str(), "wbx");
     if (!file) return false;
-    const bool written = std::fwrite(bytes.data(), 1, N, file) == N && !std::ferror(file);
+    const bool written = std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size() && !std::ferror(file);
     const bool synced = written && syncFile(file);
     const bool closed = std::fclose(file) == 0;
     return written && synced && closed;

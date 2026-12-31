@@ -139,6 +139,140 @@ class TakeShell(unittest.TestCase):
         # Factory sample studies are explicit builtin sources on scratch, not unknown saved takes.
         self.assertIn("set: 2 entries 75409 frames pcm=", self.ram("set plan studyD2:1 studyD4:1", "set rehearse"))
 
+    def set_export(self, *commands, ok=True):
+        result = subprocess.run([TOOL, "--ram", *commands], cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
+        return result.stdout
+
+    def wav_pcm(self, path, frames):
+        with wave.open(str(path), "rb") as wav:
+            self.assertEqual((wav.getnchannels(), wav.getsampwidth(), wav.getframerate(), wav.getnframes()),
+                             (1, 2, RATE, frames))
+            pcm = wav.readframes(frames)
+        self.assertEqual(len(pcm), frames * 2)
+        self.assertEqual(path.stat().st_size, 44 + len(pcm))
+        return pcm
+
+    @staticmethod
+    def pcm_hash(pcm):
+        h = 2166136261
+        for (sample,) in struct.iter_unpack("<H", pcm):
+            h = ((h ^ sample) * 16777619) & 0xffffffff
+        return f"{h:08x}"
+
+    def test_native_set_export_matches_rehearsal_and_independent_pcm(self):
+        target = self.root / "new set.wav"
+        first = "tempo 120; kick1 808 house1"
+        second = "tempo 80; bass1 303 house1"
+        out = self.set_export(first, "stop", "save 1", "drain",
+                              "preset empty", second, "stop", "save 2", "drain",
+                              "set plan mix1:1 mix2:1", "set rehearse",
+                              "preset dusk", "stop", "save 1", "drain",
+                              f"set export {target}", "set rehearse")
+        pcm = self.wav_pcm(target, 110250)
+        totals = re.findall(r"set: 2 entries 110250 frames pcm=(\w+)", out)
+        self.assertEqual(totals, [self.pcm_hash(pcm)] * 3)
+        sections = re.findall(r"set\[\d+\]: .* pcm=(\w+)", out)
+        self.assertEqual(sections, [self.pcm_hash(pcm[:88200]), self.pcm_hash(pcm[88200:])] * 3)
+        self.assertIn("set: exported 220544 bytes", out)
+        one, two = self.root / "one.wav", self.root / "two.wav"
+        subprocess.run([BIN / "render", one, "2", first], check=True, capture_output=True)
+        subprocess.run([BIN / "render", two, "3", second], check=True, capture_output=True)
+        self.assertEqual(pcm, self.wav_pcm(one, 44100) + self.wav_pcm(two, 66150))
+        self.assertFalse(Path(str(target) + ".ls-set-pending").exists())
+        self.assertEqual(list(self.bank.iterdir()), [])
+        # Export while a separate live engine is playing does not consume
+        # any of its samples or change its transport/mixer.
+        setup = ("preset acid", "drain", "render 4096")
+        expected = self.set_export(*setup, "render 4096")
+        live = self.set_export(*setup, "set plan studyA7:1", f"set export {self.root / 'isolated.wav'}", "render 4096")
+        self.assertEqual(re.findall(r"render: \d+ frames pcm=(\w+)", expected),
+                         re.findall(r"render: \d+ frames pcm=(\w+)", live))
+
+    def test_native_set_export_refuses_conflicts_invalid_and_pending(self):
+        existing = self.root / "exists.wav"
+        existing.write_bytes(b"untouched")
+        staged = self.root / "stage.wav"
+        pending = Path(str(staged) + ".ls-set-pending")
+        pending.mkdir()
+        sentinel = pending / "other.txt"
+        sentinel.write_bytes(b"keep me")
+        missing = self.root / "missing" / "none.wav"
+        invalid = self.root / "not-wave.txt"
+        no_plan = self.root / "no-plan.wav"
+        out = self.set_export(f"set export {no_plan}", "set plan studyA7:1",
+                              f"set export {existing}", f"set export {staged}",
+                              f"set export {missing}", f"set export {invalid}",
+                              "preset acid", "save 1", f"set export {no_plan}", "drain", ok=False)
+        self.assertIn("no admitted plan", out)
+        self.assertIn("drain FIFO", out)
+        self.assertEqual(out.count("choose new .wav"), 4)
+        self.assertEqual(existing.read_bytes(), b"untouched")
+        self.assertEqual(sentinel.read_bytes(), b"keep me")
+        self.assertEqual(list(pending.iterdir()), [sentinel])
+        self.assertFalse(staged.exists())
+        self.assertFalse(missing.exists())
+        self.assertFalse(invalid.exists())
+        self.assertFalse(no_plan.exists())
+        self.assertFalse(Path(str(existing) + ".ls-set-pending").exists())
+        symlink = self.root / "symlink.wav"
+        try:
+            symlink.symlink_to(existing)
+        except (OSError, NotImplementedError):
+            return
+        self.set_export("set plan studyA7:1", f"set export {symlink}", ok=False)
+        self.assertTrue(symlink.is_symlink())
+        self.assertEqual(existing.read_bytes(), b"untouched")
+
+    def test_native_set_export_failed_stage_never_publishes_partial_wav(self):
+        # POSIX child-only file limit; do not alter parent limits or disk.
+        try:
+            import resource
+            import signal
+            limit = resource.RLIMIT_FSIZE
+            sig = signal.SIGXFSZ
+        except (ImportError, AttributeError):
+            self.skipTest("file-size fault injection unavailable")
+
+        def short_write():
+            signal.signal(sig, signal.SIG_IGN)
+            resource.setrlimit(limit, (1024, 1024))
+
+        target = self.root / "short.wav"
+        result = subprocess.run([TOOL, "--ram", "set plan studyA7:1", f"set export {target}"],
+                                cwd=self.root, capture_output=True, text=True, preexec_fn=short_write)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(target.exists())
+        stage = Path(str(target) + ".ls-set-pending")
+        partial = stage / "set.wav"
+        self.assertTrue(partial.is_file())
+        self.assertLessEqual(partial.stat().st_size, 1024)
+        self.assertIn("No final was published", result.stderr)
+        before = partial.read_bytes()
+        self.set_export("set plan studyA7:1", f"set export {target}", ok=False)
+        self.assertFalse(target.exists())
+        self.assertEqual(partial.read_bytes(), before)
+
+    def test_native_set_export_race_and_duration_limit(self):
+        target = self.root / "race.wav"
+        commands = [["set plan studyA7:1", f"set export {target}"],
+                    ["set plan studyD2:1", f"set export {target}"]]
+        processes = [subprocess.Popen([TOOL, "--ram", *cmd], cwd=self.root, stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE, text=True) for cmd in commands]
+        outputs = [p.communicate(timeout=30) for p in processes]
+        self.assertEqual(sorted(p.returncode for p in processes), [0, 1])
+        winner = next(i for i,p in enumerate(processes) if p.returncode == 0)
+        result = outputs[winner][0]
+        frames = 37800 if winner == 0 else 38912
+        pcm = self.wav_pcm(target, frames)
+        self.assertIn(f"set: 1 entries {frames} frames pcm={self.pcm_hash(pcm)}", result)
+        self.assertFalse(Path(str(target) + ".ls-set-pending").exists())
+        long = self.root / "max.wav"
+        out = self.set_export("tempo 40; kick1 808 house1", "stop", "save 1", "drain",
+                              "set plan mix1:4 mix1:4 mix1:2", f"set export {long}")
+        self.assertIn("set: exported 2646044 bytes", out)
+        self.assertIn(f"set: 3 entries 1323000 frames pcm={self.pcm_hash(self.wav_pcm(long,1323000))}", out)
+
     def test_ram_mixed_fifo_full_cancel_and_conflict(self):
         out = self.ram(*self.captured(), "stop", "drain", "clear", "clear", "clear", "save 1",
                        "sample save 2", "save 2", "tick", "sample retry", "drain",

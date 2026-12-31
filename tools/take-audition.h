@@ -19,13 +19,13 @@ inline const char* sceneFor(const char* mode) {
     return !std::strcmp(mode,"grain") ? "study D2" : !std::strcmp(mode,"slice") ? "study D4" : nullptr;
 }
 
-template<size_t N>
-void little(std::array<uint8_t, N>& wav, unsigned offset, uint32_t value, unsigned size) {
+template<class Bytes>
+void little(Bytes& wav, unsigned offset, uint32_t value, unsigned size) {
     for (unsigned i = 0; i < size; ++i) wav[offset + i] = uint8_t(value >> (8 * i));
 }
 
-template<size_t N>
-void header(std::array<uint8_t, N>& wav) {
+template<class Bytes>
+void header(Bytes& wav) {
     std::memcpy(wav.data(), "RIFF", 4);
     little(wav, 4, wav.size()-8, 4);
     std::memcpy(wav.data()+8, "WAVEfmt ", 8);
@@ -69,39 +69,41 @@ bool render(seed::Terminal& engine, const char* scene, std::array<uint8_t, N>& w
     return renderConfigured(engine,scene,wav,offset,[](seed::Terminal&,seed::Player&) {return true;});
 }
 
-// A preview is intentionally not a canonical take. It is reproducible,
+// A preview/export is intentionally not a canonical take. It is reproducible,
 // so no recovery marker or automatic retry is needed. Stage and verify all
 // bytes before a same-directory hard link; never overwrite existing output
 // or stage, and leave a failed stage for explicit inspection.
-template<size_t N>
-bool publish(const take_store::fs::path& target, const std::array<uint8_t, N>& rendered) {
+template<class Bytes>
+bool publish(const take_store::fs::path& target, const Bytes& rendered,
+             const char* stageSuffix=".ls-preview-pending", const char* stageFile="preview.wav",
+             const char* label="Preview") {
     namespace fs = take_store::fs;
     using namespace take_store;
     if (target.filename().empty() || !pathAbsent(target)) {
-        std::fputs("Preview path exists or conflicts. Nothing was replaced.\n", stderr);
+        std::fprintf(stderr,"%s path exists or conflicts. Nothing was replaced.\n",label);
         return false;
     }
     auto stage = target;
-    stage += ".ls-preview-pending";
+    stage += stageSuffix;
+    auto verified = std::make_unique<Bytes>(rendered);
     std::error_code ec;
     if (!fs::create_directory(stage, ec) || ec) {
-        std::fputs("Preview stage exists or unavailable. Nothing was published.\n", stderr);
+        std::fprintf(stderr,"%s stage exists or unavailable. Nothing was published.\n",label);
         return false;
     }
-    const auto file = stage / "preview.wav";
-    auto verified = std::make_unique<std::array<uint8_t, N>>();
+    const auto file = stage / stageFile;
     if (!writeExclusive(file, rendered) || !readExact(file, *verified) || *verified != rendered || !syncDirectory(stage)) {
-        std::fprintf(stderr, "Preview incomplete. No final was published. Inspect %s.\n", stage.string().c_str());
+        std::fprintf(stderr, "%s incomplete. No final was published. Inspect %s.\n", label, stage.string().c_str());
         return false;
     }
     fs::create_hard_link(file, target, ec);
     if (ec) {
-        std::fprintf(stderr, "Preview publish failed; existing output was not replaced. Inspect %s.\n", stage.string().c_str());
+        std::fprintf(stderr, "%s publish failed; existing output was not replaced. Inspect %s.\n", label, stage.string().c_str());
         return false;
     }
     if (!syncDirectory(parentOf(target)) || !fs::remove(file, ec) || ec ||
         !fs::remove(stage, ec) || ec || !syncDirectory(parentOf(target))) {
-        std::fprintf(stderr, "Preview published, but syncing or cleanup remains pending: %s.\n", target.string().c_str());
+        std::fprintf(stderr, "%s published, but syncing or cleanup remains pending: %s.\n", label, target.string().c_str());
         return false;
     }
     return true;

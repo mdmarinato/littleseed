@@ -5,6 +5,7 @@
 #include "take-transfer.h"
 #include "take-inspect.h"
 #include "set-rehearsal.h"
+#include "take-audition.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -151,11 +152,37 @@ private:
             if(result!=set_rehearsal::Result::Ok) inputError_=true;
             return true;
         }
-        if (!std::strcmp(line,"set show") || !std::strcmp(line,"set rehearse")) {
+        const bool exporting=!std::strncmp(line,"set export ",11);
+        if (exporting || !std::strcmp(line,"set show") || !std::strcmp(line,"set rehearse")) {
             if(!setPlan_.count()) {std::puts("set: no admitted plan");inputError_=true;return true;}
-            const bool rehearse=!std::strcmp(line,"set rehearse");
+            const bool rehearse=exporting || !std::strcmp(line,"set rehearse");
             set_rehearsal::Render result{};
-            if(rehearse && !setPlan_.rehearse(result)) {std::puts("set: boundary rehearsal failed");inputError_=true;return true;}
+            if(exporting) {
+                const fs::path target(line+11);
+                auto stage=target;stage += ".ls-set-pending";
+                if(target.extension()!=".wav" || !take_store::directory(take_store::parentOf(target)) ||
+                   !take_store::pathAbsent(target) || !take_store::pathAbsent(stage)) {
+                    std::puts("set: choose new .wav with existing parent and no pending stage");
+                    inputError_=true;return true;
+                }
+                // Exactly the admitted frame count, allocated before rendering.
+                // No file is opened until every source/boundary has completed.
+                std::vector<uint8_t> wav(44+2*setPlan_.frames());
+                take_audition::header(wav);
+                size_t pos=44;
+                if(!setPlan_.render(result,[&](int16_t sample) {
+                    if(pos+2>wav.size()) return false;
+                    take_audition::little(wav,unsigned(pos),uint16_t(sample),2);pos+=2;return true;
+                }) || pos!=wav.size()) {
+                    std::puts("set: boundary render failed, no WAV published");inputError_=true;return true;
+                }
+                if(!take_audition::publish(target,wav,".ls-set-pending","set.wav","Set export")) {
+                    inputError_=true;return true;
+                }
+                std::printf("set: exported %zu bytes\n",wav.size());
+            } else if(rehearse && !setPlan_.rehearse(result)) {
+                std::puts("set: boundary rehearsal failed");inputError_=true;return true;
+            }
             unsigned frame=0;
             for(unsigned i=0;i<setPlan_.count();++i) {
                 const auto& e=setPlan_.entry(i);
@@ -361,7 +388,7 @@ int main(int argc, char** argv) {
                    "Host UI scheduling: tick, drain, poll, inspect, waveform [START END], cutpoints START END [RADIUS], render/measure FRAMES.\n"
                    "Take commands: sample save/load 1-4, sample status/retry/cancel.\n"
                    "In --ram: save/load 1-4 also rehearse volatile mix sessions.\n"
-                   "Set: set plan mix1:1 studyA7:2 ..., set show, set rehearse, set clear.\n", stderr);
+                   "Set: set plan mix1:1 studyA7:2 ..., set show, set rehearse, set export NEW.wav, set clear.\n", stderr);
         return 1;
     }
     std::unique_ptr<seed::TakeSlotBank> bank;

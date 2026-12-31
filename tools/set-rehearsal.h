@@ -98,7 +98,10 @@ public:
     // Entirely offline: no files, no queue, no audio device, no output
     // while rendering. At the exact bar edge, load the next validated byte
     // snapshot via the actual Session API, with the usual tail/voice reset.
-    bool rehearse(Render& output) const {
+    bool rehearse(Render& output) const {return render(output,[](int16_t){return true;});}
+    // Caller may write only to preallocated memory; no I/O in this sink.
+    template<class Emit>
+    bool render(Render& output,Emit emit) const {
         if(!count_) return false;
         seed::Terminal scratch(rate);
         seed::Player player;
@@ -112,18 +115,19 @@ public:
             const auto append=[&](int16_t sample) {
                 hash=(hash^uint16_t(sample))*16777619u;
                 result.pcm=(result.pcm^uint16_t(sample))*16777619u;
+                return emit(sample);
             };
             unsigned left=e.frames;
             while(left>=256) {
                 int16_t block[256]{};
                 player.render(scratch,block);
-                for(auto sample:block) append(sample);
+                for(auto sample:block) if(!append(sample)) return false;
                 left-=256;
             }
             while(left) {
                 --left;
                 int16_t one[1]{};
-                player.render(scratch,one);append(one[0]);
+                player.render(scratch,one);if(!append(one[0])) return false;
             }
             // Same edge definition as the native Player chain: previous
             // bar's final sample rendered before next scene starts.

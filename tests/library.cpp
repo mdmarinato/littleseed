@@ -181,6 +181,9 @@ void immutableSetRehearsal() {
     const auto oldDigest=plan.entry(0).digest;
     set_rehearsal::Render before{},after{};
     assert(plan.rehearse(before));
+    unsigned written=0;
+    assert(!plan.render(after,[&](int16_t){return ++written<17;}));
+    assert(written==17 && after.pcm==2166136261u); // failed sink never publishes result
     // Second incoming snapshot is malformed. Preflight must not commit
     // any part of the candidate, including the first valid source.
     slots[1].bytes[slots[1].size-1]^=1;

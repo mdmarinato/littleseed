@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 81/100
+
+Host-only explicit set export NEW.wav writes previously admitted immutable set through same isolated rehearsal render sink and generalized existing non-replacing host WAV writer; max60s mono signed16/22050, bounded preallocation2,646,044 bytes, verify stage before hard-link publication, no automatic overwrite/live mix/source/NVS mutation or target code. Exact same segment/timing/hash report as rehearsal, no extra implicit media.
+- Root composed actual28 take-shell (4 new set export),17 preview,104 library source/check tests pass. Isolated two independent synthetic mixes120BPM kick2s +80BPM bass3s produce110250 frames/220544B WAV, PCM242c06b7 exact concatenated independent renders. Snapshot overwrite/live state preserved, symlink/stage conflict and concurrent race exactly one winner, RLIMIT_FSIZE partial stage leaves final absent and retry preserves stage. Max60s1323000 frames/2646044B SHA-like PCM021953d8, rehearsal/export parity and ASan/UBSan pass. No firmware/target delta/physical/flash/protected external audio. Next optional bounded set MIDI/cue export.
+
+---
+
 # LittleSeed — checkpoint 80/100
 
 Host-only exhaustive actual native stopped audition reliability target in normal make test; 30 synthetic real owner source scenarios (canonical fixed take validation/raw malformed short/odd/oversize reject, logical short/odd/boundary crops/loops, fades/normalization/silence/extreme PCM), all101 widths x Grain/Slice, independent bounded finite interpolation/reference and variable block sizes 1/63/127/255/256/257/511. Actual source/Studio/status/transport exact and2048 resumed PCM frames per scenario vs control, stale/cancel/source replacement guarded.
