@@ -35,6 +35,9 @@ jobs:
             build/simulator.html
             build/simulator.sha256
           if-no-files-found: error
+      - name: Write the exact demo artifact checksums
+        working-directory: build
+        run: sha256sum littleseed.wav littleseed-drone.wav night-garden.wav night-garden-master.wav night-garden.mid night-garden.seed genres.seed studies.seed crossovers.seed > demos.sha256
       - name: Upload the music demos and editable example
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
@@ -49,6 +52,7 @@ jobs:
             build/genres.seed
             build/studies.seed
             build/crossovers.seed
+            build/demos.sha256
           if-no-files-found: error
 
   firmware:
@@ -71,9 +75,11 @@ jobs:
           git clone --depth 1 --branch 1.2.0 https://github.com/m5stack/M5Cardputer.git build/libraries/M5Cardputer
       - name: Build the ESP32-S3 application and flash profile
         run: ./tools/build-arduino.sh --libraries build/libraries
-      - name: Write the application image checksum
+      - name: Write the application and flash profile checksums
         working-directory: build
-        run: sha256sum littleseed.bin > littleseed.sha256
+        run: |
+          sha256sum littleseed.bin > littleseed.sha256
+          sha256sum flash-profile/bootloader.bin flash-profile/partitions.bin > flash-profile.sha256
       - name: Upload the Launcher application image
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
@@ -81,5 +87,6 @@ jobs:
           path: |
             build/littleseed.bin
             build/littleseed.sha256
+            build/flash-profile.sha256
             build/flash-profile/
           if-no-files-found: error

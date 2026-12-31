@@ -43,6 +43,7 @@ setup:
 	npm --prefix simulator ci
 
 check-sources:
+	$(PYTHON) -B tests/package-release.py
 	$(PYTHON) tests/adv-emu-cli.py
 	$(PYTHON) .github/check-references.py
 	$(PYTHON) tools/generate-references.py --check

@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 92/100
+
+Official-release preparation: existing manual draft upload now requires exact named successful CI workflow path at tagged SHA, only push/workflow_dispatch (PR head SHA may be a tested merge ref). CI writes exact two flash-profile and nine demo checksums alongside firmware and simulator. New offline packager verifies all13 explicit regular-file digest/name/order inputs before new output, copied firmware/simulator and exact ZIP entries/uncompressed hashes, then four-product SHA256SUMS.txt. Draft rechecked immediately before explicit five-asset upload; previous manual publication and stable pins unchanged.
+- Root actual make check-sources EXIT0 including offline synthetic package regression: 13 individual corrupt artifacts, ZIP member/content checks, stale/missing/path/extra manifest, existing output, wrong CI name/path/SHA/event/status refused; Python/YAML/local links checks pass in isolated branch. No CI dispatch/tag/release/push outside checkpoint, no device. Actual LS91 clean isolated WebAssembly10/10, native/WASM 60+24+12 records byte exact, real Chromium still unavailable and required; no qualified new release yet.
+
+---
+
 # LittleSeed — checkpoint 91/100
 
 Standalone experimental SEED_SESSION_INSPECT_PROBE: stopped-only `slot info 1–4` reads NVS slot using existing one-flight Session buffer, owner revalidates actual stopped state, full v1/v2 structural+checksum validation without apply, reports bytes/version/BPM/enabled tracks/sample-reference/hash metadata. Host take-shell actual FIFO/ACK path shares parser, 551B/137BPM and dense7150B source exact; sample patch/lock references flagged, corrupt/truncated/invalid BPM refused, 8192 live PCM samples and session/hotkeys unchanged. Layout-ok is not set admission; asynchronous UI stopped screen/empty FIFO is NOT reserved stopped state; real Play may start before UI NVS read, owner recheck refuses rather than apply.

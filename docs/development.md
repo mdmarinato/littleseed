@@ -361,7 +361,7 @@ The [live check](../.github/workflows/live.yml) verifies the four offline releas
 
 ## Release package
 
-The release workflow takes an existing draft tag and a passing CI run for the tagged commit. It verifies the firmware and simulator checksums from that run and uploads `littleseed.bin`, `simulator.html`, `flash-profile.zip`, `demos.zip` and `SHA256SUMS.txt` to the draft. [Release workflow](../.github/workflows/release.yml)
+The release workflow takes an existing draft tag and a successful named CI push or explicit dispatch run at that exact tagged commit (not a pull-request merge ref). It verifies the exact firmware, flash profile, simulator and demo artifact manifests from that run, checks the ZIP member names and content hashes, and uploads only `littleseed.bin`, `simulator.html`, `flash-profile.zip`, `demos.zip` and `SHA256SUMS.txt` to the rechecked draft. Publishing remains manual after the separate qualification and license checks. [Release workflow](../.github/workflows/release.yml)
 
 ### Endurance and level matching
 
