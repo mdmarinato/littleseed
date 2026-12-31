@@ -2,6 +2,9 @@
 #include <Preferences.h>
 #include "session.h"
 #include "native_fifo.h"
+#ifdef SEED_SD_READ_PROBE
+#include "sd_take_probe.h"
+#endif
 #include <M5Cardputer.h>
 #include "emulated_keyboard.h"
 #include <freertos/queue.h>
@@ -695,6 +698,20 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
         setLine("");
         return;
     }
+#ifdef SEED_SD_READ_PROBE
+    const auto sdRequest=seed::SdProbeRequest::parse(text);
+    if (sdRequest.kind!=seed::SdProbeRequest::Kind::Pass) {
+        if (sdRequest.kind==seed::SdProbeRequest::Kind::Usage) feedback="Use sample sdcheck 1-4";
+        else if (emulated || M5.getBoard()!=m5gfx::board_t::board_M5CardputerADV) feedback="SD check: ADV only";
+        else {
+            ScreenState last{};
+            if (uxQueueMessagesWaiting(commands) || xQueuePeek(screenStates,&last,0)!=pdTRUE ||
+                last.status.running || last.status.paused || !last.status.stopped)
+                feedback="Stop before SD check";
+            else feedback=seed::probeAdvTake(sdRequest.slot);
+        }
+    } else
+#endif
     if (!std::strncmp(text, "save ", 5) || !std::strncmp(text, "load ", 5)) {
         feedback = requestSlot(text);
     } else if (!std::strcmp(text, "song") || !std::strncmp(text, "song ", 5)) {

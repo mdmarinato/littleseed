@@ -2,21 +2,9 @@
 
 #ifndef __wasm__
 #include "take_mailbox.h"
+#include "take_storage.h"
 
 namespace seed {
-
-// UI-owned backend bound to the selected source/destination. It must never
-// retain the caller buffer, throw, access the audio engine or enter the owner task.
-// A retryable write failure guarantees no final file was published and no
-// recovery transaction remains; Pending/PublishedPending instead need review.
-class TakeStorage {
-public:
-    enum class Result { NotAttempted, Ok, Missing, Invalid, Conflict, Unavailable,
-                        IoError, Pending, PublishedPending };
-    virtual ~TakeStorage() = default;
-    virtual Result read(TakeMailbox::Buffer& bytes) = 0;
-    virtual Result write(const TakeMailbox::Buffer& bytes) = 0;
-};
 
 class TakeController {
 public:

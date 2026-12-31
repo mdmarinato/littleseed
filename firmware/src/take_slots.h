@@ -13,7 +13,7 @@ struct TakeSlotCommand {
     Kind kind = Kind::Pass;
     unsigned slot = 0;
 
-    static constexpr unsigned count = 4;
+    static constexpr unsigned count = TakeSlotBank::count;
     static const char* filename(unsigned slot) {
         static constexpr const char* names[] = {"take1.wav", "take2.wav", "take3.wav", "take4.wav"};
         return slot >= 1 && slot <= count ? names[slot - 1] : nullptr;
@@ -52,15 +52,6 @@ private:
         unsigned size;
         bool is(const char* word) const { return std::strlen(word) == size && !std::memcmp(text, word, size); }
     };
-};
-
-// Backend sees only a validated numeric slot, never user-supplied paths.
-// Same lifetime/thread/failure contract as TakeStorage.
-class TakeSlotBank {
-public:
-    virtual ~TakeSlotBank() = default;
-    virtual TakeStorage::Result read(unsigned slot, TakeMailbox::Buffer& bytes) = 0;
-    virtual TakeStorage::Result write(unsigned slot, const TakeMailbox::Buffer& bytes) = 0;
 };
 
 class TakeSlots {

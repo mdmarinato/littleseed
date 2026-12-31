@@ -5,6 +5,7 @@
 // completion. Queue only the ticket on the same FIFO as transport commands.
 #ifndef __wasm__
 #include "terminal.h"
+#include "take_storage.h"
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -13,7 +14,7 @@ namespace seed {
 
 class TakeMailbox {
 public:
-    using Buffer = std::array<uint8_t, Sampler::wavSize>;
+    using Buffer = TakeBuffer;
     enum class Operation { Import, Export };
     struct Ticket {
         uint32_t epoch = 0;

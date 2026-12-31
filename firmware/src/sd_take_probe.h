@@ -1,0 +1,75 @@
+#pragma once
+
+// Explicit compile-only experimental app-read-only probe. Arduino SD.begin
+// does NOT provide a block-write-protected mount; never advertise that
+// guarantee. The stock build excludes this entire path.
+#ifdef SEED_SD_READ_PROBE
+#include "read_only_take.h"
+#include <SD.h>
+#include <SPI.h>
+#include <esp_heap_caps.h>
+#include <new>
+
+namespace seed {
+
+class SdTakeSource final : public ReadOnlyTakeSource {
+public:
+    Result open(const char* fixedPath) override {
+        if (!SD.exists(fixedPath)) return Result::Missing;
+        file_=SD.open(fixedPath,FILE_READ,false);
+        if (!file_) return Result::IoError;
+        if (file_.isDirectory()) {
+            file_.close();
+            return Result::Invalid;
+        }
+        return Result::Ok;
+    }
+    uint64_t size() const override { return file_.size(); }
+    size_t read(uint8_t* bytes,size_t count) override { return file_.read(bytes,count); }
+    bool atEnd() const override {
+        return file_.position()==file_.size() && file_.available()==0;
+    }
+    void close() override { file_.close(); }
+private:
+    mutable fs::File file_;
+};
+
+// UI task only, one short explicit check. No render task call, no owner
+// ticket, no session/take mutation. Requires actual ADV identification and
+// conservative internal heap admission before any SPI/SD operation.
+inline const char* probeAdvTake(unsigned slot) {
+    using Buffer=TakeBuffer;
+    using Result=TakeStorage::Result;
+    if (!AdvTakeSd::path(slot)) return "Use sample sdcheck 1-4";
+    if (SD.cardType()!=CARD_NONE) return "SD check: already mounted";
+    constexpr uint32_t caps=MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT;
+    constexpr unsigned reserve=24*1024;
+    if (heap_caps_get_largest_free_block(caps)<sizeof(Buffer) ||
+        heap_caps_get_free_size(caps)<sizeof(Buffer)+reserve) return "SD check: low heap";
+    void* storage=heap_caps_malloc(sizeof(Buffer),caps);
+    if (!storage) return "SD check: low heap";
+    auto* bytes=new(storage) Buffer{};
+    const char* feedback="SD check: unavailable";
+    // S3 FSPI is SPI2; pinned M5GFX ADV display uses SPI3. The Cap-Bus
+    // shares these SD signals; runtime tests require no Cap module.
+    SPIClass sdSpi(FSPI);
+    if (sdSpi.begin(AdvTakeSd::clk,AdvTakeSd::miso,AdvTakeSd::mosi,AdvTakeSd::cs)) {
+        if (SD.begin(AdvTakeSd::cs,sdSpi,AdvTakeSd::frequency,"/ls-sd",1,AdvTakeSd::formatIfEmpty)) {
+            SdTakeSource source;
+            ReadOnlyTakeBank bank(source);
+            switch (bank.read(slot,*bytes)) {
+                case Result::Ok: feedback="SD check: valid take"; break;
+                case Result::Missing: feedback="SD check: slot missing"; break;
+                case Result::Invalid: feedback="SD check: invalid WAV"; break;
+                default: feedback="SD check: read failed"; break;
+            }
+            SD.end(); // close/unmount before releasing SPI; no writes/format
+        }
+        sdSpi.end();
+    }
+    heap_caps_free(storage);
+    return feedback;
+}
+
+} // namespace seed
+#endif

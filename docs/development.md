@@ -489,3 +489,22 @@ ARDUINO_CLI="$PWD/build/toolchain/bin/arduino-cli" SEED_BUILD_JOBS=4 \
 ```
 
 This script is compile-only: it emits local application and flash-profile binaries but never uploads. Do not flash based on compilation alone. Per the official [M5Stack Cardputer-ADV pin map](https://docs.m5stack.com/en/core/Cardputer-Adv#pinmap), device microSD uses CS GPIO12, MOSI GPIO14, CLK GPIO40 and MISO GPIO39, with SPI signal sharing on Cap-Bus. Any future SD test needs explicit pin selection (generic ESP32-S3 board defaults are not sufficient), no auto-format, read-only mount first and hardware-specific heap/timing qualification; no physical Take/SD route has been enabled.
+
+### Compile-gated ADV SD application read probe (not a device qualification)
+
+A separate experimental `SEED_SD_READ_PROBE` build exposes `sample sdcheck 1-4` only after startup, on a detected real Cardputer ADV, with a stopped/unpaused screen snapshot and empty command queue. It is explicitly invoked on the UI task; no mount at boot, no owner event, no live take/session mutation, no NVS/SD writer. Default builds omit the probe. The fixed paths are `/littleseed/take1.wav` through `/littleseed/take4.wav`; no arbitrary user path or traversal. The portable ReadOnlyTakeBank contract validates length, exact complete read, end position and canonical WAV header without allocating a second sampler; failed reads never reach owner, and write always returns Unavailable. The storage interfaces and TakeBuffer are isolated from the atomic TakeMailbox in take_storage.h. During the first real ESP32-S3 probe compile, the pinned Xtensa compiler failed the mailbox's std::atomic<uint32_t>::is_always_lock_free assertion. That guard is deliberately unchanged; the probe needs no owner mailbox. Physical take transfers require a separately qualified synchronization design (e.g. RTOS-owned handoff), not weakening this assertion.
+
+The experimental adapter checks internal free heap and largest block before reserving one 16,428-byte caller WAV buffer (24 KiB advisory total reserve), rejects an already-mounted global SD, then opens a local FSPI instance with explicit ADV pins CLK40/MISO39/MOSI14/CS12. It mounts at conservative 4 MHz with one open file and `format_if_empty=false`, opens only `FILE_READ` with create=false, closes/unmounts and frees the buffer. Pinned M5GFX 0.2.21 configures Cardputer/ADV LCD on SPI3_HOST (GPIO33–37); Arduino ESP32-S3 core 3.3.10 maps FSPI to SPI2, and M5Unified 0.2.11 confirms the ADV SD pin table. Generic board defaults SS10/MOSI11/MISO13/SCK12 are wrong for ADV; shared Cap-Bus SPI40/14/39 means a physical check must not use attached Cap modules (consult [official pin map](https://docs.m5stack.com/en/core/Cardputer-Adv#pinmap), power off before removing a Cap). No detected conflict on these pinned source definitions, not a hardware contention test.
+
+**Important distinction:** Arduino's SD.begin in core 3.3.10 uses FAT mount and registers a disk-write callback; false disables the formatting path but does not enforce a truly block-write-protected mount. This is an **application read-only** probe with no writer, not a guarantee that the filesystem/medium cannot be written. Physical block read-only mount/write-protect and timing/heap behavior remain unqualified. Do not run on the user's media or flash based on this compile check.
+
+To compile without hardware (isolated toolchain configured as above):
+
+```sh
+ARDUINO_CLI="$PWD/build/toolchain/bin/arduino-cli" SEED_BUILD_JOBS=4 \
+  ./tools/build-arduino.sh --config-file "$PWD/build/toolchain/arduino-cli.yaml" \
+    --libraries "$PWD/build/libraries" \
+    --build-property compiler.cpp.extra_flags=-DSEED_SD_READ_PROBE
+```
+
+Keep this artifact distinctly labeled experimental; `sample sdcheck` never imports a take, and physical `sample load/save` routing remains disabled. Host contract tests exercise fixed paths/pins, malformed length/header, short reads, changed length/non-EOF, failures, close, exact buffer transfer via mock TakeSlots, and no writer.

@@ -52,10 +52,13 @@ public:
         }
         return true;
     }
+    static bool canonicalTakeWav(const uint8_t* bytes, unsigned length) {
+        return bytes && length == wavSize && !std::memcmp(bytes,wavHeader,sizeof wavHeader);
+    }
     bool readTakeWav(const uint8_t* bytes, unsigned length) {
         // Accept precisely the canonical WAV format produced by export.
         // Validate completely before changing PCM or capture state.
-        if (!bytes || length != wavSize || std::memcmp(bytes, wavHeader, sizeof wavHeader)) return false;
+        if (!canonicalTakeWav(bytes,length)) return false;
         for (unsigned i = 0; i < size; ++i) {
             const unsigned sample = bytes[44 + 2 * i] | (static_cast<unsigned>(bytes[45 + 2 * i]) << 8);
             pcm_[i] = static_cast<int16_t>(sample < 0x8000 ? static_cast<int>(sample) :
