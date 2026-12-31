@@ -1122,18 +1122,29 @@ void sampleDraftUndo() {
         assert(!view.canUndoStage() && !view.undoStage());
         width(21);assert(view.stagePosition() && view.canUndoStage());
         assert(view.undoStage() && !view.stagedCount() && view.step()==0 && view.position()==21);
-        assert(!view.undoStage());
-        assert(view.stagePosition());step(1);width(50);assert(view.stagePosition());
+        assert(!view.undoStage() && view.canRedoStage());
+        width(66);assert(view.redoStage() && view.position()==21 && view.stagedCount()==1);
+        assert(!view.redoStage() && view.undoStage() && view.canRedoStage());
+        assert(view.stagePosition() && !view.redoStage());step(1);width(50);assert(view.stagePosition());
         step(4);width(80);assert(view.stagePosition());
         step(6);width(90);assert(view.stagePosition());
         // Replace then undo recalls the old width without disturbing others.
         step(1);width(51);assert(view.stagePosition());
         assert(view.undoStage() && view.step()==1 && view.position()==50 && view.stagedCount()==4);
+        assert(view.redoStage() && view.position()==51 && view.stagedCount()==4);
+        assert(view.undoStage() && view.position()==50);
         // Remove the middle row (swap-removal), visit a locked step, fail to
         // stage there, then recover exact original insertion order.
         assert(view.stagePosition() && view.stagedCount()==3);
         step(2);assert(view.stepBlocked() && !view.stagePosition() && view.canUndoStage());
         assert(view.undoStage() && view.step()==1 && view.position()==50 && view.stagedCount()==4);
+        step(2);assert(!view.stagePosition() && view.canRedoStage());
+        assert(view.beginReview() && !view.redoStage() && !view.canRedoStage());view.leaveReview();
+        assert(view.redoStage() && view.stagedCount()==3 && view.step()==1 && view.position()==50);
+        unsigned swappedStep=0,swappedWidth=0;
+        assert(view.beginReview() && view.reviewEntry(1,swappedStep,swappedWidth));
+        assert(swappedStep==6 && swappedWidth==90);view.leaveReview();
+        assert(view.undoStage() && view.stagedCount()==4);
         assert(view.beginReview() && !view.canUndoStage());
         const unsigned expectedStep[]={0,1,4,6},expectedWidth[]={21,50,80,90};
         unsigned s=0,w=0;
@@ -1147,10 +1158,13 @@ void sampleDraftUndo() {
         step(12);assert(!view.stagePosition() && view.canUndoStage());
         assert(view.undoStage() && view.stagedCount()==8 && view.step()==11 && view.position()==11);
         assert(!view.undoStage() && !std::memcmp(before,&engine.studio(),sizeof before));
-        // New route metadata or leaving editor clears the draft/undo.
+        assert(view.redoStage() && view.stagedCount()==9 && !view.redoStage());
+        assert(view.undoStage() && view.canRedoStage());
+        // New route metadata or leaving editor clears the draft and both directions.
         assert(view.open(routes) && view.select(5) && view.beginPosition());
-        assert(!view.stagedCount() && !view.canUndoStage());
-        width(21);assert(view.stagePosition());view.leavePosition();
+        assert(!view.stagedCount() && !view.canUndoStage() && !view.redoStage());
+        width(21);assert(view.stagePosition() && view.undoStage());view.leavePosition();
+        assert(!view.redoStage());
         assert(!view.beginReview() && !view.canUndoStage() && !view.stagedCount());
         assert(view.beginPosition());width(21);assert(view.stagePosition());
         step(1);width(50);assert(view.stagePosition());
@@ -1174,7 +1188,7 @@ void sampleDraftUndo() {
         seed::TakeBuffer after{};
         assert(engine.exportTake(after.data(),after.size())==R::Ok && after==source);
     }
-    std::puts("Sample staged undo: add/replace/remove, exact order/full/locked guards, real owner commit and source parity.");
+    std::puts("Sample staged undo/redo: add/replace/remove, exact order/full/locked guards, real owner commit and source parity.");
 }
 
 void anchorAuditionProof() {

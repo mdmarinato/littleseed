@@ -144,28 +144,17 @@ public:
         staged_[stagedCount_++]=entry;
         return true;
     }
-    bool canUndoStage() const {return positions_ && !reviewing() && undo_.kind!=UndoKind::None;}
-    // Undo the last successful local Tab edit only. Reconstruct the original
-    // order after swap-removal, so review and eventual command agree exactly.
-    bool undoStage() {
-        if (!canUndoStage()) return false;
-        const unsigned i=undo_.index;
-        switch (undo_.kind) {
-        case UndoKind::Add:
-            if (!stagedCount_ || i!=stagedCount_-1 || staged_[i].step!=undo_.value.step) return false;
-            --stagedCount_;break;
-        case UndoKind::Replace:
-            if (i>=stagedCount_ || staged_[i].step!=undo_.value.step) return false;
-            staged_[i]=undo_.value;break;
-        case UndoKind::Remove:
-            if (i>stagedCount_ || stagedCount_==Terminal::SampleRoutes::mapCapacity) return false;
-            if (i<stagedCount_) staged_[stagedCount_]=staged_[i];
-            staged_[i]=undo_.value;++stagedCount_;break;
-        default:return false;
-        }
-        step_=undo_.value.step;position_=undo_.value.width;
-        undo_={};return true;
+    bool canUndoStage() const {
+        return positions_ && !reviewing() && undo_.kind!=UndoKind::None && !canRedoStage();
     }
+    bool canRedoStage() const {
+        return positions_ && !reviewing() && (undo_.kind==UndoKind::RedoAdd ||
+               undo_.kind==UndoKind::RedoReplace || undo_.kind==UndoKind::RedoRemove);
+    }
+    // The same four bytes hold the next inverse. Only a successful new
+    // Tab or an editor reset replaces this history. Never submit to owner.
+    bool undoStage() {return canUndoStage() && reverseStage();}
+    bool redoStage() {return canRedoStage() && reverseStage();}
     // Three compact rows fit in the native 240x135 display below its header.
     // Review presents the exact staged order, not an unstaged current width.
     static constexpr unsigned reviewRows=3;
@@ -231,13 +220,44 @@ public:
         return true;
     }
 private:
+    bool reverseStage() {
+        const unsigned i=undo_.index;
+        const auto target=undo_.value;
+        const auto kind=undo_.kind;
+        switch (kind) {
+        case UndoKind::Add:
+        case UndoKind::RedoRemove:
+            if (i>=stagedCount_ || staged_[i].step!=target.step ||
+                staged_[i].width!=target.width) return false;
+            staged_[i]=staged_[--stagedCount_];
+            undo_.kind=kind==UndoKind::Add?UndoKind::RedoAdd:UndoKind::Remove;
+            break;
+        case UndoKind::Replace:
+        case UndoKind::RedoReplace:
+            if (i>=stagedCount_ || staged_[i].step!=target.step) return false;
+            undo_.value=staged_[i];
+            staged_[i]=target;
+            undo_.kind=kind==UndoKind::Replace?UndoKind::RedoReplace:UndoKind::Replace;
+            break;
+        case UndoKind::Remove:
+        case UndoKind::RedoAdd:
+            if (i>stagedCount_ || stagedCount_==Terminal::SampleRoutes::mapCapacity) return false;
+            if (i<stagedCount_) staged_[stagedCount_]=staged_[i];
+            staged_[i]=target;++stagedCount_;
+            undo_.kind=kind==UndoKind::Remove?UndoKind::RedoRemove:UndoKind::Add;
+            break;
+        default:return false;
+        }
+        step_=target.step;position_=target.width;
+        return true;
+    }
     void recallStaged() {
         for (unsigned i=0;i<stagedCount_;++i)
             if (staged_[i].step==step_) {position_=staged_[i].width;break;}
     }
     Terminal::SampleRoutes routes_{};
     struct Position {uint8_t step,width;};
-    enum class UndoKind : uint8_t { None, Add, Replace, Remove };
+    enum class UndoKind : uint8_t { None, Add, Replace, Remove, RedoAdd, RedoReplace, RedoRemove };
     struct Undo {UndoKind kind=UndoKind::None;uint8_t index=0;Position value{};};
     Position staged_[Terminal::SampleRoutes::mapCapacity]{};
     Undo undo_{};
