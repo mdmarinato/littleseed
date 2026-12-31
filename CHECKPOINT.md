@@ -1,3 +1,35 @@
+# LittleSeed — checkpoint 18/100
+
+Sequence base: `71d942e`; previous published checkpoint: `6c47f54`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `6c47f54a08be83e243d9735f00300468c01dd37b`, `origin/main` unchanged at `71d942e`. Local branch aligned to the identical published tree before work; changes local to `dot/checkpoints`; publication is separate.
+
+## Completed
+- Host-only `take-chops create INPUT.wav NEW.chops START END [START END ...]` preserves one to eight explicit ordered nonoverlapping half-open chop regions (gaps allowed). `grid INPUT.wav NEW.chops START END COUNT` produces 1–8 nonempty contiguous proportional intervals covering the selection exactly, including uneven lengths. Bounds can come from waveform/cutpoint inspection; no automatic mutation of the take.
+- Immutable source-bound sidecar V1, 52-byte little-endian record: magic/version, source canonical WAV CRC32, count, zero reserved bytes, eight uint16 start/end region entries (unused zero), CRC32 of first 48 bytes. `list INPUT.wav MAP.chops` validates exact format, CRC, matching canonical source content and all region bounds/order. Identical copies are accepted; changed source or damaged/structurally invalid maps reject. CRC is accidental-damage detection, not cryptographic authentication. No new session/PCM/device metadata.
+- Map publication uses exclusive sibling `.ls-chops-pending/map.bin`, sync, exact readback and validated record, then atomic host no-replace hard link; failed/unknown stages never blindly removed/replaced. Source and existing maps preserved.
+- `take-chops export INPUT.wav MAP.chops SLOT NEW.wav [FADE]` validates map before mutation, uses actual native Terminal import and stopped `sample crop` parser on the selected region, then the real TakeController export and canonical storage transaction. Reports success only when controller finishes with Success, not merely when storage commit was attempted. Optional edge fade, fixed 8,192-frame zero padding; existing output/source/map never overwritten. The exported chop is independently previewable or loadable into the existing sampler; no live device slice routing added.
+
+```sh
+make build/take-chops
+./build/take-chops grid INPUT.wav BANK.chops 0 8192 4
+./build/take-chops create INPUT.wav MANUAL.chops 512 1024 2050 3072 4096 8192
+./build/take-chops list INPUT.wav BANK.chops
+./build/take-chops export INPUT.wav BANK.chops 2 CHOP-2.wav 32
+./build/take-preview CHOP-2.wav AUDITION.wav slice
+```
+
+## Evidence
+- `make -j2 test check-sources build/benchmark` passed native terminal/audio/library/mailbox/controller/slot/statistics and 5 capture, 12 transaction, 11 edit, 2 render, 21 FIFO shell, 11 preview, 7 chop CLI groups. Independent Python decodes exact 52 bytes and both CRCs; verifies manual and uneven grids, invalid/non-overlapping bounds, single-frame region, malformed/source-stale/modified record rejection including recomputed CRC with bad reserved/unused/count/order/range fields, identical source copy acceptance.
+- Actual native exported chops equal `capture-wav edit` output byte-for-byte including edge fade, extrema and fixed zero padding, and differ from original on actual D2/D4 Player render. Tests preserve marker and source bytes, reject same-path/existing output and map/symlink/unknown stage conflicts, concurrent two-writer map publication yields one success, actual POSIX RLIMIT_FSIZE short writes on 52-byte map and canonical take export leave incomplete stage and no final. Source validation failure creates neither map nor export. Controller outcome guard detected and corrected false success on attempted conflict/short-write; the final tests explicitly assert nonzero exit and unchanged files.
+- ASan/UBSan host take-chops build (leak detection disabled, abort on UB) ran real grid→list→export of slot 8 with fade, exit 0 without reported violations.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: 104/104 factory PCM hashes/frame counts exact; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense quick rehearsal retains `3e15ecfc`/`343b99f9`, control `d81e2e20`. `git diff --check` passed.
+- Host-only; no target/engine changes, actual hardware/UI/SD/flash, factory/default or main changes. Sidecar CRC and host hard links are not device or security qualification.
+
+## Next checkpoint
+1. Further practical chop workflow: preview a selected map region directly or render a short comparison/reel of bank entries with fixed gap and exact ordering, while preserving source.
+2. Or improve target-independent typed FIFO stress and caller-owned inspection ACK. Physical take enablement remains gated by target compiler/atomics/heap/latency and read-only mount/pin checks. No physical SD, auto-format or flash.
+
+---
+
 # LittleSeed — checkpoint 17/100
 
 Sequence base: `71d942e`; previous published checkpoint: `2998df5`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `2998df52a954e90a1ed9e415177c17ebaaf47862`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.

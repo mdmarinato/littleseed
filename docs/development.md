@@ -443,3 +443,21 @@ make build/capture-wav build/take-shell
 Select a rough [START,END) interval from the waveform. `cutpoints` searches at most RADIUS frames on either side (0–512, default 64) for a sign change or exact digital zero at a sample boundary. For the start it examines the first retained sample (after boundary); for the end it examines the last retained sample (before boundary). It picks the smallest absolute retained sample among qualifying crossings, then nearest displacement, then lower frame. The two candidate ranges are separated at the original midpoint so the result never inverts or collapses a valid selection. At frame 0 or 8,192 an outer edge qualifies only if its actual PCM endpoint is zero, not because outside-buffer display silence is zero. With no crossing the requested point is retained and crossing=0. Exact requested/suggested frame, shift, crossing flag, adjacent PCM codes, retained code and radius are printed. This is a bounded discrete suggestion, not interpolation or a guarantee of an inaudible edit; choose the suggested bounds or keep the original and audition before saving.
 
 No cut is applied automatically. Pass suggested coordinates to `sample crop START END [FADE]` / `sample loop START END [XFADE]` in the preview or canonical edit commands. The native owner snapshot is caller-owned and guarded against active/paused/incomplete/builtin/wrong-rate/invalid access. Host file inspection is read-only; host FIFO inspection requires a drained queue and a completed stopped take. No physical UI, SD or transport changes.
+
+
+### Persistent source-bound chop maps (host)
+
+```sh
+make build/take-chops
+./build/take-chops grid INPUT.wav BANK.chops 0 8192 4
+./build/take-chops create INPUT.wav MANUAL.chops 512 1024 2050 3072 4096 8192
+./build/take-chops list INPUT.wav BANK.chops
+./build/take-chops export INPUT.wav BANK.chops 2 CHOP-2.wav 32
+./build/take-preview CHOP-2.wav AUDITION.wav slice
+```
+
+Chop maps are separate immutable, host-only sidecars with one to eight ordered nonoverlapping half-open regions (gaps are allowed). Grid divides a selected interval into 1–8 contiguous bins by integer proportional boundaries; each is nonempty and every frame is covered exactly once. Manual bounds may be chosen from waveform/cutpoint inspection. Source is the validated canonical take (8,192 frames, 22,050 Hz). Map binds to the CRC32/ISO-HDLC of all source WAV bytes; identical copies may be reused, changed takes and damaged or mismatched records reject. CRC detects accidental changes, not cryptographic identity/authentication.
+
+V1 fixed 52-byte little-endian record: 8-byte magic `LSCHOP01`, 4-byte source CRC, 1-byte count, 3 zero reserved bytes, eight 4-byte region entries (uint16 start/end; unused zero), then 4-byte record CRC over the preceding 48 bytes. Maps are never modified in place. New map publication stages exclusively in `.ls-chops-pending/map.bin`, syncs and byte-verifies the record, then uses no-replace hard-link publication. Incomplete/conflicting stages are kept for explicit inspection; no automatic recovery or SD/FAT implementation.
+
+`list` prints exact bound markers. `export` validates the source/map, uses the real native stopped-engine crop command for the selected 1-based slot with optional symmetric edge fade (default zero), and saves a new canonical 8,192-frame zero-padded take through existing controller/transaction. The source, map, existing output and other chops are never overwritten. No live slice-address metadata, session format or target/hardware changes. Use another output file to edit, preview or load a chop into the existing sampler workflow.
