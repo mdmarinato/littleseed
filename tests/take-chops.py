@@ -92,6 +92,119 @@ class Chops(unittest.TestCase):
             self.out.unlink()
             expected.unlink()
 
+    def read_preview(self,path,frames):
+        with wave.open(str(path),"rb") as file:
+            self.assertEqual((file.getnchannels(),file.getsampwidth(),file.getframerate(),file.getnframes()),
+                             (1,2,RATE,frames))
+            return file.readframes(frames)
+
+    def reference(self,slot,mode,fade):
+        chop = self.root/"reference.wav"
+        preview = self.root/"reference-preview.wav"
+        self.tool("export",self.source,self.map,str(slot),chop,str(fade))
+        subprocess.run([BIN/"take-preview",chop,preview,mode],check=True,capture_output=True)
+        pcm = self.read_preview(preview,2*RATE)
+        chop.unlink()
+        preview.unlink()
+        return pcm
+
+    def test_direct_audition_without_canonical_intermediate(self):
+        self.create(0,300,512,4096,7000,8192)
+        record = self.map.read_bytes()
+        for mode in ("grain","slice"):
+            path = self.root/f"{mode}.wav"
+            out = self.tool("audition",self.source,self.map,"2",path,mode,"32")
+            self.assertIn(f"chop-audition: mode={mode} count=1 frames=44100 gap=0 rate=22050 fade=32",out)
+            self.assertIn("segment[1]: chop=2 start=512 end=4096 preview_start=0 preview_end=44100",out)
+            self.assertFalse(Path(str(path)+".ls-preview-pending").exists())
+            self.assertEqual({f.name for f in self.root.iterdir()},{self.source.name,self.map.name,path.name})
+            self.assertEqual(self.read_preview(path,2*RATE),self.reference(2,mode,32))
+            path.unlink()
+        self.assertEqual(self.map.read_bytes(),record)
+
+    def test_reel_eight_exact_independent_sections_and_gaps(self):
+        self.tool("grid",self.source,self.map,"17","8191","8")
+        regions = [(17+8174*i//8,17+8174*(i+1)//8) for i in range(8)]
+        record = self.assertMap(regions)
+        gap = RATE//4
+        section = 2*RATE
+        total = 8*section+7*gap
+        path = self.root/"reel.wav"
+        out = self.tool("reel",self.source,self.map,path,"slice","32")
+        self.assertIn(f"chop-audition: mode=slice count=8 frames={total} gap={gap} rate={RATE} fade=32",out)
+        self.assertEqual({f.name for f in self.root.iterdir()},{self.source.name,self.map.name,path.name})
+        pcm = self.read_preview(path,total)
+        for i,(a,b) in enumerate(regions):
+            start = i*(section+gap)
+            self.assertIn(f"segment[{i+1}]: chop={i+1} start={a} end={b} preview_start={start} preview_end={start+section}",out)
+            self.assertEqual(pcm[2*start:2*(start+section)],self.reference(i+1,"slice",32))
+            if i<7:
+                self.assertEqual(pcm[2*(start+section):2*(start+section+gap)],bytes(2*gap))
+        repeat = self.root/"repeat.wav"
+        self.tool("reel",self.source,self.map,repeat,"slice","32")
+        self.assertEqual(path.read_bytes(),repeat.read_bytes())
+        self.assertEqual(self.map.read_bytes(),record)
+
+    def test_reel_counts_two_through_seven(self):
+        gap=RATE//4
+        for count in range(2,8):
+            self.tool("grid",self.source,self.map,"512","4096",str(count))
+            result = self.tool("reel",self.source,self.map,self.out,"grain")
+            total=count*2*RATE+(count-1)*gap
+            self.assertIn(f"count={count} frames={total} gap={gap}",result)
+            data=self.read_preview(self.out,total)
+            for section in range(count-1):
+                start=section*(2*RATE+gap)+2*RATE
+                self.assertEqual(data[start*2:(start+gap)*2],bytes(gap*2))
+            self.map.unlink()
+            self.out.unlink()
+
+    def test_reel_one_and_reject_entire_bank_on_bad_fade(self):
+        self.create(100,200,250,251)
+        record = self.map.read_bytes()
+        for args in (("reel",self.source,self.map,self.out,"grain","1"), # second region too small
+                     ("reel",self.source,self.map,self.out,"bad"),
+                     ("audition",self.source,self.map,"3",self.out,"grain"),
+                     ("audition",self.source,self.map,"1",self.out,"grain","51")):
+            self.tool(*args,ok=False)
+            self.assertFalse(self.out.exists())
+            self.assertFalse((self.root/"take2.wav.ls-preview-pending").exists())
+        self.assertEqual(self.map.read_bytes(),record)
+        self.tool("audition",self.source,self.map,"1",self.source,"grain",ok=False)
+        self.tool("reel",self.source,self.map,self.map,"grain",ok=False)
+        changed = self.root/"changed.wav"
+        broken = bytearray(self.original)
+        broken[-1] ^= 1
+        changed.write_bytes(broken)
+        self.tool("reel",changed,self.map,self.out,"grain",ok=False)
+        self.assertFalse(self.out.exists())
+        self.out.write_bytes(b"keep")
+        self.tool("reel",self.source,self.map,self.out,"grain",ok=False)
+        self.assertEqual(self.out.read_bytes(),b"keep")
+        self.out.unlink()
+        self.map.unlink()
+        self.create(512,2048)
+        self.tool("reel",self.source,self.map,self.out,"grain","16")
+        self.assertEqual(self.read_preview(self.out,2*RATE),self.reference(1,"grain",16))
+
+    @unittest.skipIf(resource is None or not hasattr(resource,"RLIMIT_FSIZE"),"POSIX limit unavailable")
+    def test_reel_short_write_never_publishes_partial_audio(self):
+        self.tool("grid",self.source,self.map,"0","8192","4")
+        record = self.map.read_bytes()
+        def limit():
+            signal.signal(signal.SIGXFSZ,signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE,(100000,100000))
+        stage = self.root/"take2.wav.ls-preview-pending"
+        self.tool("reel",self.source,self.map,self.out,"grain",ok=False,preexec_fn=limit)
+        self.assertFalse(self.out.exists())
+        pending = stage/"preview.wav"
+        data = pending.read_bytes()
+        self.assertGreater(len(data),44+2*(2*RATE+RATE//4))
+        self.assertLess(len(data),44+2*(4*2*RATE+3*(RATE//4)))
+        self.tool("reel",self.source,self.map,self.out,"grain",ok=False)
+        self.assertEqual(pending.read_bytes(),data)
+        self.assertEqual(self.map.read_bytes(),record)
+
     def test_grid_partitions_and_invalid_markers(self):
         self.tool("grid",self.source,self.map,"17","1024","8")
         regions = [(17+1007*i//8,17+1007*(i+1)//8) for i in range(8)]

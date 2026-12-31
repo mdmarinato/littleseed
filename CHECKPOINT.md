@@ -1,3 +1,31 @@
+# LittleSeed — checkpoint 19/100
+
+Sequence base: `71d942e`; previous published checkpoint: `282ed4f`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `282ed4f4efd70bb80f4f9e04a54063d87677bce1`, `origin/main` unchanged at `71d942e`; local HEAD and FETCH_HEAD matched before changes. Publication remains separate.
+
+## Completed
+- `take-chops audition INPUT.wav MAP.chops SLOT NEW.wav grain|slice [FADE]` auditions one validated source-bound marker directly through real native crop and Player D2/D4, no intermediate canonical WAV. `take-chops reel INPUT.wav MAP.chops NEW.wav grain|slice [FADE]` renders a bank ordered 1–8 marker reel. Both read canonical source once, validate the immutable map against it, preflight every selected region/common fade, and use a fresh independent Terminal/Player for each region from the same snapshot.
+- Each segment is 44,100 PCM16 mono frames (2 seconds at 22,050 Hz). Reel inserts exactly 5,512 digital zero frames (~250 ms) between each adjacent pair, no final gap. Eight entries = 391,384 frames (~17.75 s). Output manifest reports selected original marker number, exact source interval and exact half-open output segment coordinates. One-entry reel equals single preview. No auto-level/fade beyond requested crop fade, no state/effect carryover, no device routing.
+- Shared host `take-audition.h` reuses the existing real Player renderer, WAV header and fail-closed no-replace output publisher across regular preview, A/B, marked audition and reel. Reel/render readback buffers are host heap scratch. Existing default single and A/B preview PCM remains byte-exact; no engine/factory/session/source changes. Only after every render succeeds does the exclusive stage get written, synced, byte-verified and atomically linked. Conflicting paths are unchanged; late short write leaves no final and retains stage for explicit inspection. Output is listening WAV, not a canonical take.
+
+```sh
+make build/take-chops
+./build/take-chops audition INPUT.wav BANK.chops 2 CHOP-AUDITION.wav grain 32
+./build/take-chops reel INPUT.wav BANK.chops BANK-AUDITION.wav slice 32
+```
+
+## Evidence
+- `make -j2 test check-sources build/benchmark` passed native terminal/audio/library/mailbox/controller/slot/statistics and 5 capture, 12 transaction, 11 edit, 2 render, 21 FIFO shell, 11 preview, 12 chop groups. Final standalone chop suite also passed.
+- Single audition for both grain/slice exactly equals separate canonical export + regular preview PCM, no extra files. Full eight-entry reel every section equals its independently exported reference byte-for-byte, exact gap zeros/manifest/order and deterministic repeat. Counts 1 through 8 tested including one-entry equivalence. Bad fade in later marker rejects entire request before output/stage; bad mode/slot/stale map/source/output and same-path conflicts preserve files. Actual POSIX RLIMIT_FSIZE at 100,000 bytes interrupts second section, leaves no final and retains unchanged stage on repeat. No new canonical intermediary created.
+- ASan/UBSan host take-chops build (leak detection disabled, abort on UB) ran real grid creation, direct grain marker 8 and eight-entry slice reel (391,384 frames), exit 0 with no reported violations.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: 104/104 factory PCM hashes/frame counts exact; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense quick rehearsal remains `3e15ecfc`/`343b99f9`, control `d81e2e20`. `git diff --check` passed.
+- Host-only; no engine/target source, actual hardware/UI/SD/flash, release/default or main changes. Reel is a matched listening workflow, not device timing/heap/acoustic qualification.
+
+## Next checkpoint
+1. Consider source-bound marker selection for a volatile host owner, or concurrent typed FIFO/inspection ACK robustness. Actual device take path still gated on target compiler/atomics/heap/timing/read-only mount and pins.
+2. Or add useful reel measurements or intentional chop order variants; preserve original, canonical PCM/session and 104 scenes. No hardware/SD/auto-format/flash.
+
+---
+
 # LittleSeed — checkpoint 18/100
 
 Sequence base: `71d942e`; previous published checkpoint: `6c47f54`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `6c47f54a08be83e243d9735f00300468c01dd37b`, `origin/main` unchanged at `71d942e`. Local branch aligned to the identical published tree before work; changes local to `dot/checkpoints`; publication is separate.

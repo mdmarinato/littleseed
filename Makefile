@@ -82,11 +82,11 @@ build/preview-stats-test: tests/preview-stats.cpp tools/preview-stats.h tools/ta
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG tests/preview-stats.cpp $(LDFLAGS) -o $@
 
-build/take-chops: tools/take-chops.cpp tools/chop-map.h tools/take-transfer.h tools/take-store.h tools/take-inspect.h firmware/src/take_mailbox.h firmware/src/take_controller.h $(CORE)
+build/take-chops: tools/take-chops.cpp tools/take-audition.h firmware/src/library.h build/factory_data.h tools/chop-map.h tools/take-transfer.h tools/take-store.h tools/take-inspect.h firmware/src/take_mailbox.h firmware/src/take_controller.h $(CORE)
 	mkdir -p build
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tools/take-chops.cpp $(ENGINE) $(LDFLAGS) -o $@
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild tools/take-chops.cpp $(ENGINE) $(LDFLAGS) -o $@
 
-build/take-preview: tools/take-preview.cpp tools/preview-stats.h tools/take-inspect.h tools/take-edits.h tools/take-transfer.h tools/take-store.h firmware/src/take_mailbox.h firmware/src/take_controller.h firmware/src/library.h build/factory_data.h $(CORE)
+build/take-preview: tools/take-preview.cpp tools/take-audition.h tools/preview-stats.h tools/take-inspect.h tools/take-edits.h tools/take-transfer.h tools/take-store.h firmware/src/take_mailbox.h firmware/src/take_controller.h firmware/src/library.h build/factory_data.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild tools/take-preview.cpp $(ENGINE) $(LDFLAGS) -o $@
 

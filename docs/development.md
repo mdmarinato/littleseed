@@ -461,3 +461,16 @@ Chop maps are separate immutable, host-only sidecars with one to eight ordered n
 V1 fixed 52-byte little-endian record: 8-byte magic `LSCHOP01`, 4-byte source CRC, 1-byte count, 3 zero reserved bytes, eight 4-byte region entries (uint16 start/end; unused zero), then 4-byte record CRC over the preceding 48 bytes. Maps are never modified in place. New map publication stages exclusively in `.ls-chops-pending/map.bin`, syncs and byte-verifies the record, then uses no-replace hard-link publication. Incomplete/conflicting stages are kept for explicit inspection; no automatic recovery or SD/FAT implementation.
 
 `list` prints exact bound markers. `export` validates the source/map, uses the real native stopped-engine crop command for the selected 1-based slot with optional symmetric edge fade (default zero), and saves a new canonical 8,192-frame zero-padded take through existing controller/transaction. The source, map, existing output and other chops are never overwritten. No live slice-address metadata, session format or target/hardware changes. Use another output file to edit, preview or load a chop into the existing sampler workflow.
+
+
+### Chop audition and bank reel (host)
+
+```sh
+make build/take-chops
+./build/take-chops audition INPUT.wav BANK.chops 2 CHOP-AUDITION.wav grain 32
+./build/take-chops reel INPUT.wav BANK.chops BANK-AUDITION.wav slice 32
+```
+
+`audition` plays one selected 1-based chop through the real D2 (grain) or D4 (slice) study, without writing an intermediate canonical take. `reel` auditions every marker in order. Both validate the same canonical input snapshot and source-bound sidecar once, apply the real stopped owner crop command with optional common edge fade (default 0), then launch a fresh Terminal/Player per section. All requested fades are validated before rendering: a common fade that exceeds half any region rejects the entire reel. Each section is exactly 44,100 frames at 22,050 Hz mono PCM16 (2 seconds), and a reel with N entries inserts 5,512 digital zero frames (~250 ms) between adjacent sections, no final separator. The single-entry reel equals a single-chop audition. Printed manifest gives each marker's source frame range and exact half-open output frame range; no gain normalization, effect state carryover or automatic click smoothing. Listening WAVs are not loadable canonical takes.
+
+The shared host `take-audition.h` renderer and staged no-replace publisher are also used by the existing `take-preview` and A/B commands, preserving normal output bytes. Reel buffers are host heap scratch only; no firmware PCM/session or renderer state changes. Existing destinations and stage conflicts are preserved, short writes (including later reel sections) leave no partial final. If a chop is approved, use `take-chops export` to get its separate canonical take. No device storage, flash, target compile or live slice routing.
