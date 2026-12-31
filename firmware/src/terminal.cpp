@@ -635,6 +635,11 @@ const char* message(Reply reply) {
         case Reply::GestureRecording: return "Gesture recording";
         case Reply::GestureQueued: return "Gesture plays from next bar";
         case Reply::GesturePlaying: return "Gesture looping";
+#if defined(SEED_RTOS_TAKE_PROBE) && !defined(SEED_BLE_MIDI_PROBE) && !defined(SEED_USB_MIDI_PROBE)
+        case Reply::AuditionArmed: return "Audition rendering";
+        case Reply::AuditionRendered: return "Audition rendered";
+        case Reply::AuditionRefused: return "Audition refused; refresh";
+#endif
         case Reply::ChordArguments: return "Use chords am f c g or chords off";
         case Reply::PresetArguments: return "Use preset acid, house, dusk or empty";
         case Reply::PresetStarted: return "Preset playing";

@@ -14,6 +14,10 @@
 #include "ram_cut_selection.h"
 #include "native_take_feedback.h"
 #include "sample_route_view.h"
+#if !defined(SEED_BLE_MIDI_PROBE) && !defined(SEED_USB_MIDI_PROBE)
+#include "sample_anchor_audition.h"
+#define SEED_ANCHOR_AUDITION 1
+#endif
 #endif
 #ifdef SEED_SD_READ_PROBE
 #include "sd_take_probe.h"
@@ -101,6 +105,9 @@ struct ScreenState {
     seed::KeyStatus key;
     seed::GrooveList grooves{};
     seed::VisualState visual{};
+#ifdef SEED_ANCHOR_AUDITION
+    bool auditionReady=false; // owner-published completed-source/stop guard
+#endif
 };
 
 seed::Terminal terminal(sampleRate);
@@ -159,6 +166,9 @@ void play(void*) {
     auto reply = seed::Reply::Empty;
     uint32_t nextBlock = micros();
     seed::Player player;
+#ifdef SEED_ANCHOR_AUDITION
+    seed::SampleAnchorAudition audition;
+#endif
     seed::GrooveList recipes;
     bool pendingRecipes = false;
     seed::AudioStats stats;
@@ -179,6 +189,17 @@ void play(void*) {
         if (!emulated && usbMidi.available()) usbMidi.ownerBegin(terminal,player,millis(),[]{return uint32_t(millis());});
 #endif
         while (xQueueReceive(commands, &command, 0) == pdTRUE) {
+#ifdef SEED_ANCHOR_AUDITION
+            // No preview survives any subsequent owner event (including a
+            // sample/session import). Already accepted speaker blocks may drain.
+            const auto previewService=audition.ownerEvent(terminal,command,revision,sampleRate);
+            if (previewService!=seed::SampleAnchorAudition::Service::Pass) {
+                reply=previewService==seed::SampleAnchorAudition::Service::Armed?
+                    seed::Reply::AuditionArmed:seed::Reply::AuditionRefused;
+                ++revision;
+                continue;
+            }
+#endif
             // Stock has no physical take producer. The experimental RAM
             // probe uses distinct request tags and a one-entry ACK queue.
             if (command.isQueuedTake()) {
@@ -250,9 +271,16 @@ void play(void*) {
             }
             ++revision;
         }
-        if (emulated && !terminal.status().running) {
+        if (emulated && !terminal.status().running
+#ifdef SEED_ANCHOR_AUDITION
+            && !audition.active()
+#endif
+        ) {
             ScreenState state{terminal.status(), reply, revision, terminal.mixerStatus(), terminal.droneStatus(), terminal.keyStatus(), recipes};
             state.visual.update(terminal,player,state.mixer);
+#ifdef SEED_ANCHOR_AUDITION
+            state.auditionReady=!audition.active() && seed::SampleAnchorAudition::eligible(terminal,sampleRate);
+#endif
             xQueueOverwrite(screenStates, &state);
             nextBlock = micros();
             vTaskDelay(1);
@@ -271,6 +299,14 @@ void play(void*) {
         const uint32_t renderStart = micros();
         const bool waiting = terminal.droneWaiting();
         const auto oldScene = player.current;
+#ifdef SEED_ANCHOR_AUDITION
+        const bool wasAudition=audition.active();
+        const bool auditionBlock=audition.render(terminal,block,sampleRate);
+        if (wasAudition && !auditionBlock) {reply=seed::Reply::AuditionRefused;++revision;}
+        if (auditionBlock) {
+            if (!audition.active()) {reply=seed::Reply::AuditionRendered;++revision;}
+        } else {
+#endif
         player.prepare(terminal);
 #ifdef SEED_BLE_MIDI_PROBE
         if(!emulated && bleMidi.ownerActive()) {
@@ -292,6 +328,9 @@ void play(void*) {
         } else
 #endif
         player.render(terminal,block);
+#ifdef SEED_ANCHOR_AUDITION
+        }
+#endif
 #ifdef SEED_BLE_MIDI_PROBE
         if(!emulated && bleMidi.available()) bleMidi.mixRemote(block);
 #endif
@@ -329,6 +368,12 @@ void play(void*) {
 #ifdef SEED_USB_MIDI_PROBE
         if (!emulated && usbMidi.available()) usbMidi.ownerFinish(blockSize,accepted,terminal,player);
 #endif
+#ifdef SEED_ANCHOR_AUDITION
+        // Rejected speaker submission disarms; never replay stale preview.
+        if (auditionBlock && !accepted) {
+            audition.cancel();reply=seed::Reply::AuditionRefused;++revision;
+        }
+#endif
         // The fastest live view draws at 20 Hz. Sample at ~29 Hz on the
         // board, but always publish commands and transport changes immediately.
         const uint32_t snapshotStart = micros();
@@ -336,6 +381,9 @@ void play(void*) {
         if (emulated || !untilSnapshot || revision != lastRevision || status.running != stats.playing) {
             ScreenState state{status, reply, revision, terminal.mixerStatus(), terminal.droneStatus(), terminal.keyStatus(), recipes};
             state.visual.update(terminal,player,state.mixer);
+#ifdef SEED_ANCHOR_AUDITION
+            state.auditionReady=!audition.active() && seed::SampleAnchorAudition::eligible(terminal,sampleRate);
+#endif
             xQueueOverwrite(screenStates, &state);
             lastRevision = revision;
             untilSnapshot = 2;
@@ -402,6 +450,18 @@ bool queue(const char* text, Transfer transfer = Transfer::None) {
     } else return false; // no physical take producer
     return xQueueSendToBack(commands, &command, 0) == pdTRUE;
 }
+
+#ifdef SEED_ANCHOR_AUDITION
+bool queueAudition(seed::SampleAnchorAudition::Request request) {
+    ScreenState last{};
+    Command event{};
+    // Bind explicit request to latest completed source/owner command revision.
+    // Any command that reached the owner first invalidates this snapshot.
+    if (uxQueueMessagesWaiting(commands) || xQueuePeek(screenStates,&last,0)!=pdTRUE ||
+        !last.auditionReady || !seed::SampleAnchorAudition::event(request,last.revision,event)) return false;
+    return xQueueSendToBack(commands,&event,0)==pdTRUE;
+}
+#endif
 
 // Flash operations run on the UI task. The two queues pass ownership of
 // the shared slot buffer to the renderer and back without copying it.
@@ -1095,6 +1155,16 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
         trimmed[end] = 0;
         text = trimmed;
     }
+#ifdef SEED_ANCHOR_AUDITION
+    seed::SampleAnchorAudition::Request previewRequest{};
+    const auto previewParse=seed::SampleAnchorAudition::parse(text,previewRequest);
+    if (previewParse!=seed::SampleAnchorAudition::Parse::Pass) {
+        const bool ready=previewParse==seed::SampleAnchorAudition::Parse::Ready;
+        if (!ready) feedback="Use sample audition grain/slice WIDTH";
+        else feedback=queueAudition(previewRequest)?nullptr:"Stop; completed live take required";
+        busy=false;showHelp=false;showMixer=false;selectedKey=0;tutorial.leave();setLine("");return;
+    }
+#endif
 #ifdef SEED_BLE_MIDI_PROBE
     if(const char* ble=bleMidi.command(text)) {feedback=ble;busy=false;return;}
 #endif

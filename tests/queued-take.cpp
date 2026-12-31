@@ -2,6 +2,7 @@
 #include "../firmware/src/live_take_view.h"
 #include "../firmware/src/native_take_feedback.h"
 #include "../firmware/src/sample_route_view.h"
+#include "../firmware/src/sample_anchor_audition.h"
 #include "../firmware/src/ram_cut_selection.h"
 #include "../firmware/src/take_diag.h"
 #include "../firmware/src/library.h"
@@ -1126,6 +1127,101 @@ void sampleDraftUndo() {
     std::puts("Sample staged undo: add/replace/remove, exact order/full/locked guards, real owner commit and source parity.");
 }
 
+void anchorAuditionProof() {
+    using A=seed::SampleAnchorAudition;
+    A::Request q{};
+    assert(A::parse("sample live routes",q)==A::Parse::Pass);
+    for(const char* bad:{"sample audition","sample audition grain", "sample audition grain -1",
+                        "sample audition grain 101","sample audition slice 4 tail","sample audition audio 5"})
+        assert(A::parse(bad,q)==A::Parse::Invalid);
+    assert(A::parse("sample audition grain 100",q)==A::Parse::Ready && q.grain && q.width==100);
+    assert(A::parse("sample audition slice 0",q)==A::Parse::Ready && !q.grain && q.width==0);
+    seed::Sampler generator;
+    generator.record();
+    for(unsigned i=0;i<seed::Sampler::size;++i)
+        generator.capture(float(int((i*157u+i*i*13u)%65521u)-32760)/32768.0f);
+    seed::TakeBuffer source{};
+    assert(generator.writeTakeWav(source.data(),source.size()));
+    seed::Terminal engine(rate),control(rate);
+    seed::Player player,controlPlayer;
+    A audition;
+    Event event{},out{};
+    seed::NativeQueue<4> fifo;
+    uint32_t revision=42;
+    auto send=[&](A::Request request,uint32_t expected) {
+        assert(A::event(request,expected,event) && fifo.push(event) && fifo.pop(out));
+        const auto result=audition.ownerEvent(engine,out,revision,rate);
+        ++revision;
+        return result;
+    };
+    assert(send({true,0},revision)==A::Service::Refused); // no take
+    assert(engine.importTake(source.data(),source.size())==R::Ok);
+    assert(control.importTake(source.data(),source.size())==R::Ok);
+    assert(player.submit(engine,"study D1")==seed::Reply::PresetStarted);
+    assert(controlPlayer.submit(control,"study D1")==seed::Reply::PresetStarted);
+    assert(send({true,0},revision)==A::Service::Refused); // running
+    assert(player.submit(engine,"pause")==seed::Reply::Paused);
+    assert(controlPlayer.submit(control,"pause")==seed::Reply::Paused);
+    assert(send({true,0},revision)==A::Service::Refused); // paused
+    assert(player.submit(engine,"stop")==seed::Reply::Stopped);
+    assert(controlPlayer.submit(control,"stop")==seed::Reply::Stopped);
+    assert(A::eligible(engine,rate) && !A::eligible(engine,rate+1));
+    assert(send({true,0},revision-1)==A::Service::Refused); // stale source/owner revision
+    assert(A::event({true,0},revision,event));
+    event.line[255]=1;assert(audition.ownerEvent(engine,event,revision,rate)==A::Service::Refused);
+    assert(!A::event({false,101},revision,event));
+
+    const auto before=engine.status();
+    unsigned char studio[sizeof(seed::StudioData)]{};
+    std::memcpy(studio,&engine.studio(),sizeof studio);
+    uint32_t previous=0;
+    for(bool grain:{true,false}) for(unsigned width:{0u,50u,100u}) {
+        assert(send({grain,uint8_t(width)},revision)==A::Service::Armed);
+        float cursor=0;
+        unsigned elapsed=0,nonzero=0;
+        uint32_t hash=2166136261u;
+        while(audition.active()){
+            int16_t block[257]{};
+            assert(audition.render(engine,block,rate));
+            for(auto sample:block){
+                int16_t expected=0;
+                if(elapsed<A::frames) {
+                    const unsigned edge=std::min(elapsed,A::frames-1-elapsed);
+                    const float envelope=edge<A::fade?float(edge)/A::fade:1.0f;
+                    expected=int16_t(engine.sampler().play(grain,width,cursor,130.81278f/float(rate),rate)*A::gain*envelope*32767.0f);
+                    if (!elapsed || elapsed==A::frames-1) assert(sample==0);
+                }
+                assert(sample==expected && std::abs(int(sample))<=8192);
+                nonzero+=sample!=0;hash=(hash^uint16_t(sample))*16777619u;
+                ++elapsed;
+            }
+        }
+        assert(elapsed>=A::frames && nonzero && hash!=previous);
+        previous=hash;
+        int16_t untouched[1]={777};
+        assert(!audition.render(engine,untouched,rate) && untouched[0]==777);
+    }
+    assert(!std::memcmp(studio,&engine.studio(),sizeof studio));
+    const auto after=engine.status();
+    assert(after.stopped && !after.running && after.hits==before.hits && after.beat==before.beat && after.bar==before.bar);
+    seed::TakeBuffer result{};
+    assert(engine.exportTake(result.data(),result.size())==R::Ok && result==source);
+    // A subsequent FIFO event cancels preview before the owner applies it.
+    assert(send({true,40},revision)==A::Service::Armed);
+    int16_t first[256]{};assert(audition.render(engine,first,rate) && audition.active());
+    assert(Event::console(event,"play") && fifo.push(event) && fifo.pop(out));
+    assert(audition.ownerEvent(engine,out,revision,rate)==A::Service::Pass && !audition.active());
+    ++revision;
+    assert(player.submit(engine,out.line)==seed::Reply::Resumed);
+    assert(controlPlayer.submit(control,"play")==seed::Reply::Resumed);
+    for(unsigned i=0;i<8;++i){
+        int16_t a[256]{},b[256]{};
+        player.render(engine,a);controlPlayer.render(control,b);
+        assert(!std::memcmp(a,b,sizeof a));
+    }
+    std::puts("Stopped anchor audition: 6 exact native grain/slice previews, source/owner state and resumed PCM parity, FIFO cancel/stale/rate guards.");
+}
+
 void feedbackArbitration() {
     using F=seed::NativeTakeFeedback;
     using C=F::Channel;
@@ -1442,4 +1538,4 @@ void concurrent() {
                 unsigned(diagnostics.maxOwnerUs),unsigned(diagnostics.maxRoundtripUs),unsigned(diagnostics.full));
 }
 }
-int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); sampleRouteWorkflow(); atomicRouteMap(); programmedHitNavigation(); sampleDraftUndo(); feedbackArbitration(); concurrent(); }
+int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); sampleRouteWorkflow(); atomicRouteMap(); programmedHitNavigation(); sampleDraftUndo(); anchorAuditionProof(); feedbackArbitration(); concurrent(); }

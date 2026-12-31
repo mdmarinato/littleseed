@@ -681,6 +681,39 @@ build/take-preview take.wav slices.wav slice --route-ab 1 10 4 70 6 30 8 90
 
 Each pair is `STEP WIDTH` (0 = base, 1–16 = triggered step, width 0–100); duplicate steps, non-triggered steps, malformed or out-of-range values reject the entire comparison before publication. The host specifically uses fixed-position studies **D1 (grain) / D3 (slice)** because D2/D4 already have position locks on every sample trigger. This leaves original factory locks untouched. The tool locates the single actual melodic sample route in the launched scene, re-inspects owner metadata before each pair, drafts through the native `SampleRouteView`, and submits the exact guarded `sample routepos` via the real Player/Terminal owner before rendering. Both sections import the same read-once canonical source into separate disposable engines. A has the original fixed study settings; B has only the explicit base/step changes. No intermediate canonical take or session writes, no destination replacement, and no change to the connected device. Each section renders 44,100 mono PCM16 frames, separated by 5,512 exact zeros. Manifest reports the actual channel, step, normalized width and exact sampler anchor for each applied pair; audible A/B stats describe the mixed study, not raw PCM change or isolated sample audio. No lock deletion, source change, or automatic device application. The result is a regular listening WAV, not a canonical take. Use synthetic or personally supplied sample material only. This is a host-only rehearsal; device code, stock firmware and the prior preview modes remain unchanged.
 
+### Stopped native anchor audition (experimental)
+
+In the SD/RTOS-take probe (not BLE/USB probe combinations), stop the
+instrument, complete or load an existing live take, then explicitly enter
+`sample audition grain WIDTH` or `sample audition slice WIDTH` (0–100).
+Use the width shown in SAMPLE POS. This is a short independent read of the
+current completed owner-local take, not a sample edit, staged map apply,
+music track, or preview of a saved RAM/SD plan. Built-in and in-progress
+capture sources, running/paused/queued transports and stale owner-revision
+requests are refused. It is not a source import or storage operation.
+
+The existing native audio owner handles a typed FIFO request tied to the
+last ready display revision; any intervening owner command cancels preview
+and stale admission fails closed. An actual const sampler oscillator reads
+from the chosen Grain/Slice anchor, with its own cursor at nominal C3
+unity playback speed, for 2,048 native frames (~93 ms at 22.05 kHz).
+It uses the normal sampler grain overlap or one-shot slice behavior,
+with a conservative 0.25 preview gain (~−12 dB), 64-frame edge fade and
+zero-filled unused block tail. No second PCM buffer, no renderer I/O,
+no track/transport/player advance, no mutation, resampling or persistence
+of the take. This is a dry anchor audition, not the sound of the complete
+mixer patch or final speaker mix.
+
+The owner fills the existing speaker block instead of normal Player
+render, only while the stopped taken-source guard remains valid. An
+intervening owner event or failed speaker submission disarms immediately;
+blocks already accepted by the speaker may finish draining. The status
+“audition rendered” means the bounded preview was generated, not proof
+that a physical speaker played it. The stopped emulator render branch is
+enabled only for that short preview. Device queue timing, acoustic level
+and playback remain unqualified; stock firmware excludes the UI and
+renderer path.
+
 ### Atomic native position-map draft
 
 In experimental SAMPLE POS, Tab stages the current explicit `step / width` pair locally (base = step 0), up to nine distinct pairs. Moving back to a staged step recalls its staged width; adjusting width then Tab replaces that draft pair, Tab again at the same width removes it. The display shows how many pairs are staged and whether the current step belongs to the map. Press 0 to toggle ALL steps and HITS navigation. Up/Down in HITS mode visits only programmed, snapshot-unlocked rhythm steps and the base patch; the count excludes base. Hit/Rest and Lock are metadata hints, not guarantees of audible triggers (chance, velocity, mute, etc.). Current staged pairs and width are preserved when switching modes; if rhythm changes, the filter uses the latest matching mixer identity/cycle, but stale route/lock metadata must be refreshed. The owner still authoritatively rejects conflicts. No source preview playback or sample mutation occurs during navigation. A locked step cannot be staged; a full map cannot accept another pair until one is removed. Press lowercase u (shown as u Undo after a successful Tab) in SAMPLE POS editing to undo exactly the last successful local stage, replace or remove; the affected step/width is recalled and a removed pair returns to its original review order. A failed/full stage does not discard the undo. No redo, no saved/owner undo, and leaving the editor or refreshing the snapshot clears this local one-step history. Backspace cancels the staged map and returns to routes; selecting another channel or refreshing route metadata also clears the local map. No engine action occurs during staging or removal. Enter with no staged pairs retains the single-position draft. Enter with staged pairs first opens a read-only three-row MAP review. Each row shows Base/Step, W (normalized width) and F (exact integer frame anchor). Use Up/Down (or Left/Right) to page through all staged pairs; press 1–3 to jump directly to a displayed staged step and width for editing (Tab replaces it after a width adjustment, or removes it at the same width). Backspace returns to the previous editing position without losing any pair. Empty row numbers are ignored. Enter from review writes the bounded map into the console, excluding any current unstaged width adjustment. Review the text and press Enter separately to apply all of it:

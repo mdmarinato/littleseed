@@ -88,7 +88,7 @@ build/take-diag-test: tests/take-diag.cpp firmware/src/take_diag.h firmware/src/
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG tests/take-diag.cpp $(ENGINE) $(LDFLAGS) -o $@
 
-build/queued-take-test: tests/queued-take.cpp firmware/src/sample_route_view.h firmware/src/native_take_feedback.h firmware/src/ram_cut_selection.h firmware/src/live_take_view.h firmware/src/take_diag.h firmware/src/queued_take.h firmware/src/take_browser.h firmware/src/native_fifo.h firmware/src/take_storage.h firmware/src/library.h build/factory_data.h $(CORE)
+build/queued-take-test: tests/queued-take.cpp firmware/src/sample_anchor_audition.h firmware/src/sample_route_view.h firmware/src/native_take_feedback.h firmware/src/ram_cut_selection.h firmware/src/live_take_view.h firmware/src/take_diag.h firmware/src/queued_take.h firmware/src/take_browser.h firmware/src/native_fifo.h firmware/src/take_storage.h firmware/src/library.h build/factory_data.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild -pthread -UNDEBUG tests/queued-take.cpp $(ENGINE) $(LDFLAGS) -o $@
 

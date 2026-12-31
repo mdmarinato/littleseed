@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 70/100
+
+Experimental stopped-only sample audition via existing RTOS owner FIFO: sample audition grain|slice WIDTH bound to completed live take expected display revision, no preview if running/paused/builtin/incomplete or stale/queued source. Reuses existing speaker buffers, immutable native Sampler reader/unity cursor, 2048 frames with 64-edge fade/.25 gain (-12dB), no Player/render advancement or extra audio buffers/I/O/storage, cancels on any later owner event/rejected speaker submission. Owner reports rendered only after last generated block, refused on failed submission before publication; already accepted queue may drain, software handoff not acoustic proof. Independent SD/RTOS profile excludes USB/BLE.
+- Root actual focused queued owner rerun EXIT0: six grain/slice widths0/50/100 exact native oscillator windows, edge fade/zero-fill/<=8192 peak, source/Studio/transport preserved, stale/rate/running/paused/owner event cancel, subsequent2048 real render PCM identical to no-preview control, prior 202 anchors/concurrent owner/ACK parity. Isolated full104 exact/factory/dense and ASan/UBSan pass.
+- Actual gated target1,046,779/1,310,720 (+1816), globals181,988 unchanged, app1,046,928 SHA827be80b73759b43adff7e900e6e658d9d99db0e8b9c944c607d033fd5a3efdf. Fresh stock exact974375/164404 bin974528 SHA2ed4d7db4fba837a5a4b002859a999afd5f94ae68b55c2afafbaa74cfc953361 (metadata variation), audition strings absent stock. No physical speaker/SD/timing/flash. Next guarded native direct selected-anchor audition UI if meaningful.
+
+---
+
 # LittleSeed — checkpoint 69/100
 
 Host midi-trace --usb-packets mutually exclusive with --ble-packets, encodes/decodes each actual native event through existing USB MIDI codec cable0/CIN/status/data, CSV frame,due_ms,cable,cin,header,status,data1,data2, last four actual bytes. Anchor wrap preserves USB wire bytes (no invented wire timestamp), default CSV and BLE manifest unchanged, model frame/due only. Bounded output and no USB device I/O.
