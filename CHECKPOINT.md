@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 74/100
+
+Host-only reciprocal BLE follower RX timing/fault matrix, unchanged policy. Actual shared receiver/Follower at125 BPM:120 F8/119 ticks same for single-F8 vs valid two-F8 batched observations; wire20ms, callback arrival20ms vs0..40ms, ownerJump1/2, max age3ms. 13-bit/32-bit wrap same. Duplicate sender timestamp and200ms gap still advance two valid ticks with wireGaps2 diagnostic;500ms timeout clears source keys/voices and fresh FA required. Eight notifications queued at one owner boundary jump7 ticks; age100ms accepted/101 faults; ninth queue signals fault, owner alone cleans; malformed releases source key. No dedup or changed policy, no physical timing claim.
+- Root composed actual focused/source checks EXIT0, isolated full104/factory and final ASan/UBSan pass; prior root full composed make test check-sources through checkpoint72 EXIT0, exact dense PCM. No target delta/hardware/flash. Next proof of timestamp identity ambiguity, not silent filter.
+
+---
+
 # LittleSeed — checkpoint 73/100
 
 Portable hardware-first overview adds one concise Editing & performance lab path, direct canonical documentation links for stopped Grain/Slice audition, staged sample-map review/local one-step undo, native offline MIDI CSV/BLE/USB packet traces. Stable firmware primary; optional Studio secondary; no duplicated manual, saved-session undo, automatic audio/physical claims. Actual isolated localhost entry,22 local files/anchors and screenshot/focus/44px/responsive semantics, root source refs pass; four HTTPS links not fetched and no actual browser claim. No deployment or target changes.

@@ -1,6 +1,7 @@
 #include "../firmware/src/ble_midi.h"
 #include "../firmware/src/library.h"
 #include <algorithm>
+#include <initializer_list>
 #include <cassert>
 #include <cstdio>
 #include <vector>
@@ -153,6 +154,155 @@ void actualFollower() {
     assert(follower.timeout(0x104u,engine));
     std::puts("BLE follower: 120 exact tick positions, real first step, no local phase drift, pause/continue/timeout/loss.");
 }
+
+// Offline mirror of the RX owner boundary: callback copies, owner checks
+// timeout then bounded queue age/decode, applies transport and monitor.
+// This intentionally does not simulate RF, FreeRTOS wake time or DMA.
+struct FollowerRxModel {
+    struct Entry {uint32_t arrived=0;unsigned size=0;uint8_t bytes[64]{};};
+    seed::Terminal engine{22050};seed::Player player;Follower follower;
+    RxDiagnostics diag;RemoteNotes notes;std::vector<Entry> fifo;
+    bool connected=true;unsigned peak=0,ownerJump=0;RxFault fault=RxFault::None,pending=RxFault::None;
+    FollowerRxModel() {
+        assert(player.submit(engine,"study D1")==seed::Reply::PresetStarted);
+        follower.connect(engine);notes.reset(true);
+    }
+    void fail(RxFault reason) {
+        fault=reason;connected=false;diag.lost(reason);
+        diag.panic(notes.keys(),notes.voices());notes.reset(false);
+        follower.disconnect(engine);fifo.clear();
+    }
+    void notify(const Entry& entry) {
+        if(!connected || pending!=RxFault::None) return;
+        if(entry.size<3 || entry.size>64) {pending=RxFault::Malformed;return;}
+        if(fifo.size()==8) {pending=RxFault::Overflow;return;}
+        fifo.push_back(entry);peak=std::max(peak,unsigned(fifo.size()));
+    }
+    // Standards-valid explicit status bytes. Unlike sender Packet, RX
+    // permits different timestamp lows in one packet, one wrap of low7.
+    void send(uint32_t arrival,std::initializer_list<Message> messages) {
+        Entry entry;entry.arrived=arrival;
+        for(auto m:messages) {
+            uint8_t data[5]{};const unsigned n=encode(m,data),skip=entry.size?1:0;
+            assert(n && entry.size+n-skip<=20);
+            std::memcpy(entry.bytes+entry.size,data+skip,n-skip);entry.size+=n-skip;
+        }
+        Batch batch{};assert(decode(entry.bytes,entry.size,batch) && batch.count==messages.size());
+        unsigned i=0;for(auto m:messages) {
+            const auto d=batch.events[i++];assert(d.timestamp==(m.timestamp&8191) && d.status==m.status && d.a==m.a && d.b==m.b);
+        }
+        notify(entry);
+    }
+    void one(uint32_t arrival,uint32_t stamp,uint8_t status,uint8_t a=0,uint8_t b=0) {
+        send(arrival,{{uint16_t(stamp&8191),status,a,b}});
+    }
+    void owner(uint32_t now) {
+        if(!connected) return;
+        if(pending!=RxFault::None) {fail(pending);return;}
+        if(follower.timeout(now,engine)) {
+            diag.timeout();diag.panic(notes.keys(),notes.voices());notes.reset(true);
+        }
+        diag.depth(unsigned(fifo.size()));
+        const unsigned before=engine.midiClockState().tick;
+        for(unsigned count=0;count<8 && !fifo.empty();++count) {
+            const auto entry=fifo.front();fifo.erase(fifo.begin());
+            const auto age=int32_t(now-entry.arrived);
+            diag.packet(entry.size,age>0?unsigned(age):0);
+            if(age>100) {fail(RxFault::Stale);return;}
+            Batch batch{};if(!decode(entry.bytes,entry.size,batch)) {fail(RxFault::Malformed);return;}
+            for(unsigned i=0;i<batch.count;++i) {
+                const auto m=batch.events[i];const auto previous=notes.dropped();
+                notes.apply(m,22050);const auto prior=follower.state();
+                const bool accept=prior==Follower::State::Armed || prior==Follower::State::Running || prior==Follower::State::Resume;
+                follower.receive(m,entry.arrived,engine);
+                diag.message(m,entry.arrived,accept,notes.dropped()-previous);
+            }
+        }
+        const auto after=engine.midiClockState().tick;
+        if(after>=before) ownerJump=std::max(ownerJump,after-before);
+        int16_t pcm[256]{};player.render(engine,pcm);
+        assert(engine.midiClockState().tick==after); // only received pulses move phase
+    }
+};
+void followerRxMatrix() {
+    using S=Follower::State;
+    for(uint32_t anchor:{10000u,0xffffff80u}) {
+        for(bool batch:{false,true}) {
+            FollowerRxModel rx;
+            rx.one(anchor,anchor,start);rx.owner(anchor);
+            for(unsigned i=0;i<120;i+=batch?2:1) {
+                const auto t=anchor+20+i*20;
+                if(batch) rx.send(t+20,{{uint16_t(t&8191),clock,0,0},{uint16_t((t+20)&8191),clock,0,0}});
+                else rx.one(t,t,clock);
+                rx.owner(t+(batch?20:0)+3);
+            }
+            const auto& stats=rx.diag.stats;
+            assert(rx.follower.state()==S::Running && rx.engine.midiClockState().tick==119 && rx.follower.estimatedBpm()==125);
+            assert(stats.accepted==120 && stats.clocks==120 && stats.wire.count==119 && stats.wire.min==20 && stats.wire.max==20);
+            assert(stats.age.max==3 && stats.arrival.min==(batch?0u:20u) && stats.arrival.max==(batch?40u:20u));
+            assert(rx.ownerJump==(batch?2u:1u) && rx.peak==1);
+            std::printf("BLE RX matrix %s wrap=%u ticks=119 BPM125 ownerJump=%u arrival=%u..%u wire=20 ageMax3 packets=%lu\n",
+                        batch?"two-F8 batch":"single-F8",anchor>10000,rx.ownerJump,stats.arrival.min,stats.arrival.max,(unsigned long)stats.packets);
+            // FC holds exact phase, FB next received F8 resumes, no
+            // autonomous clock between owner boundaries.
+            rx.one(anchor+2420,anchor+2420,stop);rx.owner(anchor+2420);
+            rx.one(anchor+2440,anchor+2440,clock);rx.owner(anchor+2440);
+            assert(rx.follower.state()==S::Paused && rx.engine.midiClockState().tick==119);
+            rx.one(anchor+2460,anchor+2460,resume);rx.owner(anchor+2460);
+            rx.one(anchor+2480,anchor+2480,clock);rx.owner(anchor+2480);
+            assert(rx.follower.state()==S::Running && rx.engine.midiClockState().tick==120);
+        }
+        FollowerRxModel odd;
+        odd.one(anchor,anchor,start);odd.owner(anchor);
+        odd.one(anchor+20,anchor+20,clock);odd.owner(anchor+20);
+        odd.one(anchor+40,anchor+20,clock);odd.owner(anchor+40); // duplicate wire stamp
+        odd.one(anchor+60,anchor+220,clock);odd.owner(anchor+60); // 200ms sender gap
+        assert(odd.engine.midiClockState().tick==2 && odd.diag.stats.accepted==3 &&
+               odd.diag.stats.wireGaps==2 && odd.follower.estimatedBpm()==0);
+        odd.one(anchor+80,anchor+240,0x90,60,100);odd.owner(anchor+80);
+        assert(odd.notes.keys()==1 && odd.notes.voices()==1);
+        // Arrival of a fresh F8 just as timeout is observed does not
+        // implicitly rearm transport; timeout uses last accepted clock arrival.
+        odd.one(anchor+559,anchor+250,clock);
+        odd.owner(anchor+560);
+        assert(odd.follower.state()==S::Idle && odd.engine.midiClockState().tick==0 &&
+               odd.diag.stats.timeouts==1 && odd.diag.stats.ignored==1 &&
+               odd.diag.stats.clearedKeys==1 && odd.diag.stats.clearedVoices==1);
+        odd.one(anchor+561,anchor+561,start);odd.one(anchor+562,anchor+562,clock);odd.owner(anchor+562);
+        assert(odd.follower.state()==S::Running && odd.engine.midiClockState().tick==0);
+        std::printf("BLE RX matrix anomalous stamp wrap=%u duplicate+200ms gap advance 2 ticks, wireGaps=2, 500ms timeout clears key/voice and fresh FA required\n",anchor>10000);
+        // Eight queued packets are processed in a single owner boundary.
+        FollowerRxModel queued;
+        queued.one(anchor,anchor,start);queued.owner(anchor);
+        for(unsigned i=0;i<8;++i) queued.one(anchor+20+i*5,anchor+20+i*20,clock);
+        queued.owner(anchor+60);
+        assert(queued.peak==8 && queued.ownerJump==7 && queued.engine.midiClockState().tick==7 &&
+               queued.diag.stats.age.max==40 && queued.diag.stats.accepted==8);
+        // 100ms age is accepted; 101ms age disconnects, releases note,
+        // and a lone later pulse cannot restore the failed link.
+        queued.one(anchor+61,anchor+180,0x90,62,100);queued.owner(anchor+161);
+        assert(queued.connected && queued.notes.keys()==1 && queued.diag.stats.age.max==100);
+        queued.one(anchor+162,anchor+180,clock);queued.owner(anchor+263);
+        assert(!queued.connected && queued.fault==RxFault::Stale && !queued.notes.keys() && queued.diag.stats.stale==1);
+        queued.one(anchor+264,anchor+264,clock);queued.owner(anchor+264);assert(!queued.engine.midiClockState().active);
+        FollowerRxModel overflow;
+        overflow.one(anchor,anchor,start);overflow.owner(anchor);
+        for(unsigned i=0;i<9;++i) overflow.one(anchor+20+i,anchor+20+i*20,clock);
+        assert(overflow.connected && overflow.pending==RxFault::Overflow && overflow.peak==8);
+        overflow.owner(anchor+32);
+        assert(!overflow.connected && overflow.fault==RxFault::Overflow && overflow.diag.stats.overflow==1);
+        FollowerRxModel malformed;
+        malformed.one(anchor,anchor,0x90,64,100);malformed.owner(anchor);
+        assert(malformed.notes.keys()==1);
+        FollowerRxModel::Entry broken{};broken.arrived=anchor+1;broken.size=3;
+        broken.bytes[0]=0x80;broken.bytes[1]=0;broken.bytes[2]=clock;
+        malformed.notify(broken);assert(malformed.connected && malformed.notes.keys()==1);
+        malformed.owner(anchor+1);
+        assert(!malformed.connected && malformed.fault==RxFault::Malformed && !malformed.notes.keys());
+        std::printf("BLE RX matrix queue wrap=%u max8 packets jump7 ticks, age100 accepts/101 faults, ninth packet faults at owner, malformed releases key\n",anchor>10000);
+    }
+}
+
 void isolatedNotes() {
     RemoteNotes notes;notes.reset(false);
     notes.apply({0,0x90,60,100},22050);
@@ -876,4 +1026,4 @@ void actualLiveMonitorClock() {
 }
 
 }
-int main(){packets();leaderBehavior();actualEngine();actualFollower();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();timingStressMatrix();rxDiagnostics();peerRoster();txLaneAllowlist();leaderCollision();collisionIsolation();liveMonitorOwnership();actualLiveMonitorClock();}
+int main(){packets();leaderBehavior();actualEngine();actualFollower();followerRxMatrix();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();timingStressMatrix();rxDiagnostics();peerRoster();txLaneAllowlist();leaderCollision();collisionIsolation();liveMonitorOwnership();actualLiveMonitorClock();}
