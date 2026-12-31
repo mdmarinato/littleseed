@@ -112,6 +112,48 @@ public:
         }
         return true;
     }
+    // Independent edge fades. Length zero leaves an edge untouched; length
+    // one zeros exactly the endpoint. Reject overlap before touching PCM.
+    // Each longer ramp is linear from zero to exact unity, using rounded
+    // integer attenuation, so signed extrema never overflow or amplify.
+    bool fadeTake(unsigned inFrames, unsigned outFrames) {
+        if (!editableTake() || inFrames > size || outFrames > size - inFrames) return false;
+        fadeEdge(inFrames, false);
+        fadeEdge(outFrames, true);
+        return true;
+    }
+
+    struct TakeStats {
+        uint64_t sumSquares = 0;
+        int32_t sum = 0;
+        unsigned peak = 0, nonzero = 0, fullScale = 0;
+        unsigned leadingZeros = size, trailingZeros = size;
+        int16_t first = 0, last = 0;
+    };
+    // Read-only owner snapshot. Exact integer accumulators; no floating point
+    // or display/file work here. False leaves the caller's stats unchanged.
+    bool inspectTake(TakeStats& stats) const {
+        if (!editableTake()) return false;
+        TakeStats result;
+        result.first = pcm_[0];
+        result.last = pcm_[size - 1];
+        for (unsigned i = 0; i < size; ++i) {
+            const auto sample = pcm_[i];
+            const auto level = magnitude(sample);
+            result.sum += sample; // max |sum| = 8192 * 32768 < 2^31
+            result.sumSquares += uint64_t(level) * level;
+            if (level > result.peak) result.peak = level;
+            result.fullScale += level >= 32767;
+            if (level) {
+                if (!result.nonzero) result.leadingZeros = i;
+                ++result.nonzero;
+                result.trailingZeros = size - 1 - i;
+            }
+        }
+        stats = result;
+        return true;
+    }
+
     // The first head fades out while the second fades in. Restart a head
     // only at zero weight. Slice mode instead reads once to a faded end.
     float play(bool grains, unsigned position, float& cursor, float increment, unsigned rate) const {
@@ -143,6 +185,20 @@ private:
     bool editableTake() const { return useTake_ && !recording(); }
     static uint32_t magnitude(int16_t sample) {
         return sample < 0 ? uint32_t(-int32_t(sample)) : uint32_t(sample);
+    }
+    void fadeEdge(unsigned frames, bool tail) {
+        if (!frames) return;
+        if (frames == 1) {
+            pcm_[tail ? size - 1 : 0] = 0;
+            return;
+        }
+        const uint32_t last = frames - 1;
+        // Keep the unity endpoint byte-exact, including -32768.
+        for (uint32_t i = 0; i < last; ++i) {
+            auto& sample = pcm_[tail ? size - 1 - i : i];
+            const uint32_t level = (magnitude(sample) * i + last / 2u) / last;
+            sample = int16_t(sample < 0 ? -int32_t(level) : int32_t(level));
+        }
     }
     void reverseRange(unsigned first, unsigned end) {
         while (end > first + 1) {

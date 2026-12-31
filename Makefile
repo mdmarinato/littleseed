@@ -15,6 +15,7 @@ test: build/terminal-test build/library-test build/audio-test build/capture-wav 
 	./build/take-slots-test
 	$(PYTHON) tests/capture-wav.py
 	$(PYTHON) tests/take-store.py
+	$(PYTHON) tests/take-edit.py
 	$(PYTHON) tests/render-take.py
 	$(PYTHON) tests/take-shell.py
 	$(PYTHON) tools/sampler-rehearsal.py --blocks 16 --rounds 2
@@ -70,11 +71,11 @@ build/take-slots-test: tests/take-slots.cpp firmware/src/take_slots.h firmware/s
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG tests/take-slots.cpp $(ENGINE) $(LDFLAGS) -o $@
 
-build/take-shell: tools/take-shell.cpp tools/take-transfer.h tools/take-store.h firmware/src/take_slots.h firmware/src/take_controller.h firmware/src/take_mailbox.h firmware/src/library.h firmware/src/audio_stats.h build/factory_data.h $(CORE)
+build/take-shell: tools/take-shell.cpp tools/take-inspect.h tools/take-transfer.h tools/take-store.h firmware/src/take_slots.h firmware/src/take_controller.h firmware/src/take_mailbox.h firmware/src/library.h firmware/src/audio_stats.h build/factory_data.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild tools/take-shell.cpp $(ENGINE) $(LDFLAGS) -o $@
 
-build/capture-wav: tools/capture-wav.cpp tools/wav-import.h tools/take-store.h tools/take-transfer.h firmware/src/take_mailbox.h firmware/src/take_controller.h $(CORE)
+build/capture-wav: tools/capture-wav.cpp tools/take-inspect.h tools/wav-import.h tools/take-store.h tools/take-transfer.h firmware/src/take_mailbox.h firmware/src/take_controller.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tools/capture-wav.cpp $(ENGINE) $(LDFLAGS) -o $@
 

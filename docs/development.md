@@ -241,7 +241,7 @@ The real `capture-wav record` and `render --take` host paths now use the control
 
 ### Take slot console rehearsal (host only)
 
-`firmware/src/take_slots.h` defines a UI router over the persistence controller. The grammar reserves just these commands; existing `sample capture`, `sample builtin`, development-only `sample reverse/trim/rotate/normalize`, mix saves and ordinary transport/scene commands still go to the regular console. There are four separate, fixed file slots (`take1.wav` to `take4.wav`); no arbitrary names, path components, overwrite, delete or format command.
+`firmware/src/take_slots.h` defines a UI router over the persistence controller. The grammar reserves just these commands; existing `sample capture`, `sample builtin`, development-only `sample reverse/trim/rotate/normalize/fade`, mix saves and ordinary transport/scene commands still go to the regular console. There are four separate, fixed file slots (`take1.wav` to `take4.wav`); no arbitrary names, path components, overwrite, delete or format command.
 
 | Command | Host rehearsal behavior |
 | --- | --- |
@@ -260,7 +260,7 @@ mkdir -p build/takes
 ./build/take-shell build/takes 'sample load 1' drain 'study D2' drain 'render 22050'
 ```
 
-The host rehearsal queues ordinary console commands and take tickets on the same four-entry FIFO. `tick` handles one event, then polls UI; `drain` handles all queued events; `poll` only advances UI acknowledgment/commit; `render N` runs the native Player for N frames after the FIFO is empty and prints a PCM fingerprint. `measure N` does the same using whole 256-frame blocks with host timing counters. These five scheduling words are host-tool controls, not Cardputer commands. A script ending with pending work reports failure without implicitly running it or publishing a take. Slot source symlinks, arbitrary paths, malformed files and existing output destinations are rejected. Review any pending transaction with the separate host recovery tool rather than overwriting it.
+The host rehearsal queues ordinary console commands and take tickets on the same four-entry FIFO. `tick` handles one event, then polls UI; `drain` handles all queued events; `poll` only advances UI acknowledgment/commit; `inspect` reads the quiescent completed take; `render N` runs the native Player for N frames after the FIFO is empty and prints a PCM fingerprint. `measure N` does the same using whole 256-frame blocks with host timing counters. These six scheduling/inspection words are host-tool controls, not Cardputer commands. A script ending with pending work reports failure without implicitly running it or publishing a take. Slot source symlinks, arbitrary paths, malformed files and existing output destinations are rejected. Review any pending transaction with the separate host recovery tool rather than overwriting it.
 
 The eventual native adapter would route `TakeSlots::submit` from the UI's `submitLine`, append only its epoch ticket alongside ordinary transport commands, call `TakeSlots::service` in the audio task's FIFO dispatch before rendering, and call `TakeSlots::poll` only on UI. Router metadata is 112 bytes in the tested host build, with one external 16,428-byte take buffer. This checkpoint does **not** wire the physical command queue, allocate a take on the native stack, enable SD storage or advertise these commands on hardware. Target compiler/heap/atomics, FIFO scheduling and read-only SD qualification are separate gates.
 
@@ -283,6 +283,23 @@ Further native take edits use the same stopped/idle owner guard. `sample trim` r
 ./build/take-shell build/takes 'sample load 1' drain 'sample trim' 'sample normalize 80' 'sample save 2' drain
 # For an exact reversible edit: sample rotate 128, then sample rotate -128.
 ```
+
+### Inspect and fade a take without replacing the original
+
+`sample fade IN OUT` applies two independent linear edge fades in frames. Each length is 0–8,192; their sum must not exceed 8,192, so they never overlap. A length of zero leaves that edge intact, length one zeros only the endpoint, and longer fades go from exact zero to exact unity (including signed −32,768 at unity). Integer rounding cannot amplify a sample. This is a bounded, explicit, destructive PCM edit only on the completed stopped/idle take; it does not modify playback defaults or guarantee removal of all clicks. Like normalization, repeated fades compound and are not undoable without the original.
+
+Use the shared host inspector before and after editing:
+
+```sh
+make build/capture-wav
+./build/capture-wav inspect build/takes/take1.wav
+./build/capture-wav edit build/takes/take1.wav build/edited.wav 'sample trim' 'sample normalize 80' 'sample fade 64 128'
+./build/capture-wav inspect build/edited.wav
+```
+
+`inspect` accepts only a canonical native take. It opens the file read-only; exact integer peak, sum, sum of squares, first/last samples, nonzero/full-scale counts (magnitude ≥32,767) and leading/trailing **digital** zeros are computed without touching the take. The host converts these to peak percentage/dBFS, RMS and signed DC mean; silence displays negative-infinity dBFS. These are sample-code statistics (not true peak, loudness, noise detection or acoustic level). `take-shell ... inspect` reports the same metrics via the native owner API when its FIFO is empty, slot operation finished and transport stopped/idle.
+
+The `edit` command accepts only the existing `sample reverse/trim/rotate/normalize/fade` console commands, one quoted argument per edit. It reads the original via the owner controller, applies each actual native command, then exports and commits a different output through the existing no-replace filesystem transaction **only if every edit succeeded**. A rejected edit leaves no output stage. A storage failure follows the existing pending/recovery rules; the input and an existing destination are never overwritten. Import ordinary DAW WAV into the canonical format first if necessary. No file or statistics display command is enabled on physical hardware by this checkpoint.
 
 For a reproducible dense workload with the real Player and an original locally captured/reversed take, run:
 

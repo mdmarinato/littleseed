@@ -5,6 +5,7 @@
 #include "wav-import.h"
 #include "take-store.h"
 #include "take-transfer.h"
+#include "take-inspect.h"
 
 namespace {
 using Take = take_store::Take;
@@ -91,9 +92,68 @@ int report(take_store::Result result, const char* path, bool recovery) {
     }
     return 1;
 }
+bool inspect(const char* path) {
+    Take bytes{};
+    take_transfer::FileStorage storage(path);
+    seed::Sampler sampler;
+    seed::Sampler::TakeStats stats;
+    if (storage.read(bytes) != seed::TakeStorage::Result::Ok ||
+        !sampler.readTakeWav(bytes.data(), bytes.size()) || !sampler.inspectTake(stats)) {
+        std::fputs("Invalid canonical take. Input was not changed.\n", stderr);
+        return false;
+    }
+    take_inspect::print(stats);
+    return true;
+}
+
+// Restrict the edit pipeline to the existing take-edit console commands.
+// The engine parser remains the authority for complete argument validation.
+bool editCommand(const char* text) {
+    if (!text || std::strlen(text) >= seed::lineCapacity) return false;
+    const auto blank = [](char c) { return c == ' ' || c == '\t'; };
+    while (blank(*text)) ++text;
+    if (std::strncmp(text, "sample", 6) || !blank(text[6])) return false;
+    text += 6;
+    while (blank(*text)) ++text;
+    const char* end = text;
+    while (*end && !blank(*end)) ++end;
+    for (const auto* verb : {"reverse", "rotate", "trim", "normalize", "fade"})
+        if (size_t(end - text) == std::strlen(verb) && !std::memcmp(text, verb, end - text)) return true;
+    return false;
+}
+
+int edit(int argc, char** argv) {
+    Take bytes{};
+    seed::Terminal engine(seed::Sampler::wavRate);
+    {
+        take_transfer::FileStorage source(argv[2]);
+        seed::TakeController loader(bytes, source);
+        if (!take_transfer::execute(engine, loader, seed::TakeController::Operation::Import)) {
+            std::fputs("Invalid canonical input. Output was not opened.\n", stderr);
+            return 1;
+        }
+    }
+    for (int i = 4; i < argc; ++i) {
+        if (!editCommand(argv[i]) || engine.submit(argv[i]) != seed::Reply::Updated) {
+            std::fprintf(stderr, "Take edit %d rejected. Output was not opened.\n", i - 3);
+            return 1;
+        }
+    }
+    // Publish only after every edit was accepted. The original file was
+    // opened read-only; the existing no-replace transaction guards output.
+    take_transfer::FileStorage destination(argv[3]);
+    seed::TakeController saver(bytes, destination);
+    if (!take_transfer::execute(engine, saver, seed::TakeController::Operation::Export) || !saver.commitExport()) {
+        std::fputs("No completed edited take. Output was not opened.\n", stderr);
+        return 1;
+    }
+    return report(destination.lastSave(), argv[3], false);
+}
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 3 && !std::strcmp(argv[1], "inspect")) return inspect(argv[2]) ? 0 : 1;
+    if (argc >= 5 && !std::strcmp(argv[1], "edit")) return edit(argc, argv);
     if (argc == 3 && !std::strcmp(argv[1], "recover"))
         return report(take_store::recover(argv[2]), argv[2], true);
     const bool rec = argc >= 2 && !std::strcmp(argv[1], "record");
@@ -102,7 +162,7 @@ int main(int argc, char** argv) {
     uint32_t startMs = 0;
     if (!(((rec || copy) && argc == 4) ||
           (importing && (argc == 4 || (argc == 5 && milliseconds(argv[4], startMs)))))) {
-        std::fputs("Usage:\n  capture-wav record NEW.wav 'preset acid'\n  capture-wav copy INPUT.wav NEW.wav\n  capture-wav import INPUT.wav NEW.wav [START_MS]\n  capture-wav recover NEW.wav\n", stderr);
+        std::fputs("Usage:\n  capture-wav record NEW.wav 'preset acid'\n  capture-wav copy INPUT.wav NEW.wav\n  capture-wav import INPUT.wav NEW.wav [START_MS]\n  capture-wav recover NEW.wav\n  capture-wav inspect INPUT.wav\n  capture-wav edit INPUT.wav NEW.wav 'sample fade 64 128' ['sample ...']\n", stderr);
         return 1;
     }
     Take bytes;

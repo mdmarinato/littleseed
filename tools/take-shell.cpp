@@ -2,6 +2,7 @@
 #include "../firmware/src/library.h"
 #include "../firmware/src/audio_stats.h"
 #include "take-transfer.h"
+#include "take-inspect.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -63,6 +64,7 @@ public:
         if (!std::strcmp(line, "tick")) { tick(); return; }
         if (!std::strcmp(line, "drain")) { while (count_) tick(); return; }
         if (!std::strcmp(line, "poll")) { poll(true); return; }
+        if (!std::strcmp(line, "inspect")) { inspect(); return; }
         if (!std::strncmp(line, "render ", 7)) { render(line + 7, false); return; }
         if (!std::strncmp(line, "measure ", 8)) { render(line + 8, true); return; }
         const auto reply = slots_.submit(line, [&](Slots::Ticket ticket) noexcept {
@@ -128,6 +130,16 @@ private:
         }
         poll();
     }
+    void inspect() {
+        seed::Sampler::TakeStats stats;
+        if (count_ || slots_.active() || engine_.inspectTake(stats) != seed::Terminal::TakeResult::Ok) {
+            std::puts("inspect: drain FIFO, finish take operation and stop with a completed take");
+            inputError_ = true;
+            return;
+        }
+        take_inspect::print(stats);
+    }
+
     void render(const char* countText, bool measure) {
         using Clock = std::chrono::steady_clock;
         char* end;
@@ -218,7 +230,7 @@ private:
 int main(int argc, char** argv) {
     if (argc < 3 || !take_store::directory(argv[1])) {
         std::fputs("Usage: take-shell EXISTING_TAKE_DIRECTORY 'console command' ...\n"
-                   "Host UI scheduling: tick, drain, poll, render/measure FRAMES.\n"
+                   "Host UI scheduling: tick, drain, poll, inspect, render/measure FRAMES.\n"
                    "Take commands: sample save/load 1-4, sample status/retry/cancel.\n", stderr);
         return 1;
     }

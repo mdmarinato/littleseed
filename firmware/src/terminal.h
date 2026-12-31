@@ -143,6 +143,7 @@ public:
     enum class TakeResult { Ok, WrongRate, Busy, Incomplete, Invalid };
     TakeResult importTake(const uint8_t* bytes, unsigned length);
     TakeResult exportTake(uint8_t* bytes, unsigned length) const;
+    TakeResult inspectTake(Sampler::TakeStats& stats) const;
 #endif
     Reply borrowRhythm(const char* track, const SceneRhythm& rhythm);
     Status status() const;

@@ -1,3 +1,33 @@
+# LittleSeed — checkpoint 09/100
+
+Sequence base: `71d942e`; previous published checkpoint: `bf47619`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `bf47619928d5b5a41f877abf3e1bc4f69a8c5dcd`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.
+
+## Completed
+- Native opt-in `sample fade IN OUT` in frames, independent linear PCM16 edge ramps with exact zero endpoints and untouched unity boundaries (including −32,768). Zero length leaves edge intact; one frame zeros exactly one endpoint. Each length ≤8,192 and sum ≤8,192; overlapping/oversized/malformed requests reject before mutation. Rounded integer attenuation never amplifies; active/paused/incomplete/builtin rejects. No new PCM, playback flag or I/O. Destructive rounding means save the original.
+- Read-only native `Sampler::inspectTake` and guarded owner `Terminal::inspectTake` produce exact integer peak/sum/sum-squares/digital leading and trailing zero counts/nonzero/full-scale/first/last metrics; failed requests leave the caller stats unchanged. Host `capture-wav inspect INPUT.wav` and `take-shell ... inspect` print these plus RMS, dBFS and DC mean (silence reports −inf dBFS). No file write, engine mutation or floating-point display conversion on owner.
+- Real host `capture-wav edit INPUT.wav NEW.wav 'sample trim' 'sample normalize 80' 'sample fade 64 128'` loads canonical source through existing controller/mailbox, accepts only explicit native reverse/rotate/trim/normalize/fade commands, applies each via engine parser, then commits a new output through no-replace transaction only after every edit is accepted. Invalid later edit does not create any output stage; storage failure uses existing recovery behavior. Source and an existing destination are never overwritten.
+- Help/autocomplete and host FIFO/inspection tests added. Physical UI/audio queue, file format, mix/session, default playback and factory scenes unchanged.
+
+```sh
+make build/capture-wav
+./build/capture-wav inspect build/takes/take1.wav
+./build/capture-wav edit build/takes/take1.wav build/edited.wav 'sample trim' 'sample normalize 80' 'sample fade 64 128'
+./build/capture-wav inspect build/edited.wav
+```
+
+## Evidence
+- `make test check-sources build/benchmark` passed: terminal/audio/library fade/inspection guards, exact endpoints/extrema/no amplification/overlap/session parity, mailbox/controller/slot, 5 capture + 12 storage + 5 edit + 2 render + 14 take-shell groups and quick dense sampler rehearsal.
+- AddressSanitizer + UndefinedBehaviorSanitizer host library build/run (`-fsanitize=address,undefined -fno-sanitize-recover=all`, leak detection disabled, disposable run directory) exited 0 without reported violations; included fade extrema/guards, stats and all 104 scenes.
+- New edit CLI tests verify exact sparse/silent signed-extreme counters/RMS/DC, malformed canonical rejection, independent Python PCM pipeline expectation, rejected/forbidden later edits without destination staging, no overwrite including same source/destination, actual POSIX RLIMIT_FSIZE short write with no final and preserved source. Host slot inspection matches file inspection; fade output matches exact arithmetic and changes actual D2/D4 PCM.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: all 104 factory PCM hashes/frame counts identical; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Quick dense rehearsal hashes remain `3e15ecfc`/`343b99f9`, control second section `d81e2e20`.
+- Native owner scan/fade bounded, no physical timing or device compile/SD/flash/release/main changes. Host statistics are sample-code values, not true peak, loudness, acoustic level or guarantee of click removal. No physical inspection/file command is enabled.
+
+## Next checkpoint
+1. Further host-qualified sampler workflow (e.g. non-destructive preview/segment analysis or opt-in bounded crop/chop with original preserved), or independent live arrangement improvements if target hardware unavailable. Keep default PCM/session and 104-scene parity.
+2. Actual target UI/SD remains gated on compiler/atomics/heap/timing and read-only mount/pin validation; no physical writes, hardware flash or auto-format.
+
+---
+
 # LittleSeed — checkpoint 08/100
 
 Sequence base: `71d942e`; previous published checkpoint: `f802752`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `f802752c1bc3680e0fd8dc8dec77ce3572093e3d`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.

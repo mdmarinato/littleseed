@@ -570,7 +570,7 @@ bool completeCommand(char (&line)[lineCapacity]) {
         }
     } else if (fields == 1 && target.word("sample")) {
         offer("capture"); offer("builtin"); offer("reverse");
-        offer("rotate"); offer("trim"); offer("normalize");
+        offer("rotate"); offer("trim"); offer("normalize"); offer("fade");
 #endif
     } else {
         for (unsigned role = 0; role < Terminal::LayerCount; ++role) {
@@ -2117,6 +2117,12 @@ Terminal::TakeResult Terminal::exportTake(uint8_t* bytes, unsigned length) const
     if (!sampler_.usingTake()) return TakeResult::Incomplete;
     return sampler_.writeTakeWav(bytes, length) ? TakeResult::Ok : TakeResult::Invalid;
 }
+
+Terminal::TakeResult Terminal::inspectTake(Sampler::TakeStats& stats) const {
+    if (rate_ != Sampler::wavRate) return TakeResult::WrongRate;
+    if (paused_ || status().running) return TakeResult::Busy;
+    return sampler_.inspectTake(stats) ? TakeResult::Ok : TakeResult::Incomplete;
+}
 #endif
 
 Reply Terminal::submit(const char* line) {
@@ -2155,6 +2161,10 @@ Reply Terminal::submit(const char* line) {
             unsigned percent = 80;
             if (!input.end() && (!input.number(percent, 100) || !percent || !input.end())) return Reply::StudioArguments;
             if (!editable() || !sampler_.normalizeTake(percent)) return Reply::StudioArguments;
+        } else if (input.word("fade")) {
+            unsigned inFrames, outFrames;
+            if (!input.number(inFrames, Sampler::size) || !input.number(outFrames, Sampler::size) ||
+                !input.end() || !editable() || !sampler_.fadeTake(inFrames, outFrames)) return Reply::StudioArguments;
         } else return Reply::StudioArguments;
         return Reply::Updated;
     }

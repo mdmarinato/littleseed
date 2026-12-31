@@ -10,6 +10,7 @@
 #include <fstream>
 #include <set>
 #include <string>
+#include <utility>
 
 namespace {
 using namespace seed;
@@ -691,6 +692,116 @@ void sampleTakeEdits() {
     std::puts("Take edits: exact onset/rotation, safe integer normalization, cap, guards and session parity passed.");
 }
 
+void sampleFadeAndInspect() {
+    using Result = Terminal::TakeResult;
+    Terminal engine(rate), wrongRate(48000);
+    Sampler source;
+    source.record();
+    for (unsigned i=0; i<Sampler::size; ++i) source.capture(0);
+    uint8_t wav[Sampler::wavSize]{}, out[Sampler::wavSize]{};
+    assert(source.writeTakeWav(wav, sizeof wav));
+    const auto set = [](uint8_t* bytes, unsigned i, int value) {
+        const auto bits = uint16_t(value);
+        bytes[44 + i*2] = uint8_t(bits);
+        bytes[45 + i*2] = uint8_t(bits >> 8);
+    };
+    const auto get = [](const uint8_t* bytes, unsigned i) {
+        const unsigned bits = bytes[44 + i*2] | (unsigned(bytes[45 + i*2]) << 8);
+        return bits < 32768 ? int(bits) : int(bits) - 65536;
+    };
+    Sampler::TakeStats stats;
+    stats.peak = 777; stats.sum = 456; stats.leadingZeros = 42;
+    assert(engine.inspectTake(stats) == Result::Incomplete && stats.peak == 777 && stats.sum == 456);
+    assert(wrongRate.inspectTake(stats) == Result::WrongRate && stats.leadingZeros == 42);
+    assert(engine.submit("sample fade 5 5") == Reply::StudioArguments);
+    char complete[lineCapacity] = "sample fa";
+    assert(completeCommand(complete) && !std::strcmp(complete, "sample fade "));
+
+    // Exact counters for sparse, silent and signed-extreme inputs.
+    assert(engine.importTake(wav, sizeof wav) == Result::Ok);
+    assert(engine.inspectTake(stats) == Result::Ok && stats.peak == 0 && stats.sum == 0 && stats.sumSquares == 0);
+    assert(stats.leadingZeros == Sampler::size && stats.trailingZeros == Sampler::size &&
+           !stats.nonzero && !stats.fullScale && !stats.first && !stats.last);
+    set(wav, 2, -32768); set(wav, 3, 32767); set(wav, 4, 100); set(wav, Sampler::size-2, -100);
+    assert(engine.importTake(wav, sizeof wav) == Result::Ok);
+    const auto sparseSession = save(engine);
+    assert(engine.inspectTake(stats) == Result::Ok && stats.peak == 32768 && stats.sum == -1);
+    assert(stats.sumSquares == uint64_t(32768)*32768 + uint64_t(32767)*32767 + 20000);
+    assert(stats.leadingZeros == 2 && stats.trailingZeros == 1 && stats.nonzero == 4 && stats.fullScale == 2);
+    assert(!stats.first && !stats.last);
+    assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, wav, sizeof wav));
+    const auto afterInspect = save(engine);
+    assert(sparseSession.size == afterInspect.size && !std::memcmp(sparseSession.bytes, afterInspect.bytes, sparseSession.size));
+
+    // Test independent fades, including exact full-frame unity endpoints and
+    // zero endpoints at length one. No overlap can mutate a take partially.
+    for (unsigned i=0; i<Sampler::size; ++i) set(wav, i, i%2 ? 32767 : -32768);
+    const auto expected = [&](unsigned inFrames, unsigned outFrames) {
+        assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, wav, 44));
+        for (unsigned i=0; i<Sampler::size; ++i) {
+            const int sample = get(wav, i);
+            unsigned position = 1, denominator = 1;
+            if (i < inFrames) {
+                position = i;
+                denominator = inFrames > 1 ? inFrames-1 : 1;
+            } else if (i >= Sampler::size-outFrames) {
+                position = Sampler::size-1-i;
+                denominator = outFrames > 1 ? outFrames-1 : 1;
+            }
+            const auto magnitude = int((uint64_t(std::abs(sample))*position + denominator/2)/denominator);
+            const int actual = get(out, i);
+            assert(actual == (sample < 0 ? -magnitude : magnitude));
+            assert(std::abs(actual) <= std::abs(sample));
+        }
+        assert(engine.inspectTake(stats) == Result::Ok);
+        assert(stats.first == get(out,0) && stats.last == get(out,Sampler::size-1));
+        if (inFrames) assert(!stats.first);
+        if (outFrames) assert(!stats.last);
+    };
+    assert(engine.importTake(wav, sizeof wav) == Result::Ok);
+    const auto before = save(engine);
+    for (const auto* bad : {"sample fade", "sample fade 2", "sample fade -1 2", "sample fade 1 -2",
+                            "sample fade 8193 0", "sample fade 2 8192", "sample fade 4096 4097",
+                            "sample fade 1.5 2", "sample fade 1 2 junk", "sample fade 1 2;stop",
+                            "sample trim fade 1 2", "sample normalize fade 1 2"}) {
+        assert(engine.submit(bad) == Reply::StudioArguments);
+        assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, wav, sizeof wav));
+    }
+    for (const auto& pair : {std::pair{0u,0u}, std::pair{1u,1u}, std::pair{5u,4u}, std::pair{8192u,0u},
+                            std::pair{0u,8192u}, std::pair{4096u,4096u}}) {
+        assert(engine.importTake(wav, sizeof wav) == Result::Ok);
+        char command[64];
+        std::snprintf(command, sizeof command, "sample fade %u %u", pair.first, pair.second);
+        assert(engine.submit(command) == Reply::Updated);
+        expected(pair.first, pair.second);
+    }
+    assert(source.readTakeWav(wav, sizeof wav));
+    assert(!source.fadeTake(UINT32_MAX, 1) && !source.fadeTake(1, UINT32_MAX));
+    assert(source.writeTakeWav(out, sizeof out) && !std::memcmp(out, wav, sizeof wav));
+    const auto after = save(engine);
+    assert(before.size == after.size && !std::memcmp(before.bytes, after.bytes, before.size));
+
+    assert(engine.importTake(wav, sizeof wav) == Result::Ok);
+    assert(engine.submit("kick1 808 house1") == Reply::Started);
+    stats.sum = 999;
+    assert(engine.inspectTake(stats) == Result::Busy && stats.sum == 999);
+    assert(engine.submit("sample fade 64 128") == Reply::StudioArguments);
+    assert(engine.submit("pause") == Reply::Paused);
+    assert(engine.inspectTake(stats) == Result::Busy && stats.sum == 999);
+    assert(engine.submit("sample fade 64 128") == Reply::StudioArguments);
+    assert(engine.submit("stop") == Reply::Stopped);
+    assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, wav, sizeof wav));
+    assert(engine.submit("play") == Reply::Resumed && engine.submit("sample capture") == Reply::Updated);
+    for (unsigned i=0; i<100; ++i) engine.sample();
+    assert(engine.submit("stop") == Reply::Stopped);
+    assert(engine.inspectTake(stats) == Result::Incomplete && stats.sum == 999);
+    assert(engine.submit("sample fade 64 128") == Reply::StudioArguments && engine.sampler().recording());
+    assert(engine.submit("sample builtin") == Reply::Updated);
+    assert(engine.inspectTake(stats) == Result::Incomplete);
+    assert(engine.submit("sample fade 64 128") == Reply::StudioArguments);
+    std::puts("Take fade/inspection: exact read-only counters, endpoints, no amplification/overlap, guards and session parity passed.");
+}
+
 void consoleWalkthrough() {
     ConsoleGuide guide;
     assert(!guide.active() && !guide.example());
@@ -774,4 +885,4 @@ void visualMotion() {
     assert(draw().footer.find("Full ") != std::string::npos);
 }
 
-int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); library(); }
+int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); library(); }
