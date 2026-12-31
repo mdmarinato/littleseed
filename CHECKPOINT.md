@@ -1,3 +1,23 @@
+# LittleSeed — checkpoint 28/100
+
+Sequence base: `71d942e`; previous published checkpoint: `78b586e`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `78b586e718b042dd6612c044c9d2101d9878bad1` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.
+
+## Completed
+- Experimental `sample ram loop START END CROSSFADE` selects immutable loop over idle RAM WAV; half-open region, crossfade zero or 2..half region, repeat period = length-crossfade. Same signed rounded convex overlap-add as legacy engine sample loop; no fade to silence, exact signed extrema. A one-frame region with zero crossfade repeats exact value. Final partial period truncated at canonical 8,192 frames. Crop and loop replace one another; not cumulative. `sample ram status` reports selected operation; `sample ram view` shows exact prospective 16-bin envelope/peak/nonzero with LOOP title. No PCM mutation, owner event, playback, storage or SD action at selection/preview.
+- Only separate explicit load (or Tab draft + Enter) applies selected loop. Tiny mode/region/fade by-value typed plan in existing event payload, no queue/ACK size growth or second PCM buffer. Owner validates known mode/range/canonical bytes/rate/stopped state before mutation, computes first blended period directly from immutable PCM and repeats from owner-local samples, rather than recomputing crossfade each time. Preview uses the same signed integer mapping. Original WAV stays byte-identical and can be restored with `sample ram original` then load. Queue-full, Busy, stale/missing ACK and cancel-too-late preserve existing ownership guards; new/discarded snapshots reset selection. No target writer, physical media, hardware or flash.
+
+## Evidence
+- Native test now exercises 18 exact byte-for-byte legacy engine comparisons (8 crop + 10 loop including 0 fade, single-frame, signed extrema, half-region fade, odd period, near-full region), prospective peak/nonzero/16 signed bins exact, plan replacement, immutable source and explicit original restore. Rejects malformed mode and invalid fade in owner, running rejection, stale ACK, queue-full retry, no event on selection. Concurrent actual engine queue run 1,160 transfers including crop/loop + original restores, 300 console events, 100 SD mock staged reads. ASan/UBSan and ThreadSanitizer exited 0, no reported violations. Host timing only.
+- `make -j2 test check-sources build/benchmark` passed all groups including prior capture/storage/edit/render/shell/preview/chops. `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: 104/104 exact factory PCM hashes/frame counts; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense rehearsal hashes `3e15ecfc`/`343b99f9`, control `d81e2e20`; `git diff --check` passed.
+- **Actual combined ESP32-S3 compile-only passed** with pinned CLI/core/libs and both experimental flags: program 1,027,651 / 1,310,720 (78%; +588), globals 181,412 / 327,680 (+8 metadata), nominal locals 146,268. Combined ignored artifact SHA256 `ff6c1135b4892272d701d12d1b5b0cec8b4ab9d5298070e3c344e9c5e873f697`; loop feedback present. No physical runtime claim.
+- **Final stock ESP32-S3 compile-only passed exit 0**: program 974,419 / 1,310,720 (+44 vs checkpoint27; not binary identical), globals 164,404 / 327,680 unchanged, nominal locals 163,276. Ignored stock image 974,560 bytes SHA256 `5f187f4aebd177d10805fa085b6ca1f7e501dd3408fc19fd5b251d87c46c0494`, restored to normal build/littleseed.bin and byte-compared; combined 1,027,792 bytes separately labeled. Loop feedback absent stock, present combined. No physical flash/media, main or release changes.
+
+## Next checkpoint
+1. Add immutable normalization plan (derive bounded gain from canonical source and reject silent/over-cap before change), or separate typed live-capture visual ACK, no extra sample-sized buffer or stock behavior change.
+2. Real target timing/audio/heap/physical media qualification remains separate. No device, flash or writer.
+
+---
+
 # LittleSeed — checkpoint 27/100
 
 Sequence base: `71d942e`; previous published checkpoint: `3d9ee3e`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `3d9ee3e67378ee320f5b1126826e1d9085665a29` and `origin/main` unchanged at `71d942e`; local HEAD/FETCH_HEAD aligned. Publication remains separate.

@@ -68,33 +68,57 @@ public:
         useTake_ = true;
         return true;
     }
-    // Immutable crop plan for caller-owned canonical PCM. The all-zero plan
-    // means original; other plans retain [start,end) and zero-pad the rest.
-    struct TakeCrop {
+    // Immutable one-operation plan for caller-owned canonical PCM. All-zero
+    // crop means original; crop pads to size, loop tiles a blended period.
+    struct TakePlan {
+        enum class Mode : uint16_t { Crop, Loop };
         uint16_t start=0,end=0,fade=0;
-        bool original() const { return !start && !end && !fade; }
-        bool valid() const { return original() || (start<end && end<=size && fade<=(end-start)/2); }
+        Mode mode=Mode::Crop;
+        bool loop() const { return mode==Mode::Loop; }
+        bool original() const { return mode==Mode::Crop && !start && !end && !fade; }
+        bool valid() const {
+            return original() || ((mode==Mode::Crop || loop()) && start<end && end<=size &&
+                                  fade<=(end-start)/2 && (!loop() || fade!=1));
+        }
+        unsigned period() const { return unsigned(end-start-fade); } // validated loop only
     };
+    static int16_t takeWavFrame(const uint8_t* bytes,unsigned i) {
+        const unsigned raw=bytes[44+2*i] | (unsigned(bytes[45+2*i])<<8);
+        return int16_t(raw<32768 ? int(raw) : int(raw)-65536);
+    }
     // Caller validates canonical bytes and plan once. Shared exact integer
-    // mapping for the UI waveform and owner import; no scratch PCM.
-    static int16_t takeCropFrame(const uint8_t* bytes,TakeCrop crop,unsigned i) {
-        if (!crop.original() && i>=unsigned(crop.end-crop.start)) return 0;
-        const unsigned source=crop.start+i;
-        const unsigned raw=bytes[44+2*source] | (unsigned(bytes[45+2*source])<<8);
-        const int16_t sample=int16_t(raw<32768 ? int(raw) : int(raw)-65536);
-        if (!crop.fade) return sample;
-        const unsigned length=crop.end-crop.start;
+    // mapping for preview and owner import; no scratch PCM.
+    static int16_t takePlanFrame(const uint8_t* bytes,TakePlan plan,unsigned i) {
+        if (plan.loop()) {
+            const unsigned period=plan.period();
+            const unsigned index=i%period;
+            const int16_t head=takeWavFrame(bytes,plan.start+index);
+            if (index>=plan.fade) return head;
+            const int32_t denominator=int32_t(plan.fade-1);
+            const int32_t tail=takeWavFrame(bytes,plan.start+period+index);
+            const int32_t sum=tail*(denominator-int32_t(index))+int32_t(head)*int32_t(index);
+            return int16_t(sum<0 ? -((-sum+denominator/2)/denominator)
+                                  : (sum+denominator/2)/denominator);
+        }
+        if (!plan.original() && i>=unsigned(plan.end-plan.start)) return 0;
+        const int16_t sample=takeWavFrame(bytes,plan.start+i);
+        if (!plan.fade) return sample;
+        const unsigned length=plan.end-plan.start;
         const unsigned distance=i<length-1-i ? i : length-1-i;
-        if (distance>=crop.fade) return sample;
-        if (crop.fade==1) return 0;
-        const unsigned last=crop.fade-1;
+        if (distance>=plan.fade) return sample;
+        if (plan.fade==1) return 0;
+        const unsigned last=plan.fade-1;
         const unsigned level=((sample<0 ? unsigned(-int(sample)) : unsigned(sample))*distance+last/2)/last;
         return int16_t(sample<0 ? -int(level) : int(level));
     }
-    bool readTakeCropWav(const uint8_t* bytes,unsigned length,TakeCrop crop) {
-        if (!crop.valid() || !canonicalTakeWav(bytes,length)) return false;
-        if (crop.original()) return readTakeWav(bytes,length);
-        for (unsigned i=0;i<size;++i) pcm_[i]=takeCropFrame(bytes,crop,i);
+    bool readTakePlanWav(const uint8_t* bytes,unsigned length,TakePlan plan) {
+        if (!plan.valid() || !canonicalTakeWav(bytes,length)) return false;
+        if (plan.original()) return readTakeWav(bytes,length);
+        // Compute blended loop period once; subsequent frames repeat PCM
+        // already written to this owner-local sampler, no repeated division.
+        const unsigned first=plan.loop() ? plan.period() : size;
+        for (unsigned i=0;i<first;++i) pcm_[i]=takePlanFrame(bytes,plan,i);
+        for (unsigned i=first;i<size;++i) pcm_[i]=pcm_[i-first];
         written_=size;
         useTake_=true;
         return true;

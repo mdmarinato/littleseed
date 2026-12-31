@@ -43,8 +43,14 @@ void grammar() {
     assert(seed::RamTakeCommand::parse("sample ram discard").kind==K::Discard);
     assert(seed::RamTakeCommand::parse("sample ram view").kind==K::View);
     const auto crop=seed::RamTakeCommand::parse(" sample ram crop 3 8192 2 ");
-    assert(crop.kind==K::Crop && crop.crop.start==3 && crop.crop.end==8192 && crop.crop.fade==2);
+    assert(crop.kind==K::Crop && crop.plan.start==3 && crop.plan.end==8192 && crop.plan.fade==2);
     assert(seed::RamTakeCommand::parse("sample ram original").kind==K::Original);
+    const auto loopPlan=seed::RamTakeCommand::parse("sample ram loop 3 8192 2");
+    assert(loopPlan.kind==K::Loop && loopPlan.plan.loop() && loopPlan.plan.period()==8187);
+    for (auto* line:{"sample ram loop 0 0 0","sample ram loop 0 8 1","sample ram loop 0 8 5",
+                    "sample ram loop 8 9 1","sample ram loop 0 8193 0","sample ram loop 0 8 0 extra",
+                    "sample ram loop 0 8","sample ram loop -1 8 0","sample ram loop 999999999 8192 0"})
+        assert(seed::RamTakeCommand::parse(line).kind==K::Usage);
     for (auto* line:{"sample ram crop 0 0 0","sample ram crop 0 8193 0","sample ram crop 3 4 1",
                     "sample ram crop 9 8 0","sample ram crop -1 8 0","sample ram crop 0 9 5",
                     "sample ram crop 0 8","sample ram crop 0 8 0 extra","sample ram crop 99999999 8 0",
@@ -129,7 +135,7 @@ void sequential() {
 
 // Actual native transfer and legacy engine crop independently agree for
 // every frame; owner import does not mutate the original snapshot.
-void cropWorkflow() {
+void planWorkflow() {
     seed::TakeBuffer buffer{},result{},original=fixture();
     original[44]=0; original[45]=128; // signed minimum
     original[46]=255; original[47]=127; // signed maximum
@@ -147,17 +153,24 @@ void cropWorkflow() {
     constexpr const char* plans[]={
         "sample ram crop 0 8192 0","sample ram crop 0 3 1","sample ram crop 0 2 1",
         "sample ram crop 0 8192 4096","sample ram crop 1 4097 67","sample ram crop 8191 8192 0",
-        "sample ram crop 63 2048 0","sample ram crop 0 4 2"
+        "sample ram crop 63 2048 0","sample ram crop 0 4 2",
+        "sample ram loop 0 8192 0","sample ram loop 0 1 0","sample ram loop 1 2 0",
+        "sample ram loop 8191 8192 0","sample ram loop 0 4 2","sample ram loop 0 8192 4096",
+        "sample ram loop 3 101 7","sample ram loop 63 2048 0","sample ram loop 1 8192 191",
+        "sample ram loop 0 17 8"
     };
     for (const char* plan:plans) {
         const auto before=sent;
-        assert(submit(plan)==Code::CropPlanned && ui.cropPlanned() && ui.status()==Code::CropPlanned && before==sent);
+        const bool loop=std::strstr(plan," loop ")!=nullptr;
+        const auto selection=loop?Code::LoopPlanned:Code::CropPlanned;
+        assert(submit(plan)==selection && ui.loopPlanned()==loop && ui.cropPlanned()!=loop &&
+               ui.status()==selection && before==sent);
         assert(buffer==original && engine.exportTake(result.data(),result.size())==R::Ok && result==original);
-        assert(submit("sample ram crop 1 1 0")==Code::Usage && ui.cropPlanned());
+        assert(submit("sample ram crop 1 1 0")==Code::Usage && ui.status()==selection);
         seed::TakePreview preview{},expectedPreview{};
         assert(ui.preview(preview)==Code::View);
         seed::TakeBrowser browser;
-        assert(browser.ram(preview,ui.cropPlanned()) && browser.source==seed::TakeBrowser::Source::RamCrop);
+        assert(browser.ram(preview,ui.previewSource()) && browser.source==(loop?seed::TakeBrowser::Source::RamLoop:seed::TakeBrowser::Source::RamCrop));
         char command[seed::lineCapacity]{};
         assert(browser.loadCommand(0,false,command) && !std::strcmp(command,"sample ram load"));
         char legacy[64]{};
@@ -171,33 +184,38 @@ void cropWorkflow() {
         for (unsigned i=0;i<seed::TakePreview::bins;++i)
             assert(preview.waveform[i].minimum==expectedPreview.waveform[i].minimum &&
                    preview.waveform[i].maximum==expectedPreview.waveform[i].maximum);
-        assert(ui.submit(command,[](const Event&){return false;})==Code::QueueFull && ui.cropPlanned());
+        assert(ui.submit(command,[](const Event&){return false;})==Code::QueueFull && ui.status()==selection);
         assert(submit(command)==Code::Queued && ui.active());
         assert(submit("sample ram original")==Code::Busy && submit(plan)==Code::Busy);
         assert(ui.preview(preview)==Code::Busy);
         assert(ui.collect({pending.epoch+1,pending.kind,R::Ok})==Code::StaleAck && ui.active());
         assert(service()==Code::Loaded && buffer==original);
         assert(engine.exportTake(result.data(),result.size())==R::Ok && result==expected);
-        assert(submit("sample ram original")==Code::Original && !ui.cropPlanned());
+        assert(submit("sample ram original")==Code::Original && !ui.cropPlanned() && !ui.loopPlanned());
         assert(submit("sample ram load")==Code::Queued && service()==Code::Loaded);
         assert(engine.exportTake(result.data(),result.size())==R::Ok && result==original);
     }
     // Running owner denies before mutation, exact selected plan remains.
     assert(submit("sample ram crop 0 8 2")==Code::CropPlanned);
+    assert(submit("sample ram loop 0 8 2")==Code::LoopPlanned && !ui.cropPlanned());
     assert(engine.submit("kick1 808 house1")==seed::Reply::Started);
-    assert(submit("sample ram load")==Code::Queued && service()==Code::StopFirst && ui.cropPlanned());
+    assert(submit("sample ram load")==Code::Queued && service()==Code::StopFirst && ui.loopPlanned());
     assert(engine.submit("stop")==seed::Reply::Stopped);
     assert(engine.exportTake(result.data(),result.size())==R::Ok && result==original);
     assert(submit("sample ram load")==Code::Queued);
     // Malformed by-value payload must not change engine or source.
-    seed::Sampler::TakeCrop invalid{1,1,0};
+    seed::Sampler::TakePlan invalid{0,8,2,static_cast<seed::Sampler::TakePlan::Mode>(255)};
     std::memcpy(pending.line,&invalid,sizeof invalid);
-    assert(service()==Code::Invalid && ui.cropPlanned() && buffer==original);
+    assert(service()==Code::Invalid && ui.loopPlanned() && buffer==original);
+    assert(submit("sample ram load")==Code::Queued);
+    invalid={0,8,1,seed::Sampler::TakePlan::Mode::Loop};
+    std::memcpy(pending.line,&invalid,sizeof invalid);
+    assert(service()==Code::Invalid && ui.loopPlanned() && buffer==original);
     assert(engine.exportTake(result.data(),result.size())==R::Ok && result==original);
-    assert(submit("sample ram discard")==Code::Discarded && !ui.cropPlanned());
-    assert(submit("sample ram save")==Code::Queued && service()==Code::Saved && !ui.cropPlanned());
+    assert(submit("sample ram discard")==Code::Discarded && !ui.cropPlanned() && !ui.loopPlanned());
+    assert(submit("sample ram save")==Code::Queued && service()==Code::Saved && !ui.cropPlanned() && !ui.loopPlanned());
     assert(buffer==original);
-    puts("RAM crop: 8 exact legacy-engine comparisons, virtual preview, immutable source, retry and owner guards");
+    puts("RAM plans: 18 exact legacy-engine crop/loop comparisons, virtual preview, immutable source, retry and owner guards");
 }
 
 // Host-only SPSC ACK mock: release publishes completed result/buffer,
@@ -288,7 +306,9 @@ void concurrent() {
         assert(ack()==(i%2==0?Code::LoadedAfterCancel:Code::Loaded));
         assert(buffer==expected);
         if (i%10==0) {
-            assert(submit("sample ram crop 12 4000 8")==Code::CropPlanned);
+            const bool loop=i%20==0;
+            assert(submit(loop?"sample ram loop 12 4000 8":"sample ram crop 12 4000 8")==
+                   (loop?Code::LoopPlanned:Code::CropPlanned));
             dispatch("sample ram load");
             assert(ack()==Code::Loaded && buffer==expected);
             assert(submit("sample ram original")==Code::Original);
@@ -334,4 +354,4 @@ void concurrent() {
                 unsigned(diagnostics.maxOwnerUs),unsigned(diagnostics.maxRoundtripUs),unsigned(diagnostics.full));
 }
 }
-int main() { grammar(); sequential(); cropWorkflow(); concurrent(); }
+int main() { grammar(); sequential(); planWorkflow(); concurrent(); }

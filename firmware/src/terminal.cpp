@@ -2111,10 +2111,10 @@ Terminal::TakeResult Terminal::importTake(const uint8_t* bytes, unsigned length)
     return sampler_.readTakeWav(bytes, length) ? TakeResult::Ok : TakeResult::Invalid;
 }
 
-Terminal::TakeResult Terminal::importTakeCrop(const uint8_t* bytes,unsigned length,Sampler::TakeCrop crop) {
+Terminal::TakeResult Terminal::importTakePlan(const uint8_t* bytes,unsigned length,Sampler::TakePlan crop) {
     if (rate_ != Sampler::wavRate) return TakeResult::WrongRate;
     if (paused_ || status().running || sampler_.recording()) return TakeResult::Busy;
-    return sampler_.readTakeCropWav(bytes,length,crop) ? TakeResult::Ok : TakeResult::Invalid;
+    return sampler_.readTakePlanWav(bytes,length,crop) ? TakeResult::Ok : TakeResult::Invalid;
 }
 
 Terminal::TakeResult Terminal::exportTake(uint8_t* bytes, unsigned length) const {
