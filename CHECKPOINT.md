@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 84/100
+
+Host-only set export-midi NEW.mid from already-admitted immutable snapshots, shared SMF0/960 PPQN encoder, explicit non-replacing writer and actual native LocalNotes events after each generated sample. Previous notes genuinely release before next tempo meta/new segment attack, final actual Stop closes ledger; silent segment retains tempo/duration but entirely note-empty set refused. At most8 tempos/32768 messages/229485B, tempo actual loaded snapshot integer microseconds/quarter, each relative frame nearest tick independently, cumulative rounded segment edges (<=6.25ms conservative max). Reports frame/tick cue ranges, per-segment tempo/note counts and same PCM hashes as rehearsal/WAV. No realtime/FX/glide/sample PCM or guessed notes in MIDI, literal MDMA channel mapping, no physical/DAW proof.
+- Root actual composed31 take-shell,8 native/BLE/SMF,4 USB CLI tests and source checks EXIT0; isolated full104/state and ASan/UBSan pass. Three-segment137/140/124 BPM yields140 actual messages/671B/23040 ticks PCM67452337; max60s80 messages447B38400 ticks PCM021953d8; independent native trace/order and repeated-boundary release verified, empty/mixed silent/short-write/no-replace controls pass. Fixed single SMF output byte-identical before/after shared encoder. No firmware/target/flash/physical/external protected audio. Next useful set workflow or validation.
+
+---
+
 # LittleSeed — checkpoint 83/100
 
 Reproducible clean committed-tree host preflight: tools/consolidation-preflight.sh BASELINE_COMMIT CANDIDATE_COMMIT, requires ancestor; disposable local clones with push disabled, fresh reference benchmark/library and candidate native/source/benchmark, exact generated factory header/library bytes and all104 scene frame/PCM fingerprints, no stale active artifacts, no fetch, device or deployment.

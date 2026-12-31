@@ -102,15 +102,40 @@ public:
     // Caller may write only to preallocated memory; no I/O in this sink.
     template<class Emit>
     bool render(Render& output,Emit emit) const {
+        return renderImpl<false>(output,emit,[](unsigned,unsigned){return true;},
+                                 [](unsigned,seed::ble_midi::Message){return true;});
+    }
+    // Offline note observation only: the same block/sample path, with the
+    // actual LocalNotes owner enabled and drained after every sample.
+    template<class Cue,class Note>
+    bool renderMidi(Render& output,Cue cue,Note note) const {
+        return renderImpl<true>(output,[](int16_t){return true;},cue,note);
+    }
+private:
+    template<bool Capture,class Emit,class Cue,class Note>
+    bool renderImpl(Render& output,Emit emit,Cue cue,Note note) const {
         if(!count_) return false;
         seed::Terminal scratch(rate);
         seed::Player player;
         Render result;
+        unsigned position=0;
+        bool noteOk=true;
+        if constexpr(Capture) if(!scratch.midiLocalNotesSet(true)) return false;
+        const auto drain=[&](unsigned frame) {
+            if constexpr(Capture) {
+                if(noteOk) noteOk=scratch.midiLocalNotesDrain([&](seed::ble_midi::Message m) {return note(frame,m);});
+            }
+            return noteOk;
+        };
         for(unsigned i=0;i<count_;++i) {
             const auto& e=entries_[i];
-            if(!seed::Session::loadBytes(scratch,e.snapshot.bytes,e.snapshot.size) ||
-               scratch.submit("play")!=seed::Reply::Resumed || !scratch.midiClockState().active ||
+            if(!seed::Session::loadBytes(scratch,e.snapshot.bytes,e.snapshot.size)) return false;
+            // Session load resets the old voices. Emit their actual note
+            // releases before the new tempo marker and first trigger.
+            if constexpr(Capture) if(!drain(position) || !cue(i,position)) return false;
+            if(scratch.submit("play")!=seed::Reply::Resumed || !scratch.midiClockState().active ||
                scratch.status().bpm!=e.bpm || scratch.untilBar()!=barFrames(1,e.bpm)) return false;
+            if(!drain(position)) return false;
             auto hash=uint32_t(2166136261u);
             const auto append=[&](int16_t sample) {
                 hash=(hash^uint16_t(sample))*16777619u;
@@ -120,24 +145,28 @@ public:
             unsigned left=e.frames;
             while(left>=256) {
                 int16_t block[256]{};
-                player.render(scratch,block);
+                if constexpr(Capture) player.renderObserved(scratch,block,[&](seed::ble_midi::ClockState,unsigned pos,bool){drain(position+pos);});
+                else player.render(scratch,block);
+                if(!noteOk) return false;
                 for(auto sample:block) if(!append(sample)) return false;
-                left-=256;
+                left-=256;position+=256;
             }
             while(left) {
                 --left;
                 int16_t one[1]{};
-                player.render(scratch,one);if(!append(one[0])) return false;
+                if constexpr(Capture) player.renderObserved(scratch,one,[&](seed::ble_midi::ClockState,unsigned pos,bool){drain(position+pos);});
+                else player.render(scratch,one);
+                if(!noteOk || !append(one[0])) return false;
+                ++position;
             }
             // Same edge definition as the native Player chain: previous
             // bar's final sample rendered before next scene starts.
             if(scratch.untilBar()!=0 || scratch.status().bar!=e.bars || scratch.status().bpm!=e.bpm) return false;
             result.section[i]=hash;
         }
-        if(scratch.submit("stop")!=seed::Reply::Stopped) return false;
+        if(scratch.submit("stop")!=seed::Reply::Stopped || !drain(position) || position!=frames_) return false;
         output=result;return true;
     }
-private:
     std::array<Entry,maxEntries> entries_{};
     unsigned count_=0,frames_=0;
     static unsigned barFrames(unsigned bars,unsigned bpm) {

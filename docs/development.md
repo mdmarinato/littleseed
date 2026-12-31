@@ -949,6 +949,22 @@ Publication reuses the existing host audition writer: exclusive same-directory `
 
 Host tests independently compare exported PCM byte-for-byte against two native renders, verify per-segment/total hashes, overwrite isolation and live PCM, 60-second cap, concurrent no-overwrite, symlink/stage conflict, and a child-only file-size-limit short-write fault. Existing fixed-size take/preview writers retain their behavior.
 
+For piano-roll editing of the same admitted set, use an explicit new MIDI destination instead of (or in addition to) WAV:
+
+```sh
+build/take-shell --ram \
+  'tempo 137; kick1 808 house1' stop 'save 1' drain \
+  'preset house' stop 'save 2' drain \
+  'set plan mix1:4 studyA7:1 mix2:1' 'set rehearse' \
+  'set export-midi native-set.mid' 'set export native-set.wav'
+```
+
+This reuses the native host SMF encoder and the verified no-replace publication writer (new lowercase `.mid`, existing parent directory, no existing destination or `.ls-set-pending` stage). It renders from the same immutable snapshots and collects the **actual** native LocalNotes events after each generated sample. When Session loads the next mix it emits the old notes' genuine releases before the next tempo meta and new mix's first trigger; the final actual Stop releases remaining keys. A held ledger at a segment boundary, ownership/queue/cap failure or an entirely note-empty set prevents publication. A silent individual segment still has its tempo and elapsed duration. No MIDI-clock, FA/FB/FC, program changes, guessed notes or automatic overlap/crossfade events are written.
+
+Type 0, 960 PPQN, a tempo meta per segment (even equal consecutive tempos), at most eight tempos and 32,768 note messages (on/off events, not pairs; maximum SMF 229,485 bytes). Each segment uses its actual loaded BPM, converted to integer microseconds/quarter by the same tie-up rounding as single-tempo export. Relative tick = round(relative frame × 960 × 1,000,000 / (22,050 × segment microseconds/quarter)). The preceding segment's rounded end tick is the next segment's start; convert each absolute relative position independently, preserve same-tick event order, and never accumulate rounded note deltas within a segment. Local quantization is ≤half a tick (≤0.782 ms at 40 BPM); cumulative segment-edge quantization is conservatively ≤6.25 ms across eight segments. The final End Of Track gives the planned duration. Cue output reports source frame range, MIDI tick range, BPM and number of note messages per segment along with the same PCM hashes as WAV/rehearsal.
+
+Import the file's tempo map in the DAW and route MDMA native channel 1 drums (custom notes, not GM), 2 bass, 4 lead, 5 pad to desired instruments. The WAV preserves actual synthesized mix audio, while MIDI contains only the exported native note gates/velocities and segment tempos; no drone audio, effects, continuous pitch glide, instrument settings or sample PCM in MIDI. No claim that DAW instrument import or physical timing has been qualified. Both outputs use the exact same admitted set, no live mutation or target/storage format change.
+
 ### Clean committed-tree integration preflight (host only)
 
 Run `tools/consolidation-preflight.sh BASELINE_COMMIT CANDIDATE_COMMIT`

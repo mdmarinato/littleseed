@@ -5,6 +5,7 @@
 #include "take-transfer.h"
 #include "take-inspect.h"
 #include "set-rehearsal.h"
+#include "set-midi.h"
 #include "take-audition.h"
 #include <algorithm>
 #include <array>
@@ -153,33 +154,48 @@ private:
             return true;
         }
         const bool exporting=!std::strncmp(line,"set export ",11);
-        if (exporting || !std::strcmp(line,"set show") || !std::strcmp(line,"set rehearse")) {
+        const bool midiExport=!std::strncmp(line,"set export-midi ",16);
+        if (exporting || midiExport || !std::strcmp(line,"set show") || !std::strcmp(line,"set rehearse")) {
             if(!setPlan_.count()) {std::puts("set: no admitted plan");inputError_=true;return true;}
-            const bool rehearse=exporting || !std::strcmp(line,"set rehearse");
+            const bool rehearse=exporting || midiExport || !std::strcmp(line,"set rehearse");
             set_rehearsal::Render result{};
-            if(exporting) {
-                const fs::path target(line+11);
+            set_midi::Report midi{};
+            if(exporting || midiExport) {
+                const fs::path target(line+(midiExport?16:11));
                 auto stage=target;stage += ".ls-set-pending";
-                if(target.extension()!=".wav" || !take_store::directory(take_store::parentOf(target)) ||
+                if(target.extension()!=(midiExport?".mid":".wav") || !take_store::directory(take_store::parentOf(target)) ||
                    !take_store::pathAbsent(target) || !take_store::pathAbsent(stage)) {
-                    std::puts("set: choose new .wav with existing parent and no pending stage");
+                    std::puts(midiExport?"set: choose new .mid with existing parent and no pending stage":"set: choose new .wav with existing parent and no pending stage");
                     inputError_=true;return true;
                 }
-                // Exactly the admitted frame count, allocated before rendering.
-                // No file is opened until every source/boundary has completed.
-                std::vector<uint8_t> wav(44+2*setPlan_.frames());
-                take_audition::header(wav);
-                size_t pos=44;
-                if(!setPlan_.render(result,[&](int16_t sample) {
-                    if(pos+2>wav.size()) return false;
-                    take_audition::little(wav,unsigned(pos),uint16_t(sample),2);pos+=2;return true;
-                }) || pos!=wav.size()) {
-                    std::puts("set: boundary render failed, no WAV published");inputError_=true;return true;
+                if(midiExport) {
+                    smf::Bytes file;
+                    if(!set_midi::make(setPlan_,file,midi)) {
+                        std::puts("set: bounded native note trace failed or empty, no MIDI published");inputError_=true;return true;
+                    }
+                    if(!take_audition::publish(target,file,".ls-set-pending","set.mid","Set MIDI export")) {
+                        inputError_=true;return true;
+                    }
+                    result=midi.render;
+                    std::printf("set: exported MIDI %zu bytes notes=%u tempos=%u end_tick=%u ppqn=%u\n",
+                                file.size(),midi.notes,setPlan_.count(),unsigned(midi.endTick),smf::ppqn);
+                } else {
+                    // Exactly the admitted frame count, allocated before rendering.
+                    // No file is opened until every source/boundary has completed.
+                    std::vector<uint8_t> wav(44+2*setPlan_.frames());
+                    take_audition::header(wav);
+                    size_t pos=44;
+                    if(!setPlan_.render(result,[&](int16_t sample) {
+                        if(pos+2>wav.size()) return false;
+                        take_audition::little(wav,unsigned(pos),uint16_t(sample),2);pos+=2;return true;
+                    }) || pos!=wav.size()) {
+                        std::puts("set: boundary render failed, no WAV published");inputError_=true;return true;
+                    }
+                    if(!take_audition::publish(target,wav,".ls-set-pending","set.wav","Set export")) {
+                        inputError_=true;return true;
+                    }
+                    std::printf("set: exported %zu bytes\n",wav.size());
                 }
-                if(!take_audition::publish(target,wav,".ls-set-pending","set.wav","Set export")) {
-                    inputError_=true;return true;
-                }
-                std::printf("set: exported %zu bytes\n",wav.size());
             } else if(rehearse && !setPlan_.rehearse(result)) {
                 std::puts("set: boundary rehearsal failed");inputError_=true;return true;
             }
@@ -189,6 +205,7 @@ private:
                 std::printf("set[%u]: %s bars=%u bpm=%u start=%u end=%u bytes=%u source=%08x",
                             i+1,e.source,e.bars,e.bpm,frame,frame+e.frames,e.snapshot.size,unsigned(e.digest));
                 if(rehearse) std::printf(" pcm=%08x",unsigned(result.section[i]));
+                if(midiExport) std::printf(" tick_start=%u tick_end=%u notes=%u",unsigned(midi.sections[i].startTick),unsigned(midi.sections[i].endTick),midi.sections[i].notes);
                 std::putchar('\n');frame+=e.frames;
             }
             std::printf("set: %u entries %u frames",setPlan_.count(),setPlan_.frames());
@@ -388,7 +405,7 @@ int main(int argc, char** argv) {
                    "Host UI scheduling: tick, drain, poll, inspect, waveform [START END], cutpoints START END [RADIUS], render/measure FRAMES.\n"
                    "Take commands: sample save/load 1-4, sample status/retry/cancel.\n"
                    "In --ram: save/load 1-4 also rehearse volatile mix sessions.\n"
-                   "Set: set plan mix1:1 studyA7:2 ..., set show, set rehearse, set export NEW.wav, set clear.\n", stderr);
+                   "Set: set plan mix1:1 studyA7:2 ..., set show, set rehearse, set export NEW.wav, set export-midi NEW.mid, set clear.\n", stderr);
         return 1;
     }
     std::unique_ptr<seed::TakeSlotBank> bank;

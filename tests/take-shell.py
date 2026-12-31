@@ -2,6 +2,8 @@
 """Real host slot grammar + FIFO + transactional file backend."""
 from pathlib import Path
 import re
+import csv
+import io
 import struct
 import subprocess
 import tempfile
@@ -272,6 +274,165 @@ class TakeShell(unittest.TestCase):
                               "set plan mix1:4 mix1:4 mix1:2", f"set export {long}")
         self.assertIn("set: exported 2646044 bytes", out)
         self.assertIn(f"set: 3 entries 1323000 frames pcm={self.pcm_hash(self.wav_pcm(long,1323000))}", out)
+
+    def read_set_midi(self, path):
+        data = path.read_bytes()
+        self.assertEqual(struct.unpack(">4sIHHH", data[:14]), (b"MThd", 6, 0, 1, 960))
+        self.assertEqual(struct.unpack(">4sI", data[14:22]), (b"MTrk", len(data) - 22))
+        self.assertLessEqual(len(data), 14 + 8 + 8*10 + 32768*7 + 7)
+        pos, tick = 22, 0
+        events, held = [], set()
+        while pos < len(data):
+            delta = 0
+            for i in range(4):
+                value = data[pos]
+                pos += 1
+                if i == 0:
+                    self.assertNotEqual(value, 0x80)
+                delta = (delta << 7) | (value & 127)
+                if not value & 128:
+                    break
+            else:
+                self.fail("overlong MIDI VLQ")
+            tick += delta
+            status = data[pos]
+            if status == 0xff:
+                self.assertFalse(held)  # releases before every scene tempo or EOT
+                if data[pos+1] == 0x51:
+                    self.assertEqual(data[pos+2], 3)
+                    events.append((tick, "tempo", int.from_bytes(data[pos+3:pos+6], "big")))
+                    pos += 6
+                    continue
+                self.assertEqual(data[pos:], bytes((0xff, 0x2f, 0)))
+                events.append((tick, "end"))
+                pos += 3
+                break
+            status, a, b = data[pos:pos+3]
+            self.assertIn(status & 0xf0, (0x80, 0x90))
+            self.assertLessEqual(max(a,b), 127)
+            key = (status & 15, a)
+            if status & 0xf0 == 0x90 and b:
+                self.assertNotIn(key, held); held.add(key)
+            else:
+                self.assertIn(key, held); held.remove(key)
+            events.append((tick,status,a,b))
+            pos += 3
+        self.assertEqual(pos, len(data))
+        self.assertFalse(held)
+        self.assertEqual(events[-1][1], "end")
+        return events
+
+    def compare_set_midi(self, path, sources):
+        expected = []
+        start_tick = 0
+        counts, hashes = [], []
+        for command, frames, bpm in sources:
+            result = subprocess.run([BIN / "midi-trace", command, str(frames), "--stop"],
+                                    capture_output=True, text=True, check=True)
+            rows = list(csv.DictReader(io.StringIO(result.stdout)))
+            tempo = (60000000 + bpm // 2) // bpm
+            denominator = RATE * tempo
+            def tick(frame):
+                return start_tick + (frame*960*1000000 + denominator//2)//denominator
+            expected.append((start_tick, "tempo", tempo))
+            segment = [(tick(int(row["frame"])), int(row["status"]), int(row["data1"]), int(row["data2"]))
+                       for row in rows if int(row["status"]) & 0xf0 in (0x80,0x90)]
+            expected += segment
+            counts.append(len(segment))
+            hashes.append(re.search(r"pcm=(\w+)",result.stderr).group(1))
+            start_tick = tick(frames)
+        expected.append((start_tick,"end"))
+        self.assertEqual(self.read_set_midi(path), expected)
+        return counts, hashes, start_tick
+
+    def test_native_set_midi_tempo_map_matches_independent_native_trace(self):
+        target = self.root / "set edit.mid"
+        first = "tempo 137; kick1 808 house1"
+        output = self.set_export(first, "stop", "save 1", "drain",
+                                 "preset house", "stop", "save 2", "drain",
+                                 "set plan mix1:4 studyA7:1 mix2:1", "set rehearse",
+                                 "preset dusk", "stop", "save 1", "drain",
+                                 f"set export-midi {target}",
+                                 f"set export {self.root / 'set audio.wav'}", "set rehearse")
+        counts, hashes, end_tick = self.compare_set_midi(target, [
+            (first,154511,137), ("study A7",37800,140), ("preset house",42678,124)])
+        self.assertEqual((counts, end_tick), ([32,48,60],23040))
+        self.assertIn("set: exported MIDI 671 bytes notes=140 tempos=3 end_tick=23040 ppqn=960", output)
+        sections = re.findall(r"set\[\d+\]: .* pcm=(\w+)", output)
+        self.assertEqual(sections, hashes*4)
+        pcm = self.wav_pcm(self.root / "set audio.wav",234989)
+        self.assertEqual(re.findall(r"set: 3 entries 234989 frames pcm=(\w+)",output), [self.pcm_hash(pcm)]*4)
+        self.assertFalse(Path(str(target)+".ls-set-pending").exists())
+        # Deterministic same source rebuild with a second name.
+        another = self.root / "second.mid"
+        self.set_export(first,"stop","save 1","drain","preset house","stop","save 2","drain",
+                        "set plan mix1:4 studyA7:1 mix2:1",f"set export-midi {another}")
+        self.assertEqual(target.read_bytes(),another.read_bytes())
+
+    def test_native_set_midi_boundary_order_and_failure_no_publish(self):
+        path = self.root / "repeat.mid"
+        self.set_export("preset house","stop","save 1","drain","set plan mix1:1 mix1:1",
+                        f"set export-midi {path}")
+        counts, _, _ = self.compare_set_midi(path,[("preset house",42678,124)]*2)
+        events = self.read_set_midi(path)
+        boundary = [e for e in events if e[0]==3840]
+        marker = next(i for i,e in enumerate(boundary) if e[1]=="tempo")
+        # There can be genuine old gate releases exactly at the cue.
+        # No stale note remains held when new tempo is written.
+        self.assertTrue(any(isinstance(e[1],int) and e[1]&0xf0==0x80 for e in boundary[:marker]))
+        self.assertTrue(any(isinstance(e[1],int) and e[1]&0xf0==0x90 and e[3] for e in boundary[marker+1:]))
+        self.assertEqual(counts,[60,60])
+        original = path.read_bytes()
+        empty = self.root / "empty.mid"
+        wrong = self.root / "wrong.wav"
+        pending = self.root / "stage.mid"
+        Path(str(pending)+".ls-set-pending").mkdir()
+        out = self.set_export("set plan studyA7:1",f"set export-midi {path}",f"set export-midi {wrong}",
+                              f"set export-midi {pending}", "tempo 120; kick1 808 house1","kick1 mute","stop","save 1","drain",
+                              "set plan mix1:1",f"set export-midi {empty}",ok=False)
+        self.assertEqual(original,path.read_bytes())
+        self.assertFalse(empty.exists())
+        self.assertFalse(wrong.exists())
+        self.assertFalse(pending.exists())
+        self.assertIn("no MIDI published",out)
+        self.assertEqual(out.count("choose new .mid"),3)
+
+    def test_native_set_midi_max_duration_silent_segment_and_failed_stage(self):
+        target = self.root / "max.mid"
+        output = self.set_export("tempo 40; kick1 808 house1","stop","save 1","drain",
+                                 "set plan mix1:4 mix1:4 mix1:2","set rehearse",f"set export-midi {target}")
+        events = self.read_set_midi(target)
+        self.assertEqual([e for e in events if e[1]=="tempo"],
+                         [(0,"tempo",1500000),(15360,"tempo",1500000),(30720,"tempo",1500000)])
+        self.assertEqual(events[-1],(38400,"end"))
+        hashes = re.findall(r"set: 3 entries 1323000 frames pcm=(\w+)",output)
+        self.assertEqual(hashes,["021953d8"]*2)
+        silent = self.root / "silent-first.mid"
+        self.set_export("tempo 120; kick1 808 house1","kick1 mute","stop","save 1","drain",
+                        "set plan mix1:1 studyA7:1",f"set export-midi {silent}")
+        events = self.read_set_midi(silent)
+        self.assertEqual(events[:2],[(0,"tempo",500000),(3840,"tempo",428571)])
+        # Use the same real atomic writer under a child-only short-write
+        # failure. The MIDI final must not become visible.
+        try:
+            import resource
+            import signal
+            limit = resource.RLIMIT_FSIZE
+            sig = signal.SIGXFSZ
+        except (ImportError, AttributeError):
+            return
+        def limit_file():
+            signal.signal(sig,signal.SIG_IGN)
+            resource.setrlimit(limit,(64,64))
+        short = self.root / "short.mid"
+        result = subprocess.run([TOOL,"--ram","set plan studyA7:1",f"set export-midi {short}"],
+                                cwd=self.root,capture_output=True,text=True,preexec_fn=limit_file)
+        self.assertNotEqual(result.returncode,0)
+        self.assertFalse(short.exists())
+        stage=Path(str(short)+".ls-set-pending")/"set.mid"
+        self.assertTrue(stage.is_file())
+        self.assertLessEqual(stage.stat().st_size,64)
+        self.assertIn("No final was published",result.stderr)
 
     def test_ram_mixed_fifo_full_cancel_and_conflict(self):
         out = self.ram(*self.captured(), "stop", "drain", "clear", "clear", "clear", "save 1",

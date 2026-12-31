@@ -5,6 +5,7 @@
 #include "../firmware/src/mixer_rows.h"
 #include "../firmware/src/command_help.h"
 #include "../tools/set-rehearsal.h"
+#include "../tools/smf.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -184,6 +185,10 @@ void immutableSetRehearsal() {
     unsigned written=0;
     assert(!plan.render(after,[&](int16_t){return ++written<17;}));
     assert(written==17 && after.pcm==2166136261u); // failed sink never publishes result
+    unsigned observed=0;
+    assert(!plan.renderMidi(after,[](unsigned,unsigned){return true;},
+                            [&](unsigned,seed::ble_midi::Message){return ++observed<3;}));
+    assert(observed==3 && after.pcm==2166136261u); // note sink bound discards result
     // Second incoming snapshot is malformed. Preflight must not commit
     // any part of the candidate, including the first valid source.
     slots[1].bytes[slots[1].size-1]^=1;
@@ -199,6 +204,29 @@ void immutableSetRehearsal() {
     slots[0].bytes[0]^=1; // mutate original source after successful admission
     assert(plan.rehearse(after) && before.pcm==after.pcm && before.section==after.section);
     std::puts("Native host set: snapshot preflight checksum/size faults reject atomically; source mutations cannot change playback.");
+}
+
+void boundedSmfWriter() {
+    smf::Builder held;
+    smf::Bytes out;
+    assert(held.tempo(0,120) && held.note(0,0x90,36,100));
+    assert(!held.tempo(100,90)); // no scene tempo across unresolved note
+    assert(!held.finish(100,out) && out.empty());
+    smf::Builder realtime;
+    assert(realtime.tempo(0,120) && !realtime.note(0,0xf8,0,0));
+    assert(!realtime.finish(1,out) && out.empty());
+    smf::Builder maximum,overflow;
+    assert(maximum.tempo(0,120) && overflow.tempo(0,120));
+    for(unsigned i=0;i<smf::maxNotes;++i) {
+        const bool on=i%2==0;
+        assert(maximum.note(i,uint8_t(on?0x90:0x80),36,uint8_t(on?100:0)));
+        assert(overflow.note(i,uint8_t(on?0x90:0x80),36,uint8_t(on?100:0)));
+    }
+    assert(maximum.finish(smf::maxNotes,out) && out.size()<=smf::maxBytes);
+    assert(!overflow.note(smf::maxNotes,0x90,36,100));
+    smf::Bytes rejected;
+    assert(!overflow.finish(smf::maxNotes,rejected) && rejected.empty());
+    std::puts("Native SMF: note-event cap, tempo-boundary ledger and realtime rejection fail closed.");
 }
 void transport() {
     Terminal t(rate);
@@ -1261,4 +1289,4 @@ void visualMotion() {
     assert(draw().footer.find("Full ") != std::string::npos);
 }
 
-int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); immutableSetRehearsal(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); nativeFifoEvent(); sampleLoop(); sampleCutPoints(); library(); }
+int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); immutableSetRehearsal(); boundedSmfWriter(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); nativeFifoEvent(); sampleLoop(); sampleCutPoints(); library(); }
