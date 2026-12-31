@@ -97,8 +97,8 @@ def main():
 
             def tap(key):
                 tutorial.monitor(lambda d: qmp.command(d, "send-key",
-                                 keys=[{"type": "qcode", "data": key}], **{"hold-time": 90}))
-                time.sleep(0.16)
+                                 keys=[{"type": "qcode", "data": key}], **{"hold-time": 400}))
+                time.sleep(0.70)
 
             def hint():
                 pixels = tutorial.monitor(lcd)
@@ -108,7 +108,12 @@ def main():
             tap("tab")
             wait_for(lambda: has_audio(tutorial.state(0)), "Tab did not start Acid Bloom")
             wait_for(lambda: not editor_has_text(tutorial.monitor(lcd)), "Demo did not clear the prompt")
-            wait_for(lambda: row_has_text(tutorial.monitor(lcd), 59, 120, 220), "Missing tutorial hint")
+            # The transient "Starting" text also reaches x=120. Wait until
+            # the full lesson hint and the track list are both visible.
+            def lesson_ready():
+                pixels = tutorial.monitor(lcd)
+                return row_has_text(pixels, 59, 165, 220) and row_has_text(pixels, 87, 8, 220)
+            wait_for(lesson_ready, "Missing tutorial hint and track list")
             if args.screenshots:
                 (args.screenshots / "walkthrough-first.ppm").write_bytes(b"P6\n240 135\n255\n" + tutorial.monitor(lcd))
             for lesson in ("mix", "undo", "rhythm"):
