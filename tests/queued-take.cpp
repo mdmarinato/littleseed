@@ -772,6 +772,56 @@ void sampleRouteWorkflow() {
     puts("Sample routing/position: exact anchors 202 cases, guarded base/step drafts, no overwrite, source preserved");
 }
 
+void maximumRouteMapFormatting() {
+    const auto source=fixture();
+    for(const char* scene:{"study D1","study D3"}) {
+        seed::Terminal engine(rate);seed::Player player;
+        assert(engine.importTake(source.data(),source.size())==R::Ok);
+        assert(player.submit(engine,scene)==seed::Reply::PresetStarted);
+        assert(player.submit(engine,"rhythm 5 64 56 57 58 59 60 61 62 63 64")==seed::Reply::Updated);
+        seed::Terminal::SampleRoutes routes{};
+        assert(engine.inspectSampleRoutes(routes)==R::Ok);
+        const auto row=routes.rows[4];assert(row.cycle==64 && row.width==16);
+        seed::SampleRouteView view;
+        assert(view.open(routes) && view.select(5) && view.beginPosition());
+        for(unsigned step=56;step<=64;++step) {
+            while(view.step()!=step) view.nudgeStep(view.step()<step);
+            while(view.position()!=100) view.nudgePosition(true);
+            assert(view.stagePosition());
+        }
+        assert(view.stagedCount()==seed::Terminal::SampleRoutes::mapCapacity && view.beginReview());
+        const auto mixer=engine.mixerStatus();
+        // Nine two-digit steps with three-digit widths exercise the maximal
+        // pair formatting. The valid 92-byte command fits exactly with NUL.
+        char full[seed::lineCapacity]{},exact[93]{};
+        char shortHeader[8]="keep",shortPair[40]="unchanged",shortFinal[92]="unchanged";
+        unsigned char beforeHeader[sizeof shortHeader],beforePair[sizeof shortPair],beforeFinal[sizeof shortFinal];
+        std::memcpy(beforeHeader,shortHeader,sizeof shortHeader);
+        std::memcpy(beforePair,shortPair,sizeof shortPair);
+        std::memcpy(beforeFinal,shortFinal,sizeof shortFinal);
+        assert(!view.draftMap(mixer,shortHeader) && !std::memcmp(beforeHeader,shortHeader,sizeof shortHeader));
+        assert(!view.draftMap(mixer,shortPair) && !std::memcmp(beforePair,shortPair,sizeof shortPair));
+        assert(!view.draftMap(mixer,shortFinal) && !std::memcmp(beforeFinal,shortFinal,sizeof shortFinal));
+        assert(view.draftMap(mixer,full) && view.draftMap(mixer,exact));
+        assert(std::strlen(full)==92 && !std::strcmp(full,exact));
+        assert(!std::strcmp(full,row.osc==6?
+            "sample routemap 5 6 0 9 64 16 56 100 57 100 58 100 59 100 60 100 61 100 62 100 63 100 64 100":
+            "sample routemap 5 7 0 9 64 16 56 100 57 100 58 100 59 100 60 100 61 100 62 100 63 100 64 100"));
+        const unsigned count=engine.studio().count;
+        seed::NativeQueue<2> fifo;Event in{},out{};
+        assert(Event::console(in,exact) && fifo.push(in) && fifo.pop(out));
+        assert(player.submit(engine,out.line)==seed::Reply::Updated);
+        assert(engine.studio().count==count+9);
+        for(unsigned i=0;i<9;++i) {
+            const auto& lock=engine.studio().locks[count+i];
+            assert(lock.channel==5 && lock.step==55+i && lock.param==seed::Width && lock.value==100);
+        }
+        assert(player.submit(engine,"stop")==seed::Reply::Stopped);
+        seed::TakeBuffer after{};assert(engine.exportTake(after.data(),after.size())==R::Ok && after==source);
+    }
+    std::puts("Route map format: maximal nine pairs, exact NUL boundary, header/pair/final truncation unchanged, owner FIFO and source exact.");
+}
+
 void atomicRouteMap() {
     const auto source=fixture();
     for (const char* scene:{"study D1","study D3"}) {
@@ -1709,4 +1759,4 @@ void concurrent() {
                 unsigned(diagnostics.maxOwnerUs),unsigned(diagnostics.maxRoundtripUs),unsigned(diagnostics.full));
 }
 }
-int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); sampleRouteWorkflow(); atomicRouteMap(); programmedHitNavigation(); sampleDraftUndo(); anchorAuditionProof(); routeAuditionShortcut(); routeAuditionAB(); feedbackArbitration(); concurrent(); }
+int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); sampleRouteWorkflow(); maximumRouteMapFormatting(); atomicRouteMap(); programmedHitNavigation(); sampleDraftUndo(); anchorAuditionProof(); routeAuditionShortcut(); routeAuditionAB(); feedbackArbitration(); concurrent(); }

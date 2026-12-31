@@ -2,6 +2,8 @@
 #ifndef __wasm__
 #include "terminal.h"
 #include <cstdio>
+#include <cstddef>
+#include <cstring>
 
 namespace seed {
 
@@ -194,17 +196,28 @@ public:
         if (!reviewEntry(rowIndex,step,width)) return false;
         step_=step;position_=width;leaveReview();return true;
     }
-    bool draftMap(const MixerStatus& latest,char (&line)[lineCapacity]) const {
+    template<std::size_t N> bool draftMap(const MixerStatus& latest,char (&line)[N]) const {
         const auto r=row();
         if (!positions_ || !reviewing() || !stagedCount_ || !r.melodic() || !r.matches(latest.channels[selected_]) ||
             r.cycle!=latest.channels[selected_].cycle || (r.osc!=6 && r.osc!=7)) return false;
         for (unsigned i=0;i<stagedCount_;++i)
             if (staged_[i].step>r.cycle || r.blocked(staged_[i].step)) return false;
-        // At most nine pairs, each at most seven characters, plus bounded header.
-        unsigned n=unsigned(std::snprintf(line,sizeof line,"sample routemap %u %u %u %u %u %u",
-            channel(),unsigned(r.osc),unsigned(r.id),unsigned(r.instrument),unsigned(r.cycle),unsigned(r.width)));
-        for (unsigned i=0;i<stagedCount_;++i) n+=unsigned(std::snprintf(line+n,sizeof line-n," %u %u",
-            unsigned(staged_[i].step),unsigned(staged_[i].width)));
+        // snprintf returns a signed would-have-written count, not a
+        // guaranteed valid offset. Keep failed/partial drafts private.
+        char draft[lineCapacity]{};
+        const std::size_t capacity=N<sizeof draft?N:sizeof draft;
+        const int header=std::snprintf(draft,sizeof draft,"sample routemap %u %u %u %u %u %u",
+            channel(),unsigned(r.osc),unsigned(r.id),unsigned(r.instrument),unsigned(r.cycle),unsigned(r.width));
+        if(header<0 || static_cast<std::size_t>(header)>=capacity) return false;
+        std::size_t n=static_cast<std::size_t>(header);
+        for(unsigned i=0;i<stagedCount_;++i) {
+            const std::size_t remaining=capacity-n;
+            const int written=std::snprintf(draft+n,remaining," %u %u",
+                unsigned(staged_[i].step),unsigned(staged_[i].width));
+            if(written<0 || static_cast<std::size_t>(written)>=remaining) return false;
+            n+=static_cast<std::size_t>(written);
+        }
+        std::memcpy(line,draft,n+1);
         return true;
     }
     bool draftPosition(const MixerStatus& latest,char (&line)[lineCapacity]) const {
