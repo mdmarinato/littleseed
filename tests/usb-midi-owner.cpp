@@ -684,6 +684,14 @@ void actualUsbLaneMask() {
         assert(!accepted.count() && on==off && on==expectedPairs && clocks>50);
     };
     verify(1u<<0,0,9);verify(1u<<3,3,7);
+    Terminal engine(22050);Player player;Owner owner(22050);
+    owner.beginBlock({7,ClockRole::Local,false,true,1u<<0},engine,player,0);
+    assert(player.submit(engine,"study D1")==Reply::PresetStarted);
+    owner.observe(engine.midiClockState(),0,true);owner.collectAfterCommand(engine);
+    assert(owner.finishBlock(256,true,engine,player,[](TimedOutput){return true;}));
+    owner.beginBlock({7,ClockRole::Local,false,true,1u<<3},engine,player,12);
+    assert(owner.fault() && !owner.active());
+    assert(!owner.finishBlock(256,true,engine,player,[](TimedOutput){assert(false);return false;}));
     std::puts("USB explicit lane masks: actual D1 one-based lanes 1/4, 9/7 balanced pairs, 32768 exact PCM frames each.");
 }
 
@@ -744,5 +752,47 @@ void controllerLaneMask() {
     std::puts("USB TX-lane controller: canonical selection, reject active mutation and forbidden queued lane, scoped accepted-key release.");
 }
 
+void ownerEpochMutationCleanup() {
+    Controller controller(22050);Terminal engine(22050);Player player;
+    assert(controller.begin());controller.service(0);
+    assert(std::strstr(controller.command("usb tx lanes 4"),"4 selected"));
+    assert(!std::strcmp(controller.command("usb tx notes on"),"USB local notes TX on"));
+    assert(!std::strcmp(controller.command("usb arm leader"),"USB leader: stop/play"));
+    controller.ownerBegin(engine,player,100);
+    controller.ownerLocal(engine,player,player.submit(engine,"study D1"));
+    int16_t block[256]{};
+    player.prepare(engine);
+    player.renderObserved(engine,block,[&](ClockState state,unsigned frame,bool restart) {
+        controller.observe(state,frame,restart);controller.collectLocal(engine,frame);
+    });
+    controller.ownerFinish(256,true,engine,player);
+    const auto before=outgoing.size();controller.service(124);
+    SentNotes wire;
+    for(unsigned i=before;i<outgoing.size();++i) {
+        const auto p=outgoing[i];
+        if(p.status>>4==9) assert((p.status&15)==3);
+        wire.committed({p.status,p.data1,p.data2});
+    }
+    assert(wire.count());
+    QueueHandle_t controlQueue=nullptr;
+    for(auto i=fakeQueues.rbegin();i!=fakeQueues.rend();++i)
+        if((*i)->capacity==1 && (*i)->size==sizeof(Link)) {controlQueue=i->get();break;}
+    assert(controlQueue);
+    const Link corrupt{device().epoch(),ClockRole::Local,false,true,1u<<0};
+    assert(xQueueOverwrite(controlQueue,&corrupt)==pdTRUE);
+    controller.ownerBegin(engine,player,125);
+    assert(!controller.ownerActive());
+    controller.ownerFinish(256,true,engine,player);
+    const auto cleanupStart=outgoing.size();controller.service(125);
+    assert(!device().armed() && std::strstr(controller.command("usb status"),"fault"));
+    for(unsigned i=cleanupStart;i<outgoing.size();++i) {
+        const auto p=outgoing[i];
+        if(p.status==0xFC) continue;
+        assert(p.status==0x83 && wire.held(3,p.data1));wire.committed({p.status,p.data1,p.data2});
+    }
+    assert(!wire.count() && outgoing.back().status==0xFC);
+    std::puts("USB same-epoch role/lane mutation: owner fault, exactly the previously accepted old-lane keys released.");
 }
-int main() {actualEngine();model();controllerEntry();actualUsbFollower();audibleMonitor();sentLedger();actualUsbOutgoingNotes();controllerOutgoingAndRelease();denseUsbService();sharedUsbDueFaults();highTempoActualUsbDue();receiverDiagnostics();actualUsbLaneMask();controllerLaneMask();std::puts("USB reciprocal owner and real UI/audio queue contract: pass.");}
+
+}
+int main() {actualEngine();model();controllerEntry();actualUsbFollower();audibleMonitor();sentLedger();actualUsbOutgoingNotes();controllerOutgoingAndRelease();denseUsbService();sharedUsbDueFaults();highTempoActualUsbDue();receiverDiagnostics();actualUsbLaneMask();controllerLaneMask();ownerEpochMutationCleanup();std::puts("USB reciprocal owner and real UI/audio queue contract: pass.");}

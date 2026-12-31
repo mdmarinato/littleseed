@@ -122,8 +122,9 @@ The mapping is MDMA-specific, not General MIDI: one-based channel 1 drums
 Percussion=40), channel 2 bass, channel 4 lead, channel 5 pad. Native velocity
 and gate duration follow the actual sequencer. The shared LocalNotes tracker
 filters actual outgoing triggers by this allowlist before note ownership; it
-does not mute or change local synthesis. The selected mask is immutable for
-the active epoch. Stop sending, allow scoped cleanup to finish, change lanes
+does not mute or change local synthesis. The selected mask and role are immutable for
+the active epoch. A same-epoch mutation at the audio owner also faults the
+link instead of silently replacing held tracker references. Stop sending, allow scoped cleanup to finish, change lanes
 while off and explicitly re-arm. The USB endpoint also refuses any queued
 musical message outside the armed leader's enabled lanes before writing it
 (not a filter on incoming notes, clock or the local mix). Clock/transport precedes note
@@ -359,3 +360,10 @@ verified the actual selected channel notes and unchanged PCM, command
 selection, forbidden-queue rejection, and accepted-key cleanup. This is
 source/host/cross-compilation evidence, not a measurement of hardware timing
 or actual delivery.
+
+A follow-up corruption test injected a changed lane mask into the actual
+control queue without changing the epoch after lane-4 note writes. The owner
+faulted and the USB endpoint released exactly its previously accepted
+lane-4 keys, followed by Stop. The additional guard was target-linked at
+1,054,611 flash bytes, 199,516 global RAM bytes, 1,054,752 application bytes
+(USB-only). No hardware was contacted.

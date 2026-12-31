@@ -25,7 +25,15 @@ public:
 
     template<class Engine,class Player>
     void beginBlock(Link link, Engine& engine, Player& player, uint32_t now,RxFault previousFault=RxFault::Loss) {
-        if (link.epoch!=link_.epoch || link.role!=link_.role || link.audible!=link_.audible || link.transmit!=link_.transmit || link.lanes!=link_.lanes) {
+        const bool changedRole=link.role!=link_.role || link.audible!=link_.audible ||
+            link.transmit!=link_.transmit || link.lanes!=link_.lanes;
+        // Role and lane selection belong to the immutable connection epoch.
+        // A stale/corrupt control snapshot must never drop held local refs by
+        // treating an in-flight mask change as a fresh connection.
+        if (link.epoch && link.epoch==link_.epoch && changedRole) {
+            reject(engine,player);return;
+        }
+        if (link.epoch!=link_.epoch || changedRole) {
             if (active()) {rxStats_.lost(previousFault);rxStats_.panic(notes_.keys(),notes_.voices());}
             if (following()) {follower_.disconnect(engine);player.clear();}
             engine.midiLocalNotesSet(false);

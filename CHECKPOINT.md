@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 60/100
+
+USB owner boundary now detects corrupt in-flight same-epoch role/lane changes instead of allowing resetting active tracker references even though UI already rejects mutation. Fault closed via existing successful-send ledger; no unaccepted lane attack, exact old-lane targeted offs and Stop after accepted Start, local engine behavior preserved. No new generic CC123, no auto switch.
+- Root actual focused owner/source tests pass: injected lane4→lane1 same epoch after accepted note-on, owner fault with exactly old lane4 keys released, no lane1 send. Existing 9/7 lane pairs, 44 default native pairs and clock/diagnostic/PCM tests preserved. Isolated prior full native suite and sanitizer pass; focused exact guard target tests pass.
+- Actual opt-in USB target1,054,611/1,310,720, globals199,516, bin1,054,752 SHA2b069f19c2e60c2107e1a476afa371aeca98ed152539c327e60e951699282645 (+96 bytes application over previous lane profile). No physical USB/hardware/partition/flash. Next competing clock guard and source-local monitor controls.
+
+---
+
 # LittleSeed — checkpoint 59/100
 
 Independent USB TX role lane allowlist shares actual MDMA parser/mask/LocalNotes, default1245, explicit usb tx lanes query/unique subset only before arm. Immutable link epoch, source filtering and UI refuses forbidden queued Note On/Off before physical write; successful-key targeted cleanup retained, no received echo. Actual lane1 nine balanced pairs, lane4 seven, each32768 PCM byte-identical to control; previous full44 pairs unchanged.
