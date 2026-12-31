@@ -11,6 +11,7 @@ test: build/usb-midi-owner-test build/usb-midi-test build/terminal-test build/li
 	./build/usb-midi-test
 	./build/usb-midi-owner-test
 	$(PYTHON) tests/midi-trace.py
+	$(PYTHON) tests/midi-trace-usb.py
 	./build/terminal-test
 	./build/library-test
 	./build/audio-test
@@ -183,6 +184,6 @@ build/usb-midi-owner-test: tests/usb-midi-owner.cpp tests/usb-midi-fake/freertos
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSEED_USB_MIDI_PROBE -Itests/usb-midi-fake -Ibuild -UNDEBUG tests/usb-midi-owner.cpp $(ENGINE) $(LDFLAGS) -o $@
 
 # Host-only explicitly bounded MIDI fixture trace (no audio or radio output).
-build/midi-trace: tools/midi-trace.cpp firmware/src/ble_midi.h firmware/src/library.h build/factory_data.h $(CORE)
+build/midi-trace: tools/midi-trace.cpp firmware/src/usb_midi_transport.h firmware/src/ble_midi.h firmware/src/library.h build/factory_data.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild tools/midi-trace.cpp $(ENGINE) $(LDFLAGS) -o $@

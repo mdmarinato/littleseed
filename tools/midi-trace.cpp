@@ -2,6 +2,7 @@
 // No audio files, radio, or external musical material.
 #include "../firmware/src/library.h"
 #include "../firmware/src/ble_midi.h"
+#include "../firmware/src/usb_midi_transport.h"
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -13,14 +14,14 @@ struct Options {
     unsigned frames=0,pause=0,resume=0;
     uint32_t anchor=0;
     uint16_t lanes=mdmaLaneMask;
-    bool notes=true,stopAtEnd=false,blePackets=false;
+    bool notes=true,stopAtEnd=false,blePackets=false,usbPackets=false;
 };
 int usage() {
     std::fputs("Usage: midi-trace 'LOCAL SEQUENCER COMMAND' FRAMES [--lanes 1245 | --clock-only]\n"
                "                   [--pause FRAME --resume FRAME] [--stop]\n"
-               "                   [--anchor-ms UINT32] [--ble-packets]\n"
+               "                   [--anchor-ms UINT32] [--ble-packets | --usb-packets]\n"
                "  FRAMES: 1..176400 at 22050 Hz; --stop explicitly stops at final frame.\n"
-               "  CSV to stdout (or bounded BLE packet manifest); summary to stderr; no audio or MIDI I/O.\n",stderr);
+               "  CSV to stdout (or bounded BLE/USB packet manifest); summary to stderr; no audio or MIDI I/O.\n",stderr);
     return 1;
 }
 bool number(const char* text,unsigned max,unsigned& v) {
@@ -57,8 +58,11 @@ bool parse(int argc,char** argv,Options& o) {
             if(anchorOption || ++i==argc || !number(argv[i],UINT32_MAX,value)) return false;
             anchorOption=true;o.anchor=uint32_t(value);
         } else if(!std::strcmp(argv[i],"--ble-packets")) {
-            if(o.blePackets) return false;
+            if(o.blePackets || o.usbPackets) return false;
             o.blePackets=true;
+        } else if(!std::strcmp(argv[i],"--usb-packets")) {
+            if(o.usbPackets || o.blePackets) return false;
+            o.usbPackets=true;
         } else return false;
     }
     return (!o.pause && !o.resume) || (o.pause && o.pause<o.resume && o.resume<o.frames);
@@ -158,6 +162,7 @@ int run(const char* command,const Options& options) {
     }
     if(!ok) {std::fputs("MIDI event/ownership bound violated. No trace emitted.\n",stderr);return 1;}
     std::vector<PacketRow> packets;
+    std::vector<seed::usb_midi::Packet> usbPackets;
     if(options.blePackets) {
         if(!packetize(trace.events,packets)) {std::fputs("BLE codec roundtrip/bound failed. No trace emitted.\n",stderr);return 1;}
         std::puts("first_frame,last_frame,due_ms,event_count,packet_hex");
@@ -165,6 +170,25 @@ int run(const char* command,const Options& options) {
             std::printf("%u,%u,%u,%u,",row.firstFrame,row.lastFrame,unsigned(row.due),row.count);
             for(unsigned i=0;i<row.packet.size;++i) std::printf("%02x",unsigned(row.packet.bytes[i]));
             std::putchar('\n');
+        }
+    } else if(options.usbPackets) {
+        // Validate all events before emitting any CSV, using the native USB codec.
+        usbPackets.reserve(trace.events.size());
+        for(const auto& event:trace.events) {
+            seed::usb_midi::Packet packet{};seed::usb_midi::Message decoded{};
+            if(!seed::usb_midi::encode({event.status,event.a,event.b},packet) ||
+               !seed::usb_midi::decode(packet,decoded) || decoded.status!=event.status ||
+               decoded.data1!=event.a || decoded.data2!=event.b) {
+                std::fputs("USB MIDI packet codec rejected fixture. No trace emitted.\n",stderr);return 1;
+            }
+            usbPackets.push_back(packet);
+        }
+        std::puts("frame,due_ms,cable,cin,header,status,data1,data2");
+        for(size_t i=0;i<usbPackets.size();++i) {
+            const auto& event=trace.events[i];const auto& p=usbPackets[i];
+            std::printf("%u,%u,%u,%u,%u,%u,%u,%u\n",event.frame,unsigned(event.due),
+                        unsigned(p.header>>4),unsigned(p.header&15),unsigned(p.header),
+                        unsigned(p.status),unsigned(p.data1),unsigned(p.data2));
         }
     } else {
         std::puts("frame,due_ms,status,channel,data1,data2");
@@ -177,7 +201,7 @@ int run(const char* command,const Options& options) {
                         "note_on=%u note_off=%u held=%u pcm=%08x lanes=%s stop_at_end=%u anchor_ms=%u format=%s packets=%zu\n",
                  options.frames,rate,trace.events.size(),trace.clocks,trace.starts,trace.continues,trace.stops,
                  trace.ons,trace.offs,trace.wire.count(),unsigned(trace.pcm),options.notes?lanes:"off",options.stopAtEnd?1u:0u,
-                 unsigned(options.anchor),options.blePackets?"ble":"csv",packets.size());
+                 unsigned(options.anchor),options.blePackets?"ble":options.usbPackets?"usb":"csv",options.usbPackets?usbPackets.size():packets.size());
     return 0;
 }
 }

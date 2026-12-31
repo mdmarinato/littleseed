@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 69/100
+
+Host midi-trace --usb-packets mutually exclusive with --ble-packets, encodes/decodes each actual native event through existing USB MIDI codec cable0/CIN/status/data, CSV frame,due_ms,cable,cin,header,status,data1,data2, last four actual bytes. Anchor wrap preserves USB wire bytes (no invented wire timestamp), default CSV and BLE manifest unchanged, model frame/due only. Bounded output and no USB device I/O.
+- Root composed 6 original/BLE +4 USB CLI tests, source refs pass. Isolated final full make test+check-sources and ASan/UBSan max176400 wrapped anchor,913 exact packet rows/751 clocks/FA1 FB1 FC2/79 balanced note pairs/held0, PCM5c5b721b. Native source/firmware/target unchanged, zero flash delta, no hardware/flash/external audio. Next actual exported manifests through MDMA pinned native receive fixture.
+
+---
+
 # LittleSeed — checkpoint 68/100
 
 Host midi-trace --ble-packets [--anchor-ms UINT32] emits actual shared Packet codec, maximal same-full-due groups <=20 bytes, first/last actual render frame, due ms, count and hex. Entire bounded manifest decoded/compared to source before any stdout, default CSV header unchanged, explicit anchor tests 13-bit and32-bit wraps, no radio/USB/audio or implicit transport.
