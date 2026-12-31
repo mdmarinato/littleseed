@@ -677,8 +677,9 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
             canvas.setCursor(8,99);
             if (sampleRouteView.step()) canvas.printf("Step %u/%u %s",sampleRouteView.step(),unsigned(r.cycle),sampleRouteView.stepBlocked()?"Locked":"");
             else canvas.print("Base patch");
-            canvas.setCursor(8,112);canvas.printf("Osc locks %u Pos %u",unsigned(r.oscLocks),unsigned(r.positionLocks));
-            canvas.setCursor(8,125);canvas.print(sampleRouteView.stepBlocked()?"Existing lock; no draft":"Guarded draft; no playback");
+            canvas.setCursor(8,112);
+            canvas.printf("Map %u/9 %s",sampleRouteView.stagedCount(),sampleRouteView.stagedHere()?"Staged":"");
+            canvas.setCursor(8,125);canvas.print(sampleRouteView.stepBlocked()?"Locked; no stage":"Tab stage; Enter draft");
             return;
         }
         canvas.printf("SAMPLE ROUTE  Ch%u",sampleRouteView.channel());
@@ -1413,11 +1414,13 @@ void loop() {
                 else if (keys.right && !previousRight) sampleRouteView.nudgePosition(true);
                 else if (keys.up && !previousUp) sampleRouteView.nudgeStep(true);
                 else if (keys.down && !previousDown) sampleRouteView.nudgeStep(false);
-                else if (enter && !sampleRouteView.stepBlocked()) {
+                else if (keys.tab && !previousTab) sampleRouteView.stagePosition();
+                else if (enter && (sampleRouteView.stagedCount() || !sampleRouteView.stepBlocked())) {
                     ScreenState latest{};
                     char command[seed::lineCapacity]{};
                     if (xQueuePeek(screenStates,&latest,0)!=pdTRUE) latest=screen;
-                    if (sampleRouteView.draftPosition(latest.mixer,command)) {
+                    if (sampleRouteView.stagedCount()?sampleRouteView.draftMap(latest.mixer,command):
+                                                      sampleRouteView.draftPosition(latest.mixer,command)) {
                         setLine(command);padFeedback=nullptr;closedPage=true;
                     } else {padFeedback="Route changed; refresh";feedbackSince=millis();closedPage=true;}
                 }

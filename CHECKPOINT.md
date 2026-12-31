@@ -1,3 +1,22 @@
+# LittleSeed — checkpoint 41/100
+
+Sequence base: `71d942e`; previous published checkpoint: `e6eec9e`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `e6eec9ecb85988a9e38c06c2eaa0fc94034d0e17` and `origin/main` unchanged at `71d942e`; local HEAD clean and aligned. Publication remains separate.
+
+## Completed
+- Experimental native SAMPLE POS Tab stages/replaces/removes up to nine distinct base/step pairs, displays map count/current membership and recalls staged width on revisiting a step. Enter with no pairs retains single draft; Enter with staged pairs produces one bounded `sample routemap CH OSC ID INSTRUMENT CYCLE BASE STEP WIDTH ...` console line, then a separate Enter explicitly executes. Base (step0) optional, staged pairs only, no source reservation, no transport changes or automatic apply, Backspace/channel selection/refresh clears draft. Existing locked steps refuse stage; cap nine pairs. UI snapshot guard advisory, actual owner guard authoritative.
+- Actual owner parser validates whole map in fixed stack array before mutation: unique steps, width0..100, exact identity/melodic oscillator/cycle/expected existing base width, no existing Osc/Width lock at any positive step, sufficient capacity for every new Width lock. Only after complete preflight appends verified new lock entries and optionally sets base/syncControls once; all-or-nothing within one owner command, no heap/storage/wait, does not replace existing locks or edit rhythm/source. Host/RTOS flag gated, stock parser unchanged.
+
+## Evidence
+- Actual typed NativeQueue console/Player owner tests in both fixed D1/D3 sampler modes with synthetic PCM: staging/replacement/removal, revisiting stored width, stale UI cycle, draft-only, late conflict from separately introduced osc/width lock, existing base changed after draft, wrong cycle/osc, malformed/out-of-range/duplicate/over-bound pairs, insufficient capacity with one free lock, exact one-slot capacity success, full-table refusal, nine-pair maximum successful map, local cap, existing lane/bus/locks preserved on successful map, all StudioData bytes unchanged on rejected map, transport preserved and exact source WAV export after stop. Existing 202 anchor cases, 630 live/1160 RAM/300 console/100 staged read concurrent regressions retained.
+- Final `make -j2 test check-sources build/benchmark` passed all native and CLI suites including 17/17 previews: actual one-command atomic map produces identical PCM to independent per-step patch/lock and host guarded route A/B for both modes. `compare-scenes.py` 104/104 baseline scenes exact; library.bin/factory_data.h SHA exact. Dense rehearsal control hashes `3e15ecfc`/`343b99f9` and `d81e2e20` unchanged. ASan/UBSan and TSan actual owner/queue tests both passed without reports; `git diff --check` passed. Host-only timing.
+- **Actual pinned ESP32-S3 compile-only** combined 1,043,099 program / 181,980 globals (+1,252 flash, +24 UI staging bytes), nominal locals 145,700. Ignored image 1,043,248 bytes SHA256 `781543bc90ad29b7624e253a30779e5216ddf3f0da81647e7ad09de4b3c0d65d`. Stock exact same 974,375 program / 164,404 globals; nominal locals 163,276, image 974,528 bytes SHA256 `d0e1e67a53fd9cc6fdcbc0b00fe51910577f8419ef03b3d367cd009c86be66d1`. Stock build/littleseed.bin restored and byte-compared, routemap string absent stock/present combined. No hardware timing, physical SD/audio, flash, main or release changes.
+
+## Next checkpoint
+1. Improve native map review/trigger-filtered navigation or source-bound planned take + route audition with explicit review, preserving nonoverwrite, fixed bounded storage and stock footprint.
+2. Physical qualification remains separate; no flash, SD writer, playback or device interaction.
+
+---
+
 # LittleSeed — checkpoint 40/100
 
 Sequence base: `71d942e`; previous published checkpoint: `971c3d9`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `971c3d976fd69a0647583b153cade0e87b033dd9` and `origin/main` unchanged at `71d942e`; HEAD clean and aligned before work. Publication remains separate.

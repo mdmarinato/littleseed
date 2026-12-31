@@ -771,6 +771,150 @@ void sampleRouteWorkflow() {
     puts("Sample routing/position: exact anchors 202 cases, guarded base/step drafts, no overwrite, source preserved");
 }
 
+void atomicRouteMap() {
+    const auto source=fixture();
+    for (const char* scene:{"study D1","study D3"}) {
+        seed::Terminal engine(rate);
+        seed::Player player;
+        assert(engine.importTake(source.data(),source.size())==R::Ok);
+        assert(player.submit(engine,scene)==seed::Reply::PresetStarted);
+        seed::Terminal::SampleRoutes routes{};
+        assert(engine.inspectSampleRoutes(routes)==R::Ok);
+        const unsigned ch=5;
+        const auto row=routes.rows[ch-1];
+        assert(row.melodic() && (row.osc==6 || row.osc==7) && row.cycle==16 && row.width==16);
+        seed::NativeQueue<4> fifo;
+        auto execute=[&](const char* line) {
+            Event in{},out{};
+            assert(Event::console(in,line) && fifo.push(in) && fifo.pop(out) && fifo.empty());
+            return player.submit(engine,out.line);
+        };
+        char prefix[96]{};
+        std::snprintf(prefix,sizeof prefix,"sample routemap %u %u %u %u %u %u",
+                      ch,unsigned(row.osc),unsigned(row.id),unsigned(row.instrument),unsigned(row.cycle),unsigned(row.width));
+        auto command=[&](const char* pairs, char (&line)[seed::lineCapacity]) {
+            std::snprintf(line,sizeof line,"%s%s",prefix,pairs);
+        };
+        seed::SampleRouteView view;
+        assert(view.open(routes) && view.select(ch) && view.beginPosition());
+        auto adjust=[&](unsigned width) {while (view.position()!=width) view.nudgePosition(view.position()<width);};
+        auto step=[&](unsigned wanted) {while (view.step()!=wanted) view.nudgeStep(view.step()<wanted);};
+        adjust(20);assert(view.stagePosition() && view.stagedHere() && view.stagedCount()==1);
+        assert(view.stagePosition() && !view.stagedHere() && view.stagedCount()==0);
+        assert(view.stagePosition());
+        adjust(21);assert(view.stagePosition() && view.stagedCount()==1);
+        step(1);adjust(100);assert(view.stagePosition() && view.stagedCount()==2);
+        step(4);adjust(50);assert(view.stagePosition() && view.stagedCount()==3);
+        step(1);assert(view.stagedHere() && view.position()==100);
+        step(0);assert(view.position()==21);
+        char line[seed::lineCapacity]{},expected[seed::lineCapacity]{};
+        command(" 0 21 1 100 4 50",expected);
+        assert(view.draftMap(engine.mixerStatus(),line) && !std::strcmp(expected,line));
+        auto stale=engine.mixerStatus();stale.channels[ch-1].cycle=15;
+        std::strcpy(line,"unchanged");assert(!view.draftMap(stale,line) && !std::strcmp(line,"unchanged"));
+        assert(view.draftMap(engine.mixerStatus(),line));
+        const unsigned initialCount=engine.studio().count;
+        assert(engine.studio().lanes[ch-1].patch[seed::Width]==16);
+        // Reject a whole command even when a valid base/pair came first.
+        auto unchanged=[&](const char* bad,seed::Reply wanted) {
+            unsigned char before[sizeof(seed::StudioData)];
+            std::memcpy(before,&engine.studio(),sizeof before);
+            assert(execute(bad)==wanted);
+            assert(!std::memcmp(before,&engine.studio(),sizeof before));
+        };
+        char bad[seed::lineCapacity]{};
+        for (const char* suffix:{""," 0 88 1 10 1 99"," 0 88 0 99"," 0 88 17 10"," 0 88 1 101"," 0 88 1",
+                                 " 0 88 1 10 junk"," 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 9 0 10 0"}) {
+            command(suffix,bad);unchanged(bad,seed::Reply::StudioArguments);
+        }
+        // Late conflict introduced after the UI draft: whole map rejects,
+        // including the base and earlier available step.
+        assert(execute("lock 5 4 osc 6")==seed::Reply::Updated);
+        unchanged(line,seed::Reply::StudioArguments);
+        assert(execute("lock 5 4 osc off")==seed::Reply::Updated);
+        assert(execute("lock 5 4 width 12")==seed::Reply::Updated);
+        unchanged(line,seed::Reply::StudioArguments);
+        assert(execute("lock 5 4 width off")==seed::Reply::Updated);
+        assert(execute("patch 5 width 17")==seed::Reply::Updated);
+        unchanged(line,seed::Reply::StudioArguments);
+        assert(execute("patch 5 width 16")==seed::Reply::Updated);
+        std::snprintf(bad,sizeof bad,"sample routemap 5 %u %u %u 15 16 0 21 1 100",
+                      unsigned(row.osc),unsigned(row.id),unsigned(row.instrument));
+        unchanged(bad,seed::Reply::StudioArguments);
+        std::snprintf(bad,sizeof bad,"sample routemap 5 %u %u %u 16 16 0 21 1 100",
+                      row.osc==6?7u:6u,unsigned(row.id),unsigned(row.instrument));
+        unchanged(bad,seed::Reply::StudioArguments);
+        // Owner preflight must also fail when only one slot remains for
+        // two new locks; existing non-position locks must not be touched.
+        char filler[64]{};
+        bool added[seed::ParamCount][64]{};
+        for (unsigned p=0;p<seed::ParamCount && engine.studio().count<seed::StudioData::capacity-1;++p) {
+            if (p==seed::Width || p==seed::Osc) continue;
+            for (unsigned k=1;k<=row.cycle && engine.studio().count<seed::StudioData::capacity-1;++k) {
+                bool exists=false;
+                for (unsigned j=0;j<engine.studio().count;++j) {
+                    const auto& lock=engine.studio().locks[j];
+                    exists|=lock.channel==ch && lock.step==k-1 && lock.param==p;
+                }
+                if (exists) continue;
+                std::snprintf(filler,sizeof filler,"lock 5 %u %s 1",k,seed::parameterNames[p]);
+                assert(execute(filler)==seed::Reply::Updated);added[p][k-1]=true;
+            }
+        }
+        assert(engine.studio().count==seed::StudioData::capacity-1);
+        unchanged(line,seed::Reply::LocksFull);
+        // Exactly one available slot accepts one new lock, then restore it.
+        command(" 2 55",bad);assert(execute(bad)==seed::Reply::Updated && engine.studio().count==seed::StudioData::capacity);
+        unchanged(line,seed::Reply::LocksFull);
+        assert(execute("lock 5 2 width off")==seed::Reply::Updated);
+        // Remove only added filler, preserving factory locks.
+        for (unsigned p=0;p<seed::ParamCount;++p) {
+            for (unsigned k=1;k<=row.cycle;++k) {
+                if (!added[p][k-1]) continue;
+                std::snprintf(filler,sizeof filler,"lock 5 %u %s off",k,seed::parameterNames[p]);
+                assert(execute(filler)==seed::Reply::Updated);
+            }
+        }
+        // Fixed studies may have other channel locks; route scope preserved.
+        const unsigned beforeCount=engine.studio().count;
+        assert(beforeCount==initialCount);
+        const auto before=engine.studio();
+        assert(execute(line)==seed::Reply::Updated);
+        assert(!std::memcmp(before.locks,engine.studio().locks,beforeCount*sizeof(seed::Lock)));
+        assert(!std::memcmp(before.bus,engine.studio().bus,sizeof before.bus));
+        for (unsigned c=0;c<seed::mixerChannels;++c) {
+            auto expectedLane=before.lanes[c];
+            if (c==ch-1) expectedLane.patch[seed::Width]=21;
+            assert(!std::memcmp(&expectedLane,&engine.studio().lanes[c],sizeof expectedLane));
+        }
+        assert(engine.studio().lanes[ch-1].patch[seed::Width]==21 && engine.studio().count==beforeCount+2);
+        const auto& a=engine.studio().locks[beforeCount];
+        const auto& b=engine.studio().locks[beforeCount+1];
+        assert(a.channel==ch && a.step==0 && a.param==seed::Width && a.value==100);
+        assert(b.channel==ch && b.step==3 && b.param==seed::Width && b.value==50);
+        unchanged(line,seed::Reply::StudioArguments);
+        assert(engine.status().running);
+        assert(engine.inspectSampleRoutes(routes)==R::Ok && routes.rows[ch-1].blocked(1) && routes.rows[ch-1].blocked(4));
+        assert(view.open(routes) && view.select(ch) && view.beginPosition() && view.stagedCount()==0);
+        step(1);assert(view.stepBlocked() && !view.stagePosition());
+        step(2);assert(view.stagePosition());view.leavePosition();assert(!view.stagedCount() && !view.positioning());
+        assert(view.beginPosition());
+        for (unsigned k=0;k<=row.cycle && view.stagedCount()<seed::Terminal::SampleRoutes::mapCapacity;++k) {
+            step(k);
+            if (!view.stepBlocked()) {adjust(k);assert(view.stagePosition());}
+        }
+        assert(view.stagedCount()==seed::Terminal::SampleRoutes::mapCapacity);
+        const unsigned last=view.step();step(last+1);assert(!view.stagedHere() && !view.stepBlocked() && !view.stagePosition());
+        assert(view.draftMap(engine.mixerStatus(),line));
+        const unsigned mapCount=engine.studio().count;
+        assert(execute(line)==seed::Reply::Updated && engine.studio().count==mapCount+8);
+        assert(engine.studio().lanes[ch-1].patch[seed::Width]==0);
+        assert(execute("stop")==seed::Reply::Stopped);
+        seed::TakeBuffer after{};
+        assert(engine.exportTake(after.data(),after.size())==R::Ok && after==source);
+    }
+    std::puts("Atomic sample route maps: UI staging, real typed console, late conflicts, capacity rollback, two modes and source parity.");
+}
 void feedbackArbitration() {
     using F=seed::NativeTakeFeedback;
     using C=F::Channel;
@@ -1087,4 +1231,4 @@ void concurrent() {
                 unsigned(diagnostics.maxOwnerUs),unsigned(diagnostics.maxRoundtripUs),unsigned(diagnostics.full));
 }
 }
-int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); sampleRouteWorkflow(); feedbackArbitration(); concurrent(); }
+int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); sampleRouteWorkflow(); atomicRouteMap(); feedbackArbitration(); concurrent(); }

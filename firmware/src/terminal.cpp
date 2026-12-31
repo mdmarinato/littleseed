@@ -2230,6 +2230,48 @@ Reply Terminal::submit(const char* line) {
             lane.patch[Width]=width;
             syncControls(slot);
             return Reply::Updated;
+        } else if (input.word("routemap")) {
+            // Atomic within one audio-owner command: parse and preflight the
+            // entire map, then append only verified new Width locks. Base
+            // width and cycle are additional stale-snapshot guards.
+            unsigned ch,osc,id,instrument,cycle,base;
+            if (!input.number(ch,mixerChannels) || !ch || !input.number(osc,7) || (osc!=6 && osc!=7) ||
+                !input.number(id,mixerChannels) || !input.number(instrument,LayerCount) || instrument<Bass+1 ||
+                !input.number(cycle,64) || !cycle || !input.number(base,100)) return Reply::StudioArguments;
+            struct Position { uint8_t step,width; };
+            Position positions[SampleRoutes::mapCapacity]{};
+            unsigned count=0, additions=0;
+            while (!input.end()) {
+                unsigned step,width;
+                if (count==SampleRoutes::mapCapacity || !input.number(step,cycle) || !input.number(width,100))
+                    return Reply::StudioArguments;
+                for (unsigned i=0;i<count;++i) if (positions[i].step==step) return Reply::StudioArguments;
+                positions[count++]={uint8_t(step),uint8_t(width)};
+                additions+=step!=0;
+            }
+            if (!count) return Reply::StudioArguments;
+            unsigned slot=0;
+            while (slot<slotCount && tracks_[slot].channel!=ch) ++slot;
+            if (slot==slotCount) return Reply::TrackRequired;
+            const auto& track=tracks_[slot];
+            auto& lane=studio_.lanes[ch-1];
+            if (track.id!=id || roleFor(slot,track)+1u!=instrument || track.cycle!=cycle ||
+                lane.patch[Osc]!=osc || lane.patch[Width]!=base) return Reply::StudioArguments;
+            for (unsigned i=0;i<studio_.count;++i) {
+                const auto& lock=studio_.locks[i];
+                if (lock.channel!=ch || (lock.param!=Osc && lock.param!=Width)) continue;
+                for (unsigned j=0;j<count;++j)
+                    if (positions[j].step && positions[j].step-1u==lock.step) return Reply::StudioArguments;
+            }
+            if (additions>StudioData::capacity-studio_.count) return Reply::LocksFull;
+            bool changedBase=false;
+            for (unsigned i=0;i<count;++i) {
+                const auto p=positions[i];
+                if (!p.step) { lane.patch[Width]=p.width;changedBase=true; }
+                else studio_.locks[studio_.count++]={uint8_t(ch),uint8_t(p.step-1),uint8_t(Width),p.width};
+            }
+            if (changedBase) syncControls(slot);
+            return Reply::Updated;
         } else
 #endif
         if (input.word("builtin")) {

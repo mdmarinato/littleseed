@@ -16,15 +16,15 @@ public:
         selected_=0;
         for (unsigned i=0;i<mixerChannels;++i)
             if (routes_.rows[i].melodic()) { selected_=i; break; }
-        valid_=true; positions_=false;
+        valid_=true; positions_=false; stagedCount_=0;
         return true;
     }
     bool select(unsigned channel) {
         if (!valid_ || channel<1 || channel>mixerChannels) return false;
-        selected_=channel-1;positions_=false;return true;
+        selected_=channel-1;positions_=false;stagedCount_=0;return true;
     }
     void move(bool forward) {
-        if (valid_) { selected_=(selected_+(forward?1:mixerChannels-1))%mixerChannels;positions_=false; }
+        if (valid_) { selected_=(selected_+(forward?1:mixerChannels-1))%mixerChannels;positions_=false;stagedCount_=0; }
     }
     unsigned channel() const { return selected_+1; }
     Terminal::SampleRoutes::Row row() const { return routes_.rows[selected_]; }
@@ -45,11 +45,11 @@ public:
     bool beginPosition() {
         const auto r=row();
         if (!valid_ || !r.melodic() || (r.osc!=6 && r.osc!=7)) return false;
-        positions_=true;position_=r.width;step_=0;
+        positions_=true;position_=r.width;step_=0;stagedCount_=0;
         return true;
     }
     bool positioning() const { return positions_; }
-    void leavePosition() { positions_=false; }
+    void leavePosition() { positions_=false;stagedCount_=0; }
     unsigned position() const { return position_; }
     unsigned step() const { return step_; } // zero means base patch
     unsigned frame() const { return anchor(row().osc,position_); }
@@ -64,6 +64,39 @@ public:
         const unsigned cycle=row().cycle;
         if (forward && step_<cycle) ++step_;
         else if (!forward && step_) --step_;
+        for (unsigned i=0;i<stagedCount_;++i)
+            if (staged_[i].step==step_) {position_=staged_[i].width;break;}
+    }
+    unsigned stagedCount() const {return stagedCount_;}
+    bool stagedHere() const {
+        for (unsigned i=0;i<stagedCount_;++i) if (staged_[i].step==step_) return true;
+        return false;
+    }
+    // Tab stages/replaces the local draft. Tab again at the same width
+    // removes that pair; no owner event is sent until separate confirmation.
+    bool stagePosition() {
+        if (!positions_ || stepBlocked()) return false;
+        for (unsigned i=0;i<stagedCount_;++i) if (staged_[i].step==step_) {
+            if (staged_[i].width==position_) staged_[i]=staged_[--stagedCount_];
+            else staged_[i].width=uint8_t(position_);
+            return true;
+        }
+        if (stagedCount_==Terminal::SampleRoutes::mapCapacity) return false;
+        staged_[stagedCount_++]={uint8_t(step_),uint8_t(position_)};
+        return true;
+    }
+    bool draftMap(const MixerStatus& latest,char (&line)[lineCapacity]) const {
+        const auto r=row();
+        if (!positions_ || !stagedCount_ || !r.melodic() || !r.matches(latest.channels[selected_]) ||
+            r.cycle!=latest.channels[selected_].cycle || (r.osc!=6 && r.osc!=7)) return false;
+        for (unsigned i=0;i<stagedCount_;++i)
+            if (staged_[i].step>r.cycle || r.blocked(staged_[i].step)) return false;
+        // At most nine pairs, each at most seven characters, plus bounded header.
+        unsigned n=unsigned(std::snprintf(line,sizeof line,"sample routemap %u %u %u %u %u %u",
+            channel(),unsigned(r.osc),unsigned(r.id),unsigned(r.instrument),unsigned(r.cycle),unsigned(r.width)));
+        for (unsigned i=0;i<stagedCount_;++i) n+=unsigned(std::snprintf(line+n,sizeof line-n," %u %u",
+            unsigned(staged_[i].step),unsigned(staged_[i].width)));
+        return true;
     }
     bool draftPosition(const MixerStatus& latest,char (&line)[lineCapacity]) const {
         const auto r=row();
@@ -77,9 +110,11 @@ public:
     }
 private:
     Terminal::SampleRoutes routes_{};
-    unsigned selected_=0,position_=0,step_=0;
+    struct Position {uint8_t step,width;};
+    Position staged_[Terminal::SampleRoutes::mapCapacity]{};
+    unsigned selected_=0,position_=0,step_=0,stagedCount_=0;
     bool valid_=false,positions_=false;
 };
-static_assert(sizeof(SampleRouteView)<=160,"Routing metadata only");
+static_assert(sizeof(SampleRouteView)<=184,"Routing metadata only");
 } // namespace seed
 #endif

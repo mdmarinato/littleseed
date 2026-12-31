@@ -258,6 +258,10 @@ class Preview(unittest.TestCase):
                                  target=self.root/f"{mode}-all-triggers.wav")
             expected=console_hash("patch 5 width 0",*(f"lock 5 {step} width {width}" for step,width in pairs[1:]))
             self.assertEqual((pcm_hash(full[0]),pcm_hash(full[1])),(console_hash(),expected))
+            # Atomic native map, dispatched as one real shell FIFO command,
+            # must produce the same PCM as the individually guarded host drafts.
+            atomic=f"sample routemap 5 {osc} 0 9 16 16 "+" ".join(str(n) for pair in pairs for n in pair)
+            self.assertEqual(console_hash(atomic),expected)
             manifest=self.root/f"{mode}-route-manifest.wav"
             result=subprocess.run([TOOL,self.src,manifest,mode,"--route-ab","0","0","1","100"],
                                   capture_output=True,text=True,check=True)

@@ -145,6 +145,7 @@ public:
     TakeResult importTakePlan(const uint8_t* bytes,unsigned length,Sampler::TakePlan crop);
     TakeResult exportTake(uint8_t* bytes, unsigned length) const;
     struct SampleRoutes {
+        static constexpr unsigned mapCapacity=9; // base + up to eight step positions
         enum class Source : uint8_t { Builtin, Capture, Take };
         struct Row {
             uint8_t instrument=0,id=0,osc=0,width=0,oscLocks=0,positionLocks=0,cycle=0;
