@@ -68,6 +68,15 @@ class TakeStore(unittest.TestCase):
         self.assertEqual(self.out.read_bytes(), self.data)
         self.assertFalse(self.pending.exists())
 
+    def test_record_controller_preserves_existing_output(self):
+        self.tool("record", self.out, "preset acid")
+        previous = self.out.read_bytes()
+        self.assertNotEqual(previous, self.data)
+        self.assertFalse(self.pending.exists())
+        self.tool("record", self.out, "preset acid", ok=False)
+        self.assertEqual(self.out.read_bytes(), previous)
+        self.assertFalse(self.pending.exists())
+
     def test_missing_parent_and_stale_stage(self):
         self.tool("copy", self.source, self.root / "missing" / "take.wav", ok=False)
         self.assertFalse((self.root / "missing").exists())
@@ -152,6 +161,19 @@ class TakeStore(unittest.TestCase):
         incomplete = self.pending / "take.wav"
         self.assertTrue(incomplete.exists())
         self.assertLess(incomplete.stat().st_size, len(self.data))
+        self.assertFalse((self.pending / "verified.bin").exists())
+        self.recover(ok=False)
+        self.assertFalse(self.out.exists())
+
+    @unittest.skipIf(resource is None or not hasattr(resource, "RLIMIT_FSIZE"), "POSIX file limit unavailable")
+    def test_record_controller_propagates_storage_failure(self):
+        def file_limit():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (4096, 4096))
+        self.tool("record", self.out, "preset acid", ok=False, preexec_fn=file_limit)
+        self.assertFalse(self.out.exists())
+        self.assertTrue((self.pending / "take.wav").exists())
+        self.assertLess((self.pending / "take.wav").stat().st_size, len(self.data))
         self.assertFalse((self.pending / "verified.bin").exists())
         self.recover(ok=False)
         self.assertFalse(self.out.exists())

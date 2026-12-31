@@ -1,3 +1,26 @@
+# LittleSeed — checkpoint 05/100
+
+Sequence base: `71d942e`; previous published checkpoint: `f669ca0`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `f669ca0ec5d229c5f3da151bf4b8f98b099ef45a` and `origin/main` at `71d942e`. Work is local to `dot/checkpoints`, no publication from this checkout.
+
+## Completed
+- Added `firmware/src/take_controller.h`, UI-only controller and mockable `TakeStorage` backend around the epoch mailbox. Metadata only: 80 bytes including mailbox on the tested host, one external 16,428-byte caller buffer; session slot remains 12,288 bytes. Import reads before enqueue; failed or partial read never reaches owner. Export copies only at the FIFO position and cannot write until an acknowledged snapshot reaches `ReadyToSave` and UI explicitly calls `commitExport`. Owner service never reads storage or UI state.
+- Full queue leaves prepared exact bytes for retry without reread. Early cancel must collect acknowledgment before reuse; late import reports actual owner outcome with too-late flag; late export suppresses storage publication. Retryable no-publication storage errors retain the acknowledged snapshot for explicit retry without a second render/copy. Conflict, invalid stage, pending recovery and published-but-cleanup-pending remain distinct terminal storage results (no blind retry). UI reset only after finished result.
+- Real host `capture-wav record` and `render --take` use the controller, mailbox and existing transactional filesystem backend. `copy/import` retain canonical conversion and transaction path. No sample engine, scene, render loop, session format, physical SD, UI queue or version changes.
+
+## Evidence
+- `make test check-sources` passed: terminal, 104-scene library, audio, mailbox, new controller, 5 capture groups, 12 transaction groups and 2 renderer groups; generated assets/link checks passed.
+- Controller tests include prepared queue retry with changed backend source, stale epochs, import/export guard failures, exact session bytes, early/late cancellation, explicit export commit, snapshot retry after engine changes, and one write maximum on terminal conflict or recovery-pending status.
+- Concurrent host test: 401 FIFO tickets, 234 serviced/167 stale in the full-suite run, 201 mock reads and 133 commits; backend asserts UI thread for every operation. ThreadSanitizer build/run exited 0 with no reported data race (401 tickets, 282 serviced/119 stale in that run). These counts vary with cancellation races, not audio timing.
+- Real CLI regression added two record cases: existing output remains bit-exact and an actual POSIX RLIMIT_FSIZE short write leaves only incomplete staging, no final. The prior canonical import/render and transaction tests continue to pass.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: all 104 factory PCM hashes/frame counts identical. `sha256sum -c build/checkpoint01-state.sha256`: factory_data.h and library.bin exact. No device timing, Arduino compile, FreeRTOS/target atomic/heap, SD/FAT or power-loss claims.
+
+## Next checkpoint
+1. Define a bounded native take command/slot grammar and FIFO adapter using the controller (host simulation and safe path validation first). Controller/buffer lifetime must span stale queue events; no 16 KiB task-stack allocations. Only wire actual Cardputer command queue after target compile/heap/atomic qualification; no SD writes or flash.
+2. Prepare a portable storage backend contract and mock removal/full/restart handling for future FAT/SD (host hard-link transaction is not portable to FAT). Read-only SD planning/official pin map remains CS12/MOSI14/CLK40/MISO39 on shared Cap-Bus, explicit SPI routing for generic FQBN and never autoformat. Real board qualification required.
+3. If physical validation is unavailable, continue independent user-facing host/engine improvements (e.g. dense live rehearsal and opt-in pad ties) while retaining exact factory PCM and save parity.
+
+---
+
 # LittleSeed — checkpoint 04/100
 
 Sequence base: `71d942e`; previous published checkpoint: `4a8cdc2`. Read-only `git ls-remote` confirmed `origin/main` still at `71d942e` and `origin/dot/checkpoints` at `4a8cdc2`. Changes local to `dot/checkpoints`; publishing is separate.

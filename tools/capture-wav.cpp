@@ -9,7 +9,7 @@
 namespace {
 using Take = take_store::Take;
 
-bool record(const char* command, Take& bytes) {
+bool record(const char* command, Take& bytes, take_transfer::FileStorage& storage) {
     seed::Terminal engine(seed::Sampler::wavRate);
     const auto reply = engine.submit(command);
     if (reply != seed::Reply::Started && reply != seed::Reply::PresetStarted) {
@@ -19,7 +19,8 @@ bool record(const char* command, Take& bytes) {
     if (engine.submit("sample capture") != seed::Reply::Updated) return false;
     for (unsigned i = 0; i < seed::Sampler::size; ++i) engine.sample();
     if (engine.submit("stop") != seed::Reply::Stopped) return false;
-    return take_transfer::execute(engine, seed::TakeMailbox::Operation::Export, bytes);
+    seed::TakeController controller(bytes, storage);
+    return take_transfer::execute(engine, controller, seed::TakeController::Operation::Export) && controller.commitExport();
 }
 
 bool restore(const char* path, Take& bytes) {
@@ -105,10 +106,18 @@ int main(int argc, char** argv) {
         return 1;
     }
     Take bytes;
-    if (!(rec ? record(argv[3], bytes) : copy ? restore(argv[2], bytes) : import(argv[2], startMs, bytes))) {
+    if (rec) {
+        take_transfer::FileStorage storage(argv[2]);
+        if (!record(argv[3], bytes, storage)) {
+            std::fputs("No completed native-format take. Output was not opened.\n", stderr);
+            return 1;
+        }
+        return report(storage.lastSave(), argv[2], false);
+    }
+    if (!(copy ? restore(argv[2], bytes) : import(argv[2], startMs, bytes))) {
         std::fputs("No completed native-format take. Output was not opened.\n", stderr);
         return 1;
     }
-    const char* path = argv[rec ? 2 : 3];
+    const char* path = argv[3];
     return report(take_store::save(path, bytes), path, false);
 }
