@@ -1,3 +1,9 @@
+# LittleSeed — checkpoint 73/100
+
+Portable hardware-first overview adds one concise Editing & performance lab path, direct canonical documentation links for stopped Grain/Slice audition, staged sample-map review/local one-step undo, native offline MIDI CSV/BLE/USB packet traces. Stable firmware primary; optional Studio secondary; no duplicated manual, saved-session undo, automatic audio/physical claims. Actual isolated localhost entry,22 local files/anchors and screenshot/focus/44px/responsive semantics, root source refs pass; four HTTPS links not fetched and no actual browser claim. No deployment or target changes.
+
+---
+
 # LittleSeed — checkpoint 72/100
 
 Host-only actual dense BLE leader scheduling stress, unchanged safety policy: real 240BPM /32768 PCM frames checksum63726d91 in every scenario, intact205 events/143 F8. Modeled UI cadence1/2/5ms accepts; 10ms phase0 fails closed on overdue Stop/F8 grouping, phase5 accepts;15/20ms bunch fault. 2ms cadence with2/4ms stall accepts,8/12ms fails spacing/bunch,25/60ms stale; delayed write completion21ms fails <=20ms threshold. Actual modeled peak18/96 queue and7 stage, explicit source cleanup selected four lanes+FC and unrelated source retained. 13-bit/32-bit wrap matches no-wrap outcome. No policy/target source changes and no RF/jitter/physical deadline claim.
