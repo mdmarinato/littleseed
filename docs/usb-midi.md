@@ -59,6 +59,9 @@ audio owner clears its source-local RX key ledger and monitor voices on an
 epoch change. A follower also stops the externally timed sequencer and
 requires explicit local play after disconnect. It never forwards RX as local TX. Do not connect a DAW feedback/Thru route.
 
+Received CC7 controls [remote monitor volume per channel](development.md#experimental-reciprocal-ble-follower-and-optional-note-monitor).
+It leaves local tracks and the saved mix untouched.
+
 ## Explicit local roles
 
 Mount on a USB MIDI host that exposes separate input and output and route

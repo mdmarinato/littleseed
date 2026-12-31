@@ -344,7 +344,40 @@ void packetIdentityLimits() {
     std::puts("BLE identity: exact FA+F8 bytes recur after 8192ms and timeout, must allow fresh start; adjacent exact F8 copies add a tick and wireGap, identity alone is not transport proof.");
 }
 
+void monitorVolume() {
+    RemoteNotes volume,reference;
+    volume.reset(true);reference.reset(true);
+    auto rx=[&](Message m) {
+        uint8_t packet[5]{};Batch batch{};
+        const auto size=encode(m,packet);
+        assert(decode(packet,size,batch) && batch.count==1);
+        volume.apply(batch.events[0],22050);
+    };
+    rx({0,0xbf,7,0});rx({0,0x9f,69,127});
+    rx({0,0x91,64,127});reference.apply({0,0x91,64,127},22050);
+    for(int i=0;i<512;++i) assert(volume.sample(22050)==reference.sample(22050));
+    assert(volume.voices()==2 && volume.held(15,69));
+    rx({0,0xb1,7,0});
+    for(int i=0;i<256;++i) volume.sample(22050);
+    assert(volume.sample(22050)==0 && volume.keys()==2);
+    rx({0,0xbf,7,64});
+    float peak=0;
+    for(int i=0;i<512;++i) peak=std::max(peak,volume.sample(22050));
+    assert(peak>0.029f && peak<0.031f);
+    rx({0,0x8f,69,0});rx({0,0xbf,7,127});
+    rx({0,0xb1,123,0});rx({0,0xb1,7,127});
+    for(int i=0;i<256;++i) volume.sample(22050);
+    assert(!volume.keys() && !volume.voices());
+    rx({0,0xbf,7,0});volume.reset(true);
+    rx({0,0x9f,69,127});
+    peak=0;
+    for(int i=0;i<512;++i) peak=std::max(peak,volume.sample(22050));
+    assert(peak>0.059f && peak<=0.06f);
+    std::puts("BLE CC7: channel isolation, held silence, gain, release and epoch reset passed.");
+}
+
 void isolatedNotes() {
+    monitorVolume();
     RemoteNotes notes;notes.reset(false);
     notes.apply({0,0x90,60,100},22050);
     assert(notes.held(0,60) && notes.keys()==1 && notes.voices()==0);

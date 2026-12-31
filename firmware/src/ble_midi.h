@@ -157,10 +157,17 @@ private:
 // A separate, optional eight-voice monitor. Never borrows or modifies
 // sequencer voices. Full monitor rejects additional notes (no stealing).
 class RemoteNotes {
-    struct Voice {float phase=0,increment=0,gain=0,target=0;uint8_t channel=0,note=0;bool active=false;};
+    struct Voice {float phase=0,increment=0,gain=0,target=0;uint8_t channel=0,note=0;bool active=false;uint8_t velocity=0;};
+    // Zero-initialized attenuation preserves the original monitor level.
+    uint8_t attenuation_[16]{};
+    float level(const Voice& v) const {
+        const float peak=v.velocity*(0.06f/127);
+        return attenuation_[v.channel]?peak*((127-attenuation_[v.channel])/127.f):peak;
+    }
+    static void release(Voice& v) {v.velocity=0;v.target=0;}
 public:
     static constexpr unsigned capacity=8;
-    void reset(bool audible) {keys_.clear();for(auto& v:voices_) v={};audible_=audible;dropped_=0;}
+    void reset(bool audible) {keys_.clear();for(auto& v:voices_) v={};audible_=audible;dropped_=0;std::memset(attenuation_,0,sizeof attenuation_);}
     unsigned keys() const {return keys_.count();}
     bool audible() const {return audible_;}
     bool monitor(bool enabled) {
@@ -177,11 +184,18 @@ public:
     void apply(Message m,unsigned rate) {
         const unsigned kind=m.status&0xf0,ch=m.status&15;
         if(m.a>127 || m.b>127) return;
+        if(kind==0xb0 && m.a==7) {
+            // A held voice at zero volume retains phase and ownership.
+            // Released voices cannot be revived by a subsequent fader move.
+            attenuation_[ch]=127-m.b;
+            for(auto& v:voices_) if(v.active && v.channel==ch) v.target=level(v);
+            return;
+        }
         const bool existed=keys_.held(ch,m.a);
         keys_.apply(m);
-        if(kind==0xb0 && m.a==123) {for(auto& v:voices_) if(v.active && v.channel==ch) v.target=0;return;}
+        if(kind==0xb0 && m.a==123) {for(auto& v:voices_) if(v.active && v.channel==ch) release(v);return;}
         if(kind==0x80 || (kind==0x90 && !m.b)) {
-            for(auto& v:voices_) if(v.active && v.channel==ch && v.note==m.a) v.target=0;
+            for(auto& v:voices_) if(v.active && v.channel==ch && v.note==m.a) release(v);
             return;
         }
         if(!audible_ || kind!=0x90 || existed || rate<500) return;
@@ -192,7 +206,7 @@ public:
             if(v.active && v.channel==ch && v.note==m.a) {free=&v;break;}
             if(!v.active && !free) free=&v;
         }
-        if(free) {*free={0.25f,hz/rate,0,m.b*(0.06f/127),uint8_t(ch),m.a,true};return;}
+        if(free) {*free={0.25f,hz/rate,0,0,uint8_t(ch),m.a,true,m.b};free->target=level(*free);return;}
         if(dropped_!=UINT32_MAX) ++dropped_;
     }
     float sample(unsigned rate) {
@@ -202,7 +216,7 @@ public:
         for(auto& v:voices_) if(v.active) {
             if(v.gain<v.target) {v.gain+=attack;if(v.gain>v.target) v.gain=v.target;}
             else if(v.gain>v.target) {v.gain-=release;if(v.gain<v.target) v.gain=v.target;}
-            if(v.target==0 && v.gain==0) {v={};continue;}
+            if(!v.velocity && v.gain==0) {v={};continue;}
             sum+=sine(v.phase)*v.gain;
             v.phase+=v.increment;if(v.phase>=1) v.phase-=1;
         }

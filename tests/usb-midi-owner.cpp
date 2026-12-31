@@ -289,6 +289,15 @@ void audibleMonitor() {
         controller.mixRemote(a);assert(std::memcmp(a,b,sizeof a)!=0);
         controller.ownerFinish(256,true,engine,player);
     }
+    auto fader=[&](uint8_t channel,uint8_t value,unsigned now) {
+        incoming.push_back({0xb,uint8_t(0xb0|channel),7,value});
+        controller.service(now);controller.ownerBegin(engine,player,now);
+        int16_t transition[256]{},settled[256]{},silence[256]{};
+        controller.mixRemote(transition);controller.mixRemote(settled);
+        assert(outgoing.size()==before && std::strstr(controller.command("usb status"),"keys 1"));
+        return std::memcmp(settled,silence,sizeof settled)!=0;
+    };
+    assert(fader(1,0,180) && !fader(0,0,183) && fader(0,127,186));
     incoming.push_back({9,0x91,70,127});incoming.push_back({0xB,0xB0,123,0});
     controller.service(190);controller.ownerBegin(engine,player,190);
     assert(std::strstr(controller.command("usb status"),"keys 1"));
