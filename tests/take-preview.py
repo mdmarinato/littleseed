@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Real Player preview of synthetic PCM, original and destination safety."""
 from pathlib import Path
+import math
 import re
 import signal
 import struct
@@ -115,6 +116,7 @@ class Preview(unittest.TestCase):
         self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
         self.assertEqual(self.src.read_bytes(),self.original)
         if not ok:
+            self.assertFalse(any(line.startswith("ab-") for line in result.stdout.splitlines()))
             return result
         self.assertFalse(Path(str(path)+".ls-preview-pending").exists())
         gap = RATE//4
@@ -126,7 +128,47 @@ class Preview(unittest.TestCase):
             self.assertEqual(file.readframes(gap),bytes(gap*2))
             b = file.readframes(FRAMES)
             self.assertEqual(file.readframes(1),b"")
+        # Independent PCM measurements: exclude the separator, use the
+        # signed samples actually written to the two matched sections.
+        levels = {}
+        arrays = [struct.unpack(f"<{FRAMES}h", data) for data in (a,b)]
+        parsed = {line.split(":")[0]: dict(v.split("=") for v in line.split(": ",1)[1].split())
+                  for line in result.stdout.splitlines() if line.startswith("ab-")}
+        self.assertEqual(set(parsed),{"ab-a","ab-b","ab-diff"})
+        for name, values in zip(("ab-a","ab-b"),arrays):
+            stats = parsed[name]
+            peak = max(map(abs,values))
+            energy = sum(v*v for v in values)
+            levels[name] = energy
+            rms = math.sqrt(energy/FRAMES)
+            for key, expected in (("frames",FRAMES),("peak",peak),("sum_squares",energy),
+                                  ("full_scale",sum(abs(v)>=32767 for v in values))):
+                self.assertEqual(int(stats[key]),expected)
+            self.assertAlmostEqual(float(stats["rms"]),rms,delta=0.00051)
+            for key, value in (("peak_dbfs",peak),("rms_dbfs",rms)):
+                if value:
+                    self.assertAlmostEqual(float(stats[key]),20*math.log10(value/32768),delta=0.00051)
+                else:
+                    self.assertEqual(float(stats[key]),-math.inf)
+        diff = [y-x for x,y in zip(*arrays)]
+        energy = sum(v*v for v in diff)
+        stats = parsed["ab-diff"]
+        for key, expected in (("frames",FRAMES),("changed",sum(v!=0 for v in diff)),
+                              ("peak",max(map(abs,diff))),("sum_squares",energy)):
+            self.assertEqual(int(stats[key]),expected)
+        self.assertAlmostEqual(float(stats["rms"]),math.sqrt(energy/FRAMES),delta=0.00051)
+        self.assertAlmostEqual(float(stats["rms_delta_db"]),10*math.log10(levels["ab-b"]/levels["ab-a"]),delta=0.00051)
         return a,b
+
+    def test_exact_extrema_and_silence_stats(self):
+        result = subprocess.run([BIN/"preview-stats-test"],capture_output=True,text=True,check=True)
+        lines = [dict(v.split("=") for v in line.split(": ",1)[1].split())
+                 for line in result.stdout.splitlines() if line.startswith("ab-diff:")]
+        self.assertEqual([line["rms_delta_db"] for line in lines],["0.000","undefined","inf","-inf"])
+        self.assertEqual(int(lines[0]["peak"]),65535)
+        self.assertEqual(int(lines[0]["sum_squares"]),2*65535**2+4)
+        self.assertEqual(int(lines[1]["changed"]),0)
+        self.assertEqual(float(lines[1]["rms"]),0)
 
     def test_ab_exact_independent_sections_and_noop(self):
         edits = ("sample loop 512 4096 64", "sample reverse")

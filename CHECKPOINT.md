@@ -1,3 +1,29 @@
+# LittleSeed — checkpoint 16/100
+
+Sequence base: `71d942e`; previous published checkpoint: `33cf47c`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `33cf47ce658dd49bb6d43415d9a58915e709839b`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.
+
+## Completed
+- Host-only A/B preview now reports measurements of **the actual published PCM**, excluding separator: lines `ab-a` and `ab-b` each with exact frame count, signed peak code, full-scale count (absolute code ≥32,767), exact integer sum of squares, RMS code and sample peak/RMS dBFS. `ab-diff` reports frame-aligned B−A changed count, difference peak and RMS, exact squared difference energy, and RMS gain difference in dB. It does not clip or render a PCM difference track; a signed difference can reach 65,535. Accumulators use uint64_t; no gain, loudness matching, true peak or subjective quality claim.
+- Both silent is explicitly undefined for the RMS ratio; silence only on A or B gives +inf or −inf respectively. No-op previews return zero exact difference. Report is emitted only after successful no-replace publication; preview WAV bytes, original, source/stage conflict protection, presets, engine and firmware remain unchanged.
+
+```sh
+make build/take-preview
+./build/take-preview INPUT.wav COMPARE.wav slice --ab 'sample loop 512 4096 32' 'sample normalize 80'
+```
+
+## Evidence
+- `make -j2 test check-sources build/benchmark` passed terminal/audio/library/mailbox/controller/slot, dedicated C++ preview statistics test, 5 capture/12 transaction/10 edit/2 render/20 shell/11 preview groups. Final preview suite rerun passed after adding failure-output assertion.
+- Dedicated extrema fixture compares signed −32,768/+32,767: exact difference peak 65,535, three changed samples, squared error 8,589,672,454 (proves >32-bit accumulator), zero RMS gain delta for equal energy, explicit silence cases. ASan/UBSan statistics binary (leaks disabled, abort on UB) exited 0 with no reported violations.
+- Python independently unpacks the actual grain/slice A/B output, verifies exact counts/peaks/energies and RMS/dB to printed precision, equal-difference metrics for no-op, no stats emitted on failed write or invalid edit, and existing A/B PCM/transaction evidence. No engine rendering changes.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: 104/104 factory PCM hashes/frame counts identical; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Quick dense rehearsal still `3e15ecfc`/`343b99f9`, control `d81e2e20`. `git diff --check` passed.
+- Host-only; no physical UI/hardware/SD/flash, no target or engine source, factory/default or main changes. Digital measurements are not true peak/loudness or evidence of acoustic quality.
+
+## Next checkpoint
+1. Target-independent mixed typed FIFO SPSC concurrency/ownership testing or caller-owned waveform snapshot request; keep physical take disabled pending actual target compiler/atomics/heap/timing and SD qualification.
+2. Alternatively add read-only zero-crossing suggestions near waveform selections, preserve explicit editing, original and 104-scene parity. No hardware/auto-format/flash.
+
+---
+
 # LittleSeed — checkpoint 15/100
 
 Sequence base: `71d942e`; previous published checkpoint: `e48bac7`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `e48bac748f22932e630730d30ed4876144ccd908`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.

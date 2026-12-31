@@ -2,6 +2,7 @@
 #include "../firmware/src/library.h"
 #include "take-transfer.h"
 #include "take-edits.h"
+#include "preview-stats.h"
 #include <array>
 #include <cstdio>
 #include <cstring>
@@ -142,6 +143,7 @@ int main(int argc, char** argv) {
             !publish(argv[2], rendered)) return 1;
         std::printf("Preview A/B: %s (%s), original=[0,%u) silence=[%u,%u) edited=[%u,%u), rate=%u. Original unchanged.\n",
                     argv[3], scene, frames, frames, editedStart, editedStart, comparisonFrames, rate);
+        preview_stats::print(preview_stats::compare(rendered.data()+44, rendered.data()+44+2*editedStart, frames), frames);
         return 0;
     }
     if (!applyEdits(engine, 4, argc, argv)) return 1;
