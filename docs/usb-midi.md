@@ -69,6 +69,9 @@ clock leaders. On the Cardputer, enter one command at a time:
 | Command | Effect |
 | --- | --- |
 | `usb status` | Reports mount/off/fault or role, held RX keys, monitor voices, dropped notes and follower BPM/phase. |
+| `usb diag` | Sampled TX queue depth (Q current/max), due lateness (L latest/max ms), distinct due groups (G), accepted USB event packets (P), accepted events (E). |
+| `usb diag fault` | Due waits (W), stale timing (S), bunched realtime (B), reversed timeline (R), write faults (T), link faults (F). |
+| `usb diag release` | Cleanup note-off attempts (A), accepted releases (R), failed release attempts (F), unresolved notes (U), unconfirmed Stop (S). |
 | `usb notes on` / `usb notes off` | Select opt-in local audible RX monitor before arming. Default is off. |
 | `usb tx notes on` / `usb tx notes off` | Select opt-in outgoing local sequencer notes before arming. TX notes default off and require the leader role. |
 | `usb arm monitor` | Receive note events without any MIDI clock or transport output. |
@@ -131,15 +134,23 @@ block, or transport arriving more than 50 ms late (other RX >100 ms). This
 fails closed rather than replaying a timing backlog. USB and BLE probe
 profiles remain mutually exclusive.
 
-In leader mode, USB clock packets carry no timestamp. The UI sends only when a due time,
-derived from the rendered sample timeline and a 24 ms estimated lead,
-arrives. It rejects stale events (more than 50 ms late), distinct overdue
-realtime due times in one service pass, or F8 sends closer than 8 ms rather
-than burst-replaying missed clocks. Ordinary note packets may have distinct
-due times within the bounded service budget, preserving due order. The initial render-to-speaker offset, host USB buffering, display/UI
+In leader mode, USB clock packets carry no timestamp. Both transport profiles
+share the same rational RenderTimeline and DuePolicy: due time is anchored
+to the render sample timeline with a 24 ms estimated lead, advances only
+after a speaker-accepted block, and is invalid if block-start skew exceeds
+±100 ms. The UI sends only when a due time arrives, checks actual wall time
+before and after each USB write, and rejects stale events (more than 20 ms
+late), reversed due times, distinct overdue realtime groups in one service
+pass, or F8 sends closer than 8 ms. Ordinary note packets may have distinct
+due times within the bounded service budget, preserving due order. Even
+if a successful endpoint write finishes late, its note is included in the
+accepted-key ledger before any epoch fault is processed. The initial render-to-speaker offset, host USB buffering, display/UI
 blocking, and wall time versus actual sample clock drift are unqualified.
 If a write, queue, speaker acceptance or timing fault is detected, the whole
-epoch disarms; a new local arm is required. Measure actual MIDI clock jitter,
+epoch disarms; a new local arm is required. The due and release counters
+remain visible after disarm and reset on a new arm. They count observed
+host/driver acceptance and sampled queue state, not receiver delivery,
+acoustic playback latency or actual hardware timing quality. Measure actual MIDI clock jitter,
 audio synchronization and sustained render headroom on the involved hardware
 before using this profile for live performance.
 
@@ -161,7 +172,14 @@ real note-on/off pairs and 190 clocks in 76,800 byte-identical PCM frames,
 initial kick velocity and gate timing, no RX echo, and targeted cleanup
 after simulated write backpressure or an unconfirmed-release deadline. A
 separate fake endpoint test injected 12 queued notes over two due times and
-verified the eight-packet service/cleanup budget and exact scoped releases. Neither test establishes actual USB enumeration, descriptors on the wire,
+verified the eight-packet service/cleanup budget and exact scoped releases.
+A separate actual-engine 240 BPM exercise rendered 65,536 byte-identical
+PCM frames across a wrapping millisecond clock and drove the real USB
+controller using a modeled 2 ms UI poll: 286 exact generated clock events,
+347 accepted MIDI events, maximum sampled queue depth 6/96 and at most 1 ms
+modeled due lateness. Reversed due times, late/bunched realtime, a simulated
+slow accepted write and its targeted cleanup were each checked. This is
+deterministic modeled scheduling, not physical jitter measurement. Neither test establishes actual USB enumeration, descriptors on the wire,
 FreeRTOS interleaving, latency, CDC console usability, heap use or real audio
 stability.
 
@@ -240,3 +258,21 @@ The focused actual-engine/fake-endpoint tests, source checks and focused
 ASan/UBSan run passed. Queue allocation consumes additional runtime RAM beyond
 the compiler's static estimate. No physical USB MIDI host, FM-1, audio timing,
 hardware heap margin or receiver note-release delivery has been qualified.
+
+## Shared due scheduler qualification
+
+Both transport profiles now use the shared timing primitives, but the USB
+profile remains separately compiled with its own packet and release budget:
+
+| Build | Program flash (bytes) | Reported global RAM (bytes) | Application image (bytes) |
+| --- | ---: | ---: | ---: |
+| Stock, both MIDI probes disabled | 974,375 | 164,404 | 974,528 |
+| USB reciprocal + notes + shared due policy | 1,051,359 | 199,308 | 1,051,504 |
+
+The stock image is byte-identical to the preceding stock build. The USB
+focused test qualifies the shared scheduler, exact actual-engine timing in a
+modeled poll, scoped cleanup after an accepted-but-late write, telemetry
+and PCM parity. Target cross-compilation succeeded with the pinned SDK.
+The fixed queues and compiler memory estimates are not a measurement of
+physical Cardputer heap or scheduling headroom; no firmware upload or
+physical MIDI test occurred.

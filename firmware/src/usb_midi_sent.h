@@ -44,18 +44,4 @@ private:
     }
 };
 
-// One service pass may send multiple simultaneous realtime messages (e.g.
-// Start + first Clock) and ordinary notes at their respective due times,
-// but never replay separate realtime deadlines in a burst.
-class SendWindow {
-public:
-    bool permits(uint32_t due,Message message) {
-        if (!clock(message.status)) return true;
-        if (realtime_ && due!=due_) return false;
-        realtime_=true;due_=due;return true;
-    }
-private:
-    uint32_t due_=0;
-    bool realtime_=false;
-};
 }

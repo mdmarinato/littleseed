@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 52/100
+
+USB uses exact shared RenderTimeline (24ms ahead, ±100ms skew fault) and DuePolicy (20ms max late, realtime group/spacing), no duplicated timing math; explicit usb diag, usb diag fault, usb diag release track bounded queue/late/group/events and accepted-key cleanup. Actual wall time before/after each write; successful note ledger updated before evaluating post-write late fault, scoped release remains bounded and no generic CC123/echo.
+- Root composed actual focused BLE+USB/source tests pass: USB240 BPM 286 exact clocks/347 accepted events/65536 identical PCM, 2ms modeled UI depth6/96/max1ms lateness incl wrap. Accepted-late NoteOn → exact targeted off, reversed due/bunched realtime/20ms/skew faults, 12-note bounded service/cleanup. BLE same 286/347 depth5/96. Isolated full host104 scene/take/sampler + ASan/UBSan pass; zero late host rehearsal in final run.
+- Actual USB profile flash1,051,359/1,310,720, globals199,308, bin1,051,504 SHA b98bfdaf633b258ecfa2e43fc82a436d5106d67cffdd68e701cbbcae13ee2b2b. Stock previous artifact byte-identical974528, no scheduler/USB symbols. Physical USB latency/host behavior, combined profiles and hardware unqualified; no flash.
+
+---
+
 # LittleSeed — checkpoint 51/100
 
 Portable hardware-first product overview distinguishes public stable/optional Studio from experimental reciprocal BLE and separate USB device roles, native note TX and audible monitor (not track control), one clock/route, host required and physical gate explicit. One link to shared MDMA interoperability bench, real local BLE/USB guide anchors, no replicated manual or Studio. Added 44px nav targets, skip-focus main and accurate screenshot alt. Isolated actual localhost HTML, 18 local links/anchors/screenshot integrity/responsive/focus semantics, source reference and root ref checks passed. No external fetch, real browser, deployment, firmware or stable release change.

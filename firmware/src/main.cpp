@@ -1293,7 +1293,7 @@ void loop() {
     if(!emulated) bleMidi.service();
 #endif
 #ifdef SEED_USB_MIDI_PROBE
-    if (!emulated) usbMidi.service(millis());
+    if (!emulated) usbMidi.service(millis(),[]{return uint32_t(millis());});
 #endif
     static uint64_t previousKeys = 0;
     static bool previousEnter = false, previousBackspace = false, previousTab = false;

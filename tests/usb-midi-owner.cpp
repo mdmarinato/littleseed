@@ -12,6 +12,8 @@ namespace {
 bool mounted=false,writable=true;
 std::deque<Packet> incoming;
 std::vector<Packet> outgoing;
+std::vector<uint32_t> writeTimes;
+uint32_t fakeWriteTime=0;
 DevicePort port;
 DeviceTransport transport(port);
 }
@@ -22,7 +24,7 @@ bool DevicePort::read(Packet& out) {
 }
 bool DevicePort::write(Packet& out) {
     if(!writable) return false;
-    outgoing.push_back(out);return true;
+    outgoing.push_back(out);writeTimes.push_back(fakeWriteTime);return true;
 }
 DeviceTransport& device() {return transport;}
 }
@@ -116,10 +118,11 @@ void model() {
     for(unsigned tick=1;tick<=Owner::stageCapacity;++tick)
         owner.observe({tick,true,false},tick,false);
     assert(owner.fault() && !owner.finishBlock(256,true,engine,player,fail)); // stage full
-    assert(delivery(50,49)==Delivery::Wait);
-    assert(delivery(50,50)==Delivery::Ready);
-    assert(delivery(50,101)==Delivery::Stale);
-    assert(delivery(0xFFFFFFFFu,1)==Delivery::Ready);
+    // The shared leader timeline also rejects a render/speaker stall before
+    // it produces queued output with timestamps far away from actual wall time.
+    begin({6,ClockRole::Local},200);
+    begin({6,ClockRole::Local},400);
+    assert(owner.fault() && !owner.active());
 }
 void controllerEntry() {
     Controller controller(22050);
@@ -289,7 +292,7 @@ void audibleMonitor() {
     assert(!std::memcmp(a,b,sizeof a) && outgoing.size()==before);
     std::puts("USB audible monitor: local sequencer PCM exact, independent voice, immediate source release, no echo.");
 }
-void sentLedgerAndWindow() {
+void sentLedger() {
     SentNotes sent;
     for(unsigned i=0;i<SentNotes::capacity;++i) {
         const Message m{0x91,uint8_t(i),100};
@@ -305,10 +308,7 @@ void sentLedgerAndWindow() {
         sent.committed(release);++released;
     }
     assert(released==32 && !sent.count());
-    SendWindow window;
-    assert(window.permits(1,{0xFA,0,0}) && window.permits(1,{0xF8,0,0}));
-    assert(window.permits(2,{0x90,60,100}) && window.permits(3,{0x80,60,0}));
-    assert(!window.permits(4,{0xF8,0,0}));
+
 }
 
 void actualUsbOutgoingNotes() {
@@ -462,5 +462,109 @@ void denseUsbService() {
     std::puts("USB dense endpoint: 12 note ons across distinct due times, 8-packet service/cleanup budget, exact scoped offs.");
 }
 
+QueueHandle_t latestTxQueue() {
+    for(auto i=fakeQueues.rbegin();i!=fakeQueues.rend();++i)
+        if ((*i)->capacity==Controller::txCapacity && (*i)->size==sizeof(TimedOutput)) return i->get();
+    return nullptr;
 }
-int main() {actualEngine();model();controllerEntry();actualUsbFollower();audibleMonitor();sentLedgerAndWindow();actualUsbOutgoingNotes();controllerOutgoingAndRelease();denseUsbService();std::puts("USB reciprocal owner and real UI/audio queue contract: pass.");}
+void sharedUsbDueFaults() {
+    Controller controller(22050);Terminal engine(22050);Player player;
+    assert(controller.begin());
+    controller.service(90);
+    assert(!std::strcmp(controller.command("usb arm leader"),"USB leader: stop/play"));
+    const auto epoch=device().epoch();
+    auto* queue=latestTxQueue();assert(queue);
+    const auto before=outgoing.size();
+    // Accepted Note On becomes late inside the USB write. It must be
+    // added to the accepted-note ledger before the post-write timing fault.
+    const TimedOutput late{epoch,100,{0x93,60,100}};
+    assert(xQueueSendToBack(queue,&late,0)==pdTRUE);
+    unsigned reads=0;
+    controller.service(100,[&]{return ++reads==1?100u:121u;});
+    assert(outgoing.size()==before+2 && outgoing[before].status==0x93 && outgoing.back().status==0x83);
+    assert(!device().armed() && std::strstr(controller.command("usb status"),"fault"));
+    assert(std::strstr(controller.command("usb diag fault"),"S1"));
+    assert(std::strstr(controller.command("usb diag release"),"A1 R1 F0 U0 S0"));
+    // A reversed due time or a second overdue realtime group is a fault;
+    // cleanup never echoes received notes and does not hide accepted sends.
+    controller.service(122);
+    assert(!std::strcmp(controller.command("usb arm leader"),"USB leader: stop/play"));
+    const auto second=device().epoch();
+    TimedOutput a{second,150,{0x90,65,100}},b{second,149,{0x90,66,100}};
+    assert(xQueueSendToBack(queue,&a,0)==pdTRUE && xQueueSendToBack(queue,&b,0)==pdTRUE);
+    const auto reverseBefore=outgoing.size();
+    controller.service(150);
+    assert(outgoing.size()==reverseBefore+2 && outgoing[reverseBefore].data1==65 && outgoing.back().status==0x80);
+    assert(std::strstr(controller.command("usb diag fault"),"R1"));
+    controller.service(151);
+    assert(!std::strcmp(controller.command("usb arm leader"),"USB leader: stop/play"));
+    const auto third=device().epoch();
+    a={third,180,{0xFA,0,0}};b={third,181,{0xF8,0,0}};
+    assert(xQueueSendToBack(queue,&a,0)==pdTRUE && xQueueSendToBack(queue,&b,0)==pdTRUE);
+    const auto groupBefore=outgoing.size();
+    controller.service(181);
+    assert(outgoing.size()==groupBefore+2 && outgoing[groupBefore].status==0xFA && outgoing.back().status==0xFC);
+    assert(std::strstr(controller.command("usb diag fault"),"B1"));
+    controller.service(182);
+    assert(!std::strcmp(controller.command("usb arm leader"),"USB leader: stop/play"));
+    const auto fourth=device().epoch();
+    a={fourth,200,{0xF8,0,0}};
+    assert(xQueueSendToBack(queue,&a,0)==pdTRUE);
+    controller.service(221); // shared 20 ms threshold, not the old USB 50 ms
+    assert(std::strstr(controller.command("usb diag fault"),"S1") && !device().armed());
+    std::puts("USB shared timing faults: post-write scoped release, reversed due, bunched realtime and 20ms limit.");
+}
+
+void highTempoActualUsbDue() {
+    Controller controller(22050);Terminal engine(22050),control(22050);Player player,other;
+    assert(controller.begin());
+    constexpr uint32_t anchor=0xffffff00u;
+    auto poll=[&](unsigned elapsed){fakeWriteTime=anchor+elapsed;controller.service(anchor+elapsed);};
+    poll(0);
+    const auto before=outgoing.size();
+    assert(!std::strcmp(controller.command("usb tx notes on"),"USB local notes TX on"));
+    assert(!std::strcmp(controller.command("usb arm leader"),"USB leader: stop/play"));
+    controller.ownerBegin(engine,player,anchor);
+    const auto reply=player.submit(engine,"tempo 240; kick1 808 techno4; bass1 303 house1");
+    assert(reply==Reply::Started && other.submit(control,"tempo 240; kick1 808 techno4; bass1 303 house1")==Reply::Started);
+    controller.ownerLocal(engine,player,reply);
+    unsigned frames=0,nextPoll=2;
+    for(unsigned block=0;block<256;++block) {
+        const unsigned elapsed=frames*1000u/22050u;
+        while(nextPoll<=elapsed) {poll(nextPoll);nextPoll+=2;}
+        if(block) controller.ownerBegin(engine,player,anchor+elapsed);
+        int16_t a[256]{},b[256]{};
+        player.prepare(engine);other.prepare(control);
+        player.renderObserved(engine,a,[&](ClockState state,unsigned frame,bool restart) {
+            controller.observe(state,frame,restart);controller.collectLocal(engine,frame);
+        });
+        other.render(control,b);controller.mixRemote(a);
+        assert(!std::memcmp(a,b,sizeof a));
+        controller.ownerFinish(256,true,engine,player);
+        assert(controller.ownerActive());frames+=256;
+    }
+    const unsigned end=frames*1000u/22050u+30;
+    while(nextPoll<=end) {poll(nextPoll);nextPoll+=2;}
+    unsigned clocks=0;
+    for(unsigned i=before;i<outgoing.size();++i) if(outgoing[i].status==0xF8) {
+        const unsigned frame=(clocks*22050u*60u+240u*24u-1)/(240u*24u);
+        const uint32_t due=anchor+Owner::leadMilliseconds+frame*1000u/22050u;
+        assert(int32_t(writeTimes[i]-due)>=0 && uint32_t(writeTimes[i]-due)<=1);
+        ++clocks;
+    }
+    assert(clocks==frames*240u*24u/(22050u*60u)+1);
+    unsigned depth=0,depthMax=0,late=0,lateMax=0;
+    unsigned long groups=0,packets=0,events=0;
+    assert(std::sscanf(controller.command("usb diag"),"Q%u/%u L%u/%u G%lu P%lu E%lu",
+                       &depth,&depthMax,&late,&lateMax,&groups,&packets,&events)==7);
+    assert(depthMax<=Controller::txCapacity && lateMax<=1 && events==outgoing.size()-before && packets==events);
+    assert(std::strstr(controller.command("usb diag fault"),"S0 B0 R0 T0 F0"));
+    controller.command("usb off");
+    for(unsigned i=0;i<10 && device().armed();++i) poll(end+2+i*2);
+    assert(!device().armed());
+    std::printf("USB actual due service: %u exact 240 BPM clocks, %lu events, modeled depth %u/96, max lateness %u ms, PCM parity.\n",
+                clocks,events,depthMax,lateMax);
+}
+
+}
+int main() {actualEngine();model();controllerEntry();actualUsbFollower();audibleMonitor();sentLedger();actualUsbOutgoingNotes();controllerOutgoingAndRelease();denseUsbService();sharedUsbDueFaults();highTempoActualUsbDue();std::puts("USB reciprocal owner and real UI/audio queue contract: pass.");}

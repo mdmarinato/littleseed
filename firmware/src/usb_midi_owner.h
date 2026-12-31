@@ -18,7 +18,7 @@ struct OwnerStatus {
 class Owner {
 public:
     static constexpr unsigned stageCapacity=96;
-    static constexpr uint32_t leadMilliseconds=24;
+    static constexpr uint32_t leadMilliseconds=ble_midi::RenderTimeline::lookaheadMs;
     explicit Owner(unsigned sampleRate) : sampleRate_(sampleRate) {}
 
     template<class Engine,class Player>
@@ -28,8 +28,7 @@ public:
             engine.midiLocalNotesSet(false);
             link_=link;
             notes_.reset(link_.epoch && link_.audible);
-            anchor_=now+leadMilliseconds;
-            samples_=0;
+            timeline_.reset(now);
             fault_=false;
             const auto state=engine.midiClockState();
             txArmed_=leading() && link_.transmit && !state.active && !state.paused;
@@ -38,6 +37,7 @@ public:
             if (following()) {follower_.connect(engine);player.clear();}
         }
         stagedCount_=0;
+        if (leading() && !timeline_.aligned(now)) {fail(engine,player);return;}
         if (following() && follower_.timeout(now,engine)) notes_.reset(link_.audible);
         observe(engine.midiClockState(),0,false);
         collectLocal(engine,0);
@@ -112,7 +112,7 @@ public:
         for (unsigned i=0;i<stagedCount_;++i) {
             if (!send(staged_[i])) {fail(engine,player);return false;}
         }
-        samples_+=frames;
+        if (leading()) timeline_.advance(frames,sampleRate_);
         stagedCount_=0;
         return true;
     }
@@ -130,8 +130,7 @@ public:
 
 private:
     unsigned sampleRate_;
-    uint32_t anchor_=0;
-    uint64_t samples_=0;
+    ble_midi::RenderTimeline timeline_;
     Link link_{};
     ble_midi::RemoteNotes notes_;
     ble_midi::Leader leader_;
@@ -142,7 +141,7 @@ private:
 
     bool stage(Message message,unsigned frame) {
         if (!valid(message) || stagedCount_==stageCapacity) return false;
-        const uint32_t due=anchor_+uint32_t((samples_+frame)*1000u/sampleRate_);
+        const uint32_t due=timeline_.stamp(frame,sampleRate_);
         staged_[stagedCount_++]={link_.epoch,due,message};
         return true;
     }
@@ -159,12 +158,4 @@ private:
     }
 };
 
-// UI-side clock delivery: deterministic decision, wrap-safe for durations
-// <2^31 ms. A stale burst is rejected, not replayed at accelerated tempo.
-enum class Delivery : uint8_t { Ready, Wait, Stale };
-inline Delivery delivery(uint32_t due,uint32_t now) {
-    const int32_t late=int32_t(now-due);
-    if (late<0) return Delivery::Wait;
-    return late>50 ? Delivery::Stale : Delivery::Ready;
-}
 }

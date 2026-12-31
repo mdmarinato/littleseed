@@ -31,3 +31,5 @@ inline int xQueueReceive(QueueHandle_t q,void* data,unsigned wait) {
     if(xQueuePeek(q,data,wait)!=pdTRUE) return pdFALSE;
     q->items.pop_front();return pdTRUE;
 }
+
+inline unsigned uxQueueMessagesWaiting(QueueHandle_t q) {return unsigned(q->items.size());}

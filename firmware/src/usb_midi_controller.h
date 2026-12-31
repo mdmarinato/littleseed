@@ -54,6 +54,24 @@ public:
                 audible_?"on":"off",transmit_?"on":"off");
             return feedback_;
         }
+        if (!std::strcmp(text,"usb diag")) {
+            const auto& d=due_.stats;
+            std::snprintf(feedback_,sizeof feedback_,"Q%u/%u L%u/%u G%lu P%lu E%lu",d.depth,d.depthMax,d.late,d.lateMax,
+                          (unsigned long)d.groups,(unsigned long)d.packets,(unsigned long)d.events);
+            return feedback_;
+        }
+        if (!std::strcmp(text,"usb diag fault")) {
+            const auto& d=due_.stats;
+            std::snprintf(feedback_,sizeof feedback_,"W%lu S%lu B%lu R%lu T%lu F%lu",(unsigned long)d.waits,
+                          (unsigned long)d.stale,(unsigned long)d.bunched,(unsigned long)d.reversed,
+                          (unsigned long)d.writeFaults,(unsigned long)d.linkFaults);
+            return feedback_;
+        }
+        if (!std::strcmp(text,"usb diag release")) {
+            std::snprintf(feedback_,sizeof feedback_,"A%u R%u F%u U%u S%u",releaseStats_.attempted,
+                          releaseStats_.released,releaseStats_.failed,releaseStats_.unresolved,releaseStats_.stopFailed);
+            return feedback_;
+        }
         if (!std::strcmp(text,"usb off")) {
             const auto state=off(false);
             return state==Close::Done?"USB MIDI off":state==Close::Pending?"USB releasing notes":
@@ -76,18 +94,19 @@ public:
         if (!device().arm(candidate,role)) return "USB MIDI not ready";
         role_=role;epoch_=candidate;faulted_=false;runningSent_=false;
         unconfirmed_=unconfirmedNotes_=false;sentNotes_.clear();
-        clockSeen_=txClockSeen_=false;clockArrival_=txClockSent_=0;
+        clockSeen_=false;clockArrival_=0;due_.reset();releaseStats_={};
         Link next{epoch_,role_,audible_,transmit_};xQueueOverwrite(link_,&next);
         return role==ClockRole::Local?"USB leader: stop/play":
             role==ClockRole::Remote?"USB follower: await Start":"USB MIDI monitoring";
     }
 
-    void service(uint32_t now) {
+    void service(uint32_t now) {service(now,[now]{return now;});} // deterministic host clock
+    template<class Wall> void service(uint32_t now,Wall wall) {
         if (!available()) return;
         serviceNow_=now;
         if (closing_) {cleanup();return;}
         uint32_t fault{};xQueuePeek(fault_,&fault,0);
-        if (epoch_ && fault==epoch_) {off(true);return;}
+        if (epoch_ && fault==epoch_) {due_.linkFault();off(true);return;}
         bool faulted=false;
         device().poll([&](Input event) {
             if (faulted || event.epoch!=epoch_) return;
@@ -105,33 +124,33 @@ public:
             if (xQueueSendToBack(rx_,&rx,0)!=pdTRUE) faulted=true;
         });
         if (epoch_ && (!device().armed() || device().epoch()!=epoch_ || faulted)) {
-            off(true);return;
+            due_.linkFault();off(true);return;
         }
         if (!epoch_) {
             TimedOutput stale{};
             for (unsigned i=0;i<txCapacity && xQueueReceive(tx_,&stale,0)==pdTRUE;++i) {}
             return;
         }
+        due_.begin(now,uxQueueMessagesWaiting(tx_));
         TimedOutput out{};
-        SendWindow window{};
         for (unsigned i=0;i<sendBudget && xQueuePeek(tx_,&out,0)==pdTRUE;++i) {
             if(out.epoch!=epoch_) {xQueueReceive(tx_,&out,0);continue;}
-            const auto decision=delivery(out.due,now);
-            if (decision==Delivery::Wait) break;
-            // Simultaneous Start + first clock share one due time; a delayed
-            // set of unrelated clock times may not pile up into a burst.
             const auto status=out.message.status;
-            if (decision==Delivery::Stale || !window.permits(out.due,out.message) ||
-                !sentNotes_.permits(out.message) ||
-                (status==0xF8 && txClockSeen_ && now-txClockSent_<8)) {
-                off(true);return;
-            }
-            xQueueReceive(tx_,&out,0);
-            if (!device().sendLocal(epoch_,out.message)) {off(true);return;}
+            const auto decision=due_.check(out.due,status,wall());
+            if (decision==ble_midi::DuePolicy::Decision::Wait) break;
+            if (decision==ble_midi::DuePolicy::Decision::Fault) {serviceNow_=wall();off(true);return;}
+            if (!sentNotes_.permits(out.message)) {due_.writeFault();off(true);return;}
+            if (xQueueReceive(tx_,&out,0)!=pdTRUE) {due_.linkFault();off(true);return;}
+            if (!device().sendLocal(epoch_,out.message)) {due_.writeFault();serviceNow_=wall();off(true);return;}
+            // Ledger and accepted transport state precede the post-write age
+            // check: a slow but accepted write may still require scoped panic.
             sentNotes_.committed(out.message);
-            if (status==0xFA || status==0xFB) {runningSent_=true;txClockSeen_=false;}
-            else if (status==0xFC) {runningSent_=false;txClockSeen_=false;}
-            else if (status==0xF8) {txClockSeen_=true;txClockSent_=now;}
+            if (status==0xFA || status==0xFB) runningSent_=true;
+            else if (status==0xFC) runningSent_=false;
+            const uint32_t finished=wall();
+            if (!due_.sent(out.due,1,clock(status),status==0xF8,status==0xFA,finished)) {
+                serviceNow_=finished;off(true);return;
+            }
         }
     }
 
@@ -185,13 +204,15 @@ private:
     QueueHandle_t link_{},fault_{},rx_{},tx_{},status_{};
     Owner owner_;
     SentNotes sentNotes_;
+    ble_midi::DuePolicy due_;
+    struct ReleaseStats {unsigned attempted=0,released=0,failed=0,unresolved=0,stopFailed=0;} releaseStats_;
     uint32_t epoch_=0,serviceNow_=0,closingSince_=0;
     ClockRole role_=ClockRole::None;
-    bool faulted_=false,runningSent_=false,audible_=false,transmit_=false,clockSeen_=false,txClockSeen_=false;
+    bool faulted_=false,runningSent_=false,audible_=false,transmit_=false,clockSeen_=false;
     bool closing_=false,closingFault_=false,unconfirmed_=false,unconfirmedNotes_=false;
-    uint32_t clockArrival_=0,txClockSent_=0;
+    uint32_t clockArrival_=0;
     enum class Close:uint8_t {Done,Pending,Unconfirmed};
-    char feedback_[64]{};
+    char feedback_[96]{};
 
     void publish() {
         const auto snapshot=owner_.status();
@@ -212,11 +233,13 @@ private:
             return finishClose(false);
         Message release{};
         for (unsigned i=0;i<sendBudget && sentNotes_.nextRelease(release);++i) {
+            ++releaseStats_.attempted;
             if (!device().sendLocal(epoch_,release)) {
+                ++releaseStats_.failed;
                 if (!device().armed()) return finishClose(false);
                 return Close::Pending; // possible FIFO backpressure, retry until bounded deadline
             }
-            sentNotes_.committed(release);
+            sentNotes_.committed(release);++releaseStats_.released;
         }
         return sentNotes_.count()?Close::Pending:finishClose(true);
     }
@@ -224,6 +247,8 @@ private:
         // Attempt a single Stop only after an accepted Start/Continue.
         bool stopped=!runningSent_;
         if (runningSent_ && device().armed()) stopped=device().sendLocal(epoch_,{0xFC,0,0});
+        releaseStats_.unresolved=sentNotes_.count();
+        releaseStats_.stopFailed=stopped?0:1;
         unconfirmedNotes_=!notesReleased;unconfirmed_=!notesReleased || !stopped;
         device().disarm();sentNotes_.clear();
         epoch_=0;role_=ClockRole::None;faulted_=closingFault_ || unconfirmed_;runningSent_=false;
