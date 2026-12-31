@@ -16,7 +16,7 @@ class BleMidiCentral {
     using ClockEvent=ble_midi::ClockEvent;
     using RxFault=ble_midi::RxFault;
     struct Fault {uint32_t epoch=0;RxFault reason=RxFault::None;};
-    struct Link {uint32_t epoch=0;bool follower=false,audible=false,transmit=false;};
+    struct Link {uint32_t epoch=0;bool follower=false,audible=false,transmit=false;uint16_t transmitLanes=ble_midi::mdmaLaneMask;};
     struct Rx {uint32_t epoch=0,arrived=0;uint8_t size=0,bytes[64]{};};
     struct Tx {uint32_t epoch=0;ClockEvent event{};};
     struct Status {uint32_t epoch=0;unsigned keys=0,voices=0,dropped=0,bpm=0;uint8_t phase=0;bool txArmed=false;};
@@ -41,7 +41,9 @@ public:
         if(!std::strcmp(text,"ble help")) return "ble help pair/role/notes/diag/rx";
         if(!std::strcmp(text,"ble help pair")) return "ble scan / peer N / connect NAME";
         if(!std::strcmp(text,"ble help role")) return "ble leader / follower / status";
-        if(!std::strcmp(text,"ble help notes")) return "ble notes on/off; tx notes on/off";
+        if(!std::strcmp(text,"ble help notes")) return "ble notes on/off; help tx/lanes";
+        if(!std::strcmp(text,"ble help tx")) return "ble tx notes on/off; tx lanes N";
+        if(!std::strcmp(text,"ble help lanes")) return "1 drums 2 bass 4 lead 5 pad";
         if(!std::strcmp(text,"ble help diag")) return "ble diag / diag rx / disconnect";
         if(!std::strcmp(text,"ble help rx")) return "ble diag rx clock/jitter/notes";
         if(!std::strcmp(text,"ble help faults")) return "ble diag fault / rx fault / state";
@@ -55,14 +57,19 @@ public:
             if(number[0]<'1' || number[0]>'8' || number[1]) return "ble peer 1..8";
             return showPeer(unsigned(number[0]-'0'));
         }
+        if(!std::strcmp(text,"ble tx lanes")) {
+            char lanes[5]{};ble_midi::formatMdmaLanes(transmitLanes_,lanes);
+            std::snprintf(feedback_,sizeof feedback_,"TX lanes %s; ble help lanes",lanes);return feedback_;
+        }
         if(!std::strcmp(text,"ble status")) {
-            if(!epoch_) {std::snprintf(feedback_,sizeof feedback_,"BLE off %s RX%s TX%s",roleFollower_?"follow":"lead",audible_?"on":"off",transmit_?"on":"off");return feedback_;}
+            char lanes[5]{};ble_midi::formatMdmaLanes(transmitLanes_,lanes);
+            if(!epoch_) {std::snprintf(feedback_,sizeof feedback_,"BLE off %s RX%s TX%s L%s",roleFollower_?"follow":"lead",audible_?"on":"off",transmit_?"on":"off",lanes);return feedback_;}
             Status status{};xQueuePeek(status_,&status,0);
             if(status.epoch!=epoch_) status={};
             const char phases[]="IARPC";
             const char phase=status.phase<sizeof phases-1?phases[status.phase]:'?';
             if(roleFollower_) std::snprintf(feedback_,sizeof feedback_,"Follow%c K%u V%u D%u %u BPM",phase,status.keys,status.voices,status.dropped,status.bpm);
-            else std::snprintf(feedback_,sizeof feedback_,"Lead TX%s K%u V%u D%u",status.txArmed?"on":transmit_?"wait":"off",status.keys,status.voices,status.dropped);
+            else std::snprintf(feedback_,sizeof feedback_,"Lead TX%s L%s K%u V%u D%u",status.txArmed?"on":transmit_?"wait":"off",lanes,status.keys,status.voices,status.dropped);
             return feedback_;
         }
         if(!std::strcmp(text,"ble diag")) {
@@ -86,6 +93,14 @@ public:
         if(!std::strcmp(text,"ble notes off")) {audible_=false;return "BLE notes monitor off";}
         if(!std::strcmp(text,"ble tx notes on")) {if(roleFollower_) return "TX notes require leader";transmit_=true;return "BLE local notes TX on";}
         if(!std::strcmp(text,"ble tx notes off")) {transmit_=false;return "BLE local notes TX off";}
+        if(!std::strncmp(text,"ble tx lanes ",13)) {
+            if(roleFollower_) return "TX lanes require leader";
+            uint16_t lanes=0;
+            if(!ble_midi::parseMdmaLanes(text+13,lanes)) return "TX lanes: unique digits 1245";
+            transmitLanes_=lanes;
+            char labels[5]{};ble_midi::formatMdmaLanes(lanes,labels);
+            std::snprintf(feedback_,sizeof feedback_,"TX lanes %s selected",labels);return feedback_;
+        }
         if(!std::strcmp(text,"ble scan")) return scan(nullptr);
         if(!std::strncmp(text,"ble connect ",12) && ble_midi::PeerRoster::validName(text+12)) return scan(text+12);
         return "ble scan / connect / status";
@@ -144,9 +159,11 @@ public:
             timeline_.reset(ms);
             ownerAudible_=next && current.audible;
             ownerTransmit_=next && !current.follower && current.transmit;
+            ownerTransmitLanes_=current.transmitLanes;
             const auto state=engine.midiClockState();
             ownerTxArmed_=ownerTransmit_ && !state.active && !state.paused;
-            localFault_=false;engine.midiLocalNotesSet(ownerTxArmed_);
+            localFault_=false;
+            if(!engine.midiLocalNotesSet(ownerTxArmed_,ownerTransmitLanes_)) {ownerFail(engine);return;}
             notes_.reset(ownerAudible_);
             leader_.setLink(ownerFollower_?0:next,engine.midiClockState());
             if(ownerFollower_) {follower_.connect(engine);player.clear();}
@@ -204,7 +221,9 @@ public:
             observe(state,due,reply==Reply::PresetStarted);
             engine.midiLocalNotesReconcile();collectLocal(engine,due);
             if(ownerTransmit_ && !ownerTxArmed_ && !state.active && !state.paused) {
-                ownerTxArmed_=true;engine.midiLocalNotesSet(true);publishStatus();
+                ownerTxArmed_=true;
+                if(!engine.midiLocalNotesSet(true,ownerTransmitLanes_)) {ownerFail(engine);return;}
+                publishStatus();
             }
         }
     }
@@ -239,6 +258,7 @@ public:
 private:
     bool neverInitialized_=true,roleFollower_=false,audible_=false,transmit_=false;
     bool ownerFollower_=false,ownerAudible_=false,ownerTransmit_=false,ownerTxArmed_=false,localFault_=false;
+    uint16_t transmitLanes_=ble_midi::mdmaLaneMask,ownerTransmitLanes_=ble_midi::mdmaLaneMask;
     QueueHandle_t link_{},fault_{},rx_{},tx_{},status_{},rxReport_{};
     BLEClient* client_=nullptr;
     BLERemoteCharacteristic* characteristic_=nullptr;
@@ -331,7 +351,7 @@ private:
         if(epoch_ && !roleFollower_ && client_ && client_->isConnected() && characteristic_) {
             const uint32_t now=millis();
             constexpr uint8_t channels[]={0,1,3,4};
-            if(transmit_) for(uint8_t channel:channels) send({now,uint8_t(0xb0|channel),123,0});
+            if(transmit_) for(uint8_t channel:channels) if(transmitLanes_&(1u<<channel)) send({now,uint8_t(0xb0|channel),123,0});
             send({now,ble_midi::stop,0,0});
         }
         epoch_=0;characteristic_=nullptr;connectedName_[0]=0;
@@ -377,7 +397,7 @@ private:
         if(!ccc->writeValue(enabled,2,true) || !client_->isConnected()) {disconnect();return "BLE subscribe failed";}
         if(++nextEpoch_==0) ++nextEpoch_;
         std::memcpy(connectedName_,exact,ble_midi::PeerRoster::nameLength+1);
-        epoch_=nextEpoch_;due_.reset();Link current{epoch_,roleFollower_,audible_,transmit_};xQueueOverwrite(link_,&current);
+        epoch_=nextEpoch_;due_.reset();Link current{epoch_,roleFollower_,audible_,transmit_,transmitLanes_};xQueueOverwrite(link_,&current);
         return roleFollower_?"BLE follower: wait Start":"BLE leader: stop/play";
     }
 };

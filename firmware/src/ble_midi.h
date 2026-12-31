@@ -213,6 +213,24 @@ private:
 // Explicit MDMA native drum lanes are note%6, NOT GM percussion.
 inline constexpr uint8_t mdmaDrumNotes[]={36,39,45,37,38,41,40};
 inline constexpr uint8_t mdmaMelodicChannels[]={1,3,4}; // zero-based MIDI 2,4,5
+inline constexpr uint16_t mdmaLaneMask=(1u<<0)|(1u<<1)|(1u<<3)|(1u<<4);
+inline bool validMdmaLanes(unsigned mask) {return mask && !(mask&~unsigned(mdmaLaneMask));}
+inline bool parseMdmaLanes(const char* text,uint16_t& out) {
+    if(!text || !*text) return false;
+    unsigned mask=0;
+    for(;*text;++text) {
+        if(*text<'1' || *text>'5') return false;
+        const unsigned bit=1u<<unsigned(*text-'1');
+        if(!(bit&mdmaLaneMask) || (mask&bit)) return false;
+        mask|=bit;
+    }
+    out=uint16_t(mask);return true;
+}
+inline void formatMdmaLanes(unsigned mask,char (&text)[5]) {
+    unsigned n=0;
+    for(unsigned channel=0;channel<5;++channel) if((mask&mdmaLaneMask)&(1u<<channel)) text[n++]=char('1'+channel);
+    text[n]=0;
+}
 // Local sequencer ownership only. A gate remains per actual track slot;
 // shared destination channel/key releases only on last local reference.
 // Any event overflow is sticky and requires link cleanup, never a lost off.
@@ -222,17 +240,21 @@ public:
     static constexpr unsigned capacity=64;
     bool enabled() const {return enabled_ && !suspended_ && !fault_;}
     bool fault() const {return fault_;}
-    void set(bool on) {
-        if(enabled_==on) return;
-        enabled_=on;suspended_=fault_=false;count_=0;
+    // Cannot silently change destination eligibility mid-flight and drop
+    // held references. A live source must explicitly tear down first.
+    bool set(bool on,unsigned mask=0xffffu) {
+        if(!mask || mask>0xffffu || (enabled_ && on && mask!=mask_)) return false;
+        if(enabled_==on && mask_==mask) return true;
+        enabled_=on;mask_=uint16_t(mask);suspended_=fault_=false;count_=0;
         for(auto& track:tracks_) track={};
+        return true;
     }
     void suspend() {releaseAll();suspended_=true;}
     void resumeCapture() {suspended_=false;}
     void trigger(unsigned slot,unsigned channel,const uint8_t* notes,unsigned count,unsigned velocity,unsigned frames) {
         if(!enabled() || slot>=TrackCount || channel>=16 || count>3 || !notes || !velocity || velocity>127 || !frames) return;
         release(slot);
-        if(fault_) return;
+        if(fault_ || !(mask_&(1u<<channel))) return;
         auto& track=tracks_[slot];track.channel=uint8_t(channel);track.left=frames;
         for(unsigned i=0;i<count;++i) {
             if(notes[i]>127) continue;
@@ -270,6 +292,7 @@ private:
     Track tracks_[TrackCount]{};
     Message pending_[capacity]{};
     unsigned count_=0;
+    uint16_t mask_=0xffffu;
     bool enabled_=false,suspended_=false,fault_=false;
     bool held(unsigned channel,unsigned note) const {
         for(const auto& track:tracks_) if(track.count && track.channel==channel)

@@ -138,7 +138,10 @@ public:
     void midiFollowerResume();
     void midiFollowerTempo(unsigned bpm) {if(bpm>=40 && bpm<=240) bpm_=bpm;}
     bool midiFollowing() const {return midiFollowing_;}
-    void midiLocalNotesSet(bool enabled) {midiNotes_.set(enabled && !midiFollowing_);}
+    bool midiLocalNotesSet(bool enabled,unsigned lanes=ble_midi::mdmaLaneMask) {
+        if(!ble_midi::validMdmaLanes(lanes)) return false;
+        return midiNotes_.set(enabled && !midiFollowing_,lanes);
+    }
     void midiLocalNotesReconcile() {midiNotes_.reconcile([&](unsigned slot){return midiNoteEligible(slot);});}
     template<class Emit> bool midiLocalNotesDrain(Emit emit) {return midiNotes_.drain(emit);}
 #endif

@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 58/100
+
+Explicit disconnected-only BLE TX lane allowlist, ble tx lanes query/set unique subset of 1245 (1 drums/2 bass/4 lead/5 pad, default1245). Leader-only, no saved state, link epoch-bound mask; actual LocalNotes filter before source ownership, reject live mask change, source-local cleanup CC123 only selected channels. No local track mute or receive echo.
+- Root actual focused composed BLE/USB/source checks pass, actual D1 lane1 9 balanced pairs and lane4 7 pairs across32768 local PCM each identical to control; default existing 48-pair trace unchanged, malformed/duplicate/empty and ownership guards. Isolated full host104 exact/factory/dense and ASan/UBSan passed.
+- Actual BLE-only target1,290,655/1,310,720 (20,065 free), globals172,396, bin1,290,800 SHAfa269494f73b5e135bb6c490ae9946c2d46c5be565beb9d2c21645dfdea01668; stock974375/164404 bin974528 SHAe8b7f9c5e4e1dd52e5e411dad86ce205fb4012a4ce6f1ea957664b3b7280ba4d restored, lane string absent stock. No hardware/partition/flash. Next USB parity and dual-leader safety guard.
+
+---
+
 # LittleSeed — checkpoint 57/100
 
 Native SAMPLE POS key0 toggles all-step editing vs free programmed-hit filter, real mixer status rhythm stepsLow/stepsHigh and existing blocked-lock mask; base remains eligible. Hit/Rest/Lock indicator and eligible count help choose musical steps without new owner payload/terminal/render/storage or auto-apply. All-step fallback preserves intentional rest/locked-position review, existing staged-map and owner command unchanged.

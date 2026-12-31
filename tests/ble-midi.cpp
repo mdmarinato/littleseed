@@ -523,5 +523,55 @@ void peerRoster() {
     std::puts("BLE peers: exact case-sensitive MDMA name, duplicate refusal independent of cache/RSSI, bounded 8 names, advisory unknown signal and saturation.");
 }
 
+void txLaneAllowlist() {
+    uint16_t lanes=0;
+    assert(parseMdmaLanes("1245",lanes) && lanes==mdmaLaneMask);
+    assert(parseMdmaLanes("42",lanes) && lanes==((1u<<1)|(1u<<3)));
+    char formatted[5]{};formatMdmaLanes(lanes,formatted);assert(!std::strcmp(formatted,"24"));
+    const auto old=lanes;
+    const char* invalid[]={nullptr,"","0","3","6","9","11","12455","1 2","42x","-1"};
+    for(const char* text:invalid) assert(!parseMdmaLanes(text,lanes) && lanes==old);
+    assert(!validMdmaLanes(0) && !validMdmaLanes(1u<<2) && !validMdmaLanes(0xffff));
+    LocalNotes<2> tx;
+    assert(tx.set(true,1u<<3));
+    const uint8_t note=60;unsigned messages=0;
+    tx.trigger(0,0,&note,1,100,4); // excluded drum lane
+    assert(tx.drain([&](Message){++messages;return true;}) && messages==0);
+    tx.trigger(1,3,&note,1,100,4);
+    assert(tx.drain([&](Message m){assert(m.status==0x93 && m.a==60);++messages;return true;}));
+    assert(!tx.set(true,1u<<0)); // active mask immutable
+    for(unsigned i=0;i<4;++i) tx.advance([](unsigned){return true;});
+    assert(tx.drain([&](Message m){assert(m.status==0x83 && m.a==60);++messages;return true;}) && messages==2);
+    assert(tx.set(false) && tx.set(true,1u<<0));
+    tx.trigger(0,3,&note,1,100,4);assert(tx.drain([&](Message){assert(false);return false;}));
+    // Actual D1 contains MDMA drum and lead roles. Filter at native trigger,
+    // not at transport sink, and preserve actual local rendered PCM.
+    for(unsigned channel:{0u,3u}) {
+        seed::Terminal engine(22050),control(22050);seed::Player player,other;
+        assert(!engine.midiLocalNotesSet(true,0));
+        assert(engine.midiLocalNotesSet(true,1u<<channel));
+        assert(player.submit(engine,"study D1")==seed::Reply::PresetStarted && other.submit(control,"study D1")==seed::Reply::PresetStarted);
+        Keys wire;unsigned ons=0,offs=0;
+        auto drain=[&] {
+            assert(engine.midiLocalNotesDrain([&](Message m) {
+                assert((m.status&15)==channel);
+                if((m.status&0xf0)==0x90) {assert(m.b && !wire.held(channel,m.a));++ons;}
+                else {assert((m.status&0xf0)==0x80 && wire.held(channel,m.a));++offs;}
+                wire.apply(m);return true;
+            }));
+        };
+        drain();assert(ons>0);
+        assert(!engine.midiLocalNotesSet(true,1u<<(channel==0?3:0)));
+        for(unsigned block=0;block<128;++block) {
+            int16_t a[256]{},b[256]{};
+            player.renderObserved(engine,a,[&](ClockState,unsigned,bool){drain();});
+            other.render(control,b);assert(!std::memcmp(a,b,sizeof a));
+        }
+        assert(player.submit(engine,"stop")==seed::Reply::Stopped);drain();
+        assert(ons==offs && !wire.count() && ons>5);
+        std::printf("BLE TX lane %u only: %u balanced pairs, 32768 local PCM samples identical.\n",channel+1,ons);
+    }
 }
-int main(){packets();leaderBehavior();actualEngine();actualFollower();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();rxDiagnostics();peerRoster();}
+
+}
+int main(){packets();leaderBehavior();actualEngine();actualFollower();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();rxDiagnostics();peerRoster();txLaneAllowlist();}
