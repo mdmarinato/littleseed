@@ -754,6 +754,7 @@ void controllerLaneMask() {
 
 void ownerEpochMutationCleanup() {
     Controller controller(22050);Terminal engine(22050);Player player;
+    const auto firstQueue=fakeQueues.size();
     assert(controller.begin());controller.service(0);
     assert(std::strstr(controller.command("usb tx lanes 4"),"4 selected"));
     assert(!std::strcmp(controller.command("usb tx notes on"),"USB local notes TX on"));
@@ -774,10 +775,11 @@ void ownerEpochMutationCleanup() {
         wire.committed({p.status,p.data1,p.data2});
     }
     assert(wire.count());
-    QueueHandle_t controlQueue=nullptr;
-    for(auto i=fakeQueues.rbegin();i!=fakeQueues.rend();++i)
-        if((*i)->capacity==1 && (*i)->size==sizeof(Link)) {controlQueue=i->get();break;}
-    assert(controlQueue);
+    // First queue allocated by Controller::begin is the Link snapshot;
+    // the new monitor request has the same size/capacity, so size alone
+    // cannot identify a queue under fake FreeRTOS.
+    auto* controlQueue=fakeQueues[firstQueue].get();
+    assert(controlQueue && controlQueue->capacity==1 && controlQueue->size==sizeof(Link));
     const Link corrupt{device().epoch(),ClockRole::Local,false,true,1u<<0};
     assert(xQueueOverwrite(controlQueue,&corrupt)==pdTRUE);
     controller.ownerBegin(engine,player,125);
@@ -906,5 +908,110 @@ void usbCompetingLeader() {
     std::puts("USB competing-leader guard: FA/FB/F8 arrival-only, false candidate/FC reset, queue saturation cannot mask, scoped cleanup and local PCM parity.");
 }
 
+void liveUsbMonitor() {
+    Controller controller(22050);Terminal engine(22050),control(22050);Player player,other;
+    assert(controller.begin());controller.service(0);
+    assert(player.submit(engine,"study D1")==Reply::PresetStarted);
+    assert(other.submit(control,"study D1")==Reply::PresetStarted);
+    assert(!std::strcmp(controller.command("usb notes on"),"USB notes monitor on"));
+    assert(!std::strcmp(controller.command("usb arm monitor"),"USB MIDI monitoring"));
+    controller.ownerBegin(engine,player,1);
+    const auto before=outgoing.size();
+    const auto render=[&](bool audible) {
+        int16_t a[256]{},b[256]{};
+        player.prepare(engine);other.prepare(control);player.render(engine,a);other.render(control,b);
+        assert(!std::memcmp(a,b,sizeof a));controller.mixRemote(a);
+        assert(bool(std::memcmp(a,b,sizeof a))==audible);
+        controller.ownerFinish(256,true,engine,player);
+    };
+    incoming.push_back({9,0x90,69,127});controller.service(2);controller.ownerBegin(engine,player,2);
+    assert(!std::strcmp(controller.command("usb monitor"),"Monitor ON K1 V1"));
+    render(true);
+    assert(!std::strcmp(controller.command("usb monitor off"),"Monitor OFF queued"));
+    assert(!std::strcmp(controller.command("usb monitor"),"Monitor OFF pending"));
+    assert(!std::strcmp(controller.command("usb monitor on"),"Monitor pending; query status"));
+    controller.ownerBegin(engine,player,14);
+    assert(!std::strcmp(controller.command("usb monitor"),"Monitor OFF K1 V0"));
+    render(false);
+    assert(!std::strcmp(controller.command("usb monitor on"),"Monitor ON queued"));
+    controller.ownerBegin(engine,player,26);
+    assert(!std::strcmp(controller.command("usb monitor"),"Monitor ON K1 V0"));
+    incoming.push_back({9,0x90,69,127});controller.service(27);controller.ownerBegin(engine,player,27);
+    render(false); // already-held duplicate cannot revoice
+    incoming.push_back({8,0x80,69,0});incoming.push_back({9,0x90,69,127});
+    controller.service(39);controller.ownerBegin(engine,player,39);render(true);
+    assert(!std::strcmp(controller.command("usb diag rx monitor"),"M2 V1"));
+    // A queued but unacknowledged old-epoch request cannot alter new config.
+    assert(!std::strcmp(controller.command("usb monitor off"),"Monitor OFF queued"));
+    assert(!std::strcmp(controller.command("usb off"),"USB MIDI off"));
+    controller.service(51);
+    assert(!std::strcmp(controller.command("usb arm monitor"),"USB MIDI monitoring"));
+    controller.ownerBegin(engine,player,51);
+    assert(!std::strcmp(controller.command("usb monitor"),"Monitor ON K0 V0"));
+    assert(!std::strcmp(controller.command("usb diag rx monitor"),"M0 V0"));
+    render(false);
+    assert(!std::strcmp(controller.command("usb off"),"USB MIDI off"));
+    controller.ownerBegin(engine,player,63);
+    assert(outgoing.size()==before);
+    std::puts("USB live source-local monitor: ACK/pending, held key survives mute, no duplicate revoice, stale epoch ignored, PCM exact/no TX.");
 }
-int main() {actualEngine();model();controllerEntry();actualUsbFollower();audibleMonitor();sentLedger();actualUsbOutgoingNotes();controllerOutgoingAndRelease();denseUsbService();sharedUsbDueFaults();highTempoActualUsbDue();receiverDiagnostics();actualUsbLaneMask();controllerLaneMask();ownerEpochMutationCleanup();usbCompetingLeader();std::puts("USB reciprocal owner and real UI/audio queue contract: pass.");}
+
+void liveUsbLeaderFollower() {
+    Controller leader(22050);Terminal engine(22050),control(22050);Player player,other;
+    assert(leader.begin());leader.service(0);
+    assert(!std::strcmp(leader.command("usb notes on"),"USB notes monitor on"));
+    assert(!std::strcmp(leader.command("usb tx notes on"),"USB local notes TX on"));
+    assert(!std::strcmp(leader.command("usb arm leader"),"USB leader: stop/play"));
+    leader.ownerBegin(engine,player,100);
+    const auto reply=player.submit(engine,"study D1");
+    assert(reply==Reply::PresetStarted && other.submit(control,"study D1")==reply);
+    leader.ownerLocal(engine,player,reply);
+    const auto start=outgoing.size();
+    const auto render=[&](bool audible) {
+        int16_t a[256]{},b[256]{};
+        player.prepare(engine);other.prepare(control);
+        player.renderObserved(engine,a,[&](ClockState state,unsigned frame,bool restart){
+            leader.observe(state,frame,restart);leader.collectLocal(engine,frame);
+        });
+        other.render(control,b);assert(!std::memcmp(a,b,sizeof a));
+        leader.mixRemote(a);assert(bool(std::memcmp(a,b,sizeof a))==audible);
+        leader.ownerFinish(256,true,engine,player);
+    };
+    render(false);leader.service(124);
+    assert(outgoing.size()>start+2);
+    incoming.push_back({9,0x9f,69,100});leader.service(125);leader.ownerBegin(engine,player,125);
+    render(true);leader.service(142);
+    const auto beforeMute=outgoing.size();const auto epoch=device().epoch();
+    assert(!std::strcmp(leader.command("usb monitor off"),"Monitor OFF queued"));
+    leader.ownerBegin(engine,player,145);
+    assert(leader.ownerLeading() && device().epoch()==epoch && outgoing.size()==beforeMute);
+    render(false);leader.service(160);
+    assert(leader.ownerLeading() && device().epoch()==epoch && std::strstr(leader.command("usb status"),"TXon"));
+    for(unsigned i=start;i<outgoing.size();++i) {
+        assert(outgoing[i].status!=0xFC && outgoing[i].status!=0x9f); // neither gate reset nor echo
+    }
+    leader.command("usb off");leader.ownerBegin(engine,player,161);leader.service(162);
+    // Follower phase and timeout behavior also remain independent of monitor.
+    Controller follower(22050);Terminal external(22050);Player ep;
+    assert(follower.begin());follower.service(200);
+    assert(ep.submit(external,"study D1")==Reply::PresetStarted);
+    assert(!std::strcmp(follower.command("usb arm follower"),"USB follower: await Start"));
+    follower.ownerBegin(external,ep,201);
+    incoming={{0xF,0xFA,0,0},{0xF,0xF8,0,0}};
+    follower.service(220);follower.ownerBegin(external,ep,220);
+    assert(external.midiClockState().active && external.midiClockState().tick==0);
+    assert(!std::strcmp(follower.command("usb monitor on"),"Monitor ON queued"));
+    incoming={{0xF,0xF8,0,0},{9,0x90,69,100}};
+    follower.service(240);follower.ownerBegin(external,ep,240);
+    assert(follower.ownerFollowing() && external.midiClockState().tick==1 &&
+           !std::strcmp(follower.command("usb monitor"),"Monitor ON K1 V1"));
+    assert(!std::strcmp(follower.command("usb monitor off"),"Monitor OFF queued"));
+    incoming={{0xF,0xF8,0,0}};follower.service(260);follower.ownerBegin(external,ep,260);
+    assert(follower.ownerFollowing() && external.midiClockState().tick==2 &&
+           !std::strcmp(follower.command("usb monitor"),"Monitor OFF K1 V0"));
+    follower.command("usb off");follower.ownerBegin(external,ep,261);
+    std::puts("USB live monitor parity: leader clock/native TX/epoch preserved, follower advances unchanged, local PCM exact.");
+}
+
+}
+int main() {actualEngine();model();controllerEntry();actualUsbFollower();audibleMonitor();sentLedger();actualUsbOutgoingNotes();controllerOutgoingAndRelease();denseUsbService();sharedUsbDueFaults();highTempoActualUsbDue();receiverDiagnostics();actualUsbLaneMask();controllerLaneMask();ownerEpochMutationCleanup();usbCompetingLeader();liveUsbMonitor();liveUsbLeaderFollower();std::puts("USB reciprocal owner and real UI/audio queue contract: pass.");}

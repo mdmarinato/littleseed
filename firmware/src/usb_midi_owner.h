@@ -13,7 +13,7 @@ struct TimedOutput { uint32_t epoch=0, due=0; Message message{}; };
 struct OwnerStatus {
     uint32_t epoch=0;
     unsigned keys=0, voices=0, dropped=0, bpm=0;
-    uint8_t phase=0;bool txArmed=false;
+    uint8_t phase=0;bool txArmed=false,monitor=false;uint32_t monitorAck=0;
 };
 
 // Audio-side only. Exclusive local/remote clock roles use the common engine
@@ -42,6 +42,7 @@ public:
             if (following()) {follower_.disconnect(engine);player.clear();}
             engine.midiLocalNotesSet(false);
             link_=link;
+            monitorOwner_.bind(link_.epoch);
             if (link_.epoch) {rxStats_.reset();receiveEpoch_=link_.epoch;}
             notes_.reset(link_.epoch && link_.audible);
             timeline_.reset(now);
@@ -58,7 +59,7 @@ public:
         stagedCount_=0;
         if (leading() && !timeline_.aligned(now)) {fail(engine,player);return;}
         if (following() && follower_.timeout(now,engine)) {
-            rxStats_.timeout();rxStats_.panic(notes_.keys(),notes_.voices());notes_.reset(link_.audible);
+            rxStats_.timeout();rxStats_.panic(notes_.keys(),notes_.voices());notes_.reset(notes_.audible());
         }
         observe(engine.midiClockState(),0,false);
         collectLocal(engine,0);
@@ -92,7 +93,7 @@ public:
     void localStop(Engine& engine,Player& player) {
         if (!following()) return;
         follower_.localStop(engine);player.clear();
-        rxStats_.localStop();rxStats_.panic(notes_.keys(),notes_.voices());notes_.reset(link_.audible);
+        rxStats_.localStop();rxStats_.panic(notes_.keys(),notes_.voices());notes_.reset(notes_.audible());
     }
 
     template<class Engine>
@@ -119,6 +120,14 @@ public:
 
     template<class Engine,class Player>
     void reject(Engine& engine,Player& player,RxFault reason=RxFault::Other) {if (active()) fail(engine,player,reason);}
+
+    bool applyMonitor(ble_midi::MonitorRequest request) {
+        if (!active()) return false;
+        const bool before=notes_.audible();const unsigned voices=notes_.voices();
+        if (!monitorOwner_.apply(request,notes_)) return false;
+        if (before!=notes_.audible()) rxStats_.monitorChange(voices-notes_.voices());
+        return true; // ack even if already in requested state
+    }
 
     template<unsigned N> void mixRemote(int16_t (&block)[N]) {
         if (active()) notes_.mix(block,sampleRate_);
@@ -160,7 +169,7 @@ public:
     uint32_t connectionEpoch() const {return link_.epoch;}
     OwnerStatus status() const {
         return {active()?link_.epoch:0,notes_.keys(),notes_.voices(),notes_.dropped(),
-                following()?follower_.estimatedBpm():0,uint8_t(follower_.state()),txArmed_};
+                following()?follower_.estimatedBpm():0,uint8_t(follower_.state()),txArmed_,notes_.audible(),monitorOwner_.ack()};
     }
     bool held(unsigned channel,unsigned note) const {return notes_.held(channel,note);}
 
@@ -169,6 +178,7 @@ private:
     ble_midi::RenderTimeline timeline_;
     Link link_{};
     ble_midi::RemoteNotes notes_;
+    ble_midi::MonitorOwner monitorOwner_;
     ble_midi::Leader leader_;
     ble_midi::Follower follower_;
     ble_midi::RxDiagnostics rxStats_;
@@ -187,7 +197,7 @@ private:
     void clearFault(RxFault reason=RxFault::Other) {
         if (fault_) return;
         rxStats_.lost(reason);rxStats_.panic(notes_.keys(),notes_.voices());faultReason_=reason;
-        notes_.reset(false);txArmed_=false;
+        notes_.reset(false);monitorOwner_.bind(0);txArmed_=false;
         stagedCount_=0;
         fault_=true;
         leader_.setLink(0,{});

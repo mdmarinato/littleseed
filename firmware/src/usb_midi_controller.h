@@ -27,13 +27,14 @@ public:
         tx_=xQueueCreate(txCapacity,sizeof(TimedOutput));
         status_=xQueueCreate(1,sizeof(OwnerStatus));
         rxReport_=xQueueCreate(1,sizeof(RxSnapshot));
+        monitorControl_=xQueueCreate(1,sizeof(ble_midi::MonitorRequest));
         if (!available()) return false;
         Link idle{};FaultInfo zero{};OwnerStatus snapshot{};
         xQueueOverwrite(link_,&idle);xQueueOverwrite(fault_,&zero);
         xQueueOverwrite(status_,&snapshot);publishRx();
         return true;
     }
-    bool available() const {return link_ && fault_ && rx_ && ignored_ && tx_ && status_ && rxReport_;}
+    bool available() const {return link_ && fault_ && rx_ && ignored_ && tx_ && status_ && rxReport_ && monitorControl_;}
     const char* command(const char* text) {
         if (std::strncmp(text,"usb ",4)) return nullptr;
         if (!available()) return "USB MIDI unavailable";
@@ -42,21 +43,25 @@ public:
             std::snprintf(feedback_,sizeof feedback_,"TX lanes %s; usb help lanes",lanes);return feedback_;
         }
         if (!std::strcmp(text,"usb help lanes")) return "1 drums 2 bass 4 lead 5 pad";
+        if (!std::strcmp(text,"usb monitor") || !std::strcmp(text,"usb monitor on") ||
+            !std::strcmp(text,"usb monitor off")) return monitorCommand(text);
         if (!std::strcmp(text,"usb status")) {
             char lanes[5]{};ble_midi::formatMdmaLanes(transmitLanes_,lanes);
-            OwnerStatus snapshot{};xQueuePeek(status_,&snapshot,0);
+            OwnerStatus snapshot{};xQueuePeek(status_,&snapshot,0);syncMonitor(snapshot);
             if (closing_) {
                 std::snprintf(feedback_,sizeof feedback_,"USB releasing %u notes",sentNotes_.count());
             } else if (epoch_) {
-                if (snapshot.epoch!=epoch_) snapshot={};
+                const bool known=snapshot.epoch==epoch_;
+                if (!known) snapshot={};
+                const char* monitor=pendingMonitorTicket_?"RXwait":!known?"RXawait":snapshot.monitor?"RXon":"RXoff";
                 const char phases[]="IARPC";
                 const char phase=snapshot.phase<sizeof phases-1?phases[snapshot.phase]:'?';
                 const char* role=role_==ClockRole::Local?"leader":role_==ClockRole::Remote?"follower":"monitor";
                 if (role_==ClockRole::Local)
-                    std::snprintf(feedback_,sizeof feedback_,"USB leader TX%s L%s keys %u v%u sent %u",
-                        snapshot.txArmed?"on":transmit_?"wait":"off",lanes,snapshot.keys,snapshot.voices,sentNotes_.count());
-                else std::snprintf(feedback_,sizeof feedback_,"USB %s%c; keys %u v%u d%u %u BPM",
-                    role,role_==ClockRole::Remote?phase:' ',snapshot.keys,snapshot.voices,snapshot.dropped,snapshot.bpm);
+                    std::snprintf(feedback_,sizeof feedback_,"USB leader TX%s L%s %s keys %u v%u sent %u",
+                        snapshot.txArmed?"on":transmit_?"wait":"off",lanes,monitor,snapshot.keys,snapshot.voices,sentNotes_.count());
+                else std::snprintf(feedback_,sizeof feedback_,"USB %s%c %s; keys %u v%u d%u %u BPM",
+                    role,role_==ClockRole::Remote?phase:' ',monitor,snapshot.keys,snapshot.voices,snapshot.dropped,snapshot.bpm);
             } else if (peerConflict_!=PeerClockConflict::None) {
                 std::snprintf(feedback_,sizeof feedback_,"USB fault clock conflict %s; %s",conflictName(peerConflict_),
                     unconfirmed_?"peer release unconfirmed":"explicit rearm");
@@ -114,7 +119,7 @@ public:
         role_=role;epoch_=candidate;faulted_=false;runningSent_=false;
         unconfirmed_=unconfirmedNotes_=false;sentNotes_.clear();
         clockSeen_=false;clockArrival_=0;due_.reset();releaseStats_={};rejectedPackets_=diagnosticDrops_=0;
-        collision_.reset();peerConflict_=PeerClockConflict::None;
+        collision_.reset();peerConflict_=PeerClockConflict::None;pendingMonitorTicket_=0;
         Link next{epoch_,role_,audible_,transmit_,transmitLanes_};xQueueOverwrite(link_,&next);
         return role==ClockRole::Local?"USB leader: stop/play":
             role==ClockRole::Remote?"USB follower: await Start":"USB MIDI monitoring";
@@ -213,6 +218,8 @@ public:
         const PeerClockConflict previousConflict=previous?fault.conflict:PeerClockConflict::None;
         if (link.epoch==fault.epoch) link={};
         owner_.beginBlock(link,engine,player,now,previousFault,previousConflict);
+        ble_midi::MonitorRequest request{};
+        if(xQueueReceive(monitorControl_,&request,0)==pdTRUE) owner_.applyMonitor(request);
         owner_.receiveDepth(uxQueueMessagesWaiting(rx_)+uxQueueMessagesWaiting(ignored_));
         TimedInput input{};unsigned clocks=0;
         for (unsigned i=0;i<rxCapacity && xQueueReceive(rx_,&input,0)==pdTRUE;++i) {
@@ -256,7 +263,7 @@ public:
     }
 
 private:
-    QueueHandle_t link_{},fault_{},rx_{},ignored_{},tx_{},status_{},rxReport_{};
+    QueueHandle_t link_{},fault_{},rx_{},ignored_{},tx_{},status_{},rxReport_{},monitorControl_{};
     Owner owner_;
     struct RxSnapshot {uint32_t epoch=0;ble_midi::RxDiagnostics::Stats stats{};};
     SentNotes sentNotes_;
@@ -269,7 +276,8 @@ private:
     uint16_t transmitLanes_=ble_midi::mdmaLaneMask;
     bool faulted_=false,runningSent_=false,audible_=false,transmit_=false,clockSeen_=false;
     bool closing_=false,closingFault_=false,unconfirmed_=false,unconfirmedNotes_=false;
-    uint32_t clockArrival_=0;
+    uint32_t clockArrival_=0,nextMonitorTicket_=0,pendingMonitorTicket_=0;
+    bool pendingMonitorValue_=false;
     enum class Close:uint8_t {Done,Pending,Unconfirmed};
     char feedback_[96]{};
 
@@ -283,6 +291,29 @@ private:
         FaultInfo prior{};xQueuePeek(fault_,&prior,0);
         if (prior.epoch==epoch) return;
         FaultInfo next{epoch,reason,conflict};xQueueOverwrite(fault_,&next);
+    }
+    void syncMonitor(const OwnerStatus& status) {
+        if (pendingMonitorTicket_ && status.epoch==epoch_ && status.monitorAck==pendingMonitorTicket_)
+            pendingMonitorTicket_=0;
+    }
+    const char* monitorCommand(const char* text) {
+        if (closing_) return "USB releasing notes";
+        if (!epoch_) return "USB off; usb notes on/off";
+        OwnerStatus status{};xQueuePeek(status_,&status,0);syncMonitor(status);
+        const bool known=status.epoch==epoch_;
+        if (!std::strcmp(text,"usb monitor")) {
+            if (pendingMonitorTicket_) return pendingMonitorValue_?"Monitor ON pending":"Monitor OFF pending";
+            if (!known) return "Monitor awaiting owner";
+            std::snprintf(feedback_,sizeof feedback_,"Monitor %s K%u V%u",status.monitor?"ON":"OFF",status.keys,status.voices);
+            return feedback_;
+        }
+        if (pendingMonitorTicket_) return "Monitor pending; query status";
+        const bool enabled=!std::strcmp(text,"usb monitor on");
+        uint32_t ticket=nextMonitorTicket_+1;if (!ticket) ++ticket;
+        const ble_midi::MonitorRequest request{epoch_,ticket,enabled};
+        if (xQueueSendToBack(monitorControl_,&request,0)!=pdTRUE) return "Monitor queue busy";
+        nextMonitorTicket_=pendingMonitorTicket_=ticket;pendingMonitorValue_=enabled;
+        return enabled?"Monitor ON queued":"Monitor OFF queued";
     }
     static const char* conflictName(PeerClockConflict reason) {
         switch(reason) {
@@ -308,6 +339,8 @@ private:
             (unsigned long)rejectedPackets_,(unsigned long)d.overflow,(unsigned long)d.stale,(unsigned long)d.arrivalGaps,(unsigned long)d.otherFaults,(unsigned long)diagnosticDrops_);
         else if(!std::strcmp(suffix," conflict")) std::snprintf(feedback_,sizeof feedback_,"USB peer %s; owner C%lu",
             conflictName(peerConflict_!=PeerClockConflict::None?peerConflict_:d.lastConflict),(unsigned long)d.conflicts);
+        else if(!std::strcmp(suffix," monitor")) std::snprintf(feedback_,sizeof feedback_,"M%lu V%lu",
+            (unsigned long)d.monitorChanges,(unsigned long)d.monitorMutedVoices);
         else if(!std::strcmp(suffix," state")) std::snprintf(feedback_,sizeof feedback_,"Tout%lu Loss%lu Loc%lu P%lu K%lu V%lu",
             (unsigned long)d.timeouts,(unsigned long)d.losses,(unsigned long)d.localStops,(unsigned long)d.panics,(unsigned long)d.clearedKeys,(unsigned long)d.clearedVoices);
         else return "usb diag rx clock/jitter/notes";
@@ -318,7 +351,7 @@ private:
         if (!epoch_) return unconfirmed_?Close::Unconfirmed:Close::Done; // retain previous fault status
         // Disable the producer and RX owner first. USB stays armed solely for
         // targeted cleanup of already accepted notes; no queued music escapes.
-        closingFault_=faulted;closing_=true;closingSince_=serviceNow_;
+        closingFault_=faulted;closing_=true;closingSince_=serviceNow_;pendingMonitorTicket_=0;
         signalFault(epoch_,faulted?reason:RxFault::Loss,conflict);
         Link idle{};xQueueOverwrite(link_,&idle);
         return cleanup();

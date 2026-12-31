@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 66/100
+
+Live USB monitor parity uses same epoch+ticket request/ACK, explicit usb monitor on/off/query separate from pre-arm usb notes. Immutable initial Link.audible, current owner state tracked through timeout/local-stop reset; clears only independent remote voices, held ledger retained, no held revoice until fresh release/attack, stale epoch ignored. No TX/clock/link/local engine change.
+- Root composed full make test check-sources EXIT0: actual owner pending/applied ACK, local PCM same when mute/enable, retained held keys, duplicate held note not revoiced, fresh off/on sounds, old epoch ignored; local leader TX/clock and follower tick progression unchanged. All prior terminal/library/take/sampler tests pass; no physical timing conclusion.
+- Actual USB-only target1,056,251/1,310,720, globals199,572, app1,056,400 SHA bfb5bafb96bebe705e3bbbfe0594039c5dc726374d9dadeae1296c18622cce8c; stock974375/164404 bin974528 metadata-only65-byte difference, no probe symbols. Isolated source/focused pass, full/sanitizer final evidence separate. No flash/partition/hardware. Next host trace and independent sampler audition.
+
+---
+
 # LittleSeed — checkpoint 65/100
 
 Live connected-only ble monitor on/off: one-entry by-value epoch+nonzero ticket request and actual owner ACK, query pending vs applied keys/voices. Mute clears only independent remote voices; key ledger/drops/clock/link/transport/local sequencer unchanged. Re-enable never revoices already held keys, new off/attack normal; wrong epoch/duplicate/stale/wrapped ticket refused, initial disconnected ble notes config untouched. Explicit monitor diagnostic counts separate from panic.

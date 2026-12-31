@@ -79,7 +79,9 @@ clock leaders. On the Cardputer, enter one command at a time:
 | `usb diag rx fault` | Invalid/unsupported packet rejects, musical RX overflow (Ov), stale owner input (Old), arrival gaps (GapA), other observed link faults (F), diagnostics-only drops (Dx). |
 | `usb diag rx state` | Follower timeouts (Tout), link endings/losses (Loss), local follower stops (Loc), source-local panics (P) and cleared keys/voices (K/V). |
 | `usb diag rx conflict` | Last detected competing-peer reason (FA/FB/F8) and conflicts acknowledged by the audio owner (C). |
+| `usb diag rx monitor` | Actual monitor changes (M) and independent voices cleared on mute (V), not source panic counts. |
 | `usb notes on` / `usb notes off` | Select opt-in local audible RX monitor before arming. Default is off. |
+| `usb monitor` / `usb monitor on` / `usb monitor off` | Query or request live monitoring on the current armed epoch. Await an audio-owner ACK before treating the change as applied. |
 | `usb tx notes on` / `usb tx notes off` | Select opt-in outgoing local sequencer notes before arming. TX notes default off and require the leader role. |
 | `usb tx lanes` / `usb tx lanes 14` | Query or choose the shared MDMA lane allowlist. Default 1245; set only while off, using unique digits 1/2/4/5. |
 | `usb help lanes` | Display one-based destination roles: 1 drums, 2 bass, 4 lead, 5 pad. |
@@ -107,6 +109,29 @@ The monitor is mixed after regular Player rendering, never steals sequencer
 voices, and rejects excess or above-Nyquist notes. This is a listening monitor,
 not external control of LittleSeed's track synths. CC mapping, MIDI song
 position and packet echo remain unsupported.
+
+### Live source-local monitor
+
+The initial `usb notes on/off` setting is immutable in a link snapshot.
+While any leader, follower or monitor role is armed, use the separate
+`usb monitor on/off` commands to request a change. They enqueue at most
+one by-value epoch/ticket request from the UI. `usb monitor` reports pending
+until the audio owner processes and acknowledges that exact ticket, then
+reports actual ON/OFF with held keys (K) and monitor voices (V).
+A second request while one is pending is rejected; a stale old-epoch
+request cannot alter a new link. `usb status` includes RXon/RXoff/RXwait
+for the actual/pending state.
+
+Muting instantly clears only the isolated remote monitor voice slots.
+The source-local held-key ledger and drop counter remain. Re-enabling
+does not revoice already held notes (including duplicate Note On):
+a normal Note Off followed by a new Note On is required. The independent
+local PCM, TX note tracker/accepted ledger, due timeline, clock leader or
+follower phase and BLE/USB link are unchanged. No automatic Stop, panic,
+role change, reconnect or MIDI response is sent by this request. This
+live setting applies to the current epoch only; it does not change the
+initial setting for the next arm. Explicit off/loss still clears the
+source-owned remote notes as before.
 
 ### Native sequencer note output to MDMA
 
@@ -254,7 +279,10 @@ FreeRTOS interleaving, latency, CDC console usability, heap use or real audio
 stability. Receiver tests additionally check sender-timestamp absence and
 32-bit arrival wrap, accepted versus ignored clock, owner dequeue ages,
 invalid packet rejects, real RX overflow, diagnostic-only flood isolation,
-and source-local note drop/panic counts without MIDI echo. Competing-clock
+and source-local note drop/panic counts without MIDI echo. Live-monitor
+tests verify pending/exact ACK, stale request across epochs, held-key mute
+without duplicate revoice, new attack, independent local PCM parity and
+unchanged leader TX/clock and follower tick advancement. Competing-clock
 tests inject FA before any accepted Start, FB after accepted lane-4 notes
 and a pending due note, and corroborated arrival-only F8 under diagnostic
 and musical queue saturation. They verify scoped release, no pending note
@@ -422,3 +450,22 @@ dropped pending music and unchanged independent local PCM. Full native host
 and pinned target compile checks passed. Physical link behavior, actual
 clock jitter, delivery of panic notes, and hardware memory/audio deadlines
 remain unqualified.
+
+## Live source-local monitor qualification
+
+The USB profile uses the same portable MonitorOwner/RemoteNotes request and
+ACK semantics as BLE, separately linked under the existing USB flag:
+
+| Build | Program flash (bytes) | Reported global RAM (bytes) | Application image (bytes) |
+| --- | ---: | ---: | ---: |
+| Stock, both MIDI probes disabled | 974,375 | 164,404 | 974,528 |
+| USB with live remote monitor | 1,056,251 | 199,572 | 1,056,400 |
+
+The stock image has the same flash/RAM footprint and differs from the previous
+stock application only in its embedded ELF digest and trailing checksum/hash.
+Focused controller tests show exact local PCM during live mute, retained held
+keys, no revoice on enable or duplicate Note On, fresh attack behavior,
+acknowledged requests, stale request rejection, unchanged leader TX/clock and
+unchanged follower phase. The pinned target compile and source checks passed.
+This is not physical monitor audio, MIDI enumeration, timing, heap margin or
+hardware deadline evidence; neither instrument was flashed.
