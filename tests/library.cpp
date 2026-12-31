@@ -345,6 +345,117 @@ void savedSlotInfo() {
     for(unsigned i=0;i<8192;++i) assert(live.sample()==control.sample());
     std::puts("Saved slot info: full v1/v2 validation, source/sample metadata, stopped gate and unchanged mix bytes/8192 PCM samples.");
 }
+void savedSlotReservation() {
+    using K=NativeEvent::Kind;
+    using S=SessionInfoReservation::Service;
+    using G=SessionInfoExchange::Grant;
+    Terminal source(rate),live(rate);
+    Player player;
+    assert(source.submit("tempo 137; kick1 808 house1")==Reply::Started);
+    assert(source.submit("stop")==Reply::Stopped);
+    const Session record=save(source);
+    assert(player.submit(live,"preset acid")==Reply::PresetStarted);
+    assert(player.submit(live,"stop")==Reply::Stopped);
+    const auto original=save(live);
+    NativeQueue<2> fifo;
+    NativeEvent play{},stop{},event{};
+    assert(NativeEvent::console(play,"play") && NativeEvent::console(stop,"stop"));
+    const auto reserve=NativeEvent::session(K::SessionInspectReserve);
+    const auto inspect=NativeEvent::session(K::SessionInspect);
+    SessionInfoReservation owner;
+    SessionInfoExchange ui;
+    Session shared{};
+    Session::Info info{};
+    Session::InfoResult result=Session::InfoResult::Invalid;
+    unsigned reads=0;
+    bool busy=false;
+    const char* feedback="Reserving";
+    auto push=[&](const NativeEvent& e){return fifo.push(e);};
+    auto service=[&] {
+        assert(fifo.pop(event));
+        const auto status=owner.service(event,live,shared,info,result);
+        if(status==S::Pass) player.submit(live,event.line);
+        return status;
+    };
+    auto read=[&] {
+        assert(owner.held() && live.status().stopped);
+        ++reads;shared=record;
+    };
+
+    // Already dequeued Play races the stale UI snapshot: no read on refusal.
+    assert(fifo.push(play) && fifo.pop(event) && fifo.empty() && live.status().stopped);
+    assert(push(reserve) && ui.admit() && !ui.admit() && reads==0);
+    assert(!ui.complete("stale ACK",busy,feedback)); // not awaiting close
+    assert(!ui.retryClose(push) && !ui.close(true));
+    assert(player.submit(live,event.line)==Reply::Resumed);
+    assert(service()==S::Refuse && !owner.held());
+    assert(ui.grant(false)==G::Refused && reads==0);
+    assert(ui.complete("Stop first",busy,feedback) && !ui.active());
+    assert(!ui.complete("late ACK",busy,feedback));
+    assert(push(stop) && service()==S::Pass && live.status().stopped);
+
+    // Owner grants after a real Stop. Even adversarial queued transport
+    // commands cannot start playback between grant and UI read/close.
+    assert(push(reserve) && ui.admit() && service()==S::Grant && owner.held());
+    assert(ui.grant(true)==G::Read && ui.grant(true)==G::Ignore);
+    assert(push(play) && push(stop)); // model unexpected producer events
+    read();assert(ui.close(true));
+    assert(!ui.retryClose(push) && owner.held() && ui.active() && !ui.awaitingClose());
+    assert(service()==S::Rejected && live.status().stopped);
+    assert(ui.retryClose(push) && ui.awaitingClose() && !ui.retryClose(push));
+    assert(service()==S::Rejected && owner.held() && live.status().stopped);
+    int16_t silence[256]{};
+    player.prepare(live);player.render(live,silence);
+    for(auto pcm:silence) assert(pcm==0);
+    // The loan remains closed to new UI requests until close ACK.
+    assert(!ui.admit());
+    assert(service()==S::Complete && result==Session::InfoResult::Ok && !owner.held());
+    assert(info.bpm==137 && info.bytes==record.size && reads==1 && ui.active());
+    assert(ui.complete("Slot ready",busy,feedback) && !ui.active());
+    assert(!ui.complete("late ACK",busy,feedback));
+    const auto after=save(live);
+    assert(original.size==after.size && !std::memcmp(original.bytes,after.bytes,after.size));
+
+    // Deliberate Stop supersedes pending inspection before grant: no read,
+    // explicit cancel via same queue, retry while full, and new Stop is
+    // delivered only after owner release and close ACK.
+    assert(push(reserve) && ui.admit());
+    ui.dismiss();busy=true;feedback="Stop pending slot close";
+    assert(service()==S::Grant && ui.grant(true)==G::Cancel && reads==1);
+    assert(ui.close(false) && push(play) && push(stop));
+    assert(!ui.retryClose(push) && owner.held());
+    assert(service()==S::Rejected && ui.retryClose(push));
+    assert(service()==S::Rejected && service()==S::Cancelled && !owner.held());
+    assert(!ui.complete("Cancelled",busy,feedback) && !ui.active());
+    assert(busy && !std::strcmp(feedback,"Stop pending slot close") && reads==1);
+    assert(push(stop) && service()==S::Pass && live.status().stopped);
+    assert(push(inspect) && service()==S::Rejected && !owner.held());
+
+    // Storage read failure after a grant uses the same cancel/ACK path.
+    assert(push(reserve) && ui.admit() && service()==S::Grant);
+    assert(ui.grant(true)==G::Read);
+    ++reads; // model failed NVS read, no valid Session data loan
+    assert(ui.close(false) && ui.retryClose(push) && service()==S::Cancelled);
+    assert(ui.complete("Slot unavailable",busy,feedback) && !owner.held());
+    assert(!busy && !std::strcmp(feedback,"Slot unavailable") && reads==2);
+    assert(push(play) && service()==S::Pass && live.status().running);
+    // Plain Stop normalization follows the Terminal grammar; never turn
+    // legacy destructive stop() into a non-destructive deferred command.
+    using SI=SessionInfoStopIntent;
+    assert(SI::plainStop("stop") && SI::plainStop(" stop \t"));
+    assert(!SI::plainStop("STOP") && !SI::plainStop("stop()") &&
+           !SI::plainStop("stop; play") && !SI::plainStop("stopping"));
+    SI intent;
+    intent.request();busy=true;feedback=SI::pendingMessage;
+    assert(intent.pending() && intent.queued(busy,feedback) && !intent.pending());
+    assert(!busy && feedback==SI::queuedMessage);
+    intent.request();busy=true;feedback="Newer command busy";
+    assert(!intent.queued(busy,feedback) && !intent.pending());
+    assert(busy && !std::strcmp(feedback,"Newer command busy"));
+    intent.request();feedback=SI::pendingMessage;intent.dismiss();
+    assert(!intent.queued(busy,feedback) && busy && feedback==SI::pendingMessage);
+    std::puts("Saved slot reservation: owner-granted read, stale Play refusal, full FIFO retry, stopped render, cancel/failure and fresh Stop/Play.");
+}
 void transport() {
     Terminal t(rate);
     Player player;
@@ -1406,4 +1517,4 @@ void visualMotion() {
     assert(draw().footer.find("Full ") != std::string::npos);
 }
 
-int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); savedSlotInfo(); immutableSetRehearsal(); boundedSmfWriter(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); nativeFifoEvent(); sampleLoop(); sampleCutPoints(); library(); }
+int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); savedSlotInfo(); savedSlotReservation(); immutableSetRehearsal(); boundedSmfWriter(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); nativeFifoEvent(); sampleLoop(); sampleCutPoints(); library(); }

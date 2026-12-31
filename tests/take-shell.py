@@ -565,6 +565,20 @@ class TakeShell(unittest.TestCase):
         self.assertRegex(denied,r"slot-info: slot=2 bytes=\d+ version=2 bpm=136 tracks=\d+ sample_ref=1")
         self.assertIn("available only in --ram",self.shell("slot info 1",ok=False))
 
+    def test_slot_info_two_phase_cancel_and_deferred_stop(self):
+        setup=("tempo 137; kick1 808 house1","stop","save 1","drain")
+        out=self.ram(*setup,"slot info 1","slot cancel","drain","slot info 1","tick",
+                     " stop \t","drain","slot info 1","drain","play","drain","render 4096")
+        self.assertEqual(out.count("slot-info: cancelled"),2)
+        self.assertEqual(out.count("slot-info: slot=1"),1)
+        self.assertIn("slot-info: closing",out)
+        baseline=self.ram(*setup,"play","drain","render 4096")
+        self.assertEqual(re.findall(r"render: \d+ frames pcm=(\w+)",out),
+                         re.findall(r"render: \d+ frames pcm=(\w+)",baseline))
+        guarded=self.ram(*setup,"slot info 1","play","drain","slot info 1","drain",ok=False)
+        self.assertIn("slot-info: drain reservation first",guarded)
+        self.assertEqual(guarded.count("slot-info: slot=1"),2)
+
     def test_ram_mixed_fifo_full_cancel_and_conflict(self):
         out = self.ram(*self.captured(), "stop", "drain", "clear", "clear", "clear", "save 1",
                        "sample save 2", "save 2", "tick", "sample retry", "drain",

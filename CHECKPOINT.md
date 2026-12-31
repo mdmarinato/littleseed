@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 93/100
+
+Standalone saved-slot probe now reserves genuinely stopped owner before UI slot NVS read. Two-phase existing FIFO/boolean ACK+one-flight Session loan (no new session buffer/render/queue): owner checks actual stopped before grant, continues silence while gated, rejects unexpected owner events; UI read only after grant, closes Inspect or Cancel after NVS end, retries close on full FIFO, no timeout/optimistic release. Cancel before grant skips read, failure closes; owner may refuse if queued Play already started. Explicit plain Stop (case-sensitive, trimmed spaces/tabs) defers through close/refusal and queues before later Play; shows Stop queued only after actual FIFO acceptance and if foreground still owns status, no newer busy overwrite. No destructive legacy stop() conversion. UI NVS synchronous; no physical responsiveness/DMA/flash timing claim; unrelated recipe NVS not same slot.
+- Root composed full test check-sources EXIT0 and final focused library/take-shell36/check-sources EXIT0. Actual NativeQueue+Player grant/refusal, no pregrant read, silence render256, full retry, cancel/read failure, deferred Stop/Play, stale feedback tests. Independent source review found no remaining core unsafe state, isolated final full36 shell/104 exact PCM/factory/library and ASan/UBSan EXIT0.
+- Final separate actual probe program976623/1,310,720 globals164476 (+72 vs stock), bin976768 SHA5ee27a28cc84bd53f977da83dd739e655462babee10c1532bccb9f2c83ff6445; stock974375/164404 bin974528 SHA602614b139a6f0eff2ff78e0bc31af84e93749f2b23cb1166624ff59b3a13bc2 restored, reserve strings absent stock. No combined profile, physical NVS/flash or release.
+
+---
+
 # LittleSeed — checkpoint 92/100
 
 Official-release preparation: existing manual draft upload now requires exact named successful CI workflow path at tagged SHA, only push/workflow_dispatch (PR head SHA may be a tested merge ref). CI writes exact two flash-profile and nine demo checksums alongside firmware and simulator. New offline packager verifies all13 explicit regular-file digest/name/order inputs before new output, copied firmware/simulator and exact ZIP entries/uncompressed hashes, then four-product SHA256SUMS.txt. Draft rechecked immediately before explicit five-asset upload; previous manual publication and stable pins unchanged.

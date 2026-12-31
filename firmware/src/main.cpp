@@ -109,7 +109,9 @@ char slotName[] = "mix1";
 seed::Session::Info sessionInfo{};
 seed::Session::InfoResult sessionInfoResult=seed::Session::InfoResult::Invalid;
 char slotInfoText[48]{};
-seed::SessionInfoForeground slotInfoForeground;
+seed::SessionInfoExchange slotInfoExchange;
+const char* slotInfoCancelMessage=nullptr;
+seed::SessionInfoStopIntent slotInfoStop;
 #endif
 struct ScreenState {
     seed::Status status;
@@ -192,6 +194,9 @@ void play(void*) {
     unsigned consecutiveBusy = 0;
     unsigned lastRevision = 0, untilSnapshot = 0;
 
+#ifdef SEED_SESSION_INSPECT_PROBE
+    seed::SessionInfoReservation slotInfoReservation;
+#endif
     for (;;) {
         const auto depthBefore = emulated ? 0u : M5Cardputer.Speaker.isPlaying(speakerChannel);
         stats.observeDepth(depthBefore);
@@ -206,6 +211,20 @@ void play(void*) {
         if (!emulated && usbMidi.available()) usbMidi.ownerBegin(terminal,player,millis(),[]{return uint32_t(millis());});
 #endif
         while (xQueueReceive(commands, &command, 0) == pdTRUE) {
+#ifdef SEED_SESSION_INSPECT_PROBE
+            using SlotService=seed::SessionInfoReservation::Service;
+            const auto slotService=slotInfoReservation.service(command,terminal,sessionSlot,sessionInfo,sessionInfoResult);
+            if(slotService!=SlotService::Pass) {
+                if(slotService!=SlotService::Rejected) {
+                    const bool success=slotService==SlotService::Grant || slotService==SlotService::Cancelled ||
+                        (slotService==SlotService::Complete && sessionInfoResult==seed::Session::InfoResult::Ok);
+                    xQueueOverwrite(slotResults,&success); // existing one-flight ACK, one phase at a time
+                }
+                reply=slotService==SlotService::Rejected?seed::Reply::QueueFull:seed::Reply::Empty;
+                ++revision;
+                continue;
+            }
+#endif
 #ifdef SEED_ANCHOR_AUDITION
             // No preview survives any subsequent owner event (including a
             // sample/session import). Already accepted speaker blocks may drain.
@@ -264,16 +283,6 @@ void play(void*) {
             if (command.kind==Transfer::TakeInspect || command.kind==Transfer::TakeCutInspect) continue;
 #endif
             if (command.kind == Transfer::Take) continue;
-#ifdef SEED_SESSION_INSPECT_PROBE
-            if(command.kind==Transfer::SessionInspect) {
-                sessionInfoResult=command.serviceSessionInfo(terminal,sessionSlot,sessionInfo);
-                const bool success=sessionInfoResult==seed::Session::InfoResult::Ok;
-                xQueueOverwrite(slotResults,&success); // same one-flight UI slot loan
-                reply=seed::Reply::Empty;
-                ++revision;
-                continue;
-            }
-#endif
             if (command.isSession()) {
                 const bool success = command.serviceSession(terminal, sessionSlot, player);
 #ifdef SEED_BLE_MIDI_PROBE
@@ -490,11 +499,21 @@ bool enqueueRamTake(const Command& event) noexcept {
 
 bool queue(const char* text, Transfer transfer = Transfer::None) {
     Command command{};
+#ifdef SEED_SESSION_INSPECT_PROBE
+    // Only the dedicated close retry may enqueue while this UI loan is active.
+    if(pending==Transfer::SessionInspect || slotInfoStop.pending()) {
+        if(transfer==Transfer::None && seed::SessionInfoStopIntent::plainStop(text)) {
+            slotInfoExchange.dismiss();
+            slotInfoStop.request();
+        }
+        return false;
+    }
+#endif
     if (transfer == Transfer::None) {
         if (!Command::console(command, text)) return false;
     } else if (transfer == Transfer::Save || transfer == Transfer::Load
 #ifdef SEED_SESSION_INSPECT_PROBE
-               || transfer==Transfer::SessionInspect
+               || transfer==Transfer::SessionInspectReserve
 #endif
     ) {
         command = Command::session(transfer);
@@ -572,16 +591,22 @@ const char* requestSlotInfo(const char* text) {
     if(uxQueueMessagesWaiting(commands) || xQueuePeek(screenStates,&last,0)!=pdTRUE ||
        last.status.running || last.status.paused || !last.status.stopped) return "Stop before slot info";
     slotName[3]=text[10];
+    if(!queue("",Transfer::SessionInspectReserve)) return "Audio queue busy";
+    pending=Transfer::SessionInspect;
+    slotInfoCancelMessage=nullptr;
+    slotInfoExchange.admit();
+    return "Reserving stopped slot...";
+}
+
+// UI task only, after owner ACK grant. Scope guarantees Preferences.end
+// before the close event can release the owner transport gate.
+bool readReservedSlot() {
     Preferences bank;
-    if(!bank.begin("littleseed",true)) return "Slot empty or unavailable";
+    if(!bank.begin("littleseed",true)) return false;
     const auto length=bank.getBytesLength(slotName);
     sessionSlot.size=length<=sizeof sessionSlot.bytes && length?bank.getBytes(slotName,sessionSlot.bytes,length):0;
     bank.end();
-    if(!sessionSlot.size || sessionSlot.size!=length) return "Slot empty or unavailable";
-    if(!queue("",Transfer::SessionInspect)) return "Audio queue busy";
-    pending=Transfer::SessionInspect;
-    slotInfoForeground.admit();
-    return "Checking slot...";
+    return sessionSlot.size && sessionSlot.size==length;
 }
 #endif
 
@@ -593,6 +618,7 @@ const char* finishSlot(bool success) {
     pending = Transfer::None;
 #ifdef SEED_SESSION_INSPECT_PROBE
     if(inspect) {
+        if(slotInfoCancelMessage) return slotInfoCancelMessage;
         if(!success) return sessionInfoResult==seed::Session::InfoResult::RequireStop?"Stop before slot info":"Invalid saved record";
         std::snprintf(slotInfoText,sizeof slotInfoText,"M%c %uB v%u %uBPM T%u %s",slotName[3],
                       unsigned(sessionInfo.bytes),unsigned(sessionInfo.version),unsigned(sessionInfo.bpm),unsigned(sessionInfo.tracks),
@@ -1265,7 +1291,8 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
 
 void submitLine(const char* text, bool& busy, const char*& feedback) {
 #ifdef SEED_SESSION_INSPECT_PROBE
-    slotInfoForeground.dismiss();
+    slotInfoExchange.dismiss();
+    slotInfoStop.dismiss();
 #endif
 #ifdef SEED_RTOS_TAKE_PROBE
     takeFeedback.dismiss();
@@ -1302,6 +1329,13 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
 #endif
 #ifdef SEED_USB_MIDI_PROBE
     if (const char* usb=usbMidi.command(text)) {feedback=usb;busy=false;return;}
+#endif
+#ifdef SEED_SESSION_INSPECT_PROBE
+    if((pending==Transfer::SessionInspect || slotInfoStop.pending()) && seed::SessionInfoStopIntent::plainStop(text)) {
+        slotInfoStop.request();
+        feedback=seed::SessionInfoStopIntent::pendingMessage;
+        busy=false;setLine("");return;
+    }
 #endif
     const int topic = seed::lookupHelp(text);
     showHelp = topic != seed::noHelp;
@@ -1440,6 +1474,9 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
     } else
 #endif
 #ifdef SEED_SESSION_INSPECT_PROBE
+    if(!std::strcmp(text,"slot cancel")) {
+        feedback=pending==Transfer::SessionInspect?"Slot inspection closing":"No slot inspection";
+    } else
     if(!std::strcmp(text,"slot info") || !std::strncmp(text,"slot info ",10)) {
         feedback=requestSlotInfo(text);
     } else
@@ -1599,14 +1636,28 @@ void loop() {
             } else if (isTakeOutcomes(padFeedback)) redraw=true;
         }
 #elif defined(SEED_SESSION_INSPECT_PROBE)
-        if(pending!=Transfer::None) {
-            const bool inspect=pending==Transfer::SessionInspect;
-            const char* finished=finishSlot(result); // always return the one-flight loan
-            if(!inspect || slotInfoForeground.complete(finished,queueBusy,padFeedback)) {
-                if(!inspect) {padFeedback=finished;queueBusy=false;}
-                feedbackSince=millis();
-                redraw=true;
+        if(pending==Transfer::SessionInspect && slotInfoExchange.awaitingGrant()) {
+            using Grant=seed::SessionInfoExchange::Grant;
+            const auto grant=slotInfoExchange.grant(result);
+            if(grant==Grant::Refused) {
+                slotInfoCancelMessage="Stop before slot info";
+                const char* finished=finishSlot(false);
+                if(slotInfoExchange.complete(finished,queueBusy,padFeedback)) {
+                    feedbackSince=millis();redraw=true;
+                }
+            } else if(grant==Grant::Read || grant==Grant::Cancel) {
+                const bool valid=grant==Grant::Read && readReservedSlot();
+                if(!valid) slotInfoCancelMessage=grant==Grant::Cancel?"Slot inspection cancelled":"Slot empty or unavailable";
+                slotInfoExchange.close(valid);
             }
+        } else if(pending==Transfer::SessionInspect && slotInfoExchange.awaitingClose()) {
+            const char* finished=finishSlot(result);
+            if(slotInfoExchange.complete(finished,queueBusy,padFeedback)) {
+                feedbackSince=millis();redraw=true;
+            }
+        } else if(pending!=Transfer::None && pending!=Transfer::SessionInspect) {
+            padFeedback=finishSlot(result);
+            queueBusy=false;feedbackSince=millis();redraw=true;
         }
 #else
         padFeedback=finishSlot(result);
@@ -1615,6 +1666,23 @@ void loop() {
         redraw=true;
 #endif
     }
+#ifdef SEED_SESSION_INSPECT_PROBE
+    // Retry only the close event; retain lease on a full queue and never
+    // return the slot or allow Play before its owner close ACK.
+    slotInfoExchange.retryClose([](const Command& event) noexcept {
+        return xQueueSendToBack(commands,&event,0)==pdTRUE;
+    });
+    // Stop is never lost even if the reservation was refused because the
+    // owner was already running. Deliver it only after returning the loan.
+    if(slotInfoStop.pending() && pending==Transfer::None) {
+        Command event{};
+        if(Command::console(event,"stop") && xQueueSendToBack(commands,&event,0)==pdTRUE) {
+            if(slotInfoStop.queued(queueBusy,padFeedback)) {
+                feedbackSince=millis();redraw=true;
+            }
+        }
+    }
+#endif
 #ifdef SEED_ANCHOR_AUDITION
     auto stopEditor=[&]() {
         takeFeedback.dismiss();
@@ -1640,7 +1708,8 @@ void loop() {
         if (const char* command = seed::readEmulatorCommand(tooLong)) {
             receivedCommand = true;
 #ifdef SEED_SESSION_INSPECT_PROBE
-            slotInfoForeground.dismiss();
+            slotInfoExchange.dismiss();
+            slotInfoStop.dismiss();
 #endif
 #ifdef SEED_ANCHOR_AUDITION
             const char* trimmed=command;
@@ -1671,7 +1740,8 @@ void loop() {
     }
     if (stopPressed && startup.ready()) {
 #ifdef SEED_SESSION_INSPECT_PROBE
-        slotInfoForeground.dismiss();
+        slotInfoExchange.dismiss();
+        slotInfoStop.dismiss();
 #endif
 #ifdef SEED_ANCHOR_AUDITION
         stopEditor();
@@ -1681,8 +1751,16 @@ void loop() {
 #endif
         tutorial.leave();
         showMixer = showHelp = showAudio = false;
-        queueBusy = !queue("stop");
-        padFeedback = nullptr;
+#ifdef SEED_SESSION_INSPECT_PROBE
+        if(pending==Transfer::SessionInspect || slotInfoStop.pending()) {
+            slotInfoStop.request();
+            queueBusy=false;padFeedback=seed::SessionInfoStopIntent::pendingMessage;
+        } else
+#endif
+        {
+            queueBusy = !queue("stop");
+            padFeedback = nullptr;
+        }
 #endif
         feedbackSince = millis();
         redraw = true;
@@ -1707,7 +1785,7 @@ void loop() {
     if (held != previousKeys) {
         const auto pressed = held & ~previousKeys;
 #ifdef SEED_SESSION_INSPECT_PROBE
-        if(pressed) slotInfoForeground.dismiss(); // not a mere key release
+        if(pressed) {slotInfoExchange.dismiss();slotInfoStop.dismiss();} // not a mere key release
 #endif
 #ifdef SEED_RTOS_TAKE_PROBE
         // A new deliberate key press/draft supersedes older ACK feedback;

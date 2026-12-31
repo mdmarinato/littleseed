@@ -91,6 +91,21 @@ public:
         if (!std::strcmp(line, "tick")) { tick(); return; }
         if (!std::strcmp(line, "drain")) { while (!fifo_.empty()) tick(); return; }
         if (!std::strcmp(line, "poll")) { poll(true); return; }
+        if(slotInfoUi_.active()) {
+            if(!std::strcmp(line,"slot cancel") || seed::SessionInfoStopIntent::plainStop(line)) {
+                slotInfoUi_.dismiss();
+                if(seed::SessionInfoStopIntent::plainStop(line)) slotInfoStop_=true;
+                std::puts("slot-info: closing");
+            } else {
+                std::puts("slot-info: drain reservation first");
+                inputError_=true;
+            }
+            return;
+        }
+        if(!std::strcmp(line,"slot cancel")) {
+            std::puts("slot-info: no inspection");
+            return;
+        }
         if (!std::strcmp(line, "inspect")) { inspect(); return; }
         if (!std::strcmp(line, "waveform")) { waveform(0, seed::Sampler::size); return; }
         if (!std::strncmp(line, "waveform ", 9)) {
@@ -249,11 +264,11 @@ private:
         }
         const unsigned slot=unsigned(line[10]-'1');
         if(!mixSlots_[slot].size) {std::puts("slot-info: missing");inputError_=true;return true;}
-        session_=mixSlots_[slot];
-        if(!push(Event::session(Event::Kind::SessionInspect))) {
+        if(!push(Event::session(Event::Kind::SessionInspectReserve))) {
             std::puts("slot-info: queue-full");inputError_=true;return true;
         }
-        sessionIndex_=slot;sessionPending_=true;std::puts("slot-info: checking");return true;
+        sessionIndex_=slot;sessionPending_=true;slotInfoUi_.admit();
+        std::puts("slot-info: checking");return true;
     }
     bool requestSession(const char* line) {
         const bool save = !std::strncmp(line, "save ", 5);
@@ -300,20 +315,35 @@ private:
     void tick() {
         Event event{};
         if (fifo_.pop(event)) {
-            if (event.kind == Event::Kind::Take) {
-                std::printf("owner: %s\n", slots_.service(engine_, {event.epoch}) ? "take" : "stale");
-            } else if(event.kind==Event::Kind::SessionInspect) {
-                seed::Session::Info info{};
-                const auto result=event.serviceSessionInfo(engine_,session_,info);
+            using S=seed::SessionInfoReservation::Service;
+            using G=seed::SessionInfoExchange::Grant;
+            const auto service=slotInfoOwner_.service(event,engine_,session_,slotInfo_,slotInfoResult_);
+            if(service==S::Grant) {
+                const auto grant=slotInfoUi_.grant(true);
+                const bool read=grant==G::Read && mixSlots_[sessionIndex_].size;
+                if(read) session_=mixSlots_[sessionIndex_]; // only after actual owner grant
+                slotInfoUi_.close(read);
+            } else if(service==S::Refuse || service==S::Complete || service==S::Cancelled) {
+                if(service==S::Refuse) slotInfoUi_.grant(false);
+                bool busy=false;
+                const char* feedback=nullptr;
+                const bool present=slotInfoUi_.complete("finished",busy,feedback);
                 sessionPending_=false;
-                if(result!=seed::Session::InfoResult::Ok) {
-                    std::puts(result==seed::Session::InfoResult::RequireStop?"slot-info: stop first":"slot-info: invalid");
+                if(service==S::Cancelled || !present) std::puts("slot-info: cancelled");
+                else if(service==S::Refuse || slotInfoResult_!=seed::Session::InfoResult::Ok) {
+                    std::puts(service==S::Refuse || slotInfoResult_==seed::Session::InfoResult::RequireStop?
+                              "slot-info: stop first":"slot-info: invalid");
                     inputError_=true;
                 } else {
                     std::printf("slot-info: slot=%u bytes=%u version=%u bpm=%u tracks=%u sample_ref=%u source=%08x\n",
-                                sessionIndex_+1,unsigned(info.bytes),unsigned(info.version),unsigned(info.bpm),
-                                unsigned(info.tracks),unsigned(info.sampleReference),unsigned(info.sourceHash));
+                                sessionIndex_+1,unsigned(slotInfo_.bytes),unsigned(slotInfo_.version),unsigned(slotInfo_.bpm),
+                                unsigned(slotInfo_.tracks),unsigned(slotInfo_.sampleReference),unsigned(slotInfo_.sourceHash));
                 }
+            } else if(service==S::Rejected) {
+                std::puts("owner: slot reserved");
+                inputError_=true;
+            } else if (event.kind == Event::Kind::Take) {
+                std::printf("owner: %s\n", slots_.service(engine_, {event.epoch}) ? "take" : "stale");
             } else if (event.isSession()) {
                 const bool success = event.serviceSession(engine_, session_, player_);
                 finishSession(event, success);
@@ -321,6 +351,11 @@ private:
                 const auto reply = player_.submit(engine_, event.line);
                 std::printf("owner: %s\n", seed::message(reply));
             }
+        }
+        slotInfoUi_.retryClose([&](const Event& close) {return push(close);});
+        if(slotInfoStop_ && !sessionPending_) {
+            Event stop{};
+            if(Event::console(stop,"stop") && push(stop)) slotInfoStop_=false;
         }
         poll();
     }
@@ -440,6 +475,11 @@ private:
     bool ram_ = false, sessionPending_ = false;
     unsigned sessionIndex_ = 0;
     seed::Session session_{};
+    seed::SessionInfoReservation slotInfoOwner_;
+    seed::SessionInfoExchange slotInfoUi_;
+    seed::Session::Info slotInfo_{};
+    seed::Session::InfoResult slotInfoResult_=seed::Session::InfoResult::Invalid;
+    bool slotInfoStop_=false;
     std::array<seed::Session, 4> mixSlots_{};
     set_rehearsal::Plan setPlan_{};
     seed::Hotkeys hotkeys_{};
@@ -452,7 +492,7 @@ int main(int argc, char** argv) {
         std::fputs("Usage: take-shell EXISTING_TAKE_DIRECTORY|--ram 'console command' ...\n"
                    "Host UI scheduling: tick, drain, poll, inspect, waveform [START END], cutpoints START END [RADIUS], render/measure FRAMES.\n"
                    "Take commands: sample save/load 1-4, sample status/retry/cancel.\n"
-                   "In --ram: save/load 1-4 also rehearse volatile mix sessions; slot info 1-4 validates stopped.\n"
+                   "In --ram: save/load 1-4 also rehearse volatile mix sessions; slot info 1-4 grants stopped reservation; slot cancel dismisses.\n"
                    "Set: set plan mix1:1 studyA7:2 ..., set show, set rehearse, set export NEW.wav, set export-midi NEW.mid, set export-cues NEW.json, set clear.\n", stderr);
         return 1;
     }

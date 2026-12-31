@@ -15,7 +15,7 @@ namespace seed {
 struct NativeEvent {
     enum class Kind : uint32_t { None, Save, Load, Take, TakeImport, TakeExport, TakeInspect, TakeCutInspect, TakeRouteInspect, TakeAudition, TakeAuditionCancel, TakeAnchorSnap
 #if defined(SEED_SESSION_INSPECT_PROBE) || !defined(ARDUINO)
-        ,SessionInspect
+        ,SessionInspect, SessionInspectReserve, SessionInspectCancel
 #endif
     };
     Kind kind = Kind::None;
@@ -74,6 +74,7 @@ class SessionInfoForeground {
 public:
     void admit() noexcept { foreground_=true; }
     void dismiss() noexcept { foreground_=false; }
+    bool active() const noexcept { return foreground_; }
     bool complete(const char* finished,bool& busy,const char*& feedback) noexcept {
         const bool present=foreground_;
         dismiss();
@@ -82,6 +83,95 @@ public:
     }
 private:
     bool foreground_=false;
+};
+// Owner-only lease. Reserve grants only actual stopped state. Once granted,
+// all other events are rejected until the matching one-flight close; no
+// elapsed-time release can race a UI flash read. Owner keeps rendering silence.
+class SessionInfoReservation {
+public:
+    enum class Service : uint8_t { Pass, Rejected, Grant, Refuse, Complete, Cancelled };
+    Service service(const NativeEvent& event,Terminal& terminal,const Session& session,
+                    Session::Info& info,Session::InfoResult& result) noexcept {
+        using K=NativeEvent::Kind;
+        if(!held_) {
+            if(event.kind==K::SessionInspectReserve) {
+                const auto status=terminal.status();
+                if(status.running || status.paused || !status.stopped) return Service::Refuse;
+                held_=true;return Service::Grant;
+            }
+            if(event.kind==K::SessionInspect || event.kind==K::SessionInspectCancel) return Service::Rejected;
+            return Service::Pass;
+        }
+        if(event.kind==K::SessionInspectCancel) {held_=false;return Service::Cancelled;}
+        if(event.kind!=K::SessionInspect) return Service::Rejected;
+        result=event.serviceSessionInfo(terminal,session,info);
+        held_=false;return Service::Complete;
+    }
+    bool held() const noexcept { return held_; }
+private:
+    bool held_=false;
+};
+
+// UI-only state. Failed close enqueue retains the exact close operation and
+// ownership until retry succeeds; no timeout or optimistic grant/return.
+class SessionInfoExchange {
+public:
+    enum class Grant : uint8_t { Ignore, Refused, Read, Cancel };
+    bool admit() noexcept { if(active()) return false;phase_=Phase::AwaitGrant;foreground_.admit();return true; }
+    void dismiss() noexcept { foreground_.dismiss(); }
+    Grant grant(bool accepted) noexcept {
+        if(phase_!=Phase::AwaitGrant) return Grant::Ignore;
+        phase_=accepted?Phase::Granted:Phase::Refused;
+        return !accepted?Grant::Refused:foreground_.active()?Grant::Read:Grant::Cancel;
+    }
+    bool close(bool validBytes) noexcept {
+        if(phase_!=Phase::Granted) return false;
+        close_=validBytes?NativeEvent::Kind::SessionInspect:NativeEvent::Kind::SessionInspectCancel;
+        phase_=Phase::Closing;return true;
+    }
+    template<class Push> bool retryClose(Push push) noexcept {
+        if(phase_!=Phase::Closing || !push(NativeEvent::session(close_))) return false;
+        phase_=Phase::AwaitClose;return true;
+    }
+    bool awaitingGrant() const noexcept {return phase_==Phase::AwaitGrant;}
+    bool awaitingClose() const noexcept {return phase_==Phase::AwaitClose;}
+    bool active() const noexcept {return phase_!=Phase::Idle;}
+    bool complete(const char* finished,bool& busy,const char*& feedback) noexcept {
+        if(phase_!=Phase::AwaitClose && phase_!=Phase::Refused) return false;
+        phase_=Phase::Idle;
+        return foreground_.complete(finished,busy,feedback);
+    }
+private:
+    enum class Phase : uint8_t { Idle,AwaitGrant,Refused,Granted,Closing,AwaitClose };
+    Phase phase_=Phase::Idle;
+    NativeEvent::Kind close_=NativeEvent::Kind::SessionInspectCancel;
+    SessionInfoForeground foreground_;
+};
+// UI-only explicit plain Stop intent. Match the console's case-sensitive
+// whitespace grammar, not legacy destructive stop() or compound commands.
+class SessionInfoStopIntent {
+public:
+    static constexpr char pendingMessage[]="Stop pending slot close";
+    static constexpr char queuedMessage[]="Stop queued";
+    static bool plainStop(const char* text) noexcept {
+        while(*text==' ' || *text=='\t') ++text;
+        if(std::strncmp(text,"stop",4)) return false;
+        text+=4;
+        while(*text==' ' || *text=='\t') ++text;
+        return !*text;
+    }
+    void request() noexcept { pending_=true;foreground_=true; }
+    void dismiss() noexcept { foreground_=false; }
+    bool pending() const noexcept { return pending_; }
+    bool queued(bool& busy,const char*& feedback) noexcept {
+        pending_=false;
+        const bool present=foreground_ && feedback==pendingMessage;
+        dismiss();
+        if(!present) return false;
+        feedback=queuedMessage;busy=false;return true;
+    }
+private:
+    bool pending_=false,foreground_=false;
 };
 #endif
 
