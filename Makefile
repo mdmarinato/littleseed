@@ -71,7 +71,7 @@ build/take-slots-test: tests/take-slots.cpp firmware/src/take_slots.h firmware/s
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG tests/take-slots.cpp $(ENGINE) $(LDFLAGS) -o $@
 
-build/take-shell: tools/take-shell.cpp tools/take-inspect.h tools/take-transfer.h tools/take-store.h firmware/src/take_slots.h firmware/src/take_controller.h firmware/src/take_mailbox.h firmware/src/library.h firmware/src/audio_stats.h build/factory_data.h $(CORE)
+build/take-shell: tools/take-shell.cpp firmware/src/native_fifo.h tools/take-inspect.h tools/take-transfer.h tools/take-store.h firmware/src/take_slots.h firmware/src/take_controller.h firmware/src/take_mailbox.h firmware/src/library.h firmware/src/audio_stats.h build/factory_data.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild tools/take-shell.cpp $(ENGINE) $(LDFLAGS) -o $@
 
@@ -90,7 +90,7 @@ build/factory_data.h: build/factory
 	./build/factory $@.tmp
 	mv $@.tmp $@
 
-build/library-test: Makefile tests/library.cpp firmware/src/mixer_rows.h firmware/src/library.h firmware/src/visuals.h firmware/src/splash.h firmware/src/console_guide.h build/factory_data.h $(CORE)
+build/library-test: Makefile tests/library.cpp firmware/src/native_fifo.h firmware/src/mixer_rows.h firmware/src/library.h firmware/src/visuals.h firmware/src/splash.h firmware/src/console_guide.h build/factory_data.h $(CORE)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSEED_TEST_TABLE -Ibuild tests/library.cpp $(ENGINE) $(LDFLAGS) -o $@
 
 .PHONY: soak

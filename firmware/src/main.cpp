@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include "session.h"
+#include "native_fifo.h"
 #include <M5Cardputer.h>
 #include "emulated_keyboard.h"
 #include <freertos/queue.h>
@@ -33,8 +34,8 @@ constexpr unsigned columns = 36;
 constexpr unsigned promptY = 8;
 constexpr unsigned inputX = 20;
 
-enum class Transfer { None, Save, Load };
-struct Command { char line[seed::lineCapacity]; Transfer transfer; };
+using Command = seed::NativeEvent;
+using Transfer = Command::Kind;
 seed::Session sessionSlot;
 QueueHandle_t slotResults;
 Transfer pending = Transfer::None;
@@ -114,9 +115,11 @@ void play(void*) {
         const uint32_t serviceStart = micros();
         Command command;
         while (xQueueReceive(commands, &command, 0) == pdTRUE) {
-            if (command.transfer != Transfer::None) {
-                const bool success = command.transfer == Transfer::Save ? sessionSlot.save(terminal) : sessionSlot.load(terminal);
-                if (success && command.transfer == Transfer::Load) player.clear();
+            // Take events have no physical producer/backend yet. Only
+            // existing console and session operations are enabled here.
+            if (command.kind == Transfer::Take) continue;
+            if (command.isSession()) {
+                const bool success = command.serviceSession(terminal, sessionSlot, player);
                 xQueueOverwrite(slotResults, &success);
                 reply = seed::Reply::Empty;
                 ++revision;
@@ -242,8 +245,11 @@ void reportAudio() {
 
 bool queue(const char* text, Transfer transfer = Transfer::None) {
     Command command{};
-    command.transfer = transfer;
-    std::strcpy(command.line, text);
+    if (transfer == Transfer::None) {
+        if (!Command::console(command, text)) return false;
+    } else if (transfer == Transfer::Save || transfer == Transfer::Load) {
+        command = Command::session(transfer);
+    } else return false; // no physical take producer
     return xQueueSendToBack(commands, &command, 0) == pdTRUE;
 }
 

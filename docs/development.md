@@ -374,3 +374,17 @@ The browser test simulates an input disappearing, reconnecting and disconnecting
 For the command parser, run `g++ -std=c++17 -O2 -fstack-usage -c firmware/src/terminal.cpp -o build/parser-stack.o` after creating `build/`, then inspect `build/parser-stack.su`. Repeat with the same compiler and flags on a checkout of `82c8180`.
 
 GCC 14.2.0 on x86-64 reported 6,256 bytes for `submitLine` before the split and 384 bytes after. Help, mixer inspection and transport commands do not enter the 6,208-byte arrangement frame. Staged commands may use both frames (6,592 bytes combined versus 6,256 before, excluding callees); this is not a reduction in worst-case stack or allocated task memory. The reported `Terminal::submit` entry frame remained 112 bytes. These are host compiler measurements, not measurements of ESP32-S3 high-water marks, latency or power.
+
+
+### Shared native FIFO rehearsal (host only)
+
+`native_fifo.h` defines the shared trivially-copyable console/session/take event envelope (264 bytes on the host, at most line capacity + 8), used by the existing firmware console/session request path and the host FIFO. Take tickets carry only an epoch; session and take streams are independent caller-owned buffers. Existing physical console and session operations still route to the owner; the firmware explicitly has no take event producer/dispatch, no SD storage and no RAM-bank enable switch. The target build/heap/timing has **not** been qualified.
+
+A separate explicit host mode rehearses four no-overwrite volatile take slots and four volatile mix slots in the same four-event FIFO without any file storage. All state disappears on process exit. The RAM take bank holds four canonical WAV buffers (65,712 bytes), separate from the transfer buffer and session banks; this is a host model, not an ESP32 memory budget. Mix `save/load 1-4` use the real Session pack/save/load and Player clear operations, with UI preparation and publication outside the owner service (default hotkeys; no device keyboard/flash simulation). The two namespaces can use the same numeric slot without replacing one another.
+
+```sh
+make build/take-shell
+./build/take-shell --ram 'preset acid' drain 'sample capture' drain 'render 8192' stop 'sample save 1' 'save 1' drain inspect 'sample reverse' 'sample save 2' drain 'load 1' 'sample load 1' drain inspect
+```
+
+Queue-full and retry/cancel use the same TakeSlots controller as file-backed host mode. Session messages report missing/busy/queue-full/failed without silently retrying. The host `tick`/ `drain` model is deterministic, not real FreeRTOS or speaker cadence. No physical take command, automatic mount, flash or device firmware release is enabled.

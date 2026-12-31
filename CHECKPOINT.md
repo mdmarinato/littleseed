@@ -1,3 +1,30 @@
+# LittleSeed — checkpoint 12/100
+
+Sequence base: `71d942e`; previous published checkpoint: `9adcece`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `9adcecea90d7ee02e86d5b946936ee3b2256c143`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.
+
+## Completed
+- Shared `native_fifo.h` `NativeEvent` is a fixed-size, trivially-copyable typed FIFO record (264 bytes measured host, ≤lineCapacity+8), with bounded NUL-terminated console factory, distinct mix save/load tags and take epoch. No PCM/session payload or pointer. The real target main.cpp existing console/session producer and owner path use the shared event and the shared real Session save/load + Player clear logic; no physical take producer or owner servicing is enabled. The owner explicitly discards take tags; target compilation is unqualified (Arduino CLI absent).
+- Host `take-shell --ram` is an explicit volatile bank with four canonical take slots, no overwrite, no SD/filesystem I/O; four independent volatile mix slots exercise actual Session pack/save/load and Player clear. UI prepares the session stream before enqueue and publishes/restores only after owner ACK. Both transfer kinds and ordinary console transport share the four-event deterministic FIFO. Separate mix and take slots with the same number never replace each other; RAM is lost on process exit. Existing file bank remains unchanged.
+- Real mixed FIFO rehearsal tests cover queue ordering, bounded console, byte-copyable event, session busy/missing/queue-full, take queue-full retry, cancel/stale/reuse, conflict, active rejection, exact mix replay and independent take PCM. This is a host RAM/owner scheduling mock, not physical keyboard, persistence or speaker timing qualification; RAM takes consume 65,712 bytes plus caller transfer, mix slots and engine state.
+
+```sh
+make build/take-shell
+./build/take-shell --ram 'preset acid' drain 'sample capture' drain 'render 8192' stop 'sample save 1' 'save 1' drain inspect 'sample reverse' 'sample save 2' drain 'load 1' 'sample load 1' drain inspect
+```
+
+## Evidence
+- `make -j2 test check-sources build/benchmark` passed terminal/audio/library, mailbox/controller/slot, 5 capture, 12 transaction, 8 edit, 2 render and 18 FIFO shell groups; a subsequent complete `python3 tests/take-shell.py` passed 19 groups including the added exact mix replay case. Native event test confirms 264-byte copy, bounded console (including unterminated maximum array), epoch and wrong-kind isolation, real session save/load.
+- Host RAM tests run actual capture, edit, save/load, reverse and compare stats: session restore preserves reversed PCM; separate take restore yields original PCM. Mixed session/take FIFO respects stop/save ordering, full queue, busy, retry, cancel/stale and no-overwrite conflicts. Session replay after another preset gives identical actual render fingerprint (4,096 frames, `f9437c9d` in manual run). New process has neither RAM take nor mix slots, and tests verify no files created.
+- ASan/UBSan built host take-shell (leak detect disabled, abort on UB) and executed mixed session/take capture/save/load/edit and queue-full/retry/cancel/stale scenarios with exit 0 and no reported violations. No device concurrency/timing inferred.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: 104/104 factory PCM hashes/frame counts identical; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Quick dense rehearsal unchanged `3e15ecfc`/`343b99f9`, control `d81e2e20`. `git diff --check` passed.
+- Target source is prepared but not compiled here (Arduino CLI absent); no hardware, SD, flash, physical take enablement, release or main change. Physical queue/heap/latency and exact UI integration remain unverified.
+
+## Next checkpoint
+1. UI-side explicit request/ack feedback adapter that can be shared with target once compiled (e.g. allocation/heap preflight for one caller-owned buffer, read-only waveform ticket snapshot, no direct cross-thread reads). Host rehearsal first and optionally a mock RTOS producer/owner concurrency test; do not enable physical SD or write/flash.
+2. Alternatively continue opt-in musical enhancements (non-destructive preview of a take/selected segment via actual engine) while preserving scenes, saved session format and PCM. Target compiler/pin/heap/timing validation is a separate gate.
+
+---
+
 # LittleSeed — checkpoint 11/100
 
 Sequence base: `71d942e`; previous published checkpoint: `82f39e4`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `82f39e438aec3a0e24e78016a314d9ca9033f034`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.

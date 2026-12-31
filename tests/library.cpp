@@ -1,3 +1,4 @@
+#include "../firmware/src/native_fifo.h"
 #include "../firmware/src/visuals.h"
 #include "../firmware/src/splash.h"
 #include "../firmware/src/console_guide.h"
@@ -961,6 +962,38 @@ void sampleWaveform() {
     std::puts("Take waveform: exact signed extrema, full/odd/one-frame zoom, no gaps, guards and read-only session parity passed.");
 }
 
+
+void nativeFifoEvent() {
+    using Event = NativeEvent;
+    Event command{};
+    assert(Event::console(command, "stop"));
+    assert(command.kind == Event::Kind::None && command.epoch == 0 && !std::strcmp(command.line, "stop"));
+    char maximum[lineCapacity];
+    std::memset(maximum, 'a', sizeof maximum);
+    assert(!Event::console(command, maximum));
+    assert(command.kind == Event::Kind::None && !std::strcmp(command.line, "stop"));
+    assert(!Event::console(command, nullptr));
+    maximum[lineCapacity-1] = 0;
+    assert(Event::console(command, maximum) && std::strlen(command.line) == lineCapacity-1);
+    const auto take = Event::take(0x12345678u);
+    Event copied{};
+    std::memcpy(&copied, &take, sizeof copied);
+    assert(copied.kind == Event::Kind::Take && copied.epoch == 0x12345678u && !copied.line[0]);
+    assert(!copied.isSession());
+    Terminal engine(Sampler::wavRate);
+    Player player;
+    Session slot;
+    Hotkeys keys;
+    slot.packKeys(keys);
+    assert(!copied.serviceSession(engine, slot, player));
+    assert(Event::session(Event::Kind::Save).serviceSession(engine, slot, player));
+    const auto before = slot;
+    assert(Event::session(Event::Kind::Load).serviceSession(engine, slot, player));
+    assert(slot.size == before.size && !std::memcmp(slot.bytes,before.bytes,before.size));
+    assert(player.current == noScene);
+    std::printf("Native FIFO: typed byte-copy events, bounded console, session isolation (%zu bytes).\n", sizeof(Event));
+}
+
 void consoleWalkthrough() {
     ConsoleGuide guide;
     assert(!guide.active() && !guide.example());
@@ -1044,4 +1077,4 @@ void visualMotion() {
     assert(draw().footer.find("Full ") != std::string::npos);
 }
 
-int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); library(); }
+int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); nativeFifoEvent(); library(); }

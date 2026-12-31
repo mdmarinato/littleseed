@@ -43,6 +43,55 @@ class TakeShell(unittest.TestCase):
     def captured(self):
         return ("preset acid", "drain", "sample capture", "drain", "render 8192")
 
+    def ram(self, *commands, ok=True):
+        result = subprocess.run([TOOL, "--ram", *commands], cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
+        self.assertEqual(list(self.root.iterdir()), [self.bank])
+        self.assertEqual(list(self.bank.iterdir()), [])
+        return result.stdout
+
+    def test_ram_mixed_fifo_session_and_take_are_isolated(self):
+        out = self.ram(*self.captured(), "stop", "sample save 1", "save 1", "drain", "inspect",
+                       "sample reverse", "sample save 2", "drain", "inspect",
+                       "load 1", "drain", "inspect",
+                       "sample load 1", "drain", "inspect")
+        self.assertLess(out.index("owner: Stopped"), out.index("owner: take"))
+        self.assertLess(out.index("take[1]: saved"), out.index("session: saved"))
+        reports = [line for line in out.splitlines() if line.startswith("inspect: ")]
+        self.assertEqual(len(reports), 4)
+        self.assertNotEqual(reports[0], reports[1])
+        self.assertEqual(reports[1], reports[2]) # session load never replaces PCM
+        self.assertEqual(reports[0], reports[3]) # RAM take load restores original
+        out = self.ram("sample load 1", ok=False)
+        self.assertIn("take[1]: missing", out) # fresh process, no persistence
+        self.assertIn("session: missing", self.ram("load 1", ok=False))
+
+    def test_ram_session_restore_replays_exact_mix(self):
+        out = self.ram("kick1 808 house1", "stop", "save 1", "drain",
+                       "load 1", "drain", "play", "drain", "render 4096",
+                       "stop", "drain", "preset acid", "stop", "load 1", "drain",
+                       "play", "drain", "render 4096")
+        pcm = re.findall(r"pcm=(\w+)", out)
+        self.assertEqual(len(pcm), 2)
+        self.assertEqual(pcm[0], pcm[1])
+        self.assertEqual(out.count("session: loaded"), 2)
+
+    def test_ram_mixed_fifo_full_cancel_and_conflict(self):
+        out = self.ram(*self.captured(), "stop", "drain", "clear", "clear", "clear", "save 1",
+                       "sample save 2", "save 2", "tick", "sample retry", "drain",
+                       "sample save 3", "sample cancel", "poll", "sample load 2", "drain")
+        for token in ("take[2]: queue-full", "session: busy", "session: saved",
+                      "take[2]: saved", "take[3]: cancelled", "owner: stale", "take[2]: loaded"):
+            self.assertIn(token, out)
+        out = self.ram(*self.captured(), "stop", "sample save 1", "drain", "sample reverse",
+                       "sample save 1", "drain", ok=False)
+        self.assertIn("take[1]: conflict", out)
+        out = self.ram("clear", "clear", "clear", "clear", "save 1", "drain", ok=False)
+        self.assertIn("session: queue-full", out)
+        out = self.ram(*self.captured(), "stop", "sample save 1", "drain", "sample builtin",
+                       "preset acid", "sample load 1", "drain", ok=False)
+        self.assertIn("take[1]: stop-first", out)
+
     def test_record_save_and_reopen_through_real_player(self):
         # Save ticket follows stop in exactly the same FIFO.
         out = self.shell(*self.captured(), "stop", "sample save 1", "drain", "sample status")

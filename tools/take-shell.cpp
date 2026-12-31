@@ -1,4 +1,5 @@
 #include "../firmware/src/take_slots.h"
+#include "../firmware/src/native_fifo.h"
 #include "../firmware/src/library.h"
 #include "../firmware/src/audio_stats.h"
 #include "take-transfer.h"
@@ -51,14 +52,36 @@ private:
 // Deterministic, fixed-depth host rehearsal FIFO. Host commands tick/drain
 // explicitly schedule owner events; the same FIFO holds console transport
 // commands and take tickets. UI polling always happens after owner service.
-struct Event {
-    Slots::Ticket ticket{};
-    char line[seed::lineCapacity]{};
+using Event = seed::NativeEvent;
+
+// Explicit volatile host-only storage. Never touches files or target SD;
+// slot ownership, no-overwrite and caller buffer match the file bank.
+class RamBank final : public seed::TakeSlotBank {
+public:
+    seed::TakeStorage::Result read(unsigned slot, Slots::Buffer& bytes) override {
+        using R = seed::TakeStorage::Result;
+        if (!seed::TakeSlotCommand::filename(slot)) return R::Invalid;
+        if (!present_[slot-1]) return R::Missing;
+        bytes = slots_[slot-1];
+        return R::Ok;
+    }
+    seed::TakeStorage::Result write(unsigned slot, const Slots::Buffer& bytes) override {
+        using R = seed::TakeStorage::Result;
+        if (!seed::TakeSlotCommand::filename(slot)) return R::Invalid;
+        if (present_[slot-1]) return R::Conflict;
+        slots_[slot-1] = bytes;
+        present_[slot-1] = true;
+        return R::Ok;
+    }
+private:
+    std::array<Slots::Buffer, seed::TakeSlotCommand::count> slots_{};
+    bool present_[seed::TakeSlotCommand::count]{};
 };
 
 class Harness {
 public:
-    explicit Harness(const fs::path& root) : bank_(root), bytes_(std::make_unique<Slots::Buffer>()), slots_(*bytes_, bank_) {}
+    explicit Harness(std::unique_ptr<seed::TakeSlotBank> bank, bool ram)
+        : bank_(std::move(bank)), bytes_(std::make_unique<Slots::Buffer>()), slots_(*bytes_, *bank_), ram_(ram) {}
 
     void submit(const char* line) {
         if (!std::strcmp(line, "tick")) { tick(); return; }
@@ -74,23 +97,21 @@ public:
         }
         if (!std::strncmp(line, "render ", 7)) { render(line + 7, false); return; }
         if (!std::strncmp(line, "measure ", 8)) { render(line + 8, true); return; }
+        if (ram_ && requestSession(line)) return;
         const auto reply = slots_.submit(line, [&](Slots::Ticket ticket) noexcept {
-            Event event{};
-            event.ticket = ticket;
-            return push(event);
+            return push(Event::take(ticket.epoch));
         });
         if (reply.handled()) {
             print(reply);
             if (reply.code == Code::Usage) inputError_ = true;
             return;
         }
-        if (std::strlen(line) >= seed::lineCapacity) {
+        Event event{};
+        if (!Event::console(event, line)) {
             std::puts("console: line-too-long");
             inputError_ = true;
             return;
         }
-        Event event{};
-        std::strcpy(event.line, line);
         if (!push(event)) {
             std::puts("console: queue-full");
             inputError_ = true;
@@ -98,7 +119,7 @@ public:
     }
 
     int finish() {
-        if (count_ || slots_.active()) {
+        if (count_ || slots_.active() || sessionPending_) {
             std::fputs("Pending FIFO or take operation; no implicit drain or save.\n", stderr);
             return 1;
         }
@@ -115,6 +136,42 @@ private:
         ++count_;
         return true;
     }
+    // RAM rehearsal of the real session owner exchange. The UI prepares or
+    // copies bytes before enqueue, writes the RAM slot only after owner ACK.
+    bool requestSession(const char* line) {
+        const bool save = !std::strncmp(line, "save ", 5);
+        if (!save && std::strncmp(line, "load ", 5)) return false;
+        if (std::strlen(line) != 6 || line[5] < '1' || line[5] > '4') {
+            std::puts("session: usage"); inputError_ = true; return true;
+        }
+        if (sessionPending_) { std::puts("session: busy"); return true; }
+        const unsigned slot = unsigned(line[5]-'1');
+        if (save) session_.packKeys(hotkeys_);
+        else {
+            if (!mixSlots_[slot].size) {
+                std::puts("session: missing"); inputError_ = true; return true;
+            }
+            session_ = mixSlots_[slot];
+        }
+        if (!push(Event::session(save ? Event::Kind::Save : Event::Kind::Load))) {
+            std::puts("session: queue-full"); inputError_ = true; return true;
+        }
+        sessionIndex_ = slot;
+        sessionPending_ = true;
+        std::puts(save ? "session: saving" : "session: loading");
+        return true;
+    }
+    void finishSession(const Event& event, bool success) {
+        const bool save = event.kind == Event::Kind::Save;
+        sessionPending_ = false;
+        if (success) {
+            if (save) mixSlots_[sessionIndex_] = session_;
+            else success = session_.restoreKeys(hotkeys_);
+        }
+        std::puts(success ? (save ? "session: saved" : "session: loaded") : "session: failed");
+        if (!success) inputError_ = true;
+    }
+
     void print(Slots::Reply reply) {
         std::printf("take[%u]: %s | %s\n", reply.slot, Slots::token(reply.code), Slots::message(reply.code));
         last_ = reply;
@@ -128,8 +185,11 @@ private:
             const Event event = fifo_[head_];
             head_ = (head_ + 1) % fifo_.size();
             --count_;
-            if (event.ticket.epoch) {
-                std::printf("owner: %s\n", slots_.service(engine_, event.ticket) ? "take" : "stale");
+            if (event.kind == Event::Kind::Take) {
+                std::printf("owner: %s\n", slots_.service(engine_, {event.epoch}) ? "take" : "stale");
+            } else if (event.isSession()) {
+                const bool success = event.serviceSession(engine_, session_, player_);
+                finishSession(event, success);
             } else {
                 const auto reply = player_.submit(engine_, event.line);
                 std::printf("owner: %s\n", seed::message(reply));
@@ -232,7 +292,7 @@ private:
                     activeTracks, grainTracks, sliceTracks, drones, droneVoices, fullScale, unsigned(hash), double(peak));
     }
 
-    FileBank bank_;
+    std::unique_ptr<seed::TakeSlotBank> bank_;
     std::unique_ptr<Slots::Buffer> bytes_;
     Slots slots_;
     seed::Terminal engine_{seed::Sampler::wavRate};
@@ -241,17 +301,27 @@ private:
     unsigned head_ = 0, count_ = 0;
     Slots::Reply last_{};
     bool inputError_ = false;
+    bool ram_ = false, sessionPending_ = false;
+    unsigned sessionIndex_ = 0;
+    seed::Session session_{};
+    std::array<seed::Session, 4> mixSlots_{};
+    seed::Hotkeys hotkeys_{};
 };
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 3 || !take_store::directory(argv[1])) {
-        std::fputs("Usage: take-shell EXISTING_TAKE_DIRECTORY 'console command' ...\n"
+    const bool ram = argc >= 2 && !std::strcmp(argv[1], "--ram");
+    if (argc < 3 || (!ram && !take_store::directory(argv[1]))) {
+        std::fputs("Usage: take-shell EXISTING_TAKE_DIRECTORY|--ram 'console command' ...\n"
                    "Host UI scheduling: tick, drain, poll, inspect, waveform [START END], render/measure FRAMES.\n"
-                   "Take commands: sample save/load 1-4, sample status/retry/cancel.\n", stderr);
+                   "Take commands: sample save/load 1-4, sample status/retry/cancel.\n"
+                   "In --ram: save/load 1-4 also rehearse volatile mix sessions.\n", stderr);
         return 1;
     }
-    Harness harness(argv[1]);
+    std::unique_ptr<seed::TakeSlotBank> bank;
+    if (ram) bank = std::make_unique<RamBank>();
+    else bank = std::make_unique<FileBank>(argv[1]);
+    Harness harness(std::move(bank), ram);
     for (int i = 2; i < argc; ++i) harness.submit(argv[i]);
     return harness.finish();
 }
