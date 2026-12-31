@@ -1,3 +1,9 @@
+# LittleSeed — checkpoint 51/100
+
+Portable hardware-first product overview distinguishes public stable/optional Studio from experimental reciprocal BLE and separate USB device roles, native note TX and audible monitor (not track control), one clock/route, host required and physical gate explicit. One link to shared MDMA interoperability bench, real local BLE/USB guide anchors, no replicated manual or Studio. Added 44px nav targets, skip-focus main and accurate screenshot alt. Isolated actual localhost HTML, 18 local links/anchors/screenshot integrity/responsive/focus semantics, source reference and root ref checks passed. No external fetch, real browser, deployment, firmware or stable release change.
+
+---
+
 # LittleSeed — checkpoint 50/100
 
 BLE cumulative rational frame→ms RenderTimeline across one leader link, 24ms nominal lookahead, wrap-safe, ±100ms skew fault; no block reanchor or backward timestamps. Holds future due events; stale/slow write >20ms, distinct overdue realtime due groups in one pass or attempted F8 spacing <8ms fail closed, bounded ordinary note groups. Explicit ble diag/ble diag fault gives observed depth/peak, last/max late, event/packet/group and future/stale/bunch/reverse/write/link faults. Local accepted writes not proof RF timing.
