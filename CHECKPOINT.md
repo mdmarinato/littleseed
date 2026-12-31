@@ -1,3 +1,34 @@
+# LittleSeed — checkpoint 03/100
+
+Sequence base: `71d942e`; previous published checkpoint: `146b5db`. Before work, read-only `git ls-remote` confirmed `origin/main` still at `71d942e` and `origin/dot/checkpoints` at `146b5db`. Changes are local to `dot/checkpoints`; publishing is separate.
+
+## Completed
+- All host `capture-wav record/copy/import` outputs now use a file-backed, bounded transaction: exclusive sibling `NEW.wav.ls-pending/`, synced WAV, exact readback, versioned length/CRC-32 record, atomic no-replace hard link, parent-directory sync on POSIX, and nonrecursive cleanup.
+- New `capture-wav recover NEW.wav` validates the canonical staged WAV and marker before publication; recovers already-published identical files and marker-only interrupted cleanup without rewriting the final file. A conflicting final file, unverified/short/corrupt stage, unknown file or symlink blocks promotion. No partial file is exposed as a successful final take.
+- An actual POSIX file size limit produces a short write with no final file. The tool retains pending stages for review instead of overwriting or discarding them. Concurrent publisher regression proves one winning immutable final file.
+- Host filesystem only. No engine, firmware, sample format, saved mixes, effect path, scene data or version changes.
+
+```sh
+make build/capture-wav
+./build/capture-wav import input.wav build/take.wav 250
+# If interrupted and a complete verified stage remains:
+./build/capture-wav recover build/take.wav
+```
+
+## Evidence
+- `make test check-sources` passed: terminal and audio, 104-scene library, 5 capture WAV groups, 10 transaction integration groups, 2 renderer groups, generated assets and source-link checks.
+- Transaction tests exercise normal save, real short write (RLIMIT_FSIZE), absent parent, stale/unknown files, truncated stage/marker, mismatched CRC, invalid canonical header even with matching CRC, full verified recovery, post-publication and partial cleanup recovery, conflicting destination, concurrent writer and external symlink rejection.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1` matched all 104 PCM hashes/frame counts; `sha256sum -c build/checkpoint01-state.sha256` confirmed factory_data.h and library.bin unchanged.
+- Linux host only; hard-link support required. Windows uses file commit but directory durability and Windows execution remain unqualified. Real power loss, FAT/exFAT and removal/full behavior on physical SD remain untested. CRC is for accidental corruption, not authenticity. An empty left-over pending folder after the marker is removed cannot prove ownership; intentionally leave it for manual review.
+- No flash, device measurements, tags, release or main modification.
+
+## Next checkpoint
+1. Define a bounded, owner-task UI/audio take mailbox with one transfer in flight, busy/retry and acknowledgment ownership, host-based tests, command admission and safe cancellation. No new filesystem I/O on the audio task. Measure host copies and explicitly separate target timing.
+2. Introduce portable, mockable persistence backend and qualify actual Cardputer ADV SD pins/mount and filesystem's no-overwrite/transaction capability before exposing on-device file commands. Hard-link host mechanism is not a FAT SD implementation.
+3. Continue targeted dense workload and PCM-preservation checks; reserve whole-scene pad tie improvements for a later verified checkpoint.
+
+---
+
 # LittleSeed — checkpoint 02/100
 
 Base for the sequence: `71d942e`; previous checkpoint: `594cfe5`. Work is on `dot/checkpoints`, not main. No release, tag, version change or device flash.

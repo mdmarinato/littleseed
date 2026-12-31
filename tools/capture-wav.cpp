@@ -3,9 +3,10 @@
 #include <cstdio>
 #include <cstring>
 #include "wav-import.h"
+#include "take-store.h"
 
 namespace {
-using Take = std::array<uint8_t, seed::Sampler::wavSize>;
+using Take = take_store::Take;
 
 bool record(const char* command, Take& bytes) {
     seed::Terminal engine(seed::Sampler::wavRate);
@@ -25,9 +26,9 @@ bool restore(const char* path, Take& bytes) {
     if (!file) return false;
     const bool read = std::fread(bytes.data(), 1, bytes.size(), file) == bytes.size() &&
                       std::fgetc(file) == EOF && !std::ferror(file);
-    std::fclose(file);
+    const bool closed = std::fclose(file) == 0;
     seed::Sampler take;
-    return read && take.readTakeWav(bytes.data(), bytes.size()) && take.writeTakeWav(bytes.data(), bytes.size());
+    return read && closed && take.readTakeWav(bytes.data(), bytes.size()) && take.writeTakeWav(bytes.data(), bytes.size());
 }
 bool import(const char* path, uint32_t startMs, Take& bytes) {
     auto* file = std::fopen(path, "rb");
@@ -60,16 +61,46 @@ bool milliseconds(const char* text, uint32_t& value) {
     }
     return true;
 }
+int report(take_store::Result result, const char* path, bool recovery) {
+    using Result = take_store::Result;
+    if (result == Result::Saved || result == Result::Recovered) {
+        std::printf("%s %u frames at %u Hz to %s.\n", recovery ? "Recovered" : "Saved",
+                    seed::Sampler::size, seed::Sampler::wavRate, path);
+        return 0;
+    }
+    if (result == Result::PublishedPending) {
+        std::fprintf(stderr, "The final WAV was validated, but syncing or cleanup remains pending: %s\n", path);
+        return 1;
+    }
+    const auto pending = take_store::pendingPath(path).string();
+    switch (result) {
+        case Result::Conflict:
+            std::fputs("Output path already exists or conflicts. Existing files were left intact.\n", stderr);
+            break;
+        case Result::Pending:
+            std::fprintf(stderr, "Take operation remains pending. Inspect %s; recover can retry a verified stage.\n", pending.c_str());
+            break;
+        case Result::Invalid:
+            std::fprintf(stderr, "Invalid or incomplete take/stage. Nothing was promoted. Inspect %s.\n", pending.c_str());
+            break;
+        default:
+            std::fputs("Could not create a take staging directory. No output was published.\n", stderr);
+            break;
+    }
+    return 1;
+}
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 3 && !std::strcmp(argv[1], "recover"))
+        return report(take_store::recover(argv[2]), argv[2], true);
     const bool rec = argc >= 2 && !std::strcmp(argv[1], "record");
     const bool copy = argc >= 2 && !std::strcmp(argv[1], "copy");
     const bool importing = argc >= 2 && !std::strcmp(argv[1], "import");
     uint32_t startMs = 0;
     if (!(((rec || copy) && argc == 4) ||
           (importing && (argc == 4 || (argc == 5 && milliseconds(argv[4], startMs)))))) {
-        std::fputs("Usage:\n  capture-wav record NEW.wav 'preset acid'\n  capture-wav copy INPUT.wav NEW.wav\n  capture-wav import INPUT.wav NEW.wav [START_MS]\n", stderr);
+        std::fputs("Usage:\n  capture-wav record NEW.wav 'preset acid'\n  capture-wav copy INPUT.wav NEW.wav\n  capture-wav import INPUT.wav NEW.wav [START_MS]\n  capture-wav recover NEW.wav\n", stderr);
         return 1;
     }
     Take bytes;
@@ -78,16 +109,5 @@ int main(int argc, char** argv) {
         return 1;
     }
     const char* path = argv[rec ? 2 : 3];
-    auto* file = std::fopen(path, "wbx"); // Never truncate an existing take.
-    if (!file) {
-        std::fputs("Could not create a new output file. Existing files were left intact.\n", stderr);
-        return 1;
-    }
-    const bool written = std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
-    const bool closed = std::fclose(file) == 0;
-    if (!written || !closed) {
-        std::fputs("Could not finish writing the take. The new file may be incomplete.\n", stderr);
-        return 1;
-    }
-    std::printf("Saved %u frames at %u Hz to %s.\n", seed::Sampler::size, seed::Sampler::wavRate, path);
+    return report(take_store::save(path, bytes), path, false);
 }

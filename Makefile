@@ -11,6 +11,7 @@ test: build/terminal-test build/library-test build/audio-test build/capture-wav 
 	./build/library-test
 	./build/audio-test
 	$(PYTHON) tests/capture-wav.py
+	$(PYTHON) tests/take-store.py
 	$(PYTHON) tests/render-take.py
 
 setup:
@@ -52,7 +53,7 @@ build/render: tools/render.cpp $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tools/render.cpp $(ENGINE) $(LDFLAGS) -o $@
 
-build/capture-wav: tools/capture-wav.cpp tools/wav-import.h $(CORE)
+build/capture-wav: tools/capture-wav.cpp tools/wav-import.h tools/take-store.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tools/capture-wav.cpp $(ENGINE) $(LDFLAGS) -o $@
 

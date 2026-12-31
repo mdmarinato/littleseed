@@ -216,6 +216,20 @@ make build/render
 
 The native `Terminal::importTake` / `exportTake` boundary accepts the exact canonical format only, at 22,050 Hz. The engine owner calls it between render invocations with caller-owned memory. Playback and pause both reject transfers; explicitly stopping clears active voices before replacement. A partial recording refuses import until canceled with `sample builtin`, and cannot be exported. No file I/O or added buffer is present in the engine, and its mix/session bytes stay unchanged. In audition mode, the renderer validates the take and all requested edits before opening a new output file; it refuses to overwrite an existing file, including the input take. This native path is not exposed to the browser emulator or Cardputer UI yet.
 
+### Transactional take files (host only)
+
+The capture tool stages each new take in a same-directory `NEW.wav.ls-pending/` folder. It exclusively creates `take.wav`, flushes and syncs it, reads back the exact bytes, and writes a versioned length/CRC-32 marker (`verified.bin`). Only validated bytes are atomically linked to the new destination; existing output files, symlinks or conflicting stages are not replaced. Normal success removes the staging folder. An interruption before verification does not create a final WAV.
+
+If an operation was interrupted, first inspect the staging folder. With a complete verified stage, retry publication using:
+
+```sh
+./build/capture-wav recover build/take-import.wav
+```
+
+Recovery verifies both staged length and CRC against the canonical WAV, refuses unverified/truncated/corrupted stages, and never overwrites a conflicting destination. If publication already succeeded but cleanup was interrupted, the matching final WAV and marker permit cleanup without replacing the file. Unknown files in the staging folder block publication/cleanup. Incomplete or conflicting stages (including an empty leftover folder after cleanup) are left untouched for manual review. CRC detects accidental corruption, not malicious modification.
+
+Run this on a trusted host filesystem supporting hard links and exclusive creation, such as Linux ext4. POSIX builds also sync parent directory entries; Windows uses file commit but directory durability and Windows operation are not qualified here. FAT/exFAT, SD-card removal and actual power loss are not covered by this host protocol. If the filesystem cannot publish a hard link, the validated stage remains pending rather than falling back to an unsafe overwrite or partial final file.
+
 This is a host staging step. Device capture is still volatile; the [Cardputer ADV microSD](https://docs.m5stack.com/en/core/Cardputer-Adv#pinmap) path needs separate board verification before exposing writes. In particular, qualify absent/full/removed media and audio timing on the pinned library stack before enabling any export or import controls on the device.
 
 ## Offline simulator
