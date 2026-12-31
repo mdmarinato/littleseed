@@ -23,6 +23,24 @@ def rejects(fn):
 
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
+    # Arduino CLI 1.4.1 default-only config dump is {"config":{}}.
+    for default in ({'config': {}}, {}, {'config': {'directories': {'data': 'relative'}}}):
+        try:
+            with p.stage('Arduino directory configuration'):
+                p.configured_directories(default)
+        except p.EvidenceError as exc:
+            assert 'Arduino directory configuration:' in str(exc) and '--config-file' in str(exc)
+        else:
+            raise AssertionError('Implicit/default directory evidence accepted')
+    directories = {key: str(root / key) for key in ('data', 'downloads', 'user')}
+    assert p.configured_directories({'config': {'directories': directories}}) == (root/'data', root/'downloads')
+    try:
+        with p.stage('installed ESP32 core metadata'):
+            raise KeyError('/private/token/never-print')
+    except p.EvidenceError as exc:
+        assert str(exc) == 'installed ESP32 core metadata: required build data missing or invalid'
+    else:
+        raise AssertionError('Missing core metadata accepted')
     native = root / 'firmware/src'
     native.mkdir(parents=True)
     (native / 'main.cpp').write_bytes(b'// fixture\n')

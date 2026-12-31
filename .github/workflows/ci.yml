@@ -65,20 +65,28 @@ jobs:
       - uses: arduino/setup-arduino-cli@b3cda96fddef6af6c56b4c5efb5c47e2357935db # v2.1.0
         with:
           version: '1.4.1'
+      - name: Configure explicit isolated Arduino directories
+        run: |
+          mkdir -p build/toolchain/{data,downloads,user}
+          config="$PWD/build/toolchain/arduino-cli.yaml"
+          arduino-cli config init --dest-file "$config"
+          for directory in data downloads user; do
+            arduino-cli --config-file "$config" config set "directories.$directory" "$PWD/build/toolchain/$directory"
+          done
       - name: Install the pinned ESP32 core and board libraries
         run: |
-          arduino-cli core update-index --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
-          arduino-cli core install esp32:esp32@3.3.10 --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
+          arduino-cli --config-file "$PWD/build/toolchain/arduino-cli.yaml" core update-index --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
+          arduino-cli --config-file "$PWD/build/toolchain/arduino-cli.yaml" core install esp32:esp32@3.3.10 --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
           mkdir -p build/libraries
           git clone --depth 1 --branch 0.2.21 https://github.com/m5stack/M5GFX.git build/libraries/M5GFX
           git clone --depth 1 --branch 0.2.11 https://github.com/m5stack/M5Unified.git build/libraries/M5Unified
           git clone --depth 1 --branch 1.2.0 https://github.com/m5stack/M5Cardputer.git build/libraries/M5Cardputer
       - name: Build the ESP32-S3 application and flash profile
-        run: ./tools/build-arduino.sh --libraries build/libraries
+        run: ./tools/build-arduino.sh --config-file "$PWD/build/toolchain/arduino-cli.yaml" --libraries build/libraries
       - name: Verify the compiled diagnostics version
         run: python3 tools/package-release.py --check-built-version build/littleseed.bin
       - name: Record the actual stock build provenance
-        run: python3 tools/firmware-provenance.py emit --output build/firmware-provenance.json
+        run: python3 tools/firmware-provenance.py emit --config-file "$PWD/build/toolchain/arduino-cli.yaml" --output build/firmware-provenance.json
       - name: Write the application and flash profile checksums
         working-directory: build
         run: |

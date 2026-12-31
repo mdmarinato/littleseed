@@ -9,6 +9,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,9 +29,37 @@ OUTPUTS = {'littleseed.bin': 'seed.ino.bin', 'flash-profile/bootloader.bin': 'se
 HASH = re.compile('[0-9a-f]{64}')
 
 
+class EvidenceError(ValueError):
+    """A bounded diagnostic that is safe to display without local paths."""
+
+
 def require(ok, message):
     if not ok:
-        raise ValueError(message)
+        raise EvidenceError(message)
+
+
+@contextmanager
+def stage(label):
+    try:
+        yield
+    except EvidenceError as exc:
+        raise EvidenceError(f'{label}: {exc}') from None
+    except (OSError, ValueError, KeyError, StopIteration, TypeError, AttributeError):
+        # Do not print arbitrary local paths, config/command data, or exception
+        # values from the CLI/build files; name the bounded failing stage.
+        raise EvidenceError(f'{label}: required build data missing or invalid') from None
+
+
+def configured_directories(config_dump):
+    # CLI 1.4.1 returns {"config":{}} when only defaults are in effect.
+    # The default paths are not evidence of the actual installation; require
+    # the same explicit config used for installation and compilation.
+    config = config_dump.get('config') if isinstance(config_dump, dict) else None
+    dirs = config.get('directories') if isinstance(config, dict) else None
+    require(isinstance(dirs, dict) and all(isinstance(dirs.get(k), str) and dirs[k] and Path(dirs[k]).is_absolute()
+            for k in ('data', 'downloads', 'user')),
+            'Arduino CLI must report explicit absolute data/downloads/user directories; pass the build config with --config-file')
+    return Path(dirs['data']), Path(dirs['downloads'])
 
 
 def sha(path):
@@ -131,66 +160,76 @@ def archive_evidence(downloads, metadata):
 
 def toolchain(cli, config, compiled, libraries):
     invocation = [cli] + (['--config-file', config] if config else [])
-    version = json.loads(command(invocation + ['version', '--format', 'json']))
-    require(version.get('VersionString') == CLI_VERSION and version.get('Commit') == CLI_COMMIT,
-            'Unexpected Arduino CLI version/commit')
-    dirs = json.loads(command(invocation + ['config', 'dump', '--format', 'json']))['config']['directories']
-    data, downloads = Path(dirs['data']), Path(dirs['downloads'])
-    cores = json.loads(command(invocation + ['core', 'list', '--format', 'json']))['platforms']
-    require(any(c.get('id') == 'esp32:esp32' and c.get('installed_version') == CORE_VERSION for c in cores), 'Unexpected ESP32 core version')
-    core = data / 'packages/esp32/hardware/esp32' / CORE_VERSION
-    package = next(p for p in json.loads((core / 'installed.json').read_text())['packages'] if p['name'] == 'esp32')
-    plat = next(p for p in package['platforms'] if p['architecture'] == 'esp32' and p['version'] == CORE_VERSION)
-    dependencies = {d['name']: d['version'] for d in plat['toolsDependencies']}
-    require({name: dependencies[name] for name in COMPILER_PACKAGES} == COMPILER_PACKAGES, 'Unexpected pinned compiler/SDK packages')
-    compiler_dir = (data / 'packages/esp32/tools/esp-x32' / dependencies['esp-x32']).resolve()
-    commands = json.loads((compiled / 'compile_commands.json').read_text())
-    tools, units = {}, {name: 0 for name in LIBRARIES}
-    core_units = 0
-    for c in commands:
-        args = c.get('arguments') or shlex.split(c['command'])
-        require(not any('SEED_' in a and ('-D' in a or a.startswith('SEED_')) for a in args), 'Experimental build define in stock command')
-        tool = Path(args[0]).resolve()
-        name = Path(args[0]).name
-        require(name in ('xtensa-esp32s3-elf-gcc', 'xtensa-esp32s3-elf-g++') and tool.is_relative_to(compiler_dir), 'Unexpected selected compiler')
-        if name not in tools:
-            observed = command([tool, '-dumpfullversion'])
-            require(observed == COMPILER_VERSION, 'Unexpected compiler version')
-            tools[name] = {'version': observed, 'sha256': sha(tool)}
-        source = (Path(c['directory']) / c['file']).resolve()
-        core_units += source.is_relative_to(core.resolve())
-        for lib in units:
-            units[lib] += source.is_relative_to((libraries / lib).resolve())
-    require(len(tools) == 2 and core_units and all(units.values()), 'Missing compiled pinned sources')
-    archives = {'esp32-core': archive_evidence(downloads, plat)}
-    # Installed core metadata specifies exact tool dependencies. Cache filename
-    # selection is verified for the CI/local Linux x86-64 host, otherwise unknown.
-    for dep in ('esp-x32', 'esp32s3-libs'):
-        entry = next(t for t in package['tools'] if t['name'] == dep and t['version'] == dependencies[dep])
-        if platform.system() == 'Linux' and platform.machine() == 'x86_64':
-            system = next(t for t in entry['systems'] if t['host'] == 'x86_64-pc-linux-gnu')
-            archives[dep] = archive_evidence(downloads, system)
-        else:
-            archives[dep] = {'status': 'host-cache-selection-unavailable', 'observed_sha256': None}
-    cli_archive = downloads / 'arduino-cli_1.4.1_Linux_64bit.tar.gz'
-    archives['arduino-cli'] = {'observed_sha256': sha(cli_archive) if cli_archive.is_file() else None,
-                               'status': 'observed-cache-only' if cli_archive.is_file() else 'cache-unavailable'}
-    return {'arduino_cli': {'version': CLI_VERSION, 'commit': version['Commit'], 'sha256': sha(cli)},
-            'esp32_core': {'version': CORE_VERSION, 'platform_txt_sha256': sha(core / 'platform.txt'),
-                           'boards_txt_sha256': sha(core / 'boards.txt')},
-            'compiler_packages': {name: dependencies[name] for name in ('esp-x32', 'esp32s3-libs')},
-            'compiler_executables': tools, 'archives': archives, 'compiled_library_units': units,
-            'compiled_core_units': core_units}
+    with stage('Arduino CLI identity'):
+        version = json.loads(command(invocation + ['version', '--format', 'json']))
+        require(version.get('VersionString') == CLI_VERSION and version.get('Commit') == CLI_COMMIT,
+                'Unexpected Arduino CLI version/commit')
+    with stage('Arduino directory configuration'):
+        data, downloads = configured_directories(json.loads(command(invocation + ['config', 'dump', '--format', 'json'])))
+    with stage('installed ESP32 core metadata'):
+        cores = json.loads(command(invocation + ['core', 'list', '--format', 'json']))['platforms']
+        require(any(c.get('id') == 'esp32:esp32' and c.get('installed_version') == CORE_VERSION for c in cores), 'Unexpected ESP32 core version')
+        core = data / 'packages/esp32/hardware/esp32' / CORE_VERSION
+        package = next(p for p in json.loads((core / 'installed.json').read_text())['packages'] if p['name'] == 'esp32')
+        plat = next(p for p in package['platforms'] if p['architecture'] == 'esp32' and p['version'] == CORE_VERSION)
+        dependencies = {d['name']: d['version'] for d in plat['toolsDependencies']}
+        require({name: dependencies[name] for name in COMPILER_PACKAGES} == COMPILER_PACKAGES, 'Unexpected pinned compiler/SDK packages')
+    with stage('compiled toolchain/source units'):
+        compiler_dir = (data / 'packages/esp32/tools/esp-x32' / dependencies['esp-x32']).resolve()
+        commands = json.loads((compiled / 'compile_commands.json').read_text())
+        tools, units = {}, {name: 0 for name in LIBRARIES}
+        core_units = 0
+        for c in commands:
+            args = c.get('arguments') or shlex.split(c['command'])
+            require(not any('SEED_' in a and ('-D' in a or a.startswith('SEED_')) for a in args), 'Experimental build define in stock command')
+            tool = Path(args[0]).resolve()
+            name = Path(args[0]).name
+            require(name in ('xtensa-esp32s3-elf-gcc', 'xtensa-esp32s3-elf-g++') and tool.is_relative_to(compiler_dir), 'Unexpected selected compiler')
+            if name not in tools:
+                observed = command([tool, '-dumpfullversion'])
+                require(observed == COMPILER_VERSION, 'Unexpected compiler version')
+                tools[name] = {'version': observed, 'sha256': sha(tool)}
+            source = (Path(c['directory']) / c['file']).resolve()
+            core_units += source.is_relative_to(core.resolve())
+            for lib in units:
+                units[lib] += source.is_relative_to((libraries / lib).resolve())
+        require(len(tools) == 2 and core_units and all(units.values()), 'Missing compiled pinned sources')
+    with stage('cached archive evidence'):
+        archives = {'esp32-core': archive_evidence(downloads, plat)}
+        # Installed core metadata specifies exact tool dependencies. Cache filename
+        # selection is verified for the CI/local Linux x86-64 host, otherwise unknown.
+        for dep in ('esp-x32', 'esp32s3-libs'):
+            entry = next(t for t in package['tools'] if t['name'] == dep and t['version'] == dependencies[dep])
+            if platform.system() == 'Linux' and platform.machine() == 'x86_64':
+                system = next(t for t in entry['systems'] if t['host'] == 'x86_64-pc-linux-gnu')
+                archives[dep] = archive_evidence(downloads, system)
+            else:
+                archives[dep] = {'status': 'host-cache-selection-unavailable', 'observed_sha256': None}
+        cli_archive = downloads / 'arduino-cli_1.4.1_Linux_64bit.tar.gz'
+        archives['arduino-cli'] = {'observed_sha256': sha(cli_archive) if cli_archive.is_file() else None,
+                                   'status': 'observed-cache-only' if cli_archive.is_file() else 'cache-unavailable'}
+    with stage('toolchain executable/board digests'):
+        return {'arduino_cli': {'version': CLI_VERSION, 'commit': version['Commit'], 'sha256': sha(cli)},
+                'esp32_core': {'version': CORE_VERSION, 'platform_txt_sha256': sha(core / 'platform.txt'),
+                               'boards_txt_sha256': sha(core / 'boards.txt')},
+                'compiler_packages': {name: dependencies[name] for name in ('esp-x32', 'esp32s3-libs')},
+                'compiler_executables': tools, 'archives': archives, 'compiled_library_units': units,
+                'compiled_core_units': core_units}
 
 
 def capture(root, build, libraries, cli, config):
-    source = source_state(root)
-    factory = check_sketch(root, build, source)
+    with stage('committed native source'):
+        source = source_state(root)
+    with stage('copied/compiled stock sketch'):
+        factory = check_sketch(root, build, source)
     compiled = build / 'arduino/compiled'
-    board = check_board(compiled)
-    libs = check_libraries(libraries)
-    outputs = {name: artifact(build / name) for name in OUTPUTS}
-    require(all(outputs[name] == artifact(compiled / original) for name, original in OUTPUTS.items()), 'Copied stock output differs from compiler artifact')
+    with stage('stock board configuration'):
+        board = check_board(compiled)
+    with stage('pinned library sources'):
+        libs = check_libraries(libraries)
+    with stage('stock application/flash-profile artifacts'):
+        outputs = {name: artifact(build / name) for name in OUTPUTS}
+        require(all(outputs[name] == artifact(compiled / original) for name, original in OUTPUTS.items()), 'Copied stock output differs from compiler artifact')
     return {'schema': SCHEMA, 'source': source, 'factory_data_sha256': factory, 'board': board,
             'libraries': libs, 'toolchain': toolchain(cli, config, compiled, libraries), 'outputs': outputs}
 
@@ -247,24 +286,27 @@ def main():
         cli = shutil.which(options.arduino_cli)
         require(cli is not None, 'Arduino CLI unavailable')
         record = capture(ROOT, options.build.resolve(), options.libraries.resolve(), Path(cli), options.config_file)
-        verify_record(record, source_state(ROOT), options.build.resolve())
-        with options.output.open('x', encoding='utf-8') as output:
-            json.dump(record, output, sort_keys=True, indent=2)
-            output.write('\n')
+        with stage('final stock record validation'):
+            verify_record(record, source_state(ROOT), options.build.resolve())
+        with stage('write provenance manifest'):
+            with options.output.open('x', encoding='utf-8') as output:
+                json.dump(record, output, sort_keys=True, indent=2)
+                output.write('\n')
         print('Stock build provenance emitted; no physical/reproduction claim.')
     else:
-        path = options.artifact / 'firmware-provenance.json'
-        require(path.is_file() and path.stat().st_size <= 65536, 'Missing/oversized firmware provenance')
-        verify_record(json.loads(path.read_text()), source_state(ROOT), options.artifact)
+        with stage('selected provenance source/artifacts'):
+            path = options.artifact / 'firmware-provenance.json'
+            require(path.is_file() and path.stat().st_size <= 65536, 'Missing/oversized firmware provenance')
+            verify_record(json.loads(path.read_text()), source_state(ROOT), options.artifact)
         print('Stock build provenance matches the checked-out source and selected artifacts.')
 
 
 if __name__ == '__main__':
     try:
         main()
-    except ValueError as exc:
+    except EvidenceError as exc:
         print(f'Provenance refused: {exc}', file=sys.stderr)
         sys.exit(1)
-    except (OSError, KeyError, StopIteration, TypeError, AttributeError):
+    except (OSError, ValueError, KeyError, StopIteration, TypeError, AttributeError):
         print('Provenance refused: required build data missing or invalid.', file=sys.stderr)
         sys.exit(1)
