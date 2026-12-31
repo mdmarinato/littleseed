@@ -38,7 +38,23 @@ public:
     bool available() const {return link_ && fault_ && rx_ && tx_ && status_ && rxReport_;}
     const char* command(const char* text) {
         if(std::strncmp(text,"ble ",4)) return nullptr;
+        if(!std::strcmp(text,"ble help")) return "ble help pair/role/notes/diag/rx";
+        if(!std::strcmp(text,"ble help pair")) return "ble scan / peer N / connect NAME";
+        if(!std::strcmp(text,"ble help role")) return "ble leader / follower / status";
+        if(!std::strcmp(text,"ble help notes")) return "ble notes on/off; tx notes on/off";
+        if(!std::strcmp(text,"ble help diag")) return "ble diag / diag rx / disconnect";
+        if(!std::strcmp(text,"ble help rx")) return "ble diag rx clock/jitter/notes";
+        if(!std::strcmp(text,"ble help faults")) return "ble diag fault / rx fault / state";
         if(!available()) return "BLE unavailable";
+        if(!std::strcmp(text,"ble peer")) {
+            if(epoch_) {std::snprintf(feedback_,sizeof feedback_,"Connected %s",connectedName_);return feedback_;}
+            std::snprintf(feedback_,sizeof feedback_,"%u cached names; ble peer N",peers_.count());return feedback_;
+        }
+        if(!std::strncmp(text,"ble peer ",9)) {
+            const char* number=text+9;
+            if(number[0]<'1' || number[0]>'8' || number[1]) return "ble peer 1..8";
+            return showPeer(unsigned(number[0]-'0'));
+        }
         if(!std::strcmp(text,"ble status")) {
             if(!epoch_) {std::snprintf(feedback_,sizeof feedback_,"BLE off %s RX%s TX%s",roleFollower_?"follow":"lead",audible_?"on":"off",transmit_?"on":"off");return feedback_;}
             Status status{};xQueuePeek(status_,&status,0);
@@ -71,7 +87,7 @@ public:
         if(!std::strcmp(text,"ble tx notes on")) {if(roleFollower_) return "TX notes require leader";transmit_=true;return "BLE local notes TX on";}
         if(!std::strcmp(text,"ble tx notes off")) {transmit_=false;return "BLE local notes TX off";}
         if(!std::strcmp(text,"ble scan")) return scan(nullptr);
-        if(!std::strncmp(text,"ble connect ",12) && peerName(text+12)) return scan(text+12);
+        if(!std::strncmp(text,"ble connect ",12) && ble_midi::PeerRoster::validName(text+12)) return scan(text+12);
         return "ble scan / connect / status";
     }
     void service() {
@@ -234,15 +250,21 @@ private:
     ble_midi::RenderTimeline timeline_;
     ble_midi::DuePolicy due_;
     ble_midi::RxDiagnostics rxStats_;
+    ble_midi::PeerRoster peers_;
+    char connectedName_[ble_midi::PeerRoster::nameLength+1]{};
     ClockEvent staged_[96]{};
     unsigned stagedCount_=0,publishedVoiceCount_=0;
     char feedback_[64]{};
     inline static BleMidiCentral* instance_=nullptr;
-    static bool peerName(const char* name) {
-        if(std::strlen(name)!=9 || std::strncmp(name,"MDMA-",5)) return false;
-        for(unsigned i=5;i<9;++i)
-            if(!((name[i]>='0'&&name[i]<='9')||(name[i]>='A'&&name[i]<='F')||(name[i]>='a'&&name[i]<='f'))) return false;
-        return true;
+    const char* showPeer(unsigned index) {
+        const auto* peer=peers_.peer(index);
+        if(!peer) return "No cached peer; ble scan";
+        char signal[16]{};
+        if(peer->rssi==ble_midi::PeerRoster::unknownRssi) std::snprintf(signal,sizeof signal,"RSSI ?");
+        else std::snprintf(signal,sizeof signal,"%d dBm",int(peer->rssi));
+        if(peer->candidates>1) std::snprintf(feedback_,sizeof feedback_,"%u %s %s DUPx%u",index,peer->name,signal,unsigned(peer->candidates));
+        else std::snprintf(feedback_,sizeof feedback_,"%u %s %s cached",index,peer->name,signal);
+        return feedback_;
     }
     static void notify(BLERemoteCharacteristic*,uint8_t* data,size_t size,bool notification) {
         if(!instance_ || !notification) return;
@@ -312,11 +334,12 @@ private:
             if(transmit_) for(uint8_t channel:channels) send({now,uint8_t(0xb0|channel),123,0});
             send({now,ble_midi::stop,0,0});
         }
-        epoch_=0;characteristic_=nullptr;
+        epoch_=0;characteristic_=nullptr;connectedName_[0]=0;
         if(client_ && client_->isConnected()) client_->disconnect();
         // Client retained for sequential explicit reconnect, never auto reconnect.
     }
     const char* scan(const char* exact) {
+        peers_.clear();
         if(neverInitialized_) {
             if(!BLEDevice::init("LittleSeed")) return "BLE init failed";
             neverInitialized_=false;
@@ -326,20 +349,22 @@ private:
         auto* results=scanner->start(3,false);
         if(!results) return "BLE scan failed";
         BLEAdvertisedDevice selected;
-        unsigned matches=0;
+        ble_midi::PeerRoster::Exact match(exact);
         for(unsigned i=0;i<results->getCount();++i) {
             auto peer=results->getDevice(i);const auto name=peer.getName();
-            if(!peerName(name.c_str()) || !peer.isAdvertisingService(BLEUUID(ble_midi::serviceUuid)) ||
-               (exact && std::strcmp(name.c_str(),exact))) continue;
-            if(!matches) selected=peer;
-            ++matches;
+            if(!ble_midi::PeerRoster::validName(name.c_str()) || !peer.isAdvertisingService(BLEUUID(ble_midi::serviceUuid))) continue;
+            peers_.add(name.c_str(),peer.getRSSI(),peer.haveRSSI());
+            if(match.consider(name.c_str())) selected=peer;
         }
-        if(!exact) {
-            if(matches) std::snprintf(feedback_,sizeof feedback_,"%u MDMA: %s",matches,selected.getName().c_str());
-            scanner->clearResults();return matches?feedback_:"No MDMA MIDI peer";
-        }
+        peers_.sort();
         scanner->clearResults();
-        if(matches!=1) return "BLE exact peer not unique";
+        if(!exact) {
+            if(!peers_.count()) return "No MDMA MIDI peer";
+            if(peers_.count()==1) return showPeer(1);
+            std::snprintf(feedback_,sizeof feedback_,"%u MDMA; peer 1..%u%s",peers_.total(),peers_.count(),peers_.truncated()?" (more)":"");
+            return feedback_;
+        }
+        if(!match.unique()) return match.matches()?"Duplicate MDMA name; refused":"MDMA name not found";
         if(!client_) {client_=BLEDevice::createClient();if(!client_) return "BLE client failed";client_->setClientCallbacks(&callbacks_);}
         if(!client_->connect(selected.getAddress(),selected.getAddressType(),3000)) return "BLE connect failed";
         auto* service=client_->getService(ble_midi::serviceUuid);
@@ -351,6 +376,7 @@ private:
         uint8_t enabled[2]{1,0};
         if(!ccc->writeValue(enabled,2,true) || !client_->isConnected()) {disconnect();return "BLE subscribe failed";}
         if(++nextEpoch_==0) ++nextEpoch_;
+        std::memcpy(connectedName_,exact,ble_midi::PeerRoster::nameLength+1);
         epoch_=nextEpoch_;due_.reset();Link current{epoch_,roleFollower_,audible_,transmit_};xQueueOverwrite(link_,&current);
         return roleFollower_?"BLE follower: wait Start":"BLE leader: stop/play";
     }

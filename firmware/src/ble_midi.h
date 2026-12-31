@@ -1,11 +1,79 @@
 #pragma once
 #include <cstdint>
+#include <cstring>
 #include "pitch.h"
 #include "sound.h"
 
 namespace seed::ble_midi {
 inline constexpr char serviceUuid[]="03B80E5A-EDE8-4B33-A751-6CE34EC4C700";
 inline constexpr char characteristicUuid[]="7772E5DB-3868-4112-A1A9-F2669D106BF3";
+// Fixed UI-only list of explicitly observed MDMA service advertisers.
+// Names are exact/case-sensitive. RSSI is advisory, never connection
+// authority. Fresh exact-name matching is required for every connect.
+class PeerRoster {
+public:
+    static constexpr unsigned capacity=8,nameLength=9;
+    static constexpr int16_t unknownRssi=-32768;
+    struct Entry {char name[nameLength+1]{};int16_t rssi=unknownRssi;uint16_t candidates=0;};
+    static bool validName(const char* name) {
+        if(!name || std::strlen(name)!=nameLength || std::strncmp(name,"MDMA-",5)) return false;
+        for(unsigned i=5;i<nameLength;++i)
+            if(!((name[i]>='0'&&name[i]<='9')||(name[i]>='A'&&name[i]<='F')||(name[i]>='a'&&name[i]<='f'))) return false;
+        return true;
+    }
+    void clear(){*this=PeerRoster{};}
+    bool add(const char* name,int rssi,bool known=true) {
+        if(!validName(name)) return false;
+        if(total_!=UINT16_MAX) ++total_;
+        const auto signal=known?int16_t(rssi<-32767?-32767:rssi>32767?32767:rssi):unknownRssi;
+        for(unsigned i=0;i<count_;++i) if(!std::strcmp(entries_[i].name,name)) {
+            auto& entry=entries_[i];
+            if(entry.candidates!=UINT16_MAX) ++entry.candidates;
+            if(signal>entry.rssi) entry.rssi=signal;
+            return true;
+        }
+        if(count_==capacity) {truncated_=true;return true;}
+        auto& entry=entries_[count_++];
+        std::memcpy(entry.name,name,nameLength+1);entry.rssi=signal;entry.candidates=1;
+        return true;
+    }
+    void sort() {
+        // First eight distinct names, sorted only for display, never autoselect.
+        for(unsigned i=1;i<count_;++i) {
+            const auto value=entries_[i];unsigned j=i;
+            while(j && (entries_[j-1].rssi<value.rssi ||
+                  (entries_[j-1].rssi==value.rssi && std::strcmp(entries_[j-1].name,value.name)>0))) {
+                entries_[j]=entries_[j-1];--j;
+            }
+            entries_[j]=value;
+        }
+    }
+    const Entry* peer(unsigned oneBased) const {return oneBased && oneBased<=count_?&entries_[oneBased-1]:nullptr;}
+    unsigned count() const {return count_;}
+    unsigned total() const {return total_;}
+    bool truncated() const {return truncated_;}
+    // Fresh full scan match counter, independent of bounded cached list.
+    class Exact {
+    public:
+        explicit Exact(const char* name) {if(validName(name)) std::memcpy(name_,name,nameLength+1);}
+        bool consider(const char* name) {
+            if(!name_[0] || !name || std::strcmp(name_,name)) return false;
+            if(matches_!=UINT16_MAX) ++matches_;
+            return matches_==1;
+        }
+        unsigned matches() const {return matches_;}
+        bool unique() const {return matches_==1;}
+    private:
+        char name_[nameLength+1]{};
+        uint16_t matches_=0;
+    };
+private:
+    Entry entries_[capacity]{};
+    unsigned count_=0;
+    uint16_t total_=0;
+    bool truncated_=false;
+};
+static_assert(sizeof(PeerRoster)<=136,"Fixed peer cache only");
 inline constexpr uint8_t clock=0xf8,start=0xfa,resume=0xfb,stop=0xfc;
 struct Message {uint16_t timestamp=0;uint8_t status=0,a=0,b=0;};
 inline unsigned dataCount(uint8_t status) {

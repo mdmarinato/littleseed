@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 55/100
+
+Native BLE pairing UX without browser: explicit ble scan refreshes bounded first8 distinct MDMA service names, advisory cached RSSI sorted among retained entries (unknown RSSI? shown), duplicate count/truncation explicit; ble peer N cached detail only, ble peer active exact name or count. Fresh full exact case-sensitive unique service discovery required for connect, independent of cache/RSSI; duplicate/not-found refuse, no auto. ble help pairing/role/notes/diag/rx/faults before radio init. No physical scan performed.
+- Root focused actual BLE/USB and source checks pass; isolated full104 exact/factory SHA/dense and ASan/UBSan roster bounds/duplicate/unknown RSSI/saturation tests pass.
+- Actual BLE-only target1,290,031/1,310,720 (20,689 free), globals172,396, image1,290,176 SHA8ec95d92d1360d942ff779ce8ace9a6973d2d9445e84d8e78498b0af21ad111d; stock974375/164404 bin974528 SHAefae5104f196a4110a2fa0d28eb418e79cc669891d522a530943ba3f51ae752f, restored/help absent stock. No device, partition or flash. Next source TX lane allowlist and USB diagnostics.
+
+---
+
 # LittleSeed — checkpoint 54/100
 
 Owner-only BLE RX statistics: explicit ble diag rx packet/messages/depth/dequeue age; clock F8 seen/accepted/ignored + FA/FB/FC; jitter separate sender wire timestamp and callback arrival intervals/deviation, not physical jitter; notes source on/off/CC123/drop; fault malformed/overflow/age/wire+arrival gaps; state timeout/loss/local stops/panic/released keys/voices. Saturating counters, 13/32-bit wrap, batched arrival0, segment reset, one observed fault reason/epoch, callback signal only/no race. Staleness actual dequeue age; no render behavior change.

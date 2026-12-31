@@ -484,5 +484,44 @@ void rxDiagnostics() {
     std::puts("BLE RX diagnostics: wire vs arrival/owner age, batched zero arrival, wraps/gaps, accepted/ignored clock, source note/panic/fault counts and saturation.");
 }
 
+void peerRoster() {
+    using R=PeerRoster;
+    assert(R::validName("MDMA-1234") && R::validName("MDMA-aBcD"));
+    const char* invalidNames[]={nullptr,"","MDMA-","MDMA-123","MDMA-12345","MDMA-12G4","mdma-1234","MDMA-12 4","LittleSeed"};
+    for(const char* bad:invalidNames) assert(!R::validName(bad));
+    R roster;
+    assert(!roster.add("MDMA-12G4",-10) && !roster.count() && !roster.total());
+    assert(roster.add("MDMA-0001",-70));
+    assert(roster.add("MDMA-0002",-20,false));
+    assert(roster.add("MDMA-0001",-35)); // same name observed on another address
+    assert(roster.add("MDMA-0003",-55));
+    assert(roster.add("MDMA-0002",-58)); // previously unknown RSSI gets real observation
+    assert(roster.add("MDMA-0004",-77));
+    assert(roster.add("MDMA-0005",-44));
+    assert(roster.add("MDMA-0006",-40));
+    assert(roster.add("MDMA-0007",-60));
+    assert(roster.add("MDMA-0008",0,false));
+    assert(roster.count()==8 && roster.total()==10 && !roster.truncated());
+    assert(roster.add("MDMA-0009",-10)); // strongest omitted still not auto-selected
+    assert(roster.count()==8 && roster.total()==11 && roster.truncated());
+    assert(roster.add("MDMA-0005",-20));
+    roster.sort();
+    assert(!std::strcmp(roster.peer(1)->name,"MDMA-0005") && roster.peer(1)->candidates==2 && roster.peer(1)->rssi==-20);
+    assert(!std::strcmp(roster.peer(2)->name,"MDMA-0001") && roster.peer(2)->candidates==2);
+    assert(!std::strcmp(roster.peer(8)->name,"MDMA-0008") && roster.peer(8)->rssi==R::unknownRssi);
+    assert(!roster.peer(0) && !roster.peer(9));
+    // Fresh exact-name matcher independent of bounded roster and RSSI.
+    R::Exact missing("MDMA-0009");assert(!missing.consider("MDMA-0001") && !missing.unique());
+    assert(missing.consider("MDMA-0009") && missing.unique()); // even omitted from cached list
+    assert(!missing.consider("MDMA-0009") && !missing.unique() && missing.matches()==2);
+    R::Exact exact("MDMA-aBcD");
+    assert(!exact.consider("MDMA-ABCD") && exact.consider("MDMA-aBcD") && exact.unique());
+    R::Exact invalid("MDMA-12G4");assert(!invalid.consider("MDMA-12G4") && !invalid.unique());
+    roster.clear();assert(!roster.count() && !roster.total() && !roster.truncated() && !roster.peer(1));
+    for(unsigned i=0;i<66000;++i) assert(roster.add("MDMA-FFFF",-40));
+    assert(roster.count()==1 && roster.peer(1)->candidates==UINT16_MAX && roster.total()==UINT16_MAX);
+    std::puts("BLE peers: exact case-sensitive MDMA name, duplicate refusal independent of cache/RSSI, bounded 8 names, advisory unknown signal and saturation.");
 }
-int main(){packets();leaderBehavior();actualEngine();actualFollower();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();rxDiagnostics();}
+
+}
+int main(){packets();leaderBehavior();actualEngine();actualFollower();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();rxDiagnostics();peerRoster();}
