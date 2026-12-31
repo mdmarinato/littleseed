@@ -640,3 +640,17 @@ Explicit `sample sdplan N` now also records UI-side mount/stat/unmount elapsed a
 After choosing an immutable RAM crop, loop or gain plan, `sample ram compare` opens three read-only pages: **1=A original waveform, 2=B prospective waveform, 3=DIFF** (exact changed-frame count, maximum absolute PCM-code delta, rounded mean absolute PCM-code delta, original/planned peak). Both envelopes and differences are calculated directly from the **same current canonical original snapshot and selected plan**, with the same integer sample mapping as owner import; gain derives its source peak first as usual. This is a frame-aligned raw comparison, not alignment detection, loudness, listening or a guarantee of musical quality; shifted/looped material may differ in every frame even if it suits the beat. Negative/positive fullscale difference can reach 65,535 codes; zero delta is valid for identity edits.
 
 Use 1/2/3 or existing Fn page arrows, Backspace exits. Tab deliberately does not draft a load from **any** A/B page: A is original and B is tentative, and the comparison is metadata, never a retained load authorization. Explicit `sample ram load` still applies the currently selected plan under matching owner ACK; `sample ram original` then load restores the source. Compare rejects no snapshot, original-only selection or an outstanding PCM loan; no queue event, playback, owner read, sample mutation, storage or extra PCM buffer. Page is a point-in-time snapshot of both views, replaced by a later command. Host auditory D2/D4 study remains the isolated `take-preview --ab` workflow, not physical playback. Stock excludes A/B route/display; keys/device timing not qualified.
+
+### Host audible preview of the exact native RAM plan
+
+The existing host listening tool now also accepts one exact virtual RAM plan, instead of a chain of destructive owner edits:
+
+```sh
+build/take-preview take.wav compare.wav grain --ram-ab 'sample ram crop 512 4096 32'
+build/take-preview take.wav loop-preview.wav slice --ram-ab 'sample ram loop 512 4096 96'
+build/take-preview take.wav gain-preview.wav grain --ram-ab 'sample ram normalize 80'
+```
+
+The host reads the supplied canonical source once through read-only FileStorage into one caller-owned buffer. It drives actual `QueuedTakeUi::loadReadOnly` → typed NativeQueue → `QueuedTakeOwner` → matching ACK on disposable engine A, selects the one native RAM plan with its same grammar/guards, runs `sample ram compare`, then explicitly loads B through the same owner/epoch pathway into a separate fresh engine. No edit or replay of A; no source re-read or write, no separate canonical edited file. Both engines render the existing isolated D2 grain or D4 slice study for exactly 44,100 frames each, separated by 5,512 zero frames, using existing host Player and no-replace preview publication. Output is a regular 93,712-frame listening WAV, not a canonical take. Along with existing audible A/B stats and offsets, `ram-plan:` prints the raw frame-aligned changed/peak/absolute-delta and peak/nonzero terms matching native RAM visual compare. These raw terms compare the original/planned sample before study playback, not the rendered study A/B.
+
+Exactly one crop/loop/normalize command required; malformed, silent/over-cap gain, noncanonical source, conflicting output/stage and short publication fail conservatively with no overwritten source/output. The legacy `--ab` and chain preview modes remain unchanged. This entry is host-only, no physical audio/SD or target firmware change, and tests use synthetic PCM only.

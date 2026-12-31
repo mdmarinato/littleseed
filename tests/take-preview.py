@@ -110,14 +110,25 @@ class Preview(unittest.TestCase):
         self.assertFalse(self.out.exists())
         self.assertFalse(self.stage.exists())
 
-    def comparison(self, mode, *edits, target=None, ok=True, **kwargs):
+    def comparison(self, mode, *edits, target=None, ok=True, flag="--ab", raw=None, **kwargs):
         path = target or self.out
-        result = subprocess.run([TOOL, self.src, path, mode, "--ab", *edits], capture_output=True, text=True, **kwargs)
+        result = subprocess.run([TOOL, self.src, path, mode, flag, *edits], capture_output=True, text=True, **kwargs)
         self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
         self.assertEqual(self.src.read_bytes(),self.original)
         if not ok:
-            self.assertFalse(any(line.startswith("ab-") for line in result.stdout.splitlines()))
+            self.assertFalse(any(line.startswith(("ab-","ram-plan:")) for line in result.stdout.splitlines()))
             return result
+        if raw is not None:
+            line = next(line for line in result.stdout.splitlines() if line.startswith("ram-plan:"))
+            reported = dict(v.split("=") for v in line.split(": ",1)[1].split())
+            a_codes = struct.unpack("<8192h",self.original[44:])
+            b_codes = struct.unpack("<8192h",raw)
+            delta = [abs(b-a) for a,b in zip(a_codes,b_codes)]
+            exact = dict(frames=8192,changed=sum(d!=0 for d in delta),peak_delta=max(delta),
+                         sum_abs_delta=sum(delta),mean_abs_delta=(sum(delta)+4096)//8192,
+                         peak_a=max(map(abs,a_codes)),peak_b=max(map(abs,b_codes)),
+                         nonzero_a=sum(v!=0 for v in a_codes),nonzero_b=sum(v!=0 for v in b_codes))
+            self.assertEqual({k:int(v) for k,v in reported.items()},exact)
         self.assertFalse(Path(str(path)+".ls-preview-pending").exists())
         gap = RATE//4
         self.assertIn(f"original=[0,{FRAMES}) silence=[{FRAMES},{FRAMES+gap}) edited=[{FRAMES+gap},{2*FRAMES+gap})", result.stdout)
@@ -193,6 +204,78 @@ class Preview(unittest.TestCase):
             rejected = subprocess.run([BIN/"capture-wav","inspect",self.root/f"{mode}-ab.wav"],capture_output=True)
             self.assertNotEqual(rejected.returncode,0)
             self.assertFalse(rejected.stdout)
+
+    def test_ram_ab_native_single_plan_matches_legacy(self):
+        # Each test fixture is synthetic, original input read once by native
+        # RAM staging; owner import to isolated A and B uses actual typed FIFO.
+        plans = ("crop 512 4096 32","loop 512 4096 96","normalize 80","loop 0 8192 0")
+        for index,plan in enumerate(plans):
+            raw_path=self.root/f"plan-{index}.wav"
+            subprocess.run([BIN/"capture-wav","edit",self.src,raw_path,f"sample {plan}"],check=True,capture_output=True)
+            raw=raw_path.read_bytes()[44:]
+            for mode,scene in (("grain","study D2"),("slice","study D4")):
+                a,b=self.comparison(mode,f"sample ram {plan}",flag="--ram-ab",raw=raw,
+                                    target=self.root/f"{mode}-{index}-ram.wav")
+                legacy=self.comparison(mode,f"sample {plan}",target=self.root/f"{mode}-{index}-legacy.wav")
+                self.assertEqual((a,b),legacy)
+                self.assertEqual(pcm_hash(a),self.shell_hash(scene))
+                self.assertEqual(pcm_hash(b),self.shell_hash(scene,f"sample {plan}"))
+                if index==3:
+                    self.assertEqual(a,b)
+                else:
+                    self.assertNotEqual(a,b)
+                # Repeat the same source-bound plan, no source/destination overwrite.
+                repeated=self.comparison(mode,f"sample ram {plan}",flag="--ram-ab",raw=raw,
+                                         target=self.root/f"{mode}-{index}-repeat.wav")
+                self.assertEqual(repeated,(a,b))
+        self.assertEqual(self.src.read_bytes(),self.original)
+
+    def test_ram_ab_rejects_invalid_plan_and_preserves_paths(self):
+        for plans in ((),("sample ram original",),("sample ram view",),("sample ram compare",),
+                      ("sample crop 0 8 0",),("sample ram loop 0 8 1",),("sample ram crop 3 3 0",),
+                      ("sample ram normalize 101",),("sample ram loop 0 8 0;stop",),
+                      ("sample ram crop 0 8 0","sample ram normalize 80")):
+            self.comparison("grain",*plans,flag="--ram-ab",ok=False)
+            self.assertFalse(self.out.exists())
+            self.assertFalse(self.stage.exists())
+        self.comparison("grain","sample ram crop 0 8 0",flag="--ram-ab",target=self.src,ok=False)
+        self.out.write_bytes(b"keep")
+        self.comparison("slice","sample ram normalize 80",flag="--ram-ab",ok=False)
+        self.assertEqual(self.out.read_bytes(),b"keep")
+        self.out.unlink()
+        self.stage.mkdir()
+        sentinel=self.stage/"notes";sentinel.write_bytes(b"keep")
+        self.comparison("slice","sample ram normalize 80",flag="--ram-ab",ok=False)
+        self.assertEqual(sentinel.read_bytes(),b"keep")
+        self.assertFalse(self.out.exists())
+
+    def test_ram_ab_concurrent_no_replace_and_malformed_source(self):
+        expected_path=self.root/"expected-ab.wav"
+        self.comparison("grain","sample ram loop 512 4096 96",flag="--ram-ab",target=expected_path)
+        command=[TOOL,self.src,self.out,"grain","--ram-ab","sample ram loop 512 4096 96"]
+        one=subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        two=subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        one.communicate(timeout=15);two.communicate(timeout=15)
+        self.assertEqual(sorted((one.returncode,two.returncode)),[0,1])
+        self.assertEqual(self.out.read_bytes(),expected_path.read_bytes())
+        self.assertEqual(self.src.read_bytes(),self.original)
+        broken=self.root/"broken.wav"
+        broken.write_bytes(self.original[:-1])
+        target=self.root/"broken-preview.wav"
+        result=subprocess.run([TOOL,broken,target,"slice","--ram-ab","sample ram crop 0 8 0"],capture_output=True)
+        self.assertNotEqual(result.returncode,0)
+        self.assertFalse(target.exists())
+        self.assertFalse(Path(str(target)+".ls-preview-pending").exists())
+
+    def test_ram_ab_rejects_silence_and_over_cap_before_output(self):
+        for level in (0,1,1023):
+            with wave.open(str(self.src),"wb") as file:
+                file.setparams((1,2,RATE,8192,"NONE","not compressed"))
+                file.writeframes(struct.pack("<8192h",*([level,-level]*4096)))
+            self.original=self.src.read_bytes()
+            self.comparison("grain","sample ram normalize 50",flag="--ram-ab",ok=False)
+            self.assertFalse(self.out.exists())
+            self.assertFalse(self.stage.exists())
 
     def test_ab_failures_preserve_original_and_destination(self):
         for edits in ((), ("sample reverse","sample crop 9 3"), ("sample builtin",), ("sample loop 0 8 2;stop",), ("--ab",)):

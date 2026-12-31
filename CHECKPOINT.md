@@ -1,3 +1,23 @@
+# LittleSeed — checkpoint 37/100
+
+Sequence base: `71d942e`; previous published checkpoint: `dff38c6`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `dff38c6ea92b9b3512ab4c47d3295de60b0c3176` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.
+
+## Completed
+- Host listening tool now supports `take-preview INPUT.wav NEW.wav grain|slice --ram-ab 'sample ram crop START END FADE'` (or one exact RAM loop/normalize command). Exactly one native immutable plan, no chained edits. Read canonical supplied WAV once using existing read-only FileStorage and actual QueuedTakeUi::loadReadOnly/typed NativeQueue/QueuedTakeOwner/matching ACK on disposable engine A. Select the actual RAM plan and compare metadata without enqueueing copy, then explicit `sample ram load` into independent fresh engine B through same typed owner/ACK protocol. No source or separate edited canonical file write/overwrite, no reread or A renderer-state carryover.
+- Both independent host engines render actual D2 grain/D4 slice study via Player, 44,100 samples each and exact 5,512 zero separator (93,712-frame regular listening WAV); existing no-replace staged verified publication. Report raw original/planned PCM changed/peak/absolute-delta/peak/nonzero matching native A/B visual, plus existing audible study A/B measurements and exact frame offsets. Raw sample stats not rendered sound stats. Existing single/legacy `--ab` chain behavior unchanged. This is a host CLI entry; target code and hardware untouched, no physical playback, SD/write/flash. Tests use only synthetic PCM.
+
+## Evidence
+- Actual executable test compares RAM plan render A/B grain/slice for crop/loop/normalize/identity byte-for-byte with existing legacy preview and real shell Player hashes for both sections, deterministic repeats, independently computed Python raw PCM metrics against canonical legacy edited fixture; no-op identical, original remains byte-identical. Reject invalid/multiple commands, malformed source, silence/over-cap gain, source/output conflict and existing stage without overwriting; two concurrent new-mode writers exactly one succeeds with correct final WAV. New mode tests no physical audio output.
+- `make -j2 test check-sources build/benchmark` passed full suite, then final expanded `python3 tests/take-preview.py` 15 tests passed (extra concurrent/malformed group). `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: exact 104/104 factory PCM hashes/frame counts; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense rehearsal hashes `3e15ecfc`/`343b99f9`, control `d81e2e20`; `git diff --check` passed.
+- ASan/UBSan actual host executable passed six grain/slice crop/loop/normalize synthetic runs, each 93,712 frames, immutable source; invalid plan correctly rejected. This entry drives SPSC queue synchronously; existing concurrent native queue/owner tests remain exercised by suite.
+- **Actual pinned combined and stock ESP32-S3 compile-only passes exit 0**, even though no firmware source changed. Combined exactly unchanged footprint 1,038,063 / 1,310,720 program and 181,796 / 327,680 globals (nominal locals 145,884); ignored image 1,038,208 bytes SHA256 `c6b51142671c9fed8805e7cea91cda9b008cd5e7dc66dc068302f05a8d186590`. Stock exactly unchanged footprint 974,375 / 1,310,720 program, 164,404 / 327,680 globals (nominal locals 163,276); ignored image 974,528 bytes SHA256 `ac8facd197f138cb53756ca3d2547616ae8f693522681632cffa719b3a6f2ca5`, normal build/littleseed.bin restored and byte-compared. New hashes from recompilation, not binary-identical claims. No firmware/source or physical playback/media/flash, main/release changes.
+
+## Next checkpoint
+1. Improve user-facing host plan rehearsal/CLI convenience or another musical workflow using preserved original material and bounded owner gates. Target acoustic audition remains separate until explicit transport/bench qualification.
+2. Physical audio/heap/display/media qualification remains separate. No hardware/flash or writer.
+
+---
+
 # LittleSeed — checkpoint 36/100
 
 Sequence base: `71d942e`; previous published checkpoint: `ab39543`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `ab395438e8db9aa2d2e4e73499331e50d02ba979` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.

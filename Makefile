@@ -107,7 +107,7 @@ build/take-chops: tools/take-chops.cpp tools/take-audition.h firmware/src/librar
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild tools/take-chops.cpp $(ENGINE) $(LDFLAGS) -o $@
 
-build/take-preview: tools/take-preview.cpp tools/take-audition.h tools/preview-stats.h tools/take-inspect.h tools/take-edits.h tools/take-transfer.h tools/take-store.h firmware/src/take_mailbox.h firmware/src/take_controller.h firmware/src/library.h build/factory_data.h $(CORE)
+build/take-preview: tools/take-preview.cpp firmware/src/queued_take.h firmware/src/take_browser.h firmware/src/native_fifo.h tools/take-audition.h tools/preview-stats.h tools/take-inspect.h tools/take-edits.h tools/take-transfer.h tools/take-store.h firmware/src/take_mailbox.h firmware/src/take_controller.h firmware/src/library.h build/factory_data.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild tools/take-preview.cpp $(ENGINE) $(LDFLAGS) -o $@
 
