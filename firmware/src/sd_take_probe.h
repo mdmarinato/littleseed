@@ -5,6 +5,9 @@
 // guarantee. The stock build excludes this entire path.
 #ifdef SEED_SD_READ_PROBE
 #include "read_only_take.h"
+#include "take_save_plan.h"
+#include <sys/stat.h>
+#include <cerrno>
 #include "take_browser.h"
 #include <SD.h>
 #include <SPI.h>
@@ -81,6 +84,26 @@ inline bool listAdvTakes(TakeBrowser& browser) {
     const bool complete=withAdvTakeBank([&](ReadOnlyTakeBank& bank){browser.scan(bank,*scratch);});
     heap_caps_free(storage);
     return complete;
+}
+
+// Read-only preflight only. POSIX stat preserves errno unlike SD.exists().
+inline TakeSavePlan planAdvTakeSave(unsigned slot) {
+    TakeSavePlan result=TakeSavePlan::Unavailable;
+    if (!AdvTakeSd::path(slot)) return TakeSavePlan::Invalid;
+    withAdvTakeBank([&](ReadOnlyTakeBank&) {
+        result=planTakeSave(slot,[](const char* path) {
+            char full[48]{};
+            const int n=snprintf(full,sizeof full,"/ls-sd%s",path);
+            if (n<0 || unsigned(n)>=sizeof full) return TakePathState::Unknown;
+            struct stat info{};
+            if (::stat(full,&info)!=0)
+                return errno==ENOENT ? TakePathState::Missing : TakePathState::Unknown;
+            if (S_ISDIR(info.st_mode)) return TakePathState::Directory;
+            if (S_ISREG(info.st_mode)) return TakePathState::Regular;
+            return TakePathState::Unknown;
+        });
+    });
+    return result;
 }
 
 // Existing inspection command owns a disposable caller buffer. The new

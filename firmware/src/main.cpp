@@ -847,7 +847,7 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
 #endif
 #ifdef SEED_SD_READ_PROBE
     if (sdRequest.kind!=seed::SdProbeRequest::Kind::Pass) {
-        if (sdRequest.kind==seed::SdProbeRequest::Kind::Usage) feedback="Use sample sdlist/sdcheck/sdload";
+        if (sdRequest.kind==seed::SdProbeRequest::Kind::Usage) feedback="Use SD list/check/load/plan";
 #ifndef SEED_RTOS_TAKE_PROBE
         else if (sdRequest.kind==seed::SdProbeRequest::Kind::Load) feedback="SD load requires RAM probe";
 #endif
@@ -861,7 +861,9 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
                 last.status.running || last.status.paused || !last.status.stopped)
                 feedback="Stop before SD check";
             else {
-                if (sdRequest.kind==seed::SdProbeRequest::Kind::List) {
+                if (sdRequest.kind==seed::SdProbeRequest::Kind::Plan) {
+                    feedback=seed::takeSavePlanMessage(seed::planAdvTakeSave(sdRequest.slot));
+                } else if (sdRequest.kind==seed::SdProbeRequest::Kind::List) {
                     const auto result=takeDiag.io.measure(seed::TakeIoDiag::Action::List,takeMicros,takeHeap,[&]{
                         return seed::listAdvTakes(takeBrowser) ? seed::TakeStorage::Result::Ok : seed::TakeStorage::Result::Unavailable;
                     });

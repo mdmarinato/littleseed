@@ -1,3 +1,24 @@
+# LittleSeed — checkpoint 26/100
+
+Sequence base: `71d942e`; previous published checkpoint: `eed8003`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `eed8003994316bbc5981fc0fad5369a90c8d1042` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.
+
+## Completed
+- Investigated the *exact* installed pinned ESP32 3.3.10/ESP-IDF 5.5.4 FAT path. Arduino FILE_WRITE is "w" (truncating); boolean create is not exclusive. Disassembly of ESP32-S3 libfatfs.a (SHA256 `8ae6afc25fb5b6f24da6112a1132e33c5f05522224504092823810e47c178317`) shows O_CREAT|O_EXCL (0xA00) maps to FA_CREATE_NEW=4 while create/truncate (0x600) maps to FA_CREATE_ALWAYS=8; VFS rename calls f_rename without unlink-first, distinct existing target returns FR_EXIST=8. f_rename registers new directory entry, removes old, then syncs; this does not prove atomic power-cut recovery. Detailed proof points and limits in development.md.
+- Added explicit experimental `sample sdplan 1-4`, existing stopped/ADV/queue/RAM-loan guards, app-read-only mount, POSIX stat/errno on fixed directory, final WAV and reserved TMP names. Directory missing/invalid, occupied final, existing staging (manual recovery), unknown/error and clear have distinct feedback. No auto mount, no arbitrary path, no owner event, no PCM scratch/engine mutation. Clear is observation, not permission, exclusive reservation, writable-media or available-capacity proof. Writer stays disabled; FAT mount remains not block-write protected.
+- Candidate host-only non-overwrite transaction contract: canonical buffer validation, exclusive create, complete write/flush/close success, exact staged readback, no-replace rename, exact final readback and stage absence. Any ambiguous failed staging/rename yields Pending (no auto-delete/retry); post-publication validation failure yields PublishedPending. Existing final or staging never overwritten, no mutable input or delete method. Target uses planning only; no target write backend. No device, physical media or flash.
+
+## Evidence
+- `make -j2 test check-sources build/benchmark` passed all groups including new grammar/path/namespace plus eight injected failure states (create uncertainty/race, staged readback, rename failure/race/ambiguity, final check, leftover staging), unchanged input and no-repeat/no-overwrite. Existing actual owner queue regression 1,100 transfers/300 console/100 staged reads, all prior capture/storage/edit/render/shell/preview/chops tests passed. ASan/UBSan new test passed exit 0.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: 104/104 factory scene PCM hashes/frame counts exact; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense rehearsal hashes unchanged `3e15ecfc`/`343b99f9`, control `d81e2e20`. `git diff --check` passed.
+- **Actual combined ESP32-S3 compile-only passed** with pinned CLI/core/libraries and both experimental flags: 1,026,071 / 1,310,720 bytes (78%; +1,004), globals 181,404 / 327,680 unchanged, nominal locals 146,276. Separate ignored image 1,026,224 bytes SHA256 `c424d12867d907236949b283132fb99b91e860799d4d90a267b47676c65b2c3a`; plan feedback present. No runtime device or SD result claimed.
+- **Final stock ESP32-S3 compile-only passed exit 0**: unchanged 974,411 / 1,310,720 program, 164,404 / 327,680 globals and nominal locals 163,276. Ignored stock image 974,560 bytes SHA256 `1d09ff00608ab24f467e9bd69d2001d4b7f1a576f94ab31263aca2bcb2d388bd`; normal build/littleseed.bin restored and byte-compared. Plan feedback absent from stock, present in combined; no release/flash/physical media/main changes.
+
+## Next checkpoint
+1. Implement separate one-flight typed owner live-capture visual metadata snapshot or safe RAM cutpoint/loop selection; preserve stock/104 scenes.
+2. Explicit target writer remains gated on actual POSIX error semantics, bounded readback, recovery and expendable-media power-cut testing with authorization; do not claim no-overwrite or durability merely from read-only preflight/static core evidence. No physical mount/flash.
+
+---
+
 # LittleSeed — checkpoint 25/100
 
 Sequence base: `71d942e`; previous published checkpoint: `2201d45`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `2201d457b67107f3d85eabc2140facf899cd7f91`, `origin/main` unchanged at `71d942e`; local HEAD/FETCH_HEAD aligned. Publication remains separate.

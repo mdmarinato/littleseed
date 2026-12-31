@@ -12,6 +12,14 @@ struct AdvTakeSd {
     static constexpr int cs=12, mosi=14, clk=40, miso=39;
     static constexpr uint32_t frequency=4000000;
     static constexpr bool formatIfEmpty=false;
+    static constexpr const char* directory="/littleseed";
+    static const char* stagingPath(unsigned slot) {
+        static constexpr const char* names[] = {
+            "/littleseed/take1.tmp", "/littleseed/take2.tmp",
+            "/littleseed/take3.tmp", "/littleseed/take4.tmp"
+        };
+        return slot>=1 && slot<=TakeSlotBank::count ? names[slot-1] : nullptr;
+    }
     static const char* path(unsigned slot) {
         static constexpr const char* names[] = {
             "/littleseed/take1.wav", "/littleseed/take2.wav",
@@ -22,7 +30,7 @@ struct AdvTakeSd {
 };
 
 struct SdProbeRequest {
-    enum class Kind { Pass, Usage, Slot, Load, List };
+    enum class Kind { Pass, Usage, Slot, Load, List, Plan };
     Kind kind = Kind::Pass;
     unsigned slot = 0;
     static SdProbeRequest parse(const char* text) {
@@ -47,17 +55,18 @@ struct SdProbeRequest {
         while (text<end && !blank(*text)) ++text;
         const unsigned length=unsigned(text-verb);
         const bool load=length==6 && !std::memcmp(verb,"sdload",6);
+        const bool plan=length==6 && !std::memcmp(verb,"sdplan",6);
         const bool list=length==6 && !std::memcmp(verb,"sdlist",6);
         if (list) {
             while (text<end && blank(*text)) ++text;
             return text==end ? SdProbeRequest{Kind::List} : SdProbeRequest{Kind::Usage};
         }
-        if (!load && (length!=7 || std::memcmp(verb,"sdcheck",7))) return {};
+        if (!load && !plan && (length!=7 || std::memcmp(verb,"sdcheck",7))) return {};
         while (text<end && blank(*text)) ++text;
         if (text==end || *text<'1' || *text>'4') return {Kind::Usage};
         const unsigned slot=unsigned(*text++-'0');
         while (text<end && blank(*text)) ++text;
-        return text==end ? SdProbeRequest{load ? Kind::Load : Kind::Slot,slot} : SdProbeRequest{Kind::Usage};
+        return text==end ? SdProbeRequest{plan ? Kind::Plan : load ? Kind::Load : Kind::Slot,slot} : SdProbeRequest{Kind::Usage};
     }
 };
 
