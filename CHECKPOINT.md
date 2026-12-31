@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 43/100
+
+Previous remote checkpoint 05a8ca6; main unchanged. Explicit opt-in SEED_BLE_MIDI_PROBE central scans validated MDMA-xxxx prefix (confirmed actual FM-1 source), standard service/characteristic and CCC. Native owner emits 24PPQN FA + first F8, FC/FB, uses source-local key ledger/CC123, bounded queue and loss handling; no received note injection, RX transport or automatic reconnection/echo. Scan/connect explicit, no hardware access initiated.
+- Root actual make test check-sources passed (190 rational sample clock boundaries at 136 BPM across 76800 equal PCM frames, 104 factory scenes, host rehearsal); device lab build 1,277,771/1,310,720 flash (32,949 free), globals170,668, bin1,277,920 SHA dacdc01a8b467545045d6e3658c374cdf9a2e390948a06748d748ab84442cdf2. Stock unchanged footprint 974375 flash/164404 globals; stock build SHA 61f8d8e4ef1ca1ce21f4b7117a33a55eb8c9626699ad176d7254909dd77958f1 (Arduino build timestamp affects binary).
+- No partition changes, physical RF, flash or combined BLE+SD/RTOS qualification. Next: explicit reverse clock follower and note ownership with same bounded semantics, separate USB profile.
+
+---
+
 # LittleSeed — checkpoint 42/100
 
 Sequence base: `71d942e`; previous verified remote checkpoint `b83ac3a`, main unchanged. Angelo expanded scope to parallel product-site presentation and direct MDMA interoperability. Adopted isolated site draft after local verification.

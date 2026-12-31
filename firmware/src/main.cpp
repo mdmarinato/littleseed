@@ -2,6 +2,9 @@
 #include <Preferences.h>
 #include "session.h"
 #include "native_fifo.h"
+#ifdef SEED_BLE_MIDI_PROBE
+#include "ble_midi_central.h"
+#endif
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
 #include "take_diag.h"
 #endif
@@ -98,6 +101,9 @@ struct ScreenState {
 };
 
 seed::Terminal terminal(sampleRate);
+#ifdef SEED_BLE_MIDI_PROBE
+seed::BleMidiCentral bleMidi;
+#endif
 seed::StartupPrompt startup;
 seed::ConsoleGuide tutorial;
 seed::Visuals visuals;
@@ -160,6 +166,9 @@ void play(void*) {
         // while the speaker drains its queue, instead of waiting to start.
         const uint32_t serviceStart = micros();
         Command command;
+#ifdef SEED_BLE_MIDI_PROBE
+        if(!emulated && bleMidi.available()) bleMidi.ownerBegin(terminal.midiClockState(),millis());
+#endif
         while (xQueueReceive(commands, &command, 0) == pdTRUE) {
             // Stock has no physical take producer. The experimental RAM
             // probe uses distinct request tags and a one-entry ACK queue.
@@ -204,6 +213,9 @@ void play(void*) {
                 continue;
             }
             reply = player.submit(terminal,command.line);
+#ifdef SEED_BLE_MIDI_PROBE
+            if(!emulated && bleMidi.available()) bleMidi.observe(terminal.midiClockState(),millis(),reply==seed::Reply::PresetStarted);
+#endif
             if (reply == seed::Reply::Grooves) {
                 recipes = terminal.grooveList();
                 pendingRecipes = terminal.status().queued;
@@ -232,6 +244,15 @@ void play(void*) {
         const bool waiting = terminal.droneWaiting();
         const auto oldScene = player.current;
         player.prepare(terminal);
+#ifdef SEED_BLE_MIDI_PROBE
+        if(!emulated && bleMidi.ownerActive()) {
+            const uint32_t ms=millis();
+            player.renderObserved(terminal,block,[&](seed::ble_midi::ClockState state,unsigned frame,bool restart) {
+                bleMidi.observe(state,ms+frame*1000u/sampleRate,restart);
+            });
+            bleMidi.ownerFlush();
+        } else
+#endif
         player.render(terminal,block);
         const uint32_t renderMicros = micros() - renderStart;
         if (reply == seed::Reply::Grooves && (oldScene != player.current || (pendingRecipes && !terminal.status().queued))) {
@@ -1007,6 +1028,9 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
         trimmed[end] = 0;
         text = trimmed;
     }
+#ifdef SEED_BLE_MIDI_PROBE
+    if(const char* ble=bleMidi.command(text)) {feedback=ble;busy=false;return;}
+#endif
     const int topic = seed::lookupHelp(text);
     showHelp = topic != seed::noHelp;
     if (showHelp) guide.card = topic;
@@ -1188,6 +1212,9 @@ void setup() {
     }
     canvas.setPsram(!emulated);
     canvas.createSprite(240, 135);
+#ifdef SEED_BLE_MIDI_PROBE
+    if(!emulated) bleMidi.begin(); // queues only; radio starts on explicit scan/connect
+#endif
     commands = xQueueCreate(8, sizeof(Command));
     slotResults = xQueueCreate(1, sizeof(bool));
 #ifdef SEED_RTOS_TAKE_PROBE
@@ -1209,6 +1236,9 @@ void setup() {
 }
 
 void loop() {
+#ifdef SEED_BLE_MIDI_PROBE
+    if(!emulated) bleMidi.service();
+#endif
     static uint64_t previousKeys = 0;
     static bool previousEnter = false, previousBackspace = false, previousTab = false;
     static bool previousUp = false, previousDown = false, previousLeft = false, previousRight = false;

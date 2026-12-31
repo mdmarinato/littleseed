@@ -186,6 +186,27 @@ public:
             }
         }
     }
+#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    // Same player/chain semantics, with an owner-only sample observation.
+    // The callback must do bounded RAM bookkeeping, never radio/queue I/O.
+    template<unsigned N,class Observe>
+    void renderObserved(Terminal& engine,int16_t (&samples)[N],Observe observe) {
+        unsigned pos=0;
+        while (pos<N) {
+            const unsigned left=count_?engine.untilBar():0;
+            const unsigned frames=left&&left<N-pos?left:N-pos;
+            const bool next=left&&left==frames&&engine.status().bar>=scenes[current].bars;
+            for (unsigned j=0;j<frames;++j) {
+                samples[pos++]=static_cast<int16_t>(engine.sample()*32767);
+                observe(engine.midiClockState(),pos,false);
+            }
+            if (next) {
+                if (++index_==count_ || !launch(engine,order_[index_])) {engine.submit("stop");clear();}
+                observe(engine.midiClockState(),pos,engine.midiClockState().active);
+            }
+        }
+    }
+#endif
 private:
     bool launch(Terminal& engine, unsigned id) {
         const auto& scene = scenes[id];

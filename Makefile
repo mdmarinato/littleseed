@@ -6,7 +6,8 @@ ENGINE = firmware/src/studio.cpp firmware/src/session.cpp firmware/src/terminal.
 CORE = firmware/src/take_storage.h firmware/src/command_help.h firmware/src/sound.h firmware/src/sampler.h firmware/src/studio.h firmware/src/session.h $(ENGINE) firmware/src/terminal.h firmware/src/drone.h firmware/src/key_analysis.h firmware/src/pitch.h firmware/src/reference_notes.h firmware/src/numbered_patterns.h
 
 .PHONY: test demo firmware setup simulator check check-sources check-simulator
-test: build/terminal-test build/library-test build/audio-test build/capture-wav build/render build/take-mailbox-test build/take-controller-test build/take-slots-test build/take-shell build/take-preview build/preview-stats-test build/take-chops build/native-fifo-test build/read-only-take-test build/queued-take-test build/take-diag-test build/take-save-plan-test
+test: build/terminal-test build/library-test build/audio-test build/capture-wav build/render build/take-mailbox-test build/take-controller-test build/take-slots-test build/take-shell build/take-preview build/preview-stats-test build/take-chops build/native-fifo-test build/read-only-take-test build/queued-take-test build/take-diag-test build/take-save-plan-test build/ble-midi-test
+	./build/ble-midi-test
 	./build/terminal-test
 	./build/library-test
 	./build/audio-test
@@ -160,3 +161,8 @@ sampler-rehearsal: build/take-shell
 build/take-save-plan-test: tests/take-save-plan.cpp firmware/src/take_save_plan.h firmware/src/read_only_take.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG tests/take-save-plan.cpp $(ENGINE) $(LDFLAGS) -o $@
+
+# Host BLE-MIDI codec, scoped key ownership and exact real Player render clock.
+build/ble-midi-test: tests/ble-midi.cpp firmware/src/ble_midi.h firmware/src/library.h build/factory_data.h $(CORE)
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild -UNDEBUG tests/ble-midi.cpp $(ENGINE) $(LDFLAGS) -o $@
