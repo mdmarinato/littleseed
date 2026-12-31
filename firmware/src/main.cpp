@@ -16,6 +16,7 @@
 #include "sample_route_view.h"
 #if !defined(SEED_BLE_MIDI_PROBE) && !defined(SEED_USB_MIDI_PROBE)
 #include "sample_anchor_audition.h"
+#include "sample_anchor_snap.h"
 #define SEED_ANCHOR_AUDITION 1
 #endif
 #endif
@@ -91,6 +92,8 @@ seed::LiveCutInfo liveCutSnapshot;
 seed::SampleRouteView sampleRouteView;
 #ifdef SEED_ANCHOR_AUDITION
 seed::SampleRouteAuditionUi routeAudition;
+seed::SampleAnchorSnapUi routeSnap;
+QueueHandle_t anchorSnapResults;
 #endif
 const char sampleRoutesTag[]="Sample routing";
 bool isSampleRoutes(const char* feedback) { return feedback==sampleRoutesTag; }
@@ -207,6 +210,13 @@ void play(void*) {
                     ++revision;
                 }
                 continue;
+            }
+            if (command.kind==Transfer::TakeAnchorSnap) {
+                const auto snap=seed::SampleAnchorSnap::inspect(terminal,command,revision,auditionSourceRevision,sampleRate);
+                const bool sent=xQueueOverwrite(anchorSnapResults,&snap)==pdTRUE;
+                reply=sent?seed::Reply::Empty:seed::Reply::QueueFull;
+                ++revision;
+                continue; // read-only query does not invalidate its route source
             }
             // Conservatively invalidate a route snapshot on any ordinary
             // owner command. Audition/targeted cancel cannot change source.
@@ -872,14 +882,20 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
             canvas.printf("Map %u/9 %s%s",sampleRouteView.stagedCount(),sampleRouteView.stagedHere()?"Staged ":"",sampleRouteView.canUndoStage()?"u Undo":"");
             canvas.setCursor(8,125);
 #ifdef SEED_ANCHOR_AUDITION
-            if (const char* auditionText=routeAuditionText()) {
+            using SnapState=seed::SampleAnchorSnapUi::State;
+            const auto snapState=routeSnap.state();
+            if (snapState==SnapState::Pending) canvas.print("Snap pending");
+            else if (snapState==SnapState::Found) canvas.printf("Snap W%u; Tab stage",sampleRouteView.position());
+            else if (snapState==SnapState::NoCrossing) canvas.print("No near-zero grid point");
+            else if (snapState==SnapState::Refused) canvas.print("Snap refused; refresh");
+            else if (const char* auditionText=routeAuditionText()) {
                 const char* side=routeAudition.side()==seed::SampleRouteAuditionUi::Side::Draft?"A Draft":"B Original";
                 if (routeAudition.width()<=100) canvas.printf("%s W%u %s",side,routeAudition.width(),auditionText);
                 else canvas.printf("%s %s",side,auditionText);
             } else if (source==seed::Terminal::SampleRoutes::Source::Take && state.auditionReady &&
                      routeAudition.sourceMatches(state.auditionSourceRevision)) {
                 unsigned original=0;
-                if (sampleRouteView.originalAnchorWidth(original)) canvas.printf("a Draft / b Orig W%u",original);
+                if (sampleRouteView.originalAnchorWidth(original)) canvas.printf("a A / b B W%u / z Snap",original);
                 else canvas.print("a Draft; b locked/unknown");
             }
             else
@@ -1420,12 +1436,18 @@ void setup() {
 #ifdef SEED_RTOS_TAKE_PROBE
     ramTakeResults=xQueueCreate(1,sizeof(seed::QueuedTakeAck));
     liveTakeResults=xQueueCreate(1,sizeof(seed::LiveTakeAck));
+#ifdef SEED_ANCHOR_AUDITION
+    anchorSnapResults=xQueueCreate(1,sizeof(seed::SampleAnchorSnap::Ack));
+#endif
 #endif
     screenStates = xQueueCreate(1, sizeof(ScreenState));
     if (!emulated) audioReports = xQueueCreate(1, sizeof(seed::AudioStats));
     if (
 #ifdef SEED_RTOS_TAKE_PROBE
         !ramTakeResults || !liveTakeResults ||
+#ifdef SEED_ANCHOR_AUDITION
+        !anchorSnapResults ||
+#endif
 #endif
         !slotResults || !commands || !screenStates || (!emulated && (!audioReports || !M5Cardputer.Speaker.begin())) ||
         xTaskCreatePinnedToCore(play, "Audio", 16384, nullptr, 3, nullptr, emulated ? 1 : 0) != pdPASS) {
@@ -1466,7 +1488,7 @@ void loop() {
         if (takeFeedback.complete(FeedbackChannel::Live,liveAck.epoch,released,message)) {
             if (code==seed::LiveTakeUi::Code::RoutesReady && sampleRouteView.open(routes)) {
 #ifdef SEED_ANCHOR_AUDITION
-                routeAudition.open(liveAck.ownerSourceRevision);
+                routeAudition.open(liveAck.ownerSourceRevision);routeSnap.dismiss();
 #endif
                 padFeedback=sampleRoutesTag;
                 tutorial.leave();
@@ -1612,6 +1634,9 @@ void loop() {
 #ifdef SEED_ANCHOR_AUDITION
         const bool previewKey=!length && !toggle && !triggerPad && !modifiers && count==1 && (typed[0]=='a' || typed[0]=='b') &&
             isSampleRoutes(padFeedback) && sampleRouteView.positioning() && !sampleRouteView.reviewing();
+        const bool snapKey=!length && !toggle && !triggerPad && !modifiers && count==1 && typed[0]=='z' &&
+            isSampleRoutes(padFeedback) && sampleRouteView.positioning() && !sampleRouteView.reviewing();
+        if (pressed && !snapKey) routeSnap.dismiss();
         bool previewBlocked=false;
         if (pressed && !previewKey && routeAudition.pending()) {
             previewBlocked=!routeAudition.cancel(queueRouteAuditionEvent);
@@ -1630,6 +1655,19 @@ void loop() {
 #ifdef SEED_ANCHOR_AUDITION
         if (previewBlocked) {
             // Keep the current edit untouched until cancellation is queued.
+        } else if (snapKey) {
+            if (routeAudition.pending() || routeSnap.pending()) queueBusy=true;
+            else {
+                queueBusy=false;
+                ScreenState latest{};
+                if (xQueuePeek(screenStates,&latest,0)!=pdTRUE) latest=screen;
+                routeSnap.request(sampleRouteView,latest.mixer,latest.auditionReady,
+                    routeAudition.sourceMatches(latest.auditionSourceRevision),latest.revision,
+                    latest.auditionSourceRevision,queueRouteAuditionEvent);
+            }
+            feedbackSince=millis();
+        } else if (previewKey && routeSnap.pending()) {
+            queueBusy=true;feedbackSince=millis(); // wait for dismissed read-only ACK
         } else if (previewKey) {
             queueBusy=false;
             ScreenState latest{};
@@ -1864,6 +1902,15 @@ void loop() {
     const auto oldAuditionState=routeAudition.state();
     routeAudition.observe(screen.auditionSourceRevision,screen.auditionTicket,routeAuditionReply(screen.reply));
     redraw |= oldAuditionState!=routeAudition.state();
+    // The ACK can arrive before its corresponding display snapshot. Never
+    // apply a suggestion against that older snapshot or a newer owner command.
+    seed::SampleAnchorSnap::Ack snapAck{};
+    if (xQueuePeek(anchorSnapResults,&snapAck,0)==pdTRUE &&
+        int32_t(screen.revision-snapAck.completedRevision)>=0 &&
+        xQueueReceive(anchorSnapResults,&snapAck,0)==pdTRUE) {
+        routeSnap.collect(snapAck,sampleRouteView,screen.revision,screen.auditionSourceRevision);
+        queueBusy=false;feedbackSince=millis();redraw=true;
+    }
 #endif
     currentScene = screen.visual.current;
     if (screen.revision != previousRevision) {

@@ -751,6 +751,41 @@ typed owner cancellation plus stale ticket rejection around an actual
 queued take replacement. The fixture is synthetic and host-only; it does
 not qualify the physical speaker or device scheduling.
 
+### Snap a SAMPLE POS draft to an exact representable crossing
+
+In the stopped SD/RTOS completed-live-take SAMPLE POS editor, lowercase
+**z** explicitly requests a nearby low-level crossing for the current
+*unlocked* draft position. The owner checks at most nine actual width
+values (current ±4, clipped to 0–100), using radius-zero read-only
+`inspectCutPoints` at each exact native integer frame. It never takes an
+arbitrary crossing and rounds it to the width grid. For Slice the probe
+is the displayed anchor itself; for Grain it is anchor+640, the first
+audible overlap head at initial cursor zero (the other head has zero
+weight initially). This is only a first-read boundary hint, not a
+guarantee of zero throughout either oscillator or after effects.
+
+A candidate must have a real adjacent sign change/zero and retained
+sample magnitude ≤512 PCM16 (~−36 dBFS). Choose the lowest actual
+retained magnitude, then closest width, then lower width; if no
+representable candidate qualifies, report no near-zero grid point.
+No interpolation of missing PCM or arbitrary sample resampling is
+involved. Source/owner revisions bind the read-only query/result, and a
+later deliberate edit or owner change invalidates pending application.
+The matching ACK changes only the current local draft width; existing
+staged pairs, review, one-step stage undo, source and owner state remain
+untouched. Tab is still the explicit stage/replace action and the
+existing separate map review/console Enter is required to apply.
+Use existing **a**/**b** audition to compare the new draft with its known
+original. Snap never auto-plays. A busy, capturing, unavailable or
+stale source is refused. Existing locked steps remain protected.
+
+The host `make build/sample-anchor-snap-test && ./build/sample-anchor-snap-test`
+uses exact synthetic crossings at representable Slice and Grain-head
+frames, unrepresentable nearby crossings, loud sign-changes, tie and
+edge cases, stale/corrupt ACKs, actual read-only owner metadata, draft-only
+updates, exact source export and resumed PCM parity. No board timing or
+speaker playback qualification is implied.
+
 ### Atomic native position-map draft
 
 In experimental SAMPLE POS, Tab stages the current explicit `step / width` pair locally (base = step 0), up to nine distinct pairs. Moving back to a staged step recalls its staged width; adjusting width then Tab replaces that draft pair, Tab again at the same width removes it. The display shows how many pairs are staged and whether the current step belongs to the map. Press 0 to toggle ALL steps and HITS navigation. Up/Down in HITS mode visits only programmed, snapshot-unlocked rhythm steps and the base patch; the count excludes base. Hit/Rest and Lock are metadata hints, not guarantees of audible triggers (chance, velocity, mute, etc.). Current staged pairs and width are preserved when switching modes; if rhythm changes, the filter uses the latest matching mixer identity/cycle, but stale route/lock metadata must be refreshed. The owner still authoritatively rejects conflicts. No source preview playback or sample mutation occurs during navigation. A locked step cannot be staged; a full map cannot accept another pair until one is removed. Press lowercase u (shown as u Undo after a successful Tab) in SAMPLE POS editing to undo exactly the last successful local stage, replace or remove; the affected step/width is recalled and a removed pair returns to its original review order. A failed/full stage does not discard the undo. No redo, no saved/owner undo, and leaving the editor or refreshing the snapshot clears this local one-step history. Backspace cancels the staged map and returns to routes; selecting another channel or refreshing route metadata also clears the local map. No engine action occurs during staging or removal. Enter with no staged pairs retains the single-position draft. Enter with staged pairs first opens a read-only three-row MAP review. Each row shows Base/Step, W (normalized width) and F (exact integer frame anchor). Use Up/Down (or Left/Right) to page through all staged pairs; press 1–3 to jump directly to a displayed staged step and width for editing (Tab replaces it after a width adjustment, or removes it at the same width). Backspace returns to the previous editing position without losing any pair. Empty row numbers are ignored. Enter from review writes the bounded map into the console, excluding any current unstaged width adjustment. Review the text and press Enter separately to apply all of it:

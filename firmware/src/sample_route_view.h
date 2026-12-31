@@ -51,6 +51,10 @@ public:
     bool positioning() const { return positions_; }
     void leavePosition() { positions_=false;stagedCount_=0;review_=0;hitsOnly_=false;undo_={}; }
     unsigned position() const { return position_; }
+    bool setDraftPosition(unsigned width) {
+        if (!positions_ || reviewing() || width>100)return false;
+        position_=width;return true; // local edit only, Tab remains explicit
+    }
     unsigned step() const { return step_; } // zero means base patch
     unsigned frame() const { return anchor(row().osc,position_); }
     bool stepBlocked() const { return row().blocked(step_); }
