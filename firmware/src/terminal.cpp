@@ -3566,8 +3566,42 @@ SEED_KERNEL float Terminal::layerSample(unsigned layer) {
     return finish(sample);
 }
 
+#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+void Terminal::midiFollowerMode(bool enabled) {
+    if(enabled==midiFollowing_) return;
+    midiFollowing_=enabled;midiFollowerReset();
+}
+void Terminal::midiFollowerReset() {
+    midiFollowerActive_=false;midiSubphase_=0;stop();
+}
+void Terminal::midiFollowerFirst() {
+    if(!midiFollowing_) return;
+    midiFollowerActive_=true;midiSubphase_=0;play();
+}
+void Terminal::midiFollowerPause() {
+    if(!midiFollowing_) return;
+    midiFollowerActive_=false;paused_=true;
+}
+void Terminal::midiFollowerResume() {
+    if(!midiFollowing_) return;
+    midiFollowerActive_=true;play();
+}
+void Terminal::midiFollowerTick() {
+    if(!midiFollowing_ || !midiFollowerActive_ || paused_ || stopped_) return;
+    if(++midiSubphase_==6) {
+        midiSubphase_=0;stepPhase_=0;++step_;
+        const unsigned boundary=queueAtBar_?stepsPerBar:4;
+        if(queued_ && step_%boundary==0) applyQueued();
+        gestureStep();triggerStep();
+    } else stepPhase_=(stepPeriod_*midiSubphase_+5)/6;
+}
+#endif
+
 SEED_HOT float Terminal::sample() {
     side_ = 0;
+#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    if(midiFollowing_ && !midiFollowerActive_) return 0;
+#endif
     if (paused_ || stopped_) return 0;
     const float increment = fadeStep_;
     const auto renderDrone = [&](Drone& engine, bool muted, TrackTransport transport, float level, float& gain) {
@@ -3586,7 +3620,11 @@ SEED_HOT float Terminal::sample() {
         const float silence[slotCount]{};
         return mix(silence, audibleDrone);
     }
+#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    if (!midiFollowing_ && stepPhase_ >= stepPeriod_) {
+#else
     if (stepPhase_ >= stepPeriod_) {
+#endif
         stepPhase_ -= stepPeriod_;
         ++step_;
         const unsigned boundary = queueAtBar_ ? stepsPerBar : 4;
@@ -3599,7 +3637,11 @@ SEED_HOT float Terminal::sample() {
         for (unsigned slot = 0; slot < slotCount; ++slot) schedule(slot, true);
     }
     const unsigned stepPhase = stepPhase_;
+#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    if(!midiFollowing_) stepPhase_ += bpm_ * 4;
+#else
     stepPhase_ += bpm_ * 4;
+#endif
     float inputs[slotCount];
     for (unsigned index = 0; index < renderCount_; ++index) {
         const unsigned layer = renderSlots_[index];

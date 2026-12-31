@@ -173,7 +173,7 @@ void play(void*) {
         const uint32_t serviceStart = micros();
         Command command;
 #ifdef SEED_BLE_MIDI_PROBE
-        if(!emulated && bleMidi.available()) bleMidi.ownerBegin(terminal.midiClockState(),millis());
+        if(!emulated && bleMidi.available()) bleMidi.ownerBegin(terminal,player,millis());
 #endif
 #ifdef SEED_USB_MIDI_PROBE
         if (!emulated && usbMidi.available()) usbMidi.ownerBegin(terminal.midiClockState(),millis());
@@ -210,6 +210,10 @@ void play(void*) {
             if (command.kind == Transfer::Take) continue;
             if (command.isSession()) {
                 const bool success = command.serviceSession(terminal, sessionSlot, player);
+#ifdef SEED_BLE_MIDI_PROBE
+                if(success && command.kind==Transfer::Load && !emulated && bleMidi.available())
+                    bleMidi.ownerLocal(terminal,player,seed::Reply::SessionReset,millis());
+#endif
                 xQueueOverwrite(slotResults, &success);
                 reply = seed::Reply::Empty;
                 ++revision;
@@ -221,9 +225,13 @@ void play(void*) {
                 xQueueOverwrite(audioReports, &stats);
                 continue;
             }
+#ifdef SEED_BLE_MIDI_PROBE
+            if(!emulated && bleMidi.ownerFollowing() && !std::strncmp(command.line,"chain ",6)) reply=seed::Reply::StudioArguments;
+            else
+#endif
             reply = player.submit(terminal,command.line);
 #ifdef SEED_BLE_MIDI_PROBE
-            if(!emulated && bleMidi.available()) bleMidi.observe(terminal.midiClockState(),millis(),reply==seed::Reply::PresetStarted);
+            if(!emulated && bleMidi.available()) bleMidi.ownerLocal(terminal,player,reply,millis());
 #endif
 #ifdef SEED_USB_MIDI_PROBE
             if (!emulated && usbMidi.available()) usbMidi.observe(terminal.midiClockState(),0,reply==seed::Reply::PresetStarted);
@@ -262,7 +270,7 @@ void play(void*) {
             player.renderObserved(terminal,block,[&](seed::ble_midi::ClockState state,unsigned frame,bool restart) {
                 bleMidi.observe(state,ms+frame*1000u/sampleRate,restart);
             });
-            bleMidi.ownerFlush();
+            bleMidi.ownerFlush(terminal);
         } else
 #endif
 #ifdef SEED_USB_MIDI_PROBE
@@ -273,6 +281,9 @@ void play(void*) {
         } else
 #endif
         player.render(terminal,block);
+#ifdef SEED_BLE_MIDI_PROBE
+        if(!emulated && bleMidi.available()) bleMidi.mixRemote(block);
+#endif
         const uint32_t renderMicros = micros() - renderStart;
         if (reply == seed::Reply::Grooves && (oldScene != player.current || (pendingRecipes && !terminal.status().queued))) {
             recipes = terminal.grooveList();

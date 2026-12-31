@@ -1,5 +1,7 @@
 #pragma once
 #include <cstdint>
+#include "pitch.h"
+#include "sound.h"
 
 namespace seed::ble_midi {
 inline constexpr char serviceUuid[]="03B80E5A-EDE8-4B33-A751-6CE34EC4C700";
@@ -69,6 +71,62 @@ private:
     uint32_t held_[16][4]{};
     unsigned count_=0;
 };
+// A separate, optional eight-voice monitor. Never borrows or modifies
+// sequencer voices. Full monitor rejects additional notes (no stealing).
+class RemoteNotes {
+    struct Voice {float phase=0,increment=0,gain=0,target=0;uint8_t channel=0,note=0;bool active=false;};
+public:
+    static constexpr unsigned capacity=8;
+    void reset(bool audible) {keys_.clear();for(auto& v:voices_) v={};audible_=audible;dropped_=0;}
+    unsigned keys() const {return keys_.count();}
+    unsigned voices() const {unsigned n=0;for(const auto& v:voices_) n+=v.active;return n;}
+    unsigned dropped() const {return dropped_;}
+    bool held(unsigned channel,unsigned note) const {return keys_.held(channel,note);}
+    void apply(Message m,unsigned rate) {
+        const unsigned kind=m.status&0xf0,ch=m.status&15;
+        if(m.a>127 || m.b>127) return;
+        const bool existed=keys_.held(ch,m.a);
+        keys_.apply(m);
+        if(kind==0xb0 && m.a==123) {for(auto& v:voices_) if(v.active && v.channel==ch) v.target=0;return;}
+        if(kind==0x80 || (kind==0x90 && !m.b)) {
+            for(auto& v:voices_) if(v.active && v.channel==ch && v.note==m.a) v.target=0;
+            return;
+        }
+        if(!audible_ || kind!=0x90 || existed || rate<500) return;
+        const float hz=midiFrequency(m.a);
+        if(hz>=rate*0.5f) {++dropped_;return;} // avoid alias above Nyquist
+        Voice* free=nullptr;
+        for(auto& v:voices_) {
+            if(v.active && v.channel==ch && v.note==m.a) {free=&v;break;}
+            if(!v.active && !free) free=&v;
+        }
+        if(free) {*free={0.25f,hz/rate,0,m.b*(0.06f/127),uint8_t(ch),m.a,true};return;}
+        ++dropped_;
+    }
+    float sample(unsigned rate) {
+        if(rate<500) return 0;
+        float sum=0;
+        const float attack=0.06f/(rate/500u),release=0.06f/(rate/125u);
+        for(auto& v:voices_) if(v.active) {
+            if(v.gain<v.target) {v.gain+=attack;if(v.gain>v.target) v.gain=v.target;}
+            else if(v.gain>v.target) {v.gain-=release;if(v.gain<v.target) v.gain=v.target;}
+            if(v.target==0 && v.gain==0) {v={};continue;}
+            sum+=sine(v.phase)*v.gain;
+            v.phase+=v.increment;if(v.phase>=1) v.phase-=1;
+        }
+        return sum;
+    }
+    template<unsigned N> void mix(int16_t (&block)[N],unsigned rate) {
+        if(!voices()) return;
+        for(auto& sampleCode:block) {
+            const int value=int(sampleCode)+int(sample(rate)*32767);
+            sampleCode=int16_t(value>32767?32767:value<-32768?-32768:value);
+        }
+    }
+private:
+    Keys keys_{}; Voice voices_[capacity]{};
+    bool audible_=false;unsigned dropped_=0;
+};
 struct ClockState {uint32_t tick=0;bool active=false;bool paused=false;};
 struct ClockEvent {uint32_t milliseconds=0;uint8_t status=0;};
 // Audio owner only. Emits into bounded RAM staging, never calls BLE I/O.
@@ -112,5 +170,69 @@ public:
 private:
     uint32_t epoch_=0;ClockState last_{};
     bool synced_=false,waiting_=false,fault_=false;
+};
+// Audio-owner-only follower. FA arms a fresh start, first F8 triggers
+// the first downbeat; every subsequent six F8 advance one sixteenth.
+// FC holds phase, FB arms resume; idle/timeout F8 cannot restart.
+class Follower {
+public:
+    enum class State:uint8_t {Idle,Armed,Running,Paused,Resume};
+    State state() const {return state_;}
+    unsigned estimatedBpm() const {return bpm_;}
+    template<class Engine> void connect(Engine& engine) {
+        engine.midiFollowerMode(true);state_=State::Idle;resetEstimate();
+    }
+    template<class Engine> void disconnect(Engine& engine) {
+        engine.midiFollowerMode(false);state_=State::Idle;resetEstimate();
+    }
+    template<class Engine> void localStop(Engine& engine) {
+        engine.midiFollowerReset();state_=State::Idle;resetEstimate();
+    }
+    template<class Engine> void receive(Message m,uint32_t now,Engine& engine) {
+        if(m.status==start) {
+            engine.midiFollowerReset();state_=State::Armed;last_=now;resetEstimate();return;
+        }
+        if(m.status==stop) {
+            if(state_==State::Running || state_==State::Resume) {
+                engine.midiFollowerPause();state_=State::Paused;
+            } else if(state_==State::Armed) {engine.midiFollowerReset();state_=State::Idle;}
+            return;
+        }
+        if(m.status==resume) {
+            if(state_==State::Paused) {state_=State::Resume;last_=now;resetEstimate();}
+            return;
+        }
+        if(m.status!=clock) return;
+        if(state_==State::Armed) {engine.midiFollowerFirst();state_=State::Running;}
+        else if(state_==State::Resume) {engine.midiFollowerResume();engine.midiFollowerTick();state_=State::Running;}
+        else if(state_==State::Running) engine.midiFollowerTick();
+        else return;
+        last_=now;
+        if(haveStamp_) {
+            const unsigned interval=(unsigned(m.timestamp)-stamp_)&8191;
+            // 40..240 BPM with tolerance for integer ms timestamps.
+            if(interval>=8 && interval<=70) {
+                elapsed_+=interval;
+                if(++intervals_==24) {
+                    const unsigned measured=(60000+elapsed_/2)/elapsed_;
+                    if(measured>=40 && measured<=240) {bpm_=measured;engine.midiFollowerTempo(bpm_);}
+                    intervals_=elapsed_=0;
+                }
+            } else intervals_=elapsed_=0;
+        }
+        stamp_=m.timestamp;haveStamp_=true;
+    }
+    template<class Engine> bool timeout(uint32_t now,Engine& engine) {
+        if((state_==State::Running || state_==State::Armed || state_==State::Resume) && now-last_>=500) {
+            localStop(engine);return true;
+        }
+        return false;
+    }
+private:
+    State state_=State::Idle;
+    uint32_t last_=0;
+    unsigned stamp_=0,elapsed_=0,intervals_=0,bpm_=0;
+    bool haveStamp_=false;
+    void resetEstimate(){stamp_=elapsed_=intervals_=bpm_=0;haveStamp_=false;}
 };
 } // namespace seed::ble_midi

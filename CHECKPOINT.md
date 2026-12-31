@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 46/100
+
+Experimental BLE reciprocal follower and audible remote-note monitor. Disconnected-only ble follower/leader and separate explicit ble notes on/off. Follower FA arms, first F8 starts actual first step, then six pulses per step; FC holds, FB arms resume, 500ms loss/clock silence clears ownership, F8 alone never restarts. No follower TX even disconnect, no free-run. Separate 8 low-level sine monitor voices, channel-scoped note identities, duplicate idempotence, CC123/zero-off source release, bounded overflow/drop and Nyquist guard; no native track voice theft or incoming echo. Local PCM unchanged before/after monitor.
+- 120 exact actual step/tick positions while rendering >1 tick between external events, 125 BPM estimate/13-bit wrap, FC/FB, timeout wrap, local play after disconnect, preserved all104 scene and factory hashes. Actual root composed BLE+USB make test check-sources passed; isolated ASan/UBSan also passed.
+- Actual BLE opt-in ESP32-S3 1,281,207/1,310,720 flash (29,513 free), globals170,892, image1,281,360 SHA 05e26a29c126ee17656d6a5687dc7b8b22fcd35e2fcf9439c75a8cf93d159194; isolated stock footprint974375/164404, bin974528 SHA 06f77a0e77870a411962d2b565a8f073c1d888783ac24db34f8bf5f95d109901, follower absent. No hardware, combined BLE+USB or partition change. Next explicit native outgoing notes and USB follower parity.
+
+---
+
 # LittleSeed — checkpoint 45/100
 
 Independent USB profile now uses shared actual Player/Terminal observer and MIDI Leader/Keys, explicit terminal usb arm leader, usb arm monitor, usb status, usb off, USB mount+epoch qualification. Fixed FreeRTOS UI↔audio queues, audio thread no USB I/O; sample-frame timestamps, disarm on stale/overflow, no replay, echo or auto-rearm. Monitor source-local RX ledger/CC123, no audible RX or follower yet. Explicit off sends one FC only after actual Start, reports unconfirmed if host rejects.

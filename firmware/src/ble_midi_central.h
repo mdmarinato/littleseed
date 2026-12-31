@@ -1,6 +1,7 @@
 #pragma once
 #ifdef SEED_BLE_MIDI_PROBE
 #include "ble_midi.h"
+#include "library.h"
 #include <BLEDevice.h>
 #include <BLERemoteDescriptor.h>
 #include <freertos/queue.h>
@@ -13,10 +14,10 @@ namespace seed {
 class BleMidiCentral {
     using ClockState=ble_midi::ClockState;
     using ClockEvent=ble_midi::ClockEvent;
-    struct Link {uint32_t epoch=0;};
-    struct Rx {uint32_t epoch=0;uint8_t size=0,bytes[64]{};};
+    struct Link {uint32_t epoch=0;bool follower=false,audible=false;};
+    struct Rx {uint32_t epoch=0,arrived=0;uint8_t size=0,bytes[64]{};};
     struct Tx {uint32_t epoch=0;ClockEvent event{};};
-    struct Status {uint32_t epoch=0;unsigned keys=0;};
+    struct Status {uint32_t epoch=0;unsigned keys=0,voices=0,dropped=0,bpm=0;uint8_t phase=0;};
     class Callbacks:public BLEClientCallbacks {
         void onConnect(BLEClient*) override {}
         void onDisconnect(BLEClient*) override {if(instance_) instance_->callbackLost();}
@@ -36,13 +37,20 @@ public:
         if(std::strncmp(text,"ble ",4)) return nullptr;
         if(!available()) return "BLE unavailable";
         if(!std::strcmp(text,"ble status")) {
-            if(!epoch_) return "BLE off";
+            if(!epoch_) {std::snprintf(feedback_,sizeof feedback_,"BLE off; %s notes %s",roleFollower_?"follow":"lead",audible_?"on":"off");return feedback_;}
             Status status{};xQueuePeek(status_,&status,0);
-            std::snprintf(feedback_,sizeof feedback_,"BLE leader; Rx keys %u",status.epoch==epoch_?status.keys:0);
+            if(status.epoch!=epoch_) status={};
+            const char phases[]="IARPC";
+            const char phase=status.phase<sizeof phases-1?phases[status.phase]:'?';
+            std::snprintf(feedback_,sizeof feedback_,"%s%c K%u V%u D%u %u BPM",roleFollower_?"Follow":"Lead",roleFollower_?phase:' ',status.keys,status.voices,status.dropped,status.bpm);
             return feedback_;
         }
         if(!std::strcmp(text,"ble disconnect")) {disconnect();return "BLE disconnected";}
         if(epoch_) return "BLE: disconnect first";
+        if(!std::strcmp(text,"ble leader")) {roleFollower_=false;return "BLE leader selected";}
+        if(!std::strcmp(text,"ble follower")) {roleFollower_=true;return "BLE follower selected";}
+        if(!std::strcmp(text,"ble notes on")) {audible_=true;return "BLE notes monitor on";}
+        if(!std::strcmp(text,"ble notes off")) {audible_=false;return "BLE notes monitor off";}
         if(!std::strcmp(text,"ble scan")) return scan(nullptr);
         if(!std::strncmp(text,"ble connect ",12) && peerName(text+12)) return scan(text+12);
         return "ble scan / connect / status";
@@ -54,34 +62,57 @@ public:
         if(bad.epoch==epoch_ || !client_ || !client_->isConnected() || !characteristic_) {disconnect();return;}
         Tx event{};
         for(unsigned count=0;count<16 && xQueueReceive(tx_,&event,0)==pdTRUE;++count) {
-            if(event.epoch!=epoch_) continue;
+            if(event.epoch!=epoch_ || roleFollower_) continue;
             if(int32_t(uint32_t(millis())-event.event.milliseconds)>100 || !send(event.event.status,event.event.milliseconds)) {
                 disconnect();return;
             }
         }
     }
-    // Owner boundary only: clear remote keys on generation/loss/overflow;
-    // never route received transport back into the leader or outgoing FIFO.
-    void ownerBegin(ClockState state,uint32_t ms) {
+    // Owner boundary only. Link role cannot change within one epoch.
+    void ownerBegin(Terminal& engine,Player& player,uint32_t ms) {
         Link current{},bad{};xQueuePeek(link_,&current,0);xQueuePeek(fault_,&bad,0);
         const uint32_t next=bad.epoch==current.epoch?0:current.epoch;
         bool changed=next!=ownerEpoch_;
-        if(changed) {ownerEpoch_=next;keys_.clear();leader_.setLink(next,state);}
+        if(changed) {
+            if(ownerFollower_) {follower_.disconnect(engine);player.clear();}
+            ownerEpoch_=next;ownerFollower_=next && current.follower;
+            ownerAudible_=next && current.audible;
+            notes_.reset(ownerAudible_);
+            leader_.setLink(ownerFollower_?0:next,engine.midiClockState());
+            if(ownerFollower_) {follower_.connect(engine);player.clear();}
+        }
         stagedCount_=0;
+        if(ownerFollower_ && follower_.timeout(ms,engine)) {notes_.reset(ownerAudible_);changed=true;}
         Rx packet{};
         for(unsigned count=0;count<8 && xQueueReceive(rx_,&packet,0)==pdTRUE;++count) {
             if(!ownerEpoch_ || packet.epoch!=ownerEpoch_) continue;
             ble_midi::Batch batch{};
-            if(!ble_midi::decode(packet.bytes,packet.size,batch)) {ownerFail();break;}
-            for(unsigned i=0;i<batch.count;++i) keys_.apply(batch.events[i]);
+            if(int32_t(ms-packet.arrived)>100 || !ble_midi::decode(packet.bytes,packet.size,batch)) {
+                ownerFail(engine);break;
+            }
+            for(unsigned i=0;i<batch.count;++i) {
+                const auto message=batch.events[i];
+                notes_.apply(message,22050);
+                if(ownerFollower_) follower_.receive(message,packet.arrived,engine);
+            }
             changed=true;
         }
-        if(changed) publishStatus();
-        observe(state,ms,false);
+        if(changed || notes_.voices()!=publishedVoiceCount_) publishStatus();
+        observe(engine.midiClockState(),ms,false);
     }
-    bool ownerActive() const {return ownerEpoch_!=0;}
+    bool ownerActive() const {return ownerEpoch_!=0 && !ownerFollower_;}
+    bool ownerFollowing() const {return ownerFollower_;}
+    void ownerLocal(Terminal& engine,Player& player,Reply reply,uint32_t ms) {
+        if(ownerFollower_) {
+            if(reply==Reply::PresetStarted || reply==Reply::Paused || reply==Reply::Resumed ||
+               reply==Reply::Stopped || reply==Reply::SessionReset) {
+                follower_.localStop(engine);player.clear();notes_.reset(ownerAudible_);publishStatus();
+            }
+        } else observe(engine.midiClockState(),ms,reply==Reply::PresetStarted);
+    }
+    template<unsigned N> void mixRemote(int16_t (&block)[N]) {notes_.mix(block,22050);}
     void observe(ClockState state,uint32_t ms,bool restart) {
-        if(!ownerEpoch_) return;
+        if(!ownerEpoch_ || ownerFollower_) return;
         leader_.observe(state,ms,restart,[&](ClockEvent event) {
             if(stagedCount_==sizeof(staged_)/sizeof(staged_[0])) return false;
             staged_[stagedCount_++]=event;return true;
@@ -89,26 +120,28 @@ public:
     }
     // After rendering, nonblocking queue send only. On any loss, stop
     // producing the whole epoch and signal the UI out-of-band to disconnect.
-    void ownerFlush() {
-        if(!ownerEpoch_) return;
-        if(leader_.fault()) {ownerFail();return;}
+    void ownerFlush(Terminal& engine) {
+        if(!ownerEpoch_ || ownerFollower_) return;
+        if(leader_.fault()) {ownerFail(engine);return;}
         for(unsigned i=0;i<stagedCount_;++i) {
             const Tx event{ownerEpoch_,staged_[i]};
-            if(xQueueSendToBack(tx_,&event,0)!=pdTRUE) {ownerFail();return;}
+            if(xQueueSendToBack(tx_,&event,0)!=pdTRUE) {ownerFail(engine);return;}
         }
         stagedCount_=0;
     }
 private:
-    bool neverInitialized_=true;
+    bool neverInitialized_=true,roleFollower_=false,audible_=false;
+    bool ownerFollower_=false,ownerAudible_=false;
     QueueHandle_t link_{},fault_{},rx_{},tx_{},status_{};
     BLEClient* client_=nullptr;
     BLERemoteCharacteristic* characteristic_=nullptr;
     Callbacks callbacks_;
     uint32_t epoch_=0,nextEpoch_=0,ownerEpoch_=0;
-    ble_midi::Keys keys_;
+    ble_midi::RemoteNotes notes_;
     ble_midi::Leader leader_;
+    ble_midi::Follower follower_;
     ClockEvent staged_[32]{};
-    unsigned stagedCount_=0;
+    unsigned stagedCount_=0,publishedVoiceCount_=0;
     char feedback_[64]{};
     inline static BleMidiCentral* instance_=nullptr;
     static bool peerName(const char* name) {
@@ -123,25 +156,30 @@ private:
         Link current{};xQueuePeek(self.link_,&current,0);
         if(!current.epoch) return;
         if(!data || size<3 || size>64) {xQueueOverwrite(self.fault_,&current);return;}
-        Rx packet{};packet.epoch=current.epoch;packet.size=uint8_t(size);std::memcpy(packet.bytes,data,size);
+        Rx packet{};packet.epoch=current.epoch;packet.arrived=millis();packet.size=uint8_t(size);std::memcpy(packet.bytes,data,size);
         if(xQueueSendToBack(self.rx_,&packet,0)!=pdTRUE) xQueueOverwrite(self.fault_,&current);
     }
     void callbackLost() {
         Link current{};xQueuePeek(link_,&current,0);
         if(current.epoch) xQueueOverwrite(fault_,&current);
     }
-    void ownerFail() {
+    void ownerFail(Terminal& engine) {
         Link failed{ownerEpoch_};xQueueOverwrite(fault_,&failed);
-        keys_.clear();ownerEpoch_=0;leader_.setLink(0,{});stagedCount_=0;publishStatus();
+        if(ownerFollower_) follower_.disconnect(engine);
+        notes_.reset(false);ownerFollower_=ownerAudible_=false;ownerEpoch_=0;leader_.setLink(0,{});stagedCount_=0;publishStatus();
     }
-    void publishStatus() {const Status snapshot{ownerEpoch_,keys_.count()};xQueueOverwrite(status_,&snapshot);}
+    void publishStatus() {
+        const Status snapshot{ownerEpoch_,notes_.keys(),notes_.voices(),notes_.dropped(),ownerFollower_?follower_.estimatedBpm():0,
+                              uint8_t(follower_.state())};
+        publishedVoiceCount_=snapshot.voices;xQueueOverwrite(status_,&snapshot);
+    }
     bool send(uint8_t status,uint32_t ms) {
         uint8_t packet[5]{};const unsigned size=ble_midi::encode({uint16_t(ms&8191),status,0,0},packet);
         return size && characteristic_ && characteristic_->writeValue(packet,size,false);
     }
     void disconnect() {
         Link zero{};xQueueOverwrite(link_,&zero);
-        if(epoch_ && client_ && client_->isConnected() && characteristic_) send(ble_midi::stop,millis());
+        if(epoch_ && !roleFollower_ && client_ && client_->isConnected() && characteristic_) send(ble_midi::stop,millis());
         epoch_=0;characteristic_=nullptr;
         if(client_ && client_->isConnected()) client_->disconnect();
         // Client retained for sequential explicit reconnect, never auto reconnect.
@@ -181,8 +219,8 @@ private:
         uint8_t enabled[2]{1,0};
         if(!ccc->writeValue(enabled,2,true) || !client_->isConnected()) {disconnect();return "BLE subscribe failed";}
         if(++nextEpoch_==0) ++nextEpoch_;
-        epoch_=nextEpoch_;Link current{epoch_};xQueueOverwrite(link_,&current);
-        return "BLE leader: stop/play";
+        epoch_=nextEpoch_;Link current{epoch_,roleFollower_,audible_};xQueueOverwrite(link_,&current);
+        return roleFollower_?"BLE follower: wait Start":"BLE leader: stop/play";
     }
 };
 } // namespace seed

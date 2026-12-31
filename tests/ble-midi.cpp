@@ -100,5 +100,84 @@ void actualEngine() {
     assert((transport==std::vector<uint8_t>{stop,resume,stop,start,clock}));
     std::printf("BLE MIDI: %zu exact engine clock boundaries at %u BPM, %u samples PCM identical.\n",ticks.size(),bpm,base);
 }
+void actualFollower() {
+    seed::Terminal engine(22050);seed::Player player;
+    assert(player.submit(engine,"study D1")==seed::Reply::PresetStarted);
+    Follower follower;follower.connect(engine);
+    assert(engine.midiFollowing() && !engine.midiClockState().active);
+    auto receive=[&](uint8_t status,unsigned ms) {follower.receive({uint16_t((8190u+ms)&8191),status,0,0},ms,engine);};
+    auto render=[&] {
+        int16_t block[256]{};player.render(engine,block);
+        return engine.midiClockState().tick;
+    };
+    receive(clock,0);assert(!engine.midiClockState().active && render()==0);
+    receive(start,1);assert(follower.state()==Follower::State::Armed && render()==0 && !engine.status().running);
+    receive(clock,20);assert(follower.state()==Follower::State::Running && engine.midiClockState().active && engine.status().hits==1);
+    assert(engine.midiClockState().tick==0);
+    for(unsigned i=1;i<=120;++i) {
+        receive(clock,20+i*20);
+        assert(engine.midiClockState().tick==i);
+        // Deliberately render much more than one normal tick; external
+        // source, not the local sample tempo, exclusively advances phase.
+        for(unsigned j=0;j<5;++j) assert(render()==i);
+    }
+    assert(follower.estimatedBpm()==125 && engine.status().bpm==125);
+    receive(stop,2421);assert(follower.state()==Follower::State::Paused && !engine.midiClockState().active && render()==120);
+    receive(clock,2440);assert(render()==120);
+    receive(resume,2441);assert(follower.state()==Follower::State::Resume && render()==120);
+    receive(clock,2460);assert(follower.state()==Follower::State::Running && render()==121);
+    assert(!follower.timeout(2959,engine) && render()==121);
+    assert(follower.timeout(2960,engine) && follower.state()==Follower::State::Idle && !engine.midiClockState().active && render()==0);
+    receive(clock,2980);assert(!engine.midiClockState().active && render()==0);
+    receive(start,2999);receive(clock,3000);assert(engine.midiClockState().active && render()==0);
+    follower.localStop(engine);receive(clock,3020);assert(!engine.midiClockState().active && render()==0);
+    follower.disconnect(engine);assert(!engine.midiFollowing() && !engine.midiClockState().active);
+    assert(player.submit(engine,"play")==seed::Reply::Resumed);
+    for(unsigned i=0;i<8;++i) render();
+    assert(engine.midiClockState().tick>0); // local clock only after explicit play
+    // Millisecond wrap-safe 500ms timeout and no F8-only restart.
+    follower.connect(engine);
+    follower.receive({0,start,0,0},0xffffff00u,engine);
+    follower.receive({0,clock,0,0},0xffffff10u,engine);
+    assert(!follower.timeout(0x103u,engine));
+    assert(follower.timeout(0x104u,engine));
+    std::puts("BLE follower: 120 exact tick positions, real first step, no local phase drift, pause/continue/timeout/loss.");
 }
-int main(){packets();leaderBehavior();actualEngine();}
+void isolatedNotes() {
+    RemoteNotes notes;notes.reset(false);
+    notes.apply({0,0x90,60,100},22050);
+    assert(notes.held(0,60) && notes.keys()==1 && notes.voices()==0);
+    notes.reset(true);
+    // Independent channel/note ownership, no stealing, overflow remains
+    // a ledger entry but cannot displace any existing monitor voice.
+    for(unsigned i=0;i<8;++i) notes.apply({0,uint8_t(0x90+(i%2)),uint8_t(60+i),100},22050);
+    assert(notes.keys()==8 && notes.voices()==8);
+    notes.apply({0,0x90,80,100},22050);
+    notes.apply({0,0x90,80,100},22050);
+    assert(notes.keys()==9 && notes.voices()==8 && notes.dropped()==1 && notes.held(0,80));
+    int16_t audio[256]{};notes.mix(audio,22050);
+    bool audible=false;for(auto x:audio) audible|=x!=0;assert(audible);
+    notes.apply({0,0xb0,123,0},22050);
+    assert(notes.keys()==4 && !notes.held(0,60) && notes.held(1,61));
+    notes.mix(audio,22050);assert(notes.voices()==4);
+    for(unsigned i=1;i<8;i+=2) notes.apply({0,0x91,uint8_t(60+i),0},22050);
+    notes.mix(audio,22050);assert(notes.keys()==0 && notes.voices()==0);
+    notes.apply({0,0x90,127,127},22050);assert(notes.keys()==1 && notes.voices()==0); // Nyquist guard
+    notes.reset(true);
+    seed::Terminal engine(22050),control(22050);seed::Player a,b;
+    assert(a.submit(engine,"study D1")==seed::Reply::PresetStarted && b.submit(control,"study D1")==seed::Reply::PresetStarted);
+    notes.apply({0,0x90,69,127},22050);
+    for(unsigned i=0;i<16;++i) {
+        int16_t raw[256]{},same[256]{};
+        a.render(engine,raw);b.render(control,same);assert(!std::memcmp(raw,same,sizeof raw));
+        notes.mix(raw,22050);assert(std::memcmp(raw,same,sizeof raw)!=0);
+    }
+    notes.reset(false); // disconnect/loss clears immediately; no local voice mutation
+    int16_t raw[256]{},same[256]{};
+    a.render(engine,raw);b.render(control,same);notes.mix(raw,22050);
+    assert(!std::memcmp(raw,same,sizeof raw) && notes.keys()==0 && notes.voices()==0);
+    std::puts("BLE remote notes: 8 isolated sine monitors, source-local CC123, no steal, overflow/Nyquist and local PCM parity.");
+}
+
+}
+int main(){packets();leaderBehavior();actualEngine();actualFollower();isolatedNotes();}
