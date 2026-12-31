@@ -303,6 +303,46 @@ void followerRxMatrix() {
     }
 }
 
+
+// Notification identity is not a transport event ID. Exact bytes can
+// legitimately recur after a wrapped timestamp and fresh transport start.
+void packetIdentityLimits() {
+    FollowerRxModel rx;
+    constexpr uint32_t at=1000;
+    auto startPacket=[](uint32_t stamp) {
+        Packet packet{};
+        assert(packet.append({uint16_t(stamp&8191),start,0,0}));
+        assert(packet.append({uint16_t(stamp&8191),clock,0,0}));
+        return packet;
+    };
+    const auto first=startPacket(at),later=startPacket(at+8192);
+    assert(first.size==later.size && !std::memcmp(first.bytes,later.bytes,first.size));
+    auto deliver=[&](const Packet& packet,uint32_t arrived) {
+        FollowerRxModel::Entry entry{};entry.arrived=arrived;entry.size=packet.size;
+        std::memcpy(entry.bytes,packet.bytes,packet.size);rx.notify(entry);rx.owner(arrived);
+    };
+    deliver(first,at);
+    assert(rx.follower.state()==Follower::State::Running && rx.engine.midiClockState().tick==0);
+    rx.owner(at+500);
+    assert(rx.follower.state()==Follower::State::Idle && rx.diag.stats.timeouts==1);
+    // No intervening notification. Identical bytes now mean a new
+    // explicit Start + first Clock, not a retransmission.
+    deliver(later,at+8192);
+    assert(rx.follower.state()==Follower::State::Running && rx.engine.midiClockState().tick==0 &&
+           rx.diag.stats.starts==2 && rx.diag.stats.accepted==2);
+    uint8_t bytes[5]{},same[5]{};
+    const auto n=encode({uint16_t((at+8212)&8191),clock,0,0},bytes);
+    const auto nn=encode({uint16_t((at+8212)&8191),clock,0,0},same);
+    assert(n==nn && !std::memcmp(bytes,same,n));
+    // A byte-exact replay within the controlled session is observable,
+    // but no field tells the receiver whether it is an app retry,
+    // duplicate source emission, or sender timestamp problem.
+    Packet f8{};assert(f8.append({uint16_t((at+8212)&8191),clock,0,0}));
+    deliver(f8,at+8212);deliver(f8,at+8232);
+    assert(rx.engine.midiClockState().tick==2 && rx.diag.stats.wireGaps==1);
+    std::puts("BLE identity: exact FA+F8 bytes recur after 8192ms and timeout, must allow fresh start; adjacent exact F8 copies add a tick and wireGap, identity alone is not transport proof.");
+}
+
 void isolatedNotes() {
     RemoteNotes notes;notes.reset(false);
     notes.apply({0,0x90,60,100},22050);
@@ -1026,4 +1066,4 @@ void actualLiveMonitorClock() {
 }
 
 }
-int main(){packets();leaderBehavior();actualEngine();actualFollower();followerRxMatrix();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();timingStressMatrix();rxDiagnostics();peerRoster();txLaneAllowlist();leaderCollision();collisionIsolation();liveMonitorOwnership();actualLiveMonitorClock();}
+int main(){packets();leaderBehavior();actualEngine();actualFollower();followerRxMatrix();packetIdentityLimits();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();timingStressMatrix();rxDiagnostics();peerRoster();txLaneAllowlist();leaderCollision();collisionIsolation();liveMonitorOwnership();actualLiveMonitorClock();}

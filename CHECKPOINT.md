@@ -1,3 +1,9 @@
+# LittleSeed — checkpoint 75/100
+
+Host-only counterexample to BLE-GATT payload identity as notification sequence: actual byte-identical FA+F8 payload at t and t+8192ms, 13bit timestamp wrap and prior timeout, legitimate fresh Start accepted at tick0; adjacent identical F8 callback observations advance two valid ticks and count wireGap (diagnostic only). Primary Bluetooth SIG describes link-layer retry duplicate handling; pinned MDMA phase engine emits one F8 per crossing and bounded stale output guard, no application sequence ID. Equal bytes alone cannot prove retransmission/fault, so no new dedup filter or changed receiver policy; preserve current valid batch semantics until physical evidence. Actual root composed focused/source checks EXIT0, isolated test and ASan/UBSan pass. No target code/flash change, no physical latency or RF proof.
+
+---
+
 # LittleSeed — checkpoint 74/100
 
 Host-only reciprocal BLE follower RX timing/fault matrix, unchanged policy. Actual shared receiver/Follower at125 BPM:120 F8/119 ticks same for single-F8 vs valid two-F8 batched observations; wire20ms, callback arrival20ms vs0..40ms, ownerJump1/2, max age3ms. 13-bit/32-bit wrap same. Duplicate sender timestamp and200ms gap still advance two valid ticks with wireGaps2 diagnostic;500ms timeout clears source keys/voices and fresh FA required. Eight notifications queued at one owner boundary jump7 ticks; age100ms accepted/101 faults; ninth queue signals fault, owner alone cleans; malformed releases source key. No dedup or changed policy, no physical timing claim.
