@@ -31,6 +31,77 @@ void queueTiming() {
     diag.attempt(third,false,110);
     assert(diag.full==UINT32_MAX);
 }
+void liveTiming() {
+    using L=seed::LiveTakeUi::Code;
+    using O=seed::LiveTakeOwner::Result;
+    seed::LiveInspectDiag diag{};
+    seed::LiveTakeUi ui;
+    seed::LiveTakeOwner owner;
+    seed::Terminal engine(seed::Sampler::wavRate);
+    E event{};
+    seed::LiveTakeAck ack{};
+    unsigned clocks=0;
+    uint32_t first=0,last=0,enqueueAt=0,consumeAt=0;
+    auto submit=[&](const char* text,bool accepted=true) {
+        return ui.submit(text,[&](const E& e) {
+            event=e;diag.attempt(e,accepted,enqueueAt);return accepted;
+        });
+    };
+    auto service=[&] {
+        clocks=0;
+        assert(owner.serviceTimed(engine,event,[&]{return clocks++==0?first:last;},
+            [&](seed::LiveTakeAck value){ack=value;return true;})==O::Acked);
+        assert(clocks==2);
+    };
+    auto collect=[&](const seed::LiveTakeAck& value) {
+        seed::Sampler::TakeEnvelope envelope{};seed::LiveCutInfo cut{};
+        const bool wasActive=ui.active();
+        const auto code=ui.collect(value,envelope,cut);
+        const bool released=wasActive&&!ui.active();
+        diag.acknowledge(value,released,consumeAt);
+        return code;
+    };
+    E ram=E::take(1);ram.kind=E::Kind::TakeExport;
+    diag.attempt(ram,true,1);
+    assert(!diag.queue.sent);
+    enqueueAt=UINT32_MAX-10;
+    assert(submit("sample live view",false)==L::Full && diag.queue.full==1);
+    assert(submit("sample live view")==L::Queued && diag.queue.pendingAge(4)==15);
+    first=UINT32_MAX-5;last=7;consumeAt=17;
+    service();
+    assert(ack.result==R::Incomplete && ack.serviceMicros==13);
+    auto wrong=ack;wrong.epoch++;
+    assert(collect(wrong)==L::Stale && diag.queue.pendingEpoch==event.epoch && !diag.view.completed);
+    wrong=ack;wrong.kind=E::Kind::TakeCutInspect;
+    assert(collect(wrong)==L::Stale && !diag.cut.completed);
+    assert(collect(ack)==L::Incomplete && diag.view.completed==1 && diag.view.ok==0 &&
+           diag.view.lastUs==13 && diag.view.maxUs==13 && diag.rejected==1);
+    assert(diag.queue.lastRoundtripUs==28 && diag.queue.stale==2);
+    assert(owner.serviceTimed(engine,event,[&]{++clocks;return uint32_t(0);},
+            [](seed::LiveTakeAck){return false;})==O::Stale && clocks==2);
+    seed::Sampler sample;sample.record();
+    for (unsigned i=0;i<seed::Sampler::size;++i) sample.capture(i%2 ? -0.2f : 0.3f);
+    seed::TakeBuffer bytes{};
+    assert(sample.writeTakeWav(bytes.data(),bytes.size()));
+    assert(engine.importTake(bytes.data(),bytes.size())==R::Ok);
+    enqueueAt=100; first=102;last=111;consumeAt=120;
+    assert(submit("sample live cut 100 200 8")==L::Queued);
+    service();wrong=ack;wrong.cut.flags=4;
+    assert(collect(wrong)==L::Fault && !diag.cut.completed && diag.queue.pendingEpoch);
+    assert(collect(ack)==L::CutReady && diag.cut.completed==1 && diag.cut.ok==1 &&
+           diag.cut.lastUs==9 && diag.cut.maxUs==9 && diag.queue.lastRoundtripUs==20);
+    enqueueAt=200;first=202;last=205;consumeAt=210;
+    assert(submit("sample live view")==L::Queued);service();
+    assert(collect(ack)==L::Ready && diag.view.completed==2 && diag.view.ok==1 &&
+           diag.view.lastUs==3 && diag.view.maxUs==13 && diag.queue.maxRoundtripUs==28);
+    assert(diag.queue.sent==3 && diag.queue.acked==3 && diag.queue.stale==3 &&
+           diag.cut.completed==1 && diag.rejected==1);
+    assert(collect(ack)==L::Stale && diag.view.completed==2);
+    diag.cut.completed=diag.cut.ok=UINT32_MAX;
+    enqueueAt=300;first=301;last=311;consumeAt=320;
+    assert(submit("sample live cut 0 8192 0")==L::Queued);service();
+    assert(collect(ack)==L::CutReady && diag.cut.completed==UINT32_MAX && diag.cut.ok==UINT32_MAX && diag.cut.maxUs==10);
+}
 void ioTiming() {
     seed::TakeIoDiag io;
     unsigned calls=0,heapCalls=0,workCalls=0;
@@ -49,6 +120,8 @@ void ioTiming() {
     uint32_t time=100;
     assert(io.measure(seed::TakeIoDiag::Action::List,[&]{return time++;},heap,[]{return S::Ok;})==S::Ok);
     assert(io.operations==2 && io.lastUs==1 && io.maxUs==36 && io.result==S::Ok);
+    assert(io.measure(seed::TakeIoDiag::Action::Plan,[&]{return time++;},heap,[]{return S::Conflict;})==S::Conflict);
+    assert(io.operations==3 && io.action==seed::TakeIoDiag::Action::Plan && !std::strcmp(seed::TakeIoDiag::label(io.result),"occupied"));
 }
 void ownerTiming() {
     seed::TakeBuffer bytes{};
@@ -66,6 +139,6 @@ void ownerTiming() {
 }
 }
 int main() {
-    queueTiming();ioTiming();ownerTiming();
-    std::puts("Take diagnostics: wrap-safe owner/roundtrip/SD clocks, stale/pending/max/saturation and heap snapshots passed.");
+    queueTiming();liveTiming();ioTiming();ownerTiming();
+    std::puts("Take diagnostics: wrap-safe RAM/live owner/roundtrip/SD clocks, stale/pending/max/saturation and heap snapshots passed.");
 }

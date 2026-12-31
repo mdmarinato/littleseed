@@ -46,6 +46,7 @@ struct LiveTakeAck {
     Terminal::TakeResult result=Terminal::TakeResult::Invalid;
     Sampler::TakeEnvelope envelope{};
     LiveCutInfo cut{};
+    uint32_t serviceMicros=0; // owner inspection only, excludes ACK send
 };
 static_assert(std::is_trivially_copyable<LiveTakeAck>::value && sizeof(LiveTakeAck)<=108,
               "Live ACK must remain bounded metadata");
@@ -157,11 +158,12 @@ private:
 class LiveTakeOwner {
 public:
     enum class Result { Pass, Stale, Acked, AckFailed };
-    template<typename Send>
-    Result service(const Terminal& engine,const NativeEvent& event,Send&& send) noexcept {
+    template<typename Clock,typename Send>
+    Result serviceTimed(const Terminal& engine,const NativeEvent& event,Clock&& clock,Send&& send) noexcept {
         if (!event.isTakeInspect()) return Result::Pass;
         if (!event.epoch || event.epoch<=last_) return Result::Stale;
         last_=event.epoch;
+        const uint32_t start=clock();
         LiveTakeAck ack{};
         ack.epoch=event.epoch; ack.kind=event.kind;
         if (event.kind==NativeEvent::Kind::TakeCutInspect) {
@@ -176,7 +178,12 @@ public:
             // One bounded scan on owner between blocks; no heap, I/O or wait.
             ack.result=engine.inspectTakeEnvelope(ack.envelope);
         }
+        ack.serviceMicros=uint32_t(clock())-start;
         return send(ack) ? Result::Acked : Result::AckFailed;
+    }
+    template<typename Send>
+    Result service(const Terminal& engine,const NativeEvent& event,Send&& send) noexcept {
+        return serviceTimed(engine,event,[]() noexcept { return uint32_t(0); },static_cast<Send&&>(send));
     }
 private:
     uint32_t last_=0;

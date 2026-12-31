@@ -1,6 +1,7 @@
 #pragma once
 #ifndef __wasm__
 #include "queued_take.h"
+#include "live_take_view.h"
 
 namespace seed {
 
@@ -14,33 +15,73 @@ struct TakeQueueDiag {
 
     static void bump(uint32_t& n) { if (n!=UINT32_MAX) ++n; }
     void attempt(const NativeEvent& event,bool accepted,uint32_t now) {
-        if (!event.isQueuedTake() || !event.epoch) return;
+        if (event.isQueuedTake()) recordAttempt(event,accepted,now);
+    }
+    void attemptLive(const NativeEvent& event,bool accepted,uint32_t now) {
+        if (event.isTakeInspect()) recordAttempt(event,accepted,now);
+    }
+    bool acknowledge(const QueuedTakeAck& ack,bool released,uint32_t now) {
+        return recordAck(ack.epoch,ack.kind,ack.serviceMicros,released,now);
+    }
+    bool acknowledgeLive(const LiveTakeAck& ack,bool released,uint32_t now) {
+        return recordAck(ack.epoch,ack.kind,ack.serviceMicros,released,now);
+    }
+    uint32_t pendingAge(uint32_t now) const { return pendingEpoch ? now-pendingSince : 0; }
+private:
+    void recordAttempt(const NativeEvent& event,bool accepted,uint32_t now) {
+        if (!event.epoch) return;
         if (!accepted) { bump(full); return; }
-        // The owner's one-flight protocol guarantees no second accepted
-        // event while pending. Never overwrite diagnostic ownership.
+        // One-flight protocol: never overwrite diagnostic ownership.
         if (pendingEpoch) { bump(stale); return; }
         bump(sent); pendingEpoch=event.epoch; pendingKind=event.kind; pendingSince=now;
     }
-    bool acknowledge(const QueuedTakeAck& ack,bool released,uint32_t now) {
-        if (!released || !pendingEpoch || ack.epoch!=pendingEpoch || ack.kind!=pendingKind) {
+    bool recordAck(uint32_t epoch,NativeEvent::Kind kind,uint32_t serviceMicros,bool released,uint32_t now) {
+        if (!released || !pendingEpoch || epoch!=pendingEpoch || kind!=pendingKind) {
             bump(stale); return false;
         }
         bump(acked);
-        lastOwnerUs=ack.serviceMicros;
+        lastOwnerUs=serviceMicros;
         lastRoundtripUs=now-pendingSince;
         if (lastOwnerUs>maxOwnerUs) maxOwnerUs=lastOwnerUs;
         if (lastRoundtripUs>maxRoundtripUs) maxRoundtripUs=lastRoundtripUs;
         pendingEpoch=0; pendingKind=NativeEvent::Kind::None;
         return true;
     }
-    uint32_t pendingAge(uint32_t now) const { return pendingEpoch ? now-pendingSince : 0; }
 };
+
+// Live metadata diagnostics are separate from the RAM PCM loan. Counts
+// include completed guard rejections (never false success); malformed or
+// stale ACK does not count as completion. All counters saturate.
+struct LiveInspectDiag {
+    struct Service {
+        uint32_t completed=0,ok=0,lastUs=0,maxUs=0;
+        void observe(const LiveTakeAck& ack) {
+            TakeQueueDiag::bump(completed);
+            if (ack.result==Terminal::TakeResult::Ok) TakeQueueDiag::bump(ok);
+            lastUs=ack.serviceMicros;
+            if (lastUs>maxUs) maxUs=lastUs;
+        }
+    };
+    TakeQueueDiag queue;
+    Service view,cut;
+    uint32_t rejected=0;
+    void attempt(const NativeEvent& event,bool accepted,uint32_t now) {
+        queue.attemptLive(event,accepted,now);
+    }
+    bool acknowledge(const LiveTakeAck& ack,bool released,uint32_t now) {
+        if (!queue.acknowledgeLive(ack,released,now)) return false;
+        (ack.kind==NativeEvent::Kind::TakeCutInspect ? cut : view).observe(ack);
+        if (ack.result!=Terminal::TakeResult::Ok) TakeQueueDiag::bump(rejected);
+        return true;
+    }
+};
+static_assert(sizeof(LiveInspectDiag)<=96,"Measurement metadata only");
 
 struct TakeHeapSample {
     uint32_t free=0,largest=0,minimum=0;
 };
 struct TakeIoDiag {
-    enum class Action { None, Check, List, Load };
+    enum class Action { None, Check, List, Load, Plan };
     Action action=Action::None;
     TakeStorage::Result result=TakeStorage::Result::NotAttempted;
     uint32_t operations=0,lastUs=0,maxUs=0;
@@ -66,6 +107,7 @@ struct TakeIoDiag {
             case Action::Check: return "check";
             case Action::List: return "list";
             case Action::Load: return "load";
+            case Action::Plan: return "plan";
             default: return "none";
         }
     }
@@ -77,6 +119,8 @@ struct TakeIoDiag {
             case R::Invalid: return "invalid";
             case R::Unavailable: return "unavailable";
             case R::IoError: return "read error";
+            case R::Conflict: return "occupied";
+            case R::Pending: return "staging";
             case R::NotAttempted: return "not tried";
             default: return "failed";
         }

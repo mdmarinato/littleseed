@@ -667,6 +667,7 @@ void concurrent() {
     AckSlot<seed::LiveTakeAck> metadata;
     seed::LiveTakeUi liveUi; seed::LiveTakeOwner liveOwner;
     seed::TakeQueueDiag diagnostics;
+    seed::LiveInspectDiag liveDiagnostics;
     const auto clock=[] {
         return uint32_t(std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count());
@@ -687,7 +688,7 @@ void concurrent() {
                 assert(owner.serviceTimed(engine,event,clock,[&](Ack ack) noexcept { return acknowledgments.send(ack); })==Result::Acked);
                 ++transfers;
             } else if (event.isTakeInspect()) {
-                assert(liveOwner.service(engine,event,[&](seed::LiveTakeAck ack){return metadata.send(ack);})==seed::LiveTakeOwner::Result::Acked);
+                assert(liveOwner.serviceTimed(engine,event,clock,[&](seed::LiveTakeAck ack){return metadata.send(ack);})==seed::LiveTakeOwner::Result::Acked);
                 ++inspections;
             } else {
                 player.submit(engine,event.line);
@@ -724,12 +725,13 @@ void concurrent() {
     // at actual FIFO position after import, consume metadata before RAM ACK.
     auto inspect=[&](const seed::Sampler::TakeEnvelope& expectedEnvelope) {
         using L=seed::LiveTakeUi::Code;
-        until([&]{const auto code=liveUi.submit("sample live view",[&](const Event& e){return commands.push(e);});
+        until([&]{const auto code=liveUi.submit("sample live view",[&](const Event& e){const auto start=clock();const bool accepted=commands.push(e);liveDiagnostics.attempt(e,accepted,start);return accepted;});
                   assert(code==L::Queued || code==L::Full);return code==L::Queued;});
         seed::LiveTakeAck result{};
         until([&]{return metadata.receive(result);});
         seed::Sampler::TakeEnvelope envelope{};
         assert(liveUi.collect(result,envelope)==L::Ready && !liveUi.active());
+        assert(liveDiagnostics.acknowledge(result,true,clock()));
         equalEnvelope(expectedEnvelope,envelope);
     };
     seed::TakePreview originalEnvelope{};
@@ -795,13 +797,14 @@ void concurrent() {
         assert(seed::summarizeTake(file,expectedFile));
         inspect(expectedFile);
         using L=seed::LiveTakeUi::Code;
-        until([&]{const auto code=liveUi.submit("sample live cut 63 2048 64",[&](const Event& e){return commands.push(e);});
+        until([&]{const auto code=liveUi.submit("sample live cut 63 2048 64",[&](const Event& e){const auto start=clock();const bool accepted=commands.push(e);liveDiagnostics.attempt(e,accepted,start);return accepted;});
                   assert(code==L::Queued || code==L::Full);return code==L::Queued;});
         seed::LiveTakeAck cutAck{};
         until([&]{return metadata.receive(cutAck);});
         seed::LiveCutInfo cut{};
         seed::Sampler::TakeEnvelope unused{};
         assert(liveUi.collect(cutAck,unused,cut)==L::CutReady);
+        assert(liveDiagnostics.acknowledge(cutAck,true,clock()));
         seed::Sampler::CutPoints expectedCuts{};
         assert(seed::Sampler::inspectWavCutPoints(file.data(),file.size(),expectedCuts,63,2048,64));
         const auto expectedCut=seed::LiveCutInfo::from(expectedCuts);
@@ -821,6 +824,14 @@ void concurrent() {
     audio.join();
     assert(transfers==rounds*3+reads*2+rounds/10*2 && ordinary==rounds);
     assert(inspections==rounds+rounds/10+reads*2);
+    assert(liveDiagnostics.queue.sent==inspections && liveDiagnostics.queue.acked==inspections &&
+           !liveDiagnostics.queue.pendingEpoch && !liveDiagnostics.queue.stale && !liveDiagnostics.rejected);
+    assert(liveDiagnostics.view.completed==rounds+rounds/10+reads &&
+           liveDiagnostics.view.ok==liveDiagnostics.view.completed && liveDiagnostics.cut.completed==reads &&
+           liveDiagnostics.cut.ok==reads);
+    std::printf("Host-only live diagnostics: view max %u us, cut max %u us, RTT max %u us.\n",
+                unsigned(liveDiagnostics.view.maxUs),unsigned(liveDiagnostics.cut.maxUs),
+                unsigned(liveDiagnostics.queue.maxRoundtripUs));
     std::printf("Live metadata: %u concurrent owner waveform/cut snapshots interleaved with RAM loan and console FIFO.\n",inspections);
     assert(diagnostics.sent==transfers && diagnostics.acked==transfers && !diagnostics.pendingEpoch && !diagnostics.stale);
     std::printf("Queued RAM Take: %u concurrent owner transfers, %u console events, %u staged reads, exact ACK ownership.\n",transfers,ordinary,reads);

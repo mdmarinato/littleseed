@@ -1,3 +1,24 @@
+# LittleSeed — checkpoint 35/100
+
+Sequence base: `71d942e`; previous published checkpoint: `56d6c58`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `56d6c58bd0e9dcf564a2f540efe4ae95602e99cc` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.
+
+## Completed
+- Chose live diagnostic measurement rather than unqualified native acoustic audition (isolated host audition already exists; no physical playback). RTOS probe `sample diag` now offers fourth live inspection page with actual completed view/cut counts, guard rejections, each route owner last/max us, aggregate RTT last/max, pending age and full/stale counts. Not measured is explicitly identified before first sample. Actual owner adds two wrap-safe clock reads around live inspection/validation/metadata result; elapsed returned in existing by-value live ACK, before nonblocking send. No heap/storage/wait or PCM mutation. UI owns separate counters, records matching released completion only, rejects stale/malformed/non-released, saturates counts. Rejected guard completions counted as rejected, not success. RTT includes scheduling/UI consumption, not exact FIFO wait. RAM diagnostic/loan protocol independent.
+- Existing explicit SD preflight `sample sdplan N` now measured in SD diagnostic page (wall mount/stat/unmount, before/after internal free/largest/min heap), labels occupied/staging/missing/invalid/unavailable versus clear observation only. No extra mount, file writes, auto recovery, writable/space guarantee or SD physical action. SD-only diagnostic remains 3 pages, stock excludes all probe additions. No physical playback, media, writer or flash.
+
+## Evidence
+- Synthetic wrap-safe timing tests through actual live command/UI/owner ACK, separate counters for view/cut, rejected incomplete, successful cut/view, stale/malformed/wrong kind and failed enqueue, pending age, saturating counters, no timer reads on stale owner request. Existing SD I/O clock/heap tests + plan label. Actual concurrent engine owner test now times 530 live metadata inspections (430 view, 100 cut) with matching independent UI ACKs, 1,160 RAM transfers, 300 console events and 100 staged mock reads. Measurements host only.
+- `make -j2 test check-sources build/benchmark` passed all groups. `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: exact 104/104 factory PCM hashes/frame counts; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense rehearsal hashes `3e15ecfc`/`343b99f9`, control `d81e2e20`. Measured one host run maximum view 785 us, cut 1 us, live RTT 803 us; host scheduling noise, not ESP32 qualification. `git diff --check` passed.
+- ASan/UBSan live diagnostic and actual queued owner tests exited 0; ThreadSanitizer actual concurrent queue test exited 0, no reported violations. Host timings only.
+- **Actual combined ESP32-S3 compile-only passed** with pinned CLI/core/libs and both experimental flags: 1,036,675 / 1,310,720 program (79%; +824), globals 181,764 / 327,680 (+80 fixed metadata), nominal locals 145,916. Ignored combined artifact SHA256 `50b451fee1a176ce1638c6add63825d0d83a35fc6baa20fda41e416706dc7be8`; live diagnostics feedback present. Queue setup allocation not captured fully by static globals; no device runtime/timing claim.
+- **Final stock ESP32-S3 compile-only passed exit 0**: unchanged 974,375 / 1,310,720 program, 164,404 / 327,680 globals, nominal locals 163,276. Ignored stock image 974,528 bytes SHA256 `1701d79719a6d1cbf79a0943d7345eb669bbba6ab3a5cbd4e121e70795866abf`, restored normal build/littleseed.bin and byte-compared; combined 1,036,816 bytes separate. Live diagnostics feedback absent stock, present combined. No physical playback/media/flash, main/release changes.
+
+## Next checkpoint
+1. Consider owner command performance budget details or bounded source-bound acoustic waveform audition only with explicit safe transport design and host proof; avoid physical playback until separate qualification.
+2. Actual target audio deadlines/heap/physical SD/keys/display remain independent gates. No hardware/flash or writer.
+
+---
+
 # LittleSeed — checkpoint 34/100
 
 Sequence base: `71d942e`; previous published checkpoint: `af17b01`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `af17b01e46415d471e0e083dd5cd586bee406c60` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.

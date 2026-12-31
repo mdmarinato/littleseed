@@ -72,6 +72,7 @@ using FeedbackChannel=seed::NativeTakeFeedback::Channel;
 const char takeOutcomesTag[]="Take outcomes";
 bool isTakeOutcomes(const char* feedback) { return feedback==takeOutcomesTag; }
 seed::LiveTakeOwner liveTakeOwner;
+seed::LiveInspectDiag liveInspectDiag;
 QueueHandle_t liveTakeResults;
 const char liveViewWaiting[]="Waiting for live inspection";
 const char liveCutTag[]="Live cut points";
@@ -171,7 +172,7 @@ void play(void*) {
             }
             if (command.isTakeInspect()) {
 #ifdef SEED_RTOS_TAKE_PROBE
-                const auto result=liveTakeOwner.service(terminal,command,[&](seed::LiveTakeAck ack) noexcept {
+                const auto result=liveTakeOwner.serviceTimed(terminal,command,takeMicros,[&](seed::LiveTakeAck ack) noexcept {
                     return xQueueSendToBack(liveTakeResults,&ack,0)==pdTRUE;
                 });
                 if (result==seed::LiveTakeOwner::Result::AckFailed) reply=seed::Reply::QueueFull;
@@ -464,7 +465,13 @@ unsigned pageCount(const ScreenState& state, const char* feedback) {
     if (showAudio || showHelp) return 1;
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
     if (isTakeBrowser(feedback)) return takeBrowser.count;
-    if (isTakeDiag(feedback)) return 3;
+    if (isTakeDiag(feedback)) {
+#ifdef SEED_RTOS_TAKE_PROBE
+        return 4;
+#else
+        return 3;
+#endif
+    }
 #endif
     if (isListing(feedback)) {
         const unsigned rows = bindingLines(feedback);
@@ -509,7 +516,11 @@ void drawHelp() {
 
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
 void drawTakeDiag(unsigned page) {
+#ifdef SEED_RTOS_TAKE_PROBE
+    canvas.printf("Take diagnostics %u/4",page+1);
+#else
     canvas.printf("Take diagnostics %u/3",page+1);
+#endif
     canvas.setTextColor(white);
     if (page==0) {
 #ifdef SEED_RTOS_TAKE_PROBE
@@ -534,6 +545,24 @@ void drawTakeDiag(unsigned page) {
         canvas.setCursor(8,125); canvas.printf("Largest KB %u > %u",unsigned(io.before.largest/1024),unsigned(io.after.largest/1024));
 #else
         canvas.setCursor(8,73); canvas.print("SD probe not enabled");
+#endif
+#ifdef SEED_RTOS_TAKE_PROBE
+    } else if (page==3) {
+        const auto& d=liveInspectDiag;
+        const auto& q=d.queue;
+        canvas.setCursor(8,73);canvas.printf("Live V%u C%u Rej%u",unsigned(d.view.completed),unsigned(d.cut.completed),unsigned(d.rejected));
+        canvas.setCursor(8,86);
+        if (d.view.completed) canvas.printf("View last/max %u/%u us",unsigned(d.view.lastUs),unsigned(d.view.maxUs));
+        else canvas.print("View not measured");
+        canvas.setCursor(8,99);
+        if (d.cut.completed) canvas.printf("Cut last/max %u/%u us",unsigned(d.cut.lastUs),unsigned(d.cut.maxUs));
+        else canvas.print("Cut not measured");
+        canvas.setCursor(8,112);
+        if (q.acked) canvas.printf("RTT last/max %u/%u us",unsigned(q.lastRoundtripUs),unsigned(q.maxRoundtripUs));
+        else canvas.print("RTT not measured");
+        canvas.setCursor(8,125);
+        if (q.pendingEpoch) canvas.printf("Pending %u age %u ms",unsigned(q.pendingEpoch),unsigned(q.pendingAge(takeDiag.capturedAt)/1000));
+        else canvas.printf("Full %u  Stale %u",unsigned(q.full),unsigned(q.stale));
 #endif
     } else {
         const auto& h=takeDiag.current;
@@ -945,7 +974,9 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
 #ifdef SEED_RTOS_TAKE_PROBE
     const auto ramCode=ramTakeUi.submit(text,enqueueRamTake);
     const auto liveCode=liveTakeUi.submit(text,[](const Command& event) noexcept {
+        const uint32_t start=takeMicros();
         const bool accepted=xQueueSendToBack(commands,&event,0)==pdTRUE;
+        liveInspectDiag.attempt(event,accepted,start);
         if (accepted) takeFeedback.admit(FeedbackChannel::Live,event.epoch);
         return accepted;
     });
@@ -978,7 +1009,20 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
                 feedback="Stop before SD check";
             else {
                 if (sdRequest.kind==seed::SdProbeRequest::Kind::Plan) {
-                    feedback=seed::takeSavePlanMessage(seed::planAdvTakeSave(sdRequest.slot));
+                    takeDiag.io.measure(seed::TakeIoDiag::Action::Plan,takeMicros,takeHeap,[&] {
+                        const auto plan=seed::planAdvTakeSave(sdRequest.slot);
+                        feedback=seed::takeSavePlanMessage(plan);
+                        using R=seed::TakeStorage::Result;
+                        using P=seed::TakeSavePlan;
+                        switch (plan) {
+                            case P::Clear: return R::Ok;
+                            case P::Occupied: return R::Conflict;
+                            case P::Recovery: return R::Pending;
+                            case P::NoDirectory: return R::Missing;
+                            case P::Invalid: return R::Invalid;
+                            default: return R::Unavailable;
+                        }
+                    });
                 } else if (sdRequest.kind==seed::SdProbeRequest::Kind::List) {
                     const auto result=takeDiag.io.measure(seed::TakeIoDiag::Action::List,takeMicros,takeHeap,[&]{
                         return seed::listAdvTakes(takeBrowser) ? seed::TakeStorage::Result::Ok : seed::TakeStorage::Result::Unavailable;
@@ -1121,6 +1165,7 @@ void loop() {
         const bool wasActive=liveTakeUi.active();
         const auto code=liveTakeUi.collect(liveAck,envelope,cut);
         const bool released=wasActive && !liveTakeUi.active();
+        liveInspectDiag.acknowledge(liveAck,released,takeMicros());
         const char* message=seed::LiveTakeUi::message(code);
         if (takeFeedback.complete(FeedbackChannel::Live,liveAck.epoch,released,message)) {
             if (code==seed::LiveTakeUi::Code::CutReady) {
