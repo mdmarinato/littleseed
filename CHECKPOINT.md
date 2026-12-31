@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 82/100
+
+Pre-consolidation macro review of actual local host build graph found missing transitive dependencies: shared ble_midi.h for native engine/take-shell and take_browser.h for sample-anchor matrix. Compiler -MM and actual isolated make dry-run before fix wrongly skipped changed headers. Fixed Makefile prerequisites only; clean CI unaffected, prevents stale local evidence after edits.
+- Root integrated make -n -W both headers now schedules rebuild, actual rebuilt take-shell28 CLI and exact6060-vector/12,410,880 PCM-frame anchor matrix plus source checks EXIT0. Independent audit stable release/download/hosted pin/license/screens/assets unchanged, no tracked new audio/MIDI/image/protected-song fetch; CI make check→make test includes host traces, SMF/USB, set and audition matrix. No target code or hardware. Next committed-tree offline preflight.
+
+---
+
 # LittleSeed — checkpoint 81/100
 
 Host-only explicit set export NEW.wav writes previously admitted immutable set through same isolated rehearsal render sink and generalized existing non-replacing host WAV writer; max60s mono signed16/22050, bounded preallocation2,646,044 bytes, verify stage before hard-link publication, no automatic overwrite/live mix/source/NVS mutation or target code. Exact same segment/timing/hash report as rehearsal, no extra implicit media.
