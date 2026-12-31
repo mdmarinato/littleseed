@@ -6,10 +6,11 @@ ENGINE = firmware/src/studio.cpp firmware/src/session.cpp firmware/src/terminal.
 CORE = firmware/src/command_help.h firmware/src/sound.h firmware/src/sampler.h firmware/src/studio.h firmware/src/session.h $(ENGINE) firmware/src/terminal.h firmware/src/drone.h firmware/src/key_analysis.h firmware/src/pitch.h firmware/src/reference_notes.h firmware/src/numbered_patterns.h
 
 .PHONY: test demo firmware setup simulator check check-sources check-simulator
-test: build/terminal-test build/library-test build/audio-test
+test: build/terminal-test build/library-test build/audio-test build/capture-wav
 	./build/terminal-test
 	./build/library-test
 	./build/audio-test
+	$(PYTHON) tests/capture-wav.py
 
 setup:
 	$(PYTHON) -m venv build/wasm
@@ -50,7 +51,7 @@ build/render: tools/render.cpp $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tools/render.cpp $(ENGINE) $(LDFLAGS) -o $@
 
-build/capture-wav: tools/capture-wav.cpp $(CORE)
+build/capture-wav: tools/capture-wav.cpp tools/wav-import.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tools/capture-wav.cpp $(ENGINE) $(LDFLAGS) -o $@
 

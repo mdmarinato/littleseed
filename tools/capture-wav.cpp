@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
+#include "wav-import.h"
 
 namespace {
 using Take = std::array<uint8_t, seed::Sampler::wavSize>;
@@ -27,16 +28,51 @@ bool restore(const char* path, Take& bytes) {
     seed::Sampler take;
     return read && take.readTakeWav(bytes.data(), bytes.size()) && take.writeTakeWav(bytes.data(), bytes.size());
 }
+bool import(const char* path, uint32_t startMs, Take& bytes) {
+    auto* file = std::fopen(path, "rb");
+    if (!file) return false;
+    std::array<int16_t, seed::Sampler::size> pcm{};
+    take_import::Info info;
+    const bool converted = take_import::convert(file, startMs, pcm, info);
+    const bool closed = std::fclose(file) == 0;
+    if (!converted || !closed) return false;
+    // Reuse the native header writer and publish the converted signed samples
+    // exactly, including -32768, without a float capture round trip.
+    seed::Sampler take;
+    take.record();
+    for (unsigned i = 0; i < seed::Sampler::size; ++i) take.capture(0);
+    if (!take.writeTakeWav(bytes.data(), bytes.size())) return false;
+    for (unsigned i = 0; i < pcm.size(); ++i) {
+        const auto value = uint16_t(pcm[i]);
+        bytes[44 + 2*i] = uint8_t(value);
+        bytes[45 + 2*i] = uint8_t(value >> 8);
+    }
+    return true;
+}
+
+bool milliseconds(const char* text, uint32_t& value) {
+    if (!text || !*text) return false;
+    value = 0;
+    while (*text) {
+        if (*text < '0' || *text > '9' || value > (UINT32_MAX - unsigned(*text - '0')) / 10) return false;
+        value = value * 10 + unsigned(*text++ - '0');
+    }
+    return true;
+}
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 4 || (std::strcmp(argv[1], "record") && std::strcmp(argv[1], "copy"))) {
-        std::fputs("Usage:\n  capture-wav record NEW.wav 'preset acid'\n  capture-wav copy INPUT.wav NEW.wav\n", stderr);
+    const bool rec = argc >= 2 && !std::strcmp(argv[1], "record");
+    const bool copy = argc >= 2 && !std::strcmp(argv[1], "copy");
+    const bool importing = argc >= 2 && !std::strcmp(argv[1], "import");
+    uint32_t startMs = 0;
+    if (!(((rec || copy) && argc == 4) ||
+          (importing && (argc == 4 || (argc == 5 && milliseconds(argv[4], startMs)))))) {
+        std::fputs("Usage:\n  capture-wav record NEW.wav 'preset acid'\n  capture-wav copy INPUT.wav NEW.wav\n  capture-wav import INPUT.wav NEW.wav [START_MS]\n", stderr);
         return 1;
     }
-    const bool rec = !std::strcmp(argv[1], "record");
     Take bytes;
-    if (!(rec ? record(argv[3], bytes) : restore(argv[2], bytes))) {
+    if (!(rec ? record(argv[3], bytes) : copy ? restore(argv[2], bytes) : import(argv[2], startMs, bytes))) {
         std::fputs("No completed native-format take. Output was not opened.\n", stderr);
         return 1;
     }

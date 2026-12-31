@@ -200,9 +200,11 @@ make build/capture-wav
 ./build/capture-wav record build/take.wav 'preset acid'
 ./build/capture-wav copy build/take.wav build/take-copy.wav
 cmp build/take.wav build/take-copy.wav
+# Convert a local 16-bit PCM WAV, starting at 250 ms:
+./build/capture-wav import input.wav build/take-import.wav 250
 ```
 
-It creates only new files and refuses to replace an existing take. A take is 8,192 mono frames of signed 16-bit PCM at 22,050 Hz, with the fixed 44-byte RIFF/WAVE header written by the exporter. Import is intentionally limited to exactly this layout; resampling, stereo, arbitrary chunk layouts and longer files are not supported. An invalid import cannot replace the current take. The mix slot format and factory assets are unchanged.
+It creates only new files and refuses to replace an existing take. A take is 8,192 mono frames of signed 16-bit PCM at 22,050 Hz, with the fixed 44-byte RIFF/WAVE header written by the exporter. The lossless `copy` command accepts exactly this layout. The separate host-only `import` command reads conventional RIFF/WAVE PCM16 mono or stereo (8–192 kHz), including metadata chunks. It averages stereo, applies a band-limited resampler, crops to 8,192 frames from an optional nonnegative millisecond offset, and zero-pads a short ending. It accepts files up to 512 MiB but reads only the selected audio and filter support. Unsupported encodings, malformed chunks, invalid offsets and existing output paths are rejected; the source file is never changed. An invalid import cannot replace the current take. The mix slot format and factory assets are unchanged.
 
 This is a host staging step. Device capture is still volatile; the [Cardputer ADV microSD](https://docs.m5stack.com/en/core/Cardputer-Adv#pinmap) path needs separate board verification before exposing writes. In particular, qualify absent/full/removed media and audio timing on the pinned library stack before enabling any export or import controls on the device.
 
