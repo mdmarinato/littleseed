@@ -2,6 +2,9 @@
 #include <Preferences.h>
 #include "session.h"
 #include "native_fifo.h"
+#if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
+#include "take_diag.h"
+#endif
 #ifdef SEED_RTOS_TAKE_PROBE
 #include "queued_take.h"
 #endif
@@ -43,6 +46,15 @@ constexpr unsigned inputX = 20;
 using Command = seed::NativeEvent;
 using Transfer = Command::Kind;
 seed::Session sessionSlot;
+#if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
+seed::TakeDiag takeDiag; // UI task exclusively owns diagnostics
+uint32_t takeMicros() { return uint32_t(micros()); }
+seed::TakeHeapSample takeHeap() {
+    constexpr uint32_t caps=MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT;
+    return {uint32_t(heap_caps_get_free_size(caps)),uint32_t(heap_caps_get_largest_free_block(caps)),
+            uint32_t(heap_caps_get_minimum_free_size(caps))};
+}
+#endif
 #ifdef SEED_RTOS_TAKE_PROBE
 // Experimental single volatile caller-owned buffer. No SD/NVS persistence;
 // its lifetime is the firmware, and UI never accesses it while loaned.
@@ -133,7 +145,7 @@ void play(void*) {
             // probe uses distinct request tags and a one-entry ACK queue.
             if (command.isQueuedTake()) {
 #ifdef SEED_RTOS_TAKE_PROBE
-                const auto result=ramTakeOwner.service(terminal,command,[&](seed::QueuedTakeAck ack) noexcept {
+                const auto result=ramTakeOwner.serviceTimed(terminal,command,takeMicros,[&](seed::QueuedTakeAck ack) noexcept {
                     return xQueueSendToBack(ramTakeResults,&ack,0)==pdTRUE;
                 });
                 if (result==seed::QueuedTakeOwner::Result::AckFailed) reply=seed::Reply::QueueFull;
@@ -268,6 +280,15 @@ void reportAudio() {
     if (length > 0 && static_cast<unsigned>(length) < sizeof(text)) seed::writeHardwareReport(text, length);
 }
 
+#ifdef SEED_RTOS_TAKE_PROBE
+bool enqueueRamTake(const Command& event) noexcept {
+    const uint32_t start=takeMicros();
+    const bool accepted=xQueueSendToBack(commands,&event,0)==pdTRUE;
+    takeDiag.queue.attempt(event,accepted,start);
+    return accepted;
+}
+#endif
+
 bool queue(const char* text, Transfer transfer = Transfer::None) {
     Command command{};
     if (transfer == Transfer::None) {
@@ -319,6 +340,8 @@ bool isSongPreview(const char* feedback) { return feedback == songPreview; }
 seed::TakeBrowser takeBrowser;
 const char takeBrowserTag[]="Take browser";
 bool isTakeBrowser(const char* feedback) { return feedback==takeBrowserTag; }
+const char takeDiagTag[]="Take diagnostics";
+bool isTakeDiag(const char* feedback) { return feedback==takeDiagTag; }
 #ifdef SEED_RTOS_TAKE_PROBE
 constexpr bool sdDraftEnabled=true;
 #else
@@ -327,7 +350,7 @@ constexpr bool sdDraftEnabled=false;
 #endif
 bool isListing(const char* feedback) {
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
-    if (isTakeBrowser(feedback)) return true;
+    if (isTakeBrowser(feedback) || isTakeDiag(feedback)) return true;
 #endif
     return isSongPreview(feedback) || hotkeys.isListing(feedback);
 }
@@ -405,6 +428,7 @@ unsigned pageCount(const ScreenState& state, const char* feedback) {
     if (showAudio || showHelp) return 1;
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
     if (isTakeBrowser(feedback)) return takeBrowser.count;
+    if (isTakeDiag(feedback)) return 3;
 #endif
     if (isListing(feedback)) {
         const unsigned rows = bindingLines(feedback);
@@ -448,6 +472,43 @@ void drawHelp() {
 }
 
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
+void drawTakeDiag(unsigned page) {
+    canvas.printf("Take diagnostics %u/3",page+1);
+    canvas.setTextColor(white);
+    if (page==0) {
+#ifdef SEED_RTOS_TAKE_PROBE
+        const auto& q=takeDiag.queue;
+        canvas.setCursor(8,73); canvas.printf("Sent %u  ACK %u  Full %u",unsigned(q.sent),unsigned(q.acked),unsigned(q.full));
+        canvas.setCursor(8,86); canvas.printf("Owner last/max %u/%u us",unsigned(q.lastOwnerUs),unsigned(q.maxOwnerUs));
+        canvas.setCursor(8,99); canvas.printf("RTT last/max %u/%u us",unsigned(q.lastRoundtripUs),unsigned(q.maxRoundtripUs));
+        canvas.setCursor(8,112); canvas.printf("Stale ACK %u",unsigned(q.stale));
+        canvas.setCursor(8,125);
+        if (q.pendingEpoch) canvas.printf("Pending %u  Age %u ms",unsigned(q.pendingEpoch),unsigned(q.pendingAge(takeDiag.capturedAt)/1000));
+        else canvas.print("No take loan pending");
+#else
+        canvas.setCursor(8,73); canvas.print("RAM queue probe not enabled");
+#endif
+    } else if (page==1) {
+#ifdef SEED_SD_READ_PROBE
+        const auto& io=takeDiag.io;
+        canvas.setCursor(8,73); canvas.printf("SD %s: %s",seed::TakeIoDiag::label(io.action),seed::TakeIoDiag::label(io.result));
+        canvas.setCursor(8,86); canvas.printf("Ops %u  Last %u ms",unsigned(io.operations),unsigned(io.lastUs/1000));
+        canvas.setCursor(8,99); canvas.printf("Max %u ms",unsigned(io.maxUs/1000));
+        canvas.setCursor(8,112); canvas.printf("Free KB %u > %u",unsigned(io.before.free/1024),unsigned(io.after.free/1024));
+        canvas.setCursor(8,125); canvas.printf("Largest KB %u > %u",unsigned(io.before.largest/1024),unsigned(io.after.largest/1024));
+#else
+        canvas.setCursor(8,73); canvas.print("SD probe not enabled");
+#endif
+    } else {
+        const auto& h=takeDiag.current;
+        canvas.setCursor(8,73); canvas.printf("Internal free %u B",unsigned(h.free));
+        canvas.setCursor(8,86); canvas.printf("Largest block %u B",unsigned(h.largest));
+        canvas.setCursor(8,99); canvas.printf("Minimum free %u B",unsigned(h.minimum));
+        canvas.setCursor(8,112); canvas.print("Snapshot at diag open");
+        canvas.setCursor(8,125); canvas.print("No runtime guarantee");
+    }
+}
+
 void drawTakeBrowser(unsigned page) {
     const auto& row=takeBrowser.rows[page];
     const bool sd=takeBrowser.source==seed::TakeBrowser::Source::Sd;
@@ -512,6 +573,7 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
     }
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
     if (isTakeBrowser(feedback)) { drawTakeBrowser(page); return; }
+    if (isTakeDiag(feedback)) { drawTakeDiag(page); return; }
 #endif
     canvas.printf("%u/%u  ", page + 1, count);
     if (isListing(feedback)) {
@@ -689,6 +751,7 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
     else if (padFeedback && !isListing(padFeedback)) canvas.print(padFeedback);
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
     else if (isTakeBrowser(padFeedback)) canvas.print("1-4 Fn+;/.  Tab draft  Bksp Exit");
+    else if (isTakeDiag(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
 #endif
     else if (isSongPreview(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
     else if (showHelp && guide.card >= 0) canvas.print("Fn+;/. Browse  Tab Copy  Bksp Up");
@@ -769,12 +832,20 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
         return;
     }
 #ifdef SEED_RTOS_TAKE_PROBE
-    const auto ramCode=ramTakeUi.submit(text,[&](const Command& event) noexcept {
-        return xQueueSendToBack(commands,&event,0)==pdTRUE;
-    });
+    const auto ramCode=ramTakeUi.submit(text,enqueueRamTake);
 #endif
 #ifdef SEED_SD_READ_PROBE
     const auto sdRequest=seed::SdProbeRequest::parse(text);
+#endif
+#if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
+    if (!std::strcmp(text,"sample diag")) {
+        takeDiag.current=takeHeap();
+        takeDiag.capturedAt=takeMicros();
+        feedback=takeDiagTag;
+        tutorial.leave();
+    } else
+#endif
+#ifdef SEED_SD_READ_PROBE
     if (sdRequest.kind!=seed::SdProbeRequest::Kind::Pass) {
         if (sdRequest.kind==seed::SdProbeRequest::Kind::Usage) feedback="Use sample sdlist/sdcheck/sdload";
 #ifndef SEED_RTOS_TAKE_PROBE
@@ -791,21 +862,31 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
                 feedback="Stop before SD check";
             else {
                 if (sdRequest.kind==seed::SdProbeRequest::Kind::List) {
-                    if (seed::listAdvTakes(takeBrowser)) {
+                    const auto result=takeDiag.io.measure(seed::TakeIoDiag::Action::List,takeMicros,takeHeap,[&]{
+                        return seed::listAdvTakes(takeBrowser) ? seed::TakeStorage::Result::Ok : seed::TakeStorage::Result::Unavailable;
+                    });
+                    if (result==seed::TakeStorage::Result::Ok) {
                         feedback=takeBrowserTag;
                         tutorial.leave();
                     } else feedback="SD list unavailable";
                 } else
 #ifdef SEED_RTOS_TAKE_PROBE
                 if (sdRequest.kind==seed::SdProbeRequest::Kind::Load) {
-                    const auto code=ramTakeUi.loadReadOnly(sdRequest.slot,seed::readAdvTake,
-                        [&](const Command& event) noexcept {
-                            return xQueueSendToBack(commands,&event,0)==pdTRUE;
-                        });
+                    const auto code=ramTakeUi.loadReadOnly(sdRequest.slot,
+                        [&](unsigned slot,seed::TakeBuffer& bytes) {
+                            return takeDiag.io.measure(seed::TakeIoDiag::Action::Load,takeMicros,takeHeap,
+                                [&]{return seed::readAdvTake(slot,bytes);});
+                        },enqueueRamTake);
                     feedback=seed::QueuedTakeUi::message(code);
                 } else
 #endif
-                feedback=seed::probeAdvTake(sdRequest.slot);
+                {
+                    takeDiag.io.measure(seed::TakeIoDiag::Action::Check,takeMicros,takeHeap,[&]{
+                        seed::TakeStorage::Result result=seed::TakeStorage::Result::Unavailable;
+                        feedback=seed::probeAdvTake(sdRequest.slot,&result);
+                        return result;
+                    });
+                }
             }
         }
     } else
@@ -900,7 +981,9 @@ void loop() {
 #ifdef SEED_RTOS_TAKE_PROBE
     seed::QueuedTakeAck ramAck{};
     if (xQueueReceive(ramTakeResults,&ramAck,0)==pdTRUE) {
-        padFeedback=seed::QueuedTakeUi::message(ramTakeUi.collect(ramAck));
+        const auto code=ramTakeUi.collect(ramAck);
+        takeDiag.queue.acknowledge(ramAck,!ramTakeUi.active(),takeMicros());
+        padFeedback=seed::QueuedTakeUi::message(code);
         queueBusy=false;
         feedbackSince=millis();
         redraw=true;

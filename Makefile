@@ -6,7 +6,7 @@ ENGINE = firmware/src/studio.cpp firmware/src/session.cpp firmware/src/terminal.
 CORE = firmware/src/take_storage.h firmware/src/command_help.h firmware/src/sound.h firmware/src/sampler.h firmware/src/studio.h firmware/src/session.h $(ENGINE) firmware/src/terminal.h firmware/src/drone.h firmware/src/key_analysis.h firmware/src/pitch.h firmware/src/reference_notes.h firmware/src/numbered_patterns.h
 
 .PHONY: test demo firmware setup simulator check check-sources check-simulator
-test: build/terminal-test build/library-test build/audio-test build/capture-wav build/render build/take-mailbox-test build/take-controller-test build/take-slots-test build/take-shell build/take-preview build/preview-stats-test build/take-chops build/native-fifo-test build/read-only-take-test build/queued-take-test
+test: build/terminal-test build/library-test build/audio-test build/capture-wav build/render build/take-mailbox-test build/take-controller-test build/take-slots-test build/take-shell build/take-preview build/preview-stats-test build/take-chops build/native-fifo-test build/read-only-take-test build/queued-take-test build/take-diag-test
 	./build/terminal-test
 	./build/library-test
 	./build/audio-test
@@ -16,6 +16,7 @@ test: build/terminal-test build/library-test build/audio-test build/capture-wav 
 	./build/native-fifo-test
 	./build/read-only-take-test
 	./build/queued-take-test
+	./build/take-diag-test
 	./build/preview-stats-test
 	$(PYTHON) tests/capture-wav.py
 	$(PYTHON) tests/take-store.py
@@ -77,7 +78,11 @@ build/take-slots-test: tests/take-slots.cpp firmware/src/take_slots.h firmware/s
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG tests/take-slots.cpp $(ENGINE) $(LDFLAGS) -o $@
 
-build/queued-take-test: tests/queued-take.cpp firmware/src/queued_take.h firmware/src/take_browser.h firmware/src/native_fifo.h firmware/src/take_storage.h firmware/src/library.h build/factory_data.h $(CORE)
+build/take-diag-test: tests/take-diag.cpp firmware/src/take_diag.h firmware/src/queued_take.h firmware/src/native_fifo.h firmware/src/take_storage.h $(CORE)
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG tests/take-diag.cpp $(ENGINE) $(LDFLAGS) -o $@
+
+build/queued-take-test: tests/queued-take.cpp firmware/src/take_diag.h firmware/src/queued_take.h firmware/src/take_browser.h firmware/src/native_fifo.h firmware/src/take_storage.h firmware/src/library.h build/factory_data.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild -pthread -UNDEBUG tests/queued-take.cpp $(ENGINE) $(LDFLAGS) -o $@
 

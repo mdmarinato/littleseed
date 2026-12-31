@@ -85,10 +85,14 @@ inline bool listAdvTakes(TakeBrowser& browser) {
 
 // Existing inspection command owns a disposable caller buffer. The new
 // combined SD/RAM path instead calls readAdvTake with the permanent buffer.
-inline const char* probeAdvTake(unsigned slot) {
+inline const char* probeAdvTake(unsigned slot,TakeStorage::Result* outcome=nullptr) {
     using Buffer=TakeBuffer;
     using Result=TakeStorage::Result;
-    if (!AdvTakeSd::path(slot)) return "Use sample sdcheck 1-4";
+    if (outcome) *outcome=Result::Unavailable;
+    if (!AdvTakeSd::path(slot)) {
+        if (outcome) *outcome=Result::Invalid;
+        return "Use sample sdcheck 1-4";
+    }
     if (SD.cardType()!=CARD_NONE) return "SD check: already mounted";
     constexpr uint32_t caps=MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT;
     constexpr unsigned reserve=24*1024;
@@ -99,6 +103,7 @@ inline const char* probeAdvTake(unsigned slot) {
     auto* bytes=new(storage) Buffer{};
     const auto result=readAdvTake(slot,*bytes);
     heap_caps_free(storage);
+    if (outcome) *outcome=result;
     switch (result) {
         case Result::Ok: return "SD check: valid take";
         case Result::Missing: return "SD check: slot missing";

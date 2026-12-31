@@ -16,6 +16,7 @@ struct QueuedTakeAck {
     uint32_t epoch=0;
     NativeEvent::Kind kind=NativeEvent::Kind::None;
     Terminal::TakeResult result=Terminal::TakeResult::Invalid;
+    uint32_t serviceMicros=0; // owner copy/validation, not queue or UI wait
 };
 static_assert(std::is_trivially_copyable<QueuedTakeAck>::value,"ACK must be copyable");
 static_assert(sizeof(QueuedTakeAck)<=16,"ACK must not carry PCM");
@@ -227,16 +228,22 @@ public:
     // Owner task only, between blocks at FIFO position; no storage, waiting
     // or allocation. One accepted request until matching ACK. A full/broken
     // ACK queue fails closed: UI still owns no access to the loaned buffer.
-    template<typename SendAck>
-    Result service(Terminal& engine,const NativeEvent& event,SendAck&& sendAck) noexcept {
+    template<typename Clock,typename SendAck>
+    Result serviceTimed(Terminal& engine,const NativeEvent& event,Clock&& clock,SendAck&& sendAck) noexcept {
         if (!event.isQueuedTake()) return Result::Pass;
         if (!event.epoch || event.epoch<=lastEpoch_) return Result::Stale;
         lastEpoch_=event.epoch;
+        const uint32_t start=clock();
         const auto result=event.kind==NativeEvent::Kind::TakeImport
             ? engine.importTake(buffer_.data(),buffer_.size())
             : engine.exportTake(buffer_.data(),buffer_.size());
-        const QueuedTakeAck ack{event.epoch,event.kind,result};
+        const uint32_t elapsed=uint32_t(clock())-start; // wrap-safe microseconds
+        const QueuedTakeAck ack{event.epoch,event.kind,result,elapsed};
         return sendAck(ack) ? Result::Acked : Result::AckFailed;
+    }
+    template<typename SendAck>
+    Result service(Terminal& engine,const NativeEvent& event,SendAck&& sendAck) noexcept {
+        return serviceTimed(engine,event,[]() noexcept {return uint32_t(0);},static_cast<SendAck&&>(sendAck));
     }
 private:
     TakeBuffer& buffer_;

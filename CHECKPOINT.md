@@ -1,3 +1,24 @@
+# LittleSeed — checkpoint 25/100
+
+Sequence base: `71d942e`; previous published checkpoint: `2201d45`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `2201d457b67107f3d85eabc2140facf899cd7f91`, `origin/main` unchanged at `71d942e`; local HEAD/FETCH_HEAD aligned. Publication remains separate.
+
+## Completed
+- Experimental `sample diag` three-page native view, no mount/queue/load initiated by viewing. UI diagnostics show actual accepted/full/matching-ACK/stale counters, last/max owner copy/validation and request-to-consumed-ACK RTT in microseconds, outstanding epoch/pending age at open; explicit SD check/list/load last result, operation count, elapsed/max wall time and before/after internal free heap/largest block; current internal free/largest/historical min heap sampled on opening view. Historical heap minima also captured before/after I/O. SD list success means scan completed, not every slot valid. Commands rejected before read do not invent an I/O measurement. No reset or automatic device action.
+- QueuedTakeAck now carries measured `serviceMicros` within its 16-byte metadata cap. Owner only performs two clock reads around valid guarded import/export (no heap query, storage, allocation or extra blocking wait). Existing queue epoch/kind ACK ownership, fail-closed missing ACK and stock renderer remain unchanged. RTT uses UI enqueue/consumed-ACK wall time, includes scheduling and poll, not exact queue wait. Counters saturate; uint32 microsecond intervals are wrap-safe within one clock wrap. UI-owned diagnostics do not read owner state directly.
+- SD measurements wrap only explicit UI operations around actual mount/read/close/unmount/scratch/metadata, exclude heap sampling itself. No writer, boot mount, physical SD or runtime result claimed. Old lock-free mailbox guard and stock experimental exclusion unchanged.
+
+## Evidence
+- `make -j2 test check-sources build/benchmark` passed all native tests plus new diagnostics tests, 1,100 concurrent real host owner transfers/300 console/100 staged reads with measured ACKs, 5 capture/12 transaction/11 edit/2 render/21 shell/11 preview/12 chops. Synthetic tests verify uint32 wrap on owner/RTT/SD clocks, stale/mismatched/not-released ACK, pending age, saturation, last/max and exact before/after heap samples. Actual host run in suite reported owner max 33 us / RTT max 149 us; these are host-only measurements, not device timing. ThreadSanitizer concurrent test and ASan/UBSan diagnostics test exited 0 without reported violations.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: 104/104 factory PCM hashes/frame counts exact; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense quick rehearsal still `3e15ecfc`/`343b99f9`, control `d81e2e20`; `git diff --check` passed.
+- **Actual combined ESP32-S3 compile-only passed exit 0** with pinned CLI/core/libs and both experimental flags: program 1,025,067 / 1,310,720 (78%; +1,704 vs checkpoint24), globals 181,404 / 327,680 (55%; +104 metadata), nominal locals 146,276; local untracked image SHA256 `1d81db41f298ed137528cb3779fa8d47d4661558a009762d2ba1e18421f4e544`. Compilation is not physical heap/RTOS/SD/audio timing qualification; diagnostic values will exist only once a future authorized bench runs actual commands.
+- **Final stock ESP32-S3 compile-only passed exit 0**: exact previous stock footprint 974,411 / 1,310,720 program and 164,404 / 327,680 globals, nominal locals 163,276. Untracked stock image 974,560 bytes SHA256 `eacc8b74a8c3d285591071b6c864f5bfe697b123ee52e085e7d507689affe271`, normal `build/littleseed.bin` restored; combined artifact 1,025,216 bytes separate. Diagnostic strings present only in combined. No firmware release, flash, physical SD/media or main changes. Standard Arduino FAT mount still not block-write protected.
+
+## Next checkpoint
+1. Add target-safe live-capture visual metadata snapshot via a separate typed queue/ACK (no direct UI sampler read, no audio mutation), or non-destructive preview workflow with explicit guarded copy and actual target compile. Preserve old mailbox guard, original and 104 scenes.
+2. Use diagnostic pages only in a future explicitly authorized physical bench with actual heap/audio/pin/SD write-protection measures. No physical mount or flash as part of these checkpoints.
+
+---
+
 # LittleSeed — checkpoint 24/100
 
 Sequence base: `71d942e`; previous published checkpoint: `addedb4`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `addedb44920e7e1321eca3b4d9be7a661432500c`, `origin/main` unchanged at `71d942e`; local HEAD/FETCH_HEAD aligned. Publication remains separate.

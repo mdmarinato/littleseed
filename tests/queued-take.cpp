@@ -1,4 +1,5 @@
 #include "../firmware/src/queued_take.h"
+#include "../firmware/src/take_diag.h"
 #include "../firmware/src/library.h"
 #include <atomic>
 #include <cassert>
@@ -145,6 +146,11 @@ void concurrent() {
     Owner owner(buffer);
     seed::NativeQueue<4> commands;
     AckSlot acknowledgments;
+    seed::TakeQueueDiag diagnostics;
+    const auto clock=[] {
+        return uint32_t(std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+    };
     std::atomic<bool> stop{false};
     unsigned transfers=0,ordinary=0;
     std::thread audio([&] {
@@ -158,7 +164,7 @@ void concurrent() {
                 std::this_thread::yield(); continue;
             }
             if (event.isQueuedTake()) {
-                assert(owner.service(engine,event,[&](Ack ack) noexcept { return acknowledgments.send(ack); })==Result::Acked);
+                assert(owner.serviceTimed(engine,event,clock,[&](Ack ack) noexcept { return acknowledgments.send(ack); })==Result::Acked);
                 ++transfers;
             } else {
                 player.submit(engine,event.line);
@@ -169,7 +175,12 @@ void concurrent() {
             player.render(engine,block);
         }
     });
-    auto enqueue=[&](const Event& event) noexcept { return commands.push(event); };
+    auto enqueue=[&](const Event& event) noexcept {
+        const uint32_t start=clock();
+        const bool accepted=commands.push(event);
+        diagnostics.attempt(event,accepted,start);
+        return accepted;
+    };
     auto submit=[&](const char* line){return ui.submit(line,enqueue);};
     auto dispatch=[&](const char* line) {
         until([&]{const auto code=submit(line); assert(code==Code::Queued || code==Code::QueueFull); return code==Code::Queued;});
@@ -177,7 +188,10 @@ void concurrent() {
     auto ack=[&] {
         Ack result{};
         until([&]{return acknowledgments.receive(result);});
-        return ui.collect(result);
+        const auto code=ui.collect(result);
+        assert(diagnostics.acknowledge(result,!ui.active(),clock()));
+        assert(diagnostics.lastRoundtripUs>=diagnostics.lastOwnerUs);
+        return code;
     };
     auto console=[&](const char* text) {
         Event event{}; assert(Event::console(event,text));
@@ -225,7 +239,10 @@ void concurrent() {
     stop.store(true,std::memory_order_release);
     audio.join();
     assert(transfers==rounds*3+reads*2 && ordinary==rounds);
+    assert(diagnostics.sent==transfers && diagnostics.acked==transfers && !diagnostics.pendingEpoch && !diagnostics.stale);
     std::printf("Queued RAM Take: %u concurrent owner transfers, %u console events, %u staged reads, exact ACK ownership.\n",transfers,ordinary,reads);
+    std::printf("Host-only Take diagnostics: owner max %u us, roundtrip max %u us, %u queue-full responses.\n",
+                unsigned(diagnostics.maxOwnerUs),unsigned(diagnostics.maxRoundtripUs),unsigned(diagnostics.full));
 }
 }
 int main() { grammar(); sequential(); concurrent(); }
