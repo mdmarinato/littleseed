@@ -4,7 +4,7 @@
 
 ## Cardputer ADV firmware
 
-See the [exact binary inputs and open distribution checks](firmware-inputs.md) for the stock application and bootloader.
+For the **0.9.0 stock OTA application**, keep the [notices](../tools/ota-release/NOTICES.md) and [matching source and relink kit](https://github.com/mdmarinato/littleseed/releases/download/v0.9.0/LittleSeed-0.9.0-relink.zip) with the binary. The [distribution review](firmware-inputs.md) excludes bootloaders, full images and experimental profiles.
 
 The [firmware build](../.github/workflows/ci.yml) pins these upstream components. Retain their notices when redistributing a build and check the license of each file you modify.
 

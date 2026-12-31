@@ -31,8 +31,8 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
           RUN_ID: ${{ inputs.run_id }}
         run: |
-          if grep -Fq '<!-- source-candidate-no-assets -->' downloads/README.md; then
-            echo "::error::Source candidate has no approved release assets. Complete distribution review before packaging."
+          if grep -Eq '<!-- (source-candidate-no-assets|ota-only) -->' downloads/README.md; then
+            echo "::error::Generic full-package publication is disabled for this tree."
             exit 1
           fi
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$RUN_ID" =~ ^[0-9]+$ ]]

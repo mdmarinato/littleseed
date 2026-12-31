@@ -1,0 +1,3 @@
+a8a13ae3fc58fc753cc21f5d0d774a6c2a2d77c18a47d74a937046c9e02d3a3f  LittleSeed-0.9.0-relink.zip
+fb3de287b21e8c716f9515d74e092f98fef51b34de16cc2e0fce8ac8a284c400  NOTICES.md
+ea73e7ce2221beeaf9760a6614427f3dbe018a2233c86e4b37f06687aad1dd3f  littleseed.bin

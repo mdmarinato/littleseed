@@ -1,6 +1,6 @@
 # littleseed documentation
 
-**0.9.0 original-material source candidate — no release assets.** [Release gates and recovery](install.md).
+**[0.9.0 · Cardputer ADV · OTA only](https://github.com/mdmarinato/littleseed/releases/tag/v0.9.0)** · [Installation and recovery](install.md) · [Files and checksums](../downloads/README.md) · [Software checks](qualification.md)
 
 [Home](../README.md) · [Changelog](../CHANGELOG.md) · [Roadmap](roadmap.md)
 

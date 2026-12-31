@@ -1,21 +1,17 @@
 # littleseed changelog
 
-## 0.9.0 source candidate — original exercises (not released)
+## [0.9.0](https://github.com/mdmarinato/littleseed/releases/tag/v0.9.0) · Cardputer ADV · OTA only
+
+[Install and verify](docs/install.md) · [Roadmap](docs/roadmap.md)
+
 
 - Replace historical reference masks and melodic tables with independent generic exercises; keep pattern IDs, scene addresses and v1/v2 schema.
 - Remove previous reference datasets and archived firmware binaries from the current source tree, without changing prior Git history.
 - Existing immutable set recipes still reject changed source bytes; rebuild stale recipes explicitly.
-- Compile/test/provenance gates remain active. Public artifacts, hosted comparisons and release packaging are blocked until the candidate distribution gate is deliberately cleared.
-
-
-[Install and verify](docs/install.md) · [Roadmap](docs/roadmap.md)
-
-## 0.9.0 · In preparation
-
 - Expand live editing, sample preparation, session inspection tools and offline production checks. Preserve the existing scene and session formats.
 - Keep BLE and USB MIDI in separate opt-in builds. Each has explicit leader and follower roles, channel-scoped monitor volume and recovery diagnostics.
 - Add local sample-map undo and redo to the SD/RTOS profile. The default firmware does not include experimental MIDI or storage profiles.
-- Identify the stock application in diagnostics and document the [remaining binary distribution review](docs/firmware-inputs.md). Published downloads stay on 0.8.8 pending release.
+- Identify the stock application in diagnostics and publish the [stock OTA application, notices, relink kit and checksums](downloads/README.md). See the [distribution review](docs/firmware-inputs.md) for scope.
 
 ## 0.8.8
 

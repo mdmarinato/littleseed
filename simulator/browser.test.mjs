@@ -63,8 +63,9 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   });
   assert.equal((await page.goto(url)).status(), 200);
 
-  assert.equal(await page.locator('.download').count(),0);
-  assert.equal(await page.locator('.firmware').textContent(),'0.9.0 source candidate · no firmware download');
+  assert.equal(await page.locator('.download').count(),1);
+  assert.equal(await page.getAttribute('.firmware .download','href'),'https://github.com/mdmarinato/littleseed/releases/latest/download/littleseed.bin');
+  assert.equal(await page.locator('.firmware').textContent(),'Download 0.9.0 · OTA only');
   assert.equal(await page.textContent('#device-view'), 'Cardputer via ADV-emu');
   assert.equal(await page.getAttribute('#device-view', 'aria-pressed'), 'true');
   assert.ok(await page.locator('.device').isVisible());

@@ -57,13 +57,15 @@ for source, prose in sorted(pages.items()):
             errors.append(f"{source.relative_to(root)}: {link}")
 
 candidate = "<!-- source-candidate-no-assets -->" in (root / "downloads/README.md").read_text()
-if candidate:
+ota = "<!-- ota-only -->" in (root / "downloads/README.md").read_text()
+if candidate or ota:
     legacy_assets = {".bin", ".fwsc", ".elf", ".wav", ".mp3", ".flac", ".ogg", ".mid", ".midi", ".zip", ".seed"}
-    if versions or any(p.suffix.lower() in legacy_assets for p in files):
-        errors.append("Source candidate must not advertise a public release or contain firmware/music archives")
+    if (candidate and versions) or any(p.suffix.lower() in legacy_assets for p in files):
+        errors.append("Inconsistent release marker or unexpected firmware/music archive")
     if any((root / "data/references" / old) in files for old in (
             "casepeat_subculture_midi_database.json", "rhythm-studies-01.json", "rhythm-studies-02.json")):
-        errors.append("Source candidate contains retired reference datasets")
+        errors.append("Source tree contains retired reference datasets")
+if candidate:
     simulator = (root / "simulator/page.html").read_text()
     if "releases/latest/download/" in simulator or "source candidate · no firmware download" not in simulator:
         errors.append("Source candidate simulator must not offer old firmware")
@@ -77,7 +79,22 @@ else:
         errors.append("simulator/page.html: expected the latest stable firmware link")
     firmware = folder / "littleseed.bin"
     sums = folder / "SHA256SUMS.txt"
-    if not firmware.is_file() or not sums.is_file():
+    if ota:
+        expected_manifest = "fe770b1be690f93d5a83e0aee8de721e9ff6e1c4178d963553e5c7d3eb79490a"
+        assets = {"LittleSeed-0.9.0-relink.zip", "NOTICES.md", "littleseed.bin"}
+        if (version != "v0.9.0" or manifests.get(version) != assets
+                or hashlib.sha256(sums.read_bytes()).hexdigest() != expected_manifest):
+            errors.append("OTA inventory or manifest does not match the public release")
+        else:
+            digests = {name: digest for digest, name in map(str.split, sums.read_text().splitlines())}
+            notices = root / "tools/ota-release/NOTICES.md"
+            if hashlib.sha256(notices.read_bytes()).hexdigest() != digests["NOTICES.md"]:
+                errors.append("OTA notices differ from the public release")
+            for guide in ("README.md", "docs/install.md", "downloads/README.md", "downloads/v0.9.0/README.md"):
+                text = (root / guide).read_text()
+                if digests["littleseed.bin"] not in text or download + version + "/littleseed.bin" not in text:
+                    errors.append(f"{guide}: wrong or missing OTA application or digest")
+    elif not firmware.is_file() or not sums.is_file():
         errors.append(f"{version}: missing firmware or checksums")
     else:
         expected = hashlib.sha256(firmware.read_bytes()).hexdigest() + "  littleseed.bin"
