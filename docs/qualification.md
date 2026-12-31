@@ -1,4 +1,14 @@
-# littleseed 0.7.2 verification
+# LittleSeed verification
+
+## 0.9.0 stock OTA application
+
+[Exact source](https://github.com/mdmarinato/littleseed/tree/7b6b10264a31411de71e73aabe144162e543f8a6) · [CI](https://github.com/mdmarinato/littleseed/actions/runs/52960073218) · [CodeQL](https://github.com/mdmarinato/littleseed/actions/runs/52960073159) · [Fresh build and packaging](https://github.com/mdmarinato/littleseed/actions/runs/53032558155)
+
+- The [public application](https://github.com/mdmarinato/littleseed/releases/download/v0.9.0/littleseed.bin) is 974,240 bytes. SHA-256 `ea73e7ce2221beeaf9760a6614427f3dbe018a2233c86e4b37f06687aad1dd3f`. Verify against the [release manifest](../downloads/v0.9.0/SHA256SUMS.txt), even when a local build reports the same version.
+- The downloaded kit reproduced the linked ELF and OTA application byte for byte. A modified Arduino core was also relinked.
+- ADV-emu exercised the USB Serial/JTAG and UART0 console paths, transport and PCM, including a restore from emulated NVS. These are software checks. Physical data connections, display, storage, audio, update and rollback on a Cardputer ADV remain unverified.
+
+## Historical 0.7.2 verification
 
 [Software checks](https://github.com/mdmarinato/littleseed/actions/runs/50376114293) · [Hardware checklist](roadmap.md) · [Reproduce the benchmark](development.md#native-library)
 

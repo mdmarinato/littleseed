@@ -345,25 +345,19 @@ make check-simulator
 SEED_PYTHON="$PWD/build/wasm/bin/python" npm --prefix simulator run check
 ```
 
-Open `build/simulator.html` locally in Chrome or Chromium. The second command compares that file against a fresh build. CI uploads the tested HTML and its checksum as `littleseed-simulator`. [Panel snapshot and licenses](../simulator/vendor/adv-emu/) · [Pinned revision](../simulator/adv-emu.rev)
+Open `build/simulator.html` locally in Chrome or Chromium. The second command compares that file against a fresh build. Routine CI records the tested HTML digest. [Panel snapshot and licenses](../simulator/vendor/adv-emu/) · [Pinned revision](../simulator/adv-emu.rev)
 
 ## Hosted simulator
 
-The previously hosted Studio and its recorded digest are historical, not the
-0.9.0 original-material candidate. This repository does not modify ADV-emu or deploy a site.
-Build and test the current simulator locally, using the pinned dependencies above.
-
-While the [source candidate marker](../downloads/README.md) remains, the hosted
-release check explicitly reports not run; it does not fetch older assets. Normal native,
-browser and exact-source stock build/provenance tests remain required. CI retains
-candidate digests and provenance only; binary/image and demo artifact upload is gated.
-After distribution notices, corresponding source, physical qualification and release
-approval are resolved, remove the marker deliberately, use exact current CI assets,
-and update the hosted digest only after a separately authorized deployment.
+The previously hosted Studio and its digest are historical. Build the current simulator locally. This release does not deploy a site or distribute a Studio build.
 
 ## Release package
 
-The release workflow takes an existing draft tag and a successful named CI push or explicit dispatch run at that exact tagged commit (not a pull-request merge ref). It verifies the exact firmware, flash profile, simulator and demo artifact manifests from that run, checks the ZIP member names and content hashes, and uploads only `littleseed.bin`, `simulator.html`, `flash-profile.zip`, `demos.zip` and `SHA256SUMS.txt` to the rechecked draft. The checked-out native diagnostics version and its NUL-terminated literal in the actual application must match the numeric release tag; update the diagnostic label deliberately when staging a new version. The stock CI build also retains `firmware-provenance.json` in its firmware artifact (not a new public release asset): exact committed/copied native and factory source hashes, stock board settings, selected installed compiler/CLI/core hashes, observed clean M5 library tag/commit and metadata versions, cached archive digests when available, and application/bootloader/partition hashes. The packaging gate checks it against the selected source and artifacts. After a fresh local stock build, `python3 tools/firmware-provenance.py emit --output build/firmware-provenance.json` records the same evidence; pass `--arduino-cli` and the same explicit `--config-file` used for installation/compilation. CI sets absolute data/downloads/user directories in its ignored build configuration; CLI default-only configuration is not sufficient provenance. Missing cache archives are marked unavailable, not inferred. The M5Cardputer tag 1.2.0 has `library.properties` version 1.1.1 at the verified commit; the manifest records both. The source-candidate marker additionally blocks release packaging until distribution review is cleared. Publishing remains manual after the separate qualification and license checks. [Release workflow](../.github/workflows/release.yml)
+The [0.9.0 OTA workflow](../.github/workflows/release.yml) checks the exact application revision, successful software checks and an empty matching draft. It compiles from source, verifies linked inputs, exercises the relink and verifies the uploaded files. The [release inventory](../downloads/README.md) is limited to the stock application, notices, corresponding source and relink kit, and SHA-256 manifest.
+
+Keep [provenance](../tools/firmware-provenance.py) tied to the actual build. Use the same explicit Arduino CLI configuration and absolute data, downloads and user directories for installation, compilation and provenance. Check the diagnostic version against the release tag. The M5Cardputer 1.2.0 tag reports 1.1.1 in `library.properties`. Record both. Missing cache archives must be reported as unavailable.
+
+Routine CI retains digests and provenance only. The [public download check](../.github/workflows/live.yml) verifies all four assets against the recorded manifest and notices. A changed binary, full image, experimental profile or separate browser deployment needs its own review.
 
 ### Endurance and level matching
 

@@ -1,0 +1,1081 @@
+ESP-IDF 735507283d5b2f9fb363a1901172dbd9e847945d
+Copyright (C) 2015-2023 Espressif Systems. See COPYRIGHT.txt and LICENSE.
+
+ESP-IDF/components/app_update/esp_ota_ops.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/bootloader_support/bootloader_flash/src/bootloader_flash.c
+* SPDX-FileCopyrightText: 2015-2026 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/bootloader_support/bootloader_flash/src/bootloader_flash_config_esp32s3.c
+* SPDX-FileCopyrightText: 2020-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/bootloader_support/src/bootloader_common_loader.c
+* SPDX-FileCopyrightText: 2020-2026 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/bootloader_support/src/bootloader_mem.c
+* SPDX-FileCopyrightText: 2020-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/bootloader_support/src/bootloader_sha.c
+* SPDX-FileCopyrightText: 2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/bootloader_support/src/bootloader_utility.c
+* SPDX-FileCopyrightText: 2018-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/bootloader_support/src/esp_image_format.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/bootloader_support/src/flash_encrypt.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/cxx/cxx_guards.cpp
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/cxx/cxx_init.cpp
+* SPDX-FileCopyrightText: 2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/efuse/esp32s3/esp_efuse_fields.c
+* SPDX-FileCopyrightText: 2017-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/efuse/esp32s3/esp_efuse_rtc_calib.c
+* SPDX-FileCopyrightText: 2020-2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/efuse/esp32s3/esp_efuse_table.c
+* SPDX-FileCopyrightText: 2017-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/efuse/esp32s3/esp_efuse_utility.c
+* SPDX-FileCopyrightText: 2017-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/efuse/src/esp_efuse_api.c
+* SPDX-FileCopyrightText: 2017-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/efuse/src/esp_efuse_startup.c
+* SPDX-FileCopyrightText: 2017-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/efuse/src/esp_efuse_utility.c
+* SPDX-FileCopyrightText: 2017-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_adc/adc_common.c
+* SPDX-FileCopyrightText: 2019-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_app_format/esp_app_desc.c
+* SPDX-FileCopyrightText: 2022-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_coex/esp32s3/esp_coex_adapter.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_coex/src/lib_printf.c
+* SPDX-FileCopyrightText: 2016-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_common/src/esp_err_to_name.c
+* SPDX-FileCopyrightText: 2018-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_gpio/src/gpio.c
+* SPDX-FileCopyrightText: 2015-2026 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_gpio/src/rtc_io.c
+* SPDX-FileCopyrightText: 2019-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_i2c/i2c_common.c
+* SPDX-FileCopyrightText: 2023-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_i2c/i2c_master.c
+* SPDX-FileCopyrightText: 2023-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_i2s/i2s_common.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_i2s/i2s_platform.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_i2s/i2s_std.c
+* SPDX-FileCopyrightText: 2022-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_ledc/src/ledc.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_rmt/src/rmt_common.c
+* SPDX-FileCopyrightText: 2022-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_rmt/src/rmt_encoder.c
+* SPDX-FileCopyrightText: 2022-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_rmt/src/rmt_encoder_bytes.c
+* SPDX-FileCopyrightText: 2022-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_rmt/src/rmt_encoder_copy.c
+* SPDX-FileCopyrightText: 2022-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_rmt/src/rmt_rx.c
+* SPDX-FileCopyrightText: 2022-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_rmt/src/rmt_tx.c
+* SPDX-FileCopyrightText: 2022-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_spi/src/gpspi/spi_common.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_spi/src/gpspi/spi_master.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_uart/src/uart.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_uart/src/uart_vfs.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_usb_serial_jtag/src/usb_serial_jtag.c
+* SPDX-FileCopyrightText: 2021-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_usb_serial_jtag/src/usb_serial_jtag_connection_monitor.c
+* SPDX-FileCopyrightText: 2023-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_driver_usb_serial_jtag/src/usb_serial_jtag_vfs.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_event/esp_event.c
+* SPDX-FileCopyrightText: 2018-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/adc_share_hw_ctrl.c
+* SPDX-FileCopyrightText: 2019-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/clk_ctrl_os.c
+* SPDX-FileCopyrightText: 2020-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/cpu.c
+* SPDX-FileCopyrightText: 2020-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/dma/gdma.c
+* SPDX-FileCopyrightText: 2020-2026 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/esp_clk.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/esp_gpio_reserve.c
+* SPDX-FileCopyrightText: 2023-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/esp_memory_utils.c
+* SPDX-FileCopyrightText: 2010-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/hw_random.c
+* SPDX-FileCopyrightText: 2016-2026 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/intr_alloc.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/mspi_timing_tuning/mspi_timing_tuning.c
+* SPDX-FileCopyrightText: 2019-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/mspi_timing_tuning/port/esp32s3/mspi_timing_config.c
+* SPDX-FileCopyrightText: 2019-2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/periph_ctrl.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/port/esp32s3/chip_info.c
+* SPDX-FileCopyrightText: 2013-2021 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/port/esp32s3/cpu_region_protect.c
+* SPDX-FileCopyrightText: 2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/port/esp32s3/esp_clk_tree.c
+* SPDX-FileCopyrightText: 2023-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/port/esp32s3/esp_cpu_intr.c
+* SPDX-FileCopyrightText: 2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/port/esp32s3/io_mux.c
+* SPDX-FileCopyrightText: 2022-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/port/esp32s3/rtc_clk.c
+* SPDX-FileCopyrightText: 2015-2026 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/port/esp32s3/rtc_init.c
+* SPDX-FileCopyrightText: 2015-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/port/esp32s3/rtc_sleep.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/port/esp32s3/rtc_time.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/port/esp32s3/sar_periph_ctrl.c
+* SPDX-FileCopyrightText: 2022-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/port/esp32s3/systimer.c
+* SPDX-FileCopyrightText: 2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/port/esp_clk_tree_common.c
+* SPDX-FileCopyrightText: 2023-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/power_supply/brownout.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/regi2c_ctrl.c
+* SPDX-FileCopyrightText: 2020-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/rtc_module.c
+* SPDX-FileCopyrightText: 2016-2026 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/sleep_gpio.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/sleep_modes.c
+* SPDX-FileCopyrightText: 2015-2026 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/spi_bus_lock.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_hw_support/spi_share_hw_ctrl.c
+* SPDX-FileCopyrightText: 2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_mm/esp_cache_msync.c
+* SPDX-FileCopyrightText: 2023-2026 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_mm/esp_cache_utils.c
+* SPDX-FileCopyrightText: 2023-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_mm/esp_mmu_map.c
+* SPDX-FileCopyrightText: 2022-2026 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_mm/heap_align_hw.c
+* SPDX-FileCopyrightText: 2019-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_mm/port/esp32s3/ext_mem_layout.c
+* SPDX-FileCopyrightText: 2022-2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_partition/partition.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_partition/partition_target.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_phy/src/phy_override.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_pm/pm_locks.c
+* SPDX-FileCopyrightText: 2016-2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_psram/device/esp_psram_impl_ap_quad.c
+* SPDX-FileCopyrightText: 2024-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_psram/system_layer/esp_psram.c
+* SPDX-FileCopyrightText: 2015-2026 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_psram/system_layer/esp_psram_mspi.c
+* SPDX-FileCopyrightText: 2026 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_ringbuf/ringbuf.c
+* SPDX-FileCopyrightText: 2023-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_rom/patches/esp_rom_cache_esp32s2_esp32s3.c
+* SPDX-FileCopyrightText: 2022-2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_rom/patches/esp_rom_cache_writeback_esp32s3.S
+* SPDX-FileCopyrightText: 2022-2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_rom/patches/esp_rom_efuse.c
+* SPDX-FileCopyrightText: 2019-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_rom/patches/esp_rom_spiflash.c
+* SPDX-FileCopyrightText: 2015-2026 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_rom/patches/esp_rom_sys.c
+* SPDX-FileCopyrightText: 2010-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_security/src/esp_crypto_lock.c
+* SPDX-FileCopyrightText: 2022-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_security/src/esp_crypto_periph_clk.c
+* SPDX-FileCopyrightText: 2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_security/src/init.c
+* SPDX-FileCopyrightText: 2024-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/crosscore_int.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/esp_err.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/esp_ipc.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/esp_system.c
+* SPDX-FileCopyrightText: 2015-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/freertos_hooks.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/int_wdt.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/panic.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/port/arch/xtensa/debug_helpers.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/port/arch/xtensa/debug_helpers_asm.S
+// Copyright 2015-2019 Espressif Systems (Shanghai) PTE LTD
+
+ESP-IDF/components/esp_system/port/arch/xtensa/esp_ipc_isr_handler.S
+* SPDX-FileCopyrightText: 2017-2021 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/port/arch/xtensa/esp_ipc_isr_port.c
+* SPDX-FileCopyrightText: 2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/port/arch/xtensa/panic_arch.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/port/cpu_start.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/port/esp_ipc_isr.c
+* SPDX-FileCopyrightText: 2017-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/port/esp_system_chip.c
+* SPDX-FileCopyrightText: 2022-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/port/panic_handler.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/port/soc/esp32s3/apb_backup_dma.c
+* SPDX-FileCopyrightText: 2019-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/port/soc/esp32s3/cache_err_int.c
+* SPDX-FileCopyrightText: 2021-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/port/soc/esp32s3/clk.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/port/soc/esp32s3/highint_hdl.S
+* SPDX-FileCopyrightText: 2015-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/port/soc/esp32s3/reset_reason.c
+* SPDX-FileCopyrightText: 2018-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/port/soc/esp32s3/system_internal.c
+* SPDX-FileCopyrightText: 2018-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/stack_check.c
+* SPDX-FileCopyrightText: 2017-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/startup.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/startup_funcs.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/task_wdt/task_wdt.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/task_wdt/task_wdt_impl_timergroup.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_system/ubsan.c
+// Copyright (c) 2016, Linaro Limited
+// Adaptations for ESP-IDF Copyright (c) 2020 Espressif Systems (Shanghai) Co. Ltd.
+
+ESP-IDF/components/esp_timer/src/esp_timer.c
+* SPDX-FileCopyrightText: 2017-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_timer/src/esp_timer_impl_common.c
+* SPDX-FileCopyrightText: 2023-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_timer/src/esp_timer_impl_systimer.c
+* SPDX-FileCopyrightText: 2017-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_timer/src/esp_timer_init.c
+* SPDX-FileCopyrightText: 2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_timer/src/ets_timer_legacy.c
+* SPDX-FileCopyrightText: 2010-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_timer/src/system_time.c
+* SPDX-FileCopyrightText: 2017-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/esp_vfs_console/vfs_console.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/espcoredump/src/core_dump_common.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/espcoredump/src/core_dump_crc.c
+* SPDX-FileCopyrightText: 2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/espcoredump/src/core_dump_elf.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/espcoredump/src/core_dump_flash.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/espcoredump/src/core_dump_init.c
+* SPDX-FileCopyrightText: 2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/espcoredump/src/port/xtensa/core_dump_port.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/espcoredump/src/port/xtensa/core_dump_stack_switch.S
+* SPDX-FileCopyrightText: 2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/freertos/FreeRTOS-Kernel/event_groups.c
+* Copyright (C) 2021 Amazon.com, Inc. or its affiliates.  All Rights Reserved.
+* SPDX-FileCopyrightText: 2021 Amazon.com, Inc. or its affiliates
+* SPDX-License-Identifier: MIT
+
+ESP-IDF/components/freertos/FreeRTOS-Kernel/list.c
+* Copyright (C) 2021 Amazon.com, Inc. or its affiliates.  All Rights Reserved.
+* SPDX-FileCopyrightText: 2021 Amazon.com, Inc. or its affiliates
+* SPDX-License-Identifier: MIT
+
+ESP-IDF/components/freertos/FreeRTOS-Kernel/portable/xtensa/port.c
+* Copyright (C) 2015-2019 Cadence Design Systems, Inc.
+* Copyright (C) 2021 Amazon.com, Inc. or its affiliates.  All Rights Reserved.
+* SPDX-FileCopyrightText: 2015-2019 Cadence Design Systems, Inc
+* SPDX-FileCopyrightText: 2021 Amazon.com, Inc. or its affiliates
+* SPDX-License-Identifier: MIT
+
+ESP-IDF/components/freertos/FreeRTOS-Kernel/portable/xtensa/portasm.S
+* SPDX-FileCopyrightText: 2015-2019 Cadence Design Systems, Inc.
+* SPDX-License-Identifier: MIT
+* Copyright (c) 2015-2019 Cadence Design Systems, Inc.
+
+ESP-IDF/components/freertos/FreeRTOS-Kernel/queue.c
+* Copyright (C) 2021 Amazon.com, Inc. or its affiliates.  All Rights Reserved.
+* SPDX-FileCopyrightText: 2021 Amazon.com, Inc. or its affiliates
+* SPDX-License-Identifier: MIT
+
+ESP-IDF/components/freertos/FreeRTOS-Kernel/tasks.c
+* Copyright (C) 2021 Amazon.com, Inc. or its affiliates.  All Rights Reserved.
+* SPDX-FileCopyrightText: 2021 Amazon.com, Inc. or its affiliates
+* SPDX-License-Identifier: MIT
+
+ESP-IDF/components/freertos/FreeRTOS-Kernel/timers.c
+* Copyright (C) 2021 Amazon.com, Inc. or its affiliates.  All Rights Reserved.
+* SPDX-FileCopyrightText: 2021 Amazon.com, Inc. or its affiliates
+* SPDX-License-Identifier: MIT
+
+ESP-IDF/components/freertos/app_startup.c
+* SPDX-FileCopyrightText: 2022-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/freertos/esp_additions/idf_additions.c
+* SPDX-FileCopyrightText: 2023-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/freertos/heap_idf.c
+* SPDX-FileCopyrightText: 2023-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/freertos/port_common.c
+* SPDX-FileCopyrightText: 2021-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/freertos/port_systick.c
+* SPDX-FileCopyrightText: 2017-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/adc_hal_common.c
+* SPDX-FileCopyrightText: 2019-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/brownout_hal.c
+* SPDX-FileCopyrightText: 2020-2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/cache_hal.c
+* SPDX-FileCopyrightText: 2021-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/efuse_hal.c
+* SPDX-FileCopyrightText: 2021-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/esp32s3/clk_tree_hal.c
+* SPDX-FileCopyrightText: 2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/esp32s3/efuse_hal.c
+* SPDX-FileCopyrightText: 2021-2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/gdma_hal_ahb_v1.c
+* SPDX-FileCopyrightText: 2022-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/gdma_hal_top.c
+* SPDX-FileCopyrightText: 2020-2026 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/gpio_hal.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/hal_utils.c
+* SPDX-FileCopyrightText: 2023-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/i2c_hal.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/i2s_hal.c
+* SPDX-FileCopyrightText: 2020-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/ledc_hal.c
+* SPDX-FileCopyrightText: 2019-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/ledc_hal_iram.c
+* SPDX-FileCopyrightText: 2019-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/mmu_hal.c
+* SPDX-FileCopyrightText: 2021-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/mpu_hal.c
+* SPDX-FileCopyrightText: 2020-2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/rmt_hal.c
+* SPDX-FileCopyrightText: 2019-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/sha_hal.c
+* SPDX-FileCopyrightText: 2020-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/spi_flash_encrypt_hal_iram.c
+* SPDX-FileCopyrightText: 2021-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/spi_flash_hal.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/spi_flash_hal_gpspi.c
+* SPDX-FileCopyrightText: 2015-2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/spi_flash_hal_iram.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/spi_hal.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/spi_hal_iram.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/systimer_hal.c
+* SPDX-FileCopyrightText: 2021-2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/uart_hal.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/hal/uart_hal_iram.c
+* SPDX-FileCopyrightText: 2015-2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/heap/heap_caps.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/heap/heap_caps_base.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/heap/heap_caps_init.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/heap/multi_heap.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/heap/multi_heap_poisoning.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/heap/port/esp32s3/memory_layout.c
+* SPDX-FileCopyrightText: 2019-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/heap/port/memory_layout_utils.c
+* SPDX-FileCopyrightText: 2018-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/heap/tlsf/tlsf.c
+* SPDX-FileCopyrightText: 2006-2016 Matthew Conte
+* SPDX-License-Identifier: BSD-3-Clause
+
+ESP-IDF/components/log/src/log.c
+* SPDX-FileCopyrightText: 2024-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/log/src/log_level/log_level.c
+* SPDX-FileCopyrightText: 2023-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/log/src/log_level/tag_log_level/cache/log_binary_heap.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/log/src/log_level/tag_log_level/linked_list/log_linked_list.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/log/src/log_level/tag_log_level/tag_log_level.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/log/src/os/log_lock.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/log/src/os/log_timestamp.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/log/src/os/log_write.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/log/src/os/util.c
+* SPDX-FileCopyrightText: 2023-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/mbedtls/port/crypto_shared_gdma/esp_crypto_shared_gdma.c
+* SPDX-FileCopyrightText: 2021-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/mbedtls/port/sha/core/esp_sha256.c
+* SPDX-FileCopyrightText: The Mbed TLS Contributors
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/mbedtls/port/sha/core/esp_sha_gdma_impl.c
+* SPDX-FileCopyrightText: 2020-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/mbedtls/port/sha/core/sha.c
+* SPDX-FileCopyrightText: 2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/newlib/src/abort.c
+* SPDX-FileCopyrightText: 2015-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/newlib/src/assert.c
+* SPDX-FileCopyrightText: 2021-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/newlib/src/getentropy.c
+* SPDX-FileCopyrightText: 2023-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/newlib/src/heap.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/newlib/src/init.c
+* SPDX-FileCopyrightText: 2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/newlib/src/locks.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/newlib/src/newlib_init.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/newlib/src/port/esp_time_impl.c
+* SPDX-FileCopyrightText: 2020-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/newlib/src/port/xtensa/stdatomic_s32c1i.c
+* SPDX-FileCopyrightText: 2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/newlib/src/pthread.c
+* SPDX-FileCopyrightText: 2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/newlib/src/reent_init.c
+* SPDX-FileCopyrightText: 2015-2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/newlib/src/reent_syscalls.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/newlib/src/stdatomic.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/newlib/src/syscalls.c
+* SPDX-FileCopyrightText: 2024-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/newlib/src/time.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/nvs_flash/src/nvs_api.cpp
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/nvs_flash/src/nvs_encrypted_partition.cpp
+* SPDX-FileCopyrightText: 2019-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/nvs_flash/src/nvs_handle_simple.cpp
+* SPDX-FileCopyrightText: 2015-2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/nvs_flash/src/nvs_item_hash_list.cpp
+// Copyright 2015-2016 Espressif Systems (Shanghai) PTE LTD
+
+ESP-IDF/components/nvs_flash/src/nvs_page.cpp
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/nvs_flash/src/nvs_pagemanager.cpp
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/nvs_flash/src/nvs_partition.cpp
+* SPDX-FileCopyrightText: 2019-2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/nvs_flash/src/nvs_partition_manager.cpp
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/nvs_flash/src/nvs_platform.cpp
+* SPDX-FileCopyrightText: 2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/nvs_flash/src/nvs_storage.cpp
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/nvs_flash/src/nvs_types.cpp
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/nvs_sec_provider/nvs_sec_provider.c
+* SPDX-FileCopyrightText: 2023-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/pthread/pthread.c
+* SPDX-FileCopyrightText: 2018-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/pthread/pthread_cond_var.c
+* SPDX-FileCopyrightText: 2017-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/pthread/pthread_local_storage.c
+* SPDX-FileCopyrightText: 2017-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/pthread/pthread_rwlock.c
+* SPDX-FileCopyrightText: 2021-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/pthread/pthread_semaphore.c
+* SPDX-FileCopyrightText: 2023-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/soc/dport_access_common.c
+* SPDX-FileCopyrightText: 2010-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/soc/esp32s3/gdma_periph.c
+* SPDX-FileCopyrightText: 2020-2021 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/soc/esp32s3/gpio_periph.c
+* SPDX-FileCopyrightText: 2018-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/soc/esp32s3/i2c_periph.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/soc/esp32s3/i2s_periph.c
+* SPDX-FileCopyrightText: 2020-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/soc/esp32s3/interrupts.c
+* SPDX-FileCopyrightText: 2020-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/soc/esp32s3/ledc_periph.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/soc/esp32s3/rmt_periph.c
+* SPDX-FileCopyrightText: 2015-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/soc/esp32s3/rtc_io_periph.c
+* SPDX-FileCopyrightText: 2018-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/soc/esp32s3/spi_periph.c
+* SPDX-FileCopyrightText: 2015-2023 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/soc/esp32s3/uart_periph.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/spi_flash/cache_utils.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/spi_flash/esp32s3/spi_flash_oct_flash_init.c
+* SPDX-FileCopyrightText: 2019-2021 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/spi_flash/esp_flash_api.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/spi_flash/esp_flash_spi_init.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/spi_flash/flash_brownout_hook.c
+* SPDX-FileCopyrightText: 2015-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/spi_flash/flash_mmap.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/spi_flash/flash_ops.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/spi_flash/memspi_host_driver.c
+* SPDX-FileCopyrightText: 2015-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/spi_flash/spi_flash_chip_boya.c
+// Copyright 2015-2021 Espressif Systems (Shanghai) PTE LTD
+
+ESP-IDF/components/spi_flash/spi_flash_chip_drivers.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/spi_flash/spi_flash_chip_gd.c
+* SPDX-FileCopyrightText: 2015-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/spi_flash/spi_flash_chip_generic.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/spi_flash/spi_flash_chip_issi.c
+// Copyright 2015-2019 Espressif Systems (Shanghai) PTE LTD
+
+ESP-IDF/components/spi_flash/spi_flash_chip_mxic.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/spi_flash/spi_flash_chip_mxic_opi.c
+* SPDX-FileCopyrightText: 2015-2022 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/spi_flash/spi_flash_chip_th.c
+* SPDX-FileCopyrightText: 2015-2021 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/spi_flash/spi_flash_chip_winbond.c
+* SPDX-FileCopyrightText: 2015-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/spi_flash/spi_flash_hpm_enable.c
+* SPDX-FileCopyrightText: 2020-2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/spi_flash/spi_flash_os_func_app.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/spi_flash/spi_flash_os_func_noos.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/vfs/nullfs.c
+* SPDX-FileCopyrightText: 2024 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/vfs/vfs.c
+* SPDX-FileCopyrightText: 2015-2025 Espressif Systems (Shanghai) CO LTD
+* SPDX-License-Identifier: Apache-2.0
+
+ESP-IDF/components/xtensa/xtensa_context.S
+* SPDX-FileCopyrightText: 2015-2019 Cadence Design Systems, Inc.
+* SPDX-License-Identifier: MIT
+* Copyright (c) 2015-2019 Cadence Design Systems, Inc.
+
+ESP-IDF/components/xtensa/xtensa_intr.c
+* Copyright (c) 2015-2019 Cadence Design Systems, Inc.
+
+ESP-IDF/components/xtensa/xtensa_intr_asm.S
+* SPDX-FileCopyrightText: 2015-2019 Cadence Design Systems, Inc.
+* SPDX-License-Identifier: MIT
+* Copyright (c) 2015-2019 Cadence Design Systems, Inc.
+
+ESP-IDF/components/xtensa/xtensa_vectors.S
+* SPDX-FileCopyrightText: 2015-2019 Cadence Design Systems, Inc.
+* SPDX-License-Identifier: MIT
+* Copyright (c) 2015-2019 Cadence Design Systems, Inc.

@@ -53,7 +53,7 @@ The named study pads retain their addresses and original synthesis techniques. U
 native library to compare pulse, groove displacement, chord/gate changes, sound shaping
 and sample processing with local synthetic material. No external track or transcription
 is needed. Earlier transcription metadata and reference recordings are not included in
-this candidate. Begin at low volume, save edits separately and compare actual A/B renders.
+0.9.0. Begin at low volume, save edits separately and compare actual A/B renders.
 
 ### Verification
 

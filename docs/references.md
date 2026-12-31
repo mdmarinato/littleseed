@@ -2,7 +2,7 @@
 
 ## Original rhythm exercises
 
-The current source candidate uses original generic exercises and synthesis, without external
+LittleSeed 0.9.0 uses original generic exercises and synthesis, without external
 MIDI, audio recordings or transcribed melodic/rhythm tables. Historical study IDs and
 legacy pattern names remain compatibility identifiers, not promises to reproduce older material.
 The old reference files and previous firmware archives are excluded from this source snapshot;

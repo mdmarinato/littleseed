@@ -1,10 +1,14 @@
 # Cardputer ADV binary distribution review
 
-This record covers the stock build from `c49624703200902c3d246aa20b39c940103cce7c`.
-It identifies inputs for the next release. Every new artifact needs its own
-[stock provenance](../tools/firmware-provenance.py), map and notice set.
-The review is open. The separate BLE, USB, SD/RTOS and slot inspection
-profiles are excluded from the stock package.
+## 0.9.0 stock OTA application
+
+The [published set](https://github.com/mdmarinato/littleseed/releases/tag/v0.9.0) contains the application from `7b6b10264a31411de71e73aabe144162e543f8a6`, the manifest, [notices](../tools/ota-release/NOTICES.md) and [source and relink kit](https://github.com/mdmarinato/littleseed/releases/download/v0.9.0/LittleSeed-0.9.0-relink.zip). Retain these materials together. The kit includes corresponding library sources and the objects needed to relink with a modified Arduino core.
+
+The [review record](../tools/ota-release/review.json), [runtime mapping](../tools/ota-release/runtime-sources.json) and [verification results](qualification.md) apply only to this application. No bootloader or partition table is distributed. A full image, experimental profile or changed binary requires a separate review.
+
+## Historical build review
+
+The following record describes an earlier build at `c49624703200902c3d246aa20b39c940103cce7c`. Its open questions refer to that build. Use the review above for the released OTA application.
 
 ## What entered the application
 

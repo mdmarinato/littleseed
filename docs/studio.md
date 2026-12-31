@@ -1,6 +1,6 @@
 # Browser controls for littleseed
 
-[Release gates](install.md) · [Build the local original-material preview](development.md#hosted-simulator) · [Terminal](commands.md) · [Project status](roadmap.md)
+[OTA installation](install.md) · [Build the local original-material preview](development.md#hosted-simulator) · [Terminal](commands.md) · [Project status](roadmap.md)
 
 [Genre library, ORBIT and listening studies](rhythm-studies.md)
 

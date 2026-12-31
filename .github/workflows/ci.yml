@@ -17,12 +17,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Check candidate distribution gate
+      - name: Check release scope
         id: distribution
         run: |
-          if grep -Fq '<!-- source-candidate-no-assets -->' downloads/README.md; then
+          if grep -Eq '<!-- (source-candidate-no-assets|ota-only) -->' downloads/README.md; then
             echo "allowed=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Source candidate: binary/demo publication blocked; build and tests still required."
+            echo "::notice::Routine CI retains evidence only. Release assets require a dedicated workflow."
           else
             echo "allowed=true" >> "$GITHUB_OUTPUT"
           fi
@@ -66,7 +66,7 @@ jobs:
             build/demos.sha256
           if-no-files-found: error
 
-      - name: Retain candidate simulator and demo digests only
+      - name: Retain simulator and demo digests only
         if: steps.distribution.outputs.allowed == 'false'
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
@@ -83,12 +83,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Check candidate distribution gate
+      - name: Check release scope
         id: distribution
         run: |
-          if grep -Fq '<!-- source-candidate-no-assets -->' downloads/README.md; then
+          if grep -Eq '<!-- (source-candidate-no-assets|ota-only) -->' downloads/README.md; then
             echo "allowed=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Source candidate: binary/demo publication blocked; build and tests still required."
+            echo "::notice::Routine CI retains evidence only. Release assets require a dedicated workflow."
           else
             echo "allowed=true" >> "$GITHUB_OUTPUT"
           fi
@@ -135,7 +135,7 @@ jobs:
             build/flash-profile/
           if-no-files-found: error
 
-      - name: Retain candidate stock provenance and digests only
+      - name: Retain stock provenance and digests only
         if: steps.distribution.outputs.allowed == 'false'
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:

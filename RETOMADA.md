@@ -1,4 +1,10 @@
-# Little Seed · 0.8.8 release checkpoint
+# LittleSeed 0.9.0 · official OTA release
+
+[Release](https://github.com/mdmarinato/littleseed/releases/tag/v0.9.0) · [Files and checksums](downloads/README.md) · [Install and recover](docs/install.md) · [Software checks](docs/qualification.md)
+
+Application revision `7b6b10264a31411de71e73aabe144162e543f8a6`. No physical validation is claimed. Earlier checkpoints below describe their own builds and release status.
+
+## Historical record · Little Seed · 0.8.8 release checkpoint
 
 [GitHub release](https://github.com/mdmarinato/littleseed/releases/tag/v0.8.8) built from commit 2723e825318974525730e343aa55b492da04fca7. [CI](https://github.com/mdmarinato/littleseed/actions/runs/52317633083) and [packaging](https://github.com/mdmarinato/littleseed/actions/runs/52318166681) passed. All four downloads matched the manifest. Physical ADV validation is pending. The external M5Burner listing is independent.
 

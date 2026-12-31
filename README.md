@@ -1,6 +1,8 @@
 # littleseed
 
-**0.9.0 original-material source candidate. No firmware or release assets are supplied in this tree.** [Release gates and recovery](docs/install.md).
+**[0.9.0 · Cardputer ADV · OTA only](https://github.com/mdmarinato/littleseed/releases/tag/v0.9.0)** · [Download littleseed.bin](https://github.com/mdmarinato/littleseed/releases/download/v0.9.0/littleseed.bin) · [Back up, install and roll back](docs/install.md) · [Checksums, notices and relink kit](downloads/README.md)
+
+SHA-256 `ea73e7ce2221beeaf9760a6614427f3dbe018a2233c86e4b37f06687aad1dd3f`
 
 [![Build and tests](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mdmarinato/littleseed/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -11,7 +13,7 @@ A live-coding groovebox for the M5Stack Cardputer ADV. Sequence eight tracks, la
 
 ## Development builds
 
-The [MDMA connection guide](https://github.com/mdmarinato/MDMA/blob/main/docs/interoperability.md) covers both clock directions. See [USB MIDI](docs/usb-midi.md), [BLE MIDI](docs/development.md#experimental-reciprocal-ble-follower-and-optional-note-monitor) and the [distribution review](docs/firmware-inputs.md) before using a development build. Experimental profiles remain separate from stock and require their own qualification.
+The [MDMA 1.3.0](https://github.com/mdmarinato/MDMA/releases/tag/v1.3.0) stock release and LittleSeed stock application exclude the experimental MIDI pairing. The [MDMA connection guide](https://github.com/mdmarinato/MDMA/blob/main/docs/interoperability.md) covers both clock directions. See [USB MIDI](docs/usb-midi.md), [BLE MIDI](docs/development.md#experimental-reciprocal-ble-follower-and-optional-note-monitor) and the [distribution review](docs/firmware-inputs.md) before using a development build. Experimental profiles remain separate from stock and require their own qualification.
 
 ## Explore
 
@@ -21,7 +23,7 @@ The [MDMA connection guide](https://github.com/mdmarinato/MDMA/blob/main/docs/in
 
 ## First groove
 
-Back up your projects before any future authorized update; this candidate is not an installation package. Start at low volume. At the welcome screen, press **Tab** for the Acid Bloom walkthrough or **Enter** for the console. Try `help groove` for examples.
+Back up your projects before updating. Older mixes can sound different with the new exercise bank. Start at low volume. At the welcome screen, press **Tab** for the Acid Bloom walkthrough or **Enter** for the console. Try `help groove` for examples.
 
 ## Guides
 

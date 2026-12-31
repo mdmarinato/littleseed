@@ -1,0 +1,796 @@
+{
+  "archive_inputs": {
+    "build/core/core.a": {
+      "members": [
+        "Esp.cpp.o",
+        "FunctionalInterrupt.cpp.o",
+        "HEXBuilder.cpp.o",
+        "HWCDC.cpp.o",
+        "HardwareSerial.cpp.o",
+        "MD5Builder.cpp.o",
+        "Print.cpp.o",
+        "Stream.cpp.o",
+        "WString.cpp.o",
+        "chip-debug-report.cpp.o",
+        "esp32-hal-bt.c.o",
+        "esp32-hal-cpu.c.o",
+        "esp32-hal-gpio.c.o",
+        "esp32-hal-ledc.c.o",
+        "esp32-hal-matrix.c.o",
+        "esp32-hal-misc.c.o",
+        "esp32-hal-periman.c.o",
+        "esp32-hal-psram.c.o",
+        "esp32-hal-rgb-led.c.o",
+        "esp32-hal-rmt.c.o",
+        "esp32-hal-spi.c.o",
+        "esp32-hal-uart.c.o",
+        "main.cpp.o"
+      ]
+    },
+    "esp-x32/2601/lib/gcc/xtensa-esp-elf/14.2.0/esp32s3/no-rtti/libgcc.a": {
+      "members": [
+        "_divdi3.o",
+        "_moddi3.o",
+        "_sqrtf.o",
+        "_udivdi3.o",
+        "_umoddi3.o",
+        "lib2funcs.o",
+        "unwind-dw2-fde.o",
+        "unwind-dw2-xtensa.o"
+      ],
+      "sha256": "8fed9062c22963d7043be209ed77a2448b82179f93f31aa13b617ca666e62239"
+    },
+    "esp-x32/2601/xtensa-esp-elf/lib/esp32s3/no-rtti/libc.a": {
+      "members": [
+        "libc_a-__atexit.o",
+        "libc_a-__call_atexit.o",
+        "libc_a-ctype_.o",
+        "libc_a-cxa_atexit.o",
+        "libc_a-dtoa.o",
+        "libc_a-environ.o",
+        "libc_a-envlock.o",
+        "libc_a-errno.o",
+        "libc_a-fclose.o",
+        "libc_a-fflush.o",
+        "libc_a-findfp.o",
+        "libc_a-flags.o",
+        "libc_a-fopen.o",
+        "libc_a-fprintf.o",
+        "libc_a-fseek.o",
+        "libc_a-fseeko.o",
+        "libc_a-fvwrite.o",
+        "libc_a-fwalk.o",
+        "libc_a-getenv.o",
+        "libc_a-getenv_r.o",
+        "libc_a-gettzinfo.o",
+        "libc_a-impure.o",
+        "libc_a-iswspace.o",
+        "libc_a-iswspace_l.o",
+        "libc_a-locale.o",
+        "libc_a-localeconv.o",
+        "libc_a-makebuf.o",
+        "libc_a-mbrtowc.o",
+        "libc_a-mbtowc_r.o",
+        "libc_a-mktime.o",
+        "libc_a-month_lengths.o",
+        "libc_a-mprec.o",
+        "libc_a-on_exit_args.o",
+        "libc_a-printf.o",
+        "libc_a-puts.o",
+        "libc_a-reent.o",
+        "libc_a-refill.o",
+        "libc_a-sccl.o",
+        "libc_a-setenv.o",
+        "libc_a-setenv_r.o",
+        "libc_a-siscanf.o",
+        "libc_a-snprintf.o",
+        "libc_a-stdio.o",
+        "libc_a-strtol.o",
+        "libc_a-strtoll.o",
+        "libc_a-strtoul.o",
+        "libc_a-strtoull.o",
+        "libc_a-svfiprintf.o",
+        "libc_a-svfiscanf.o",
+        "libc_a-svfprintf.o",
+        "libc_a-sysclose.o",
+        "libc_a-sysfcntl.o",
+        "libc_a-sysgettod.o",
+        "libc_a-sysopen.o",
+        "libc_a-sysread.o",
+        "libc_a-syswrite.o",
+        "libc_a-tzcalc_limits.o",
+        "libc_a-tzlock.o",
+        "libc_a-tzset.o",
+        "libc_a-tzset_r.o",
+        "libc_a-tzvars.o",
+        "libc_a-ungetc.o",
+        "libc_a-vfiprintf.o",
+        "libc_a-vfprintf.o",
+        "libc_a-vprintf.o",
+        "libc_a-vsnprintf.o",
+        "libc_a-wctomb_r.o",
+        "libc_a-wsetup.o",
+        "libm_a-s_frexp.o"
+      ],
+      "sha256": "f597e99102903b97c022bb04b717370e0bfadf4333bbf97ecca8a50dc627d438"
+    },
+    "esp-x32/2601/xtensa-esp-elf/lib/esp32s3/no-rtti/libm.a": {
+      "members": [
+        "libm_a-ef_rem_pio2.o",
+        "libm_a-kf_cos.o",
+        "libm_a-kf_rem_pio2.o",
+        "libm_a-kf_sin.o",
+        "libm_a-sf_cos.o",
+        "libm_a-sf_fabs.o",
+        "libm_a-sf_floor.o",
+        "libm_a-sf_round.o",
+        "libm_a-sf_scalbn.o",
+        "libm_a-sf_sin.o",
+        "libm_a-wf_sqrt.o"
+      ],
+      "sha256": "49f8ba21dbfc20afc3f9af85edd82accdfdd7bb9d60022d38337cc9a03b7507b"
+    },
+    "esp-x32/2601/xtensa-esp-elf/lib/esp32s3/no-rtti/libstdc++.a": {
+      "members": [
+        "bad_alloc.o",
+        "bad_array_new.o",
+        "class_type_info.o",
+        "cow-stdexcept.o",
+        "cow-string-inst.o",
+        "cxx11-stdexcept.o",
+        "del_op.o",
+        "del_ops.o",
+        "del_opv.o",
+        "eh_alloc.o",
+        "eh_aux_runtime.o",
+        "eh_call.o",
+        "eh_catch.o",
+        "eh_exception.o",
+        "eh_globals.o",
+        "eh_personality.o",
+        "eh_term_handler.o",
+        "eh_terminate.o",
+        "eh_throw.o",
+        "eh_unex_handler.o",
+        "functexcept.o",
+        "functional.o",
+        "new_handler.o",
+        "new_op.o",
+        "new_opv.o",
+        "new_opvnt.o",
+        "random.o",
+        "shared_ptr.o",
+        "si_class_type_info.o",
+        "sso_string.o",
+        "stdexcept.o",
+        "string-inst.o",
+        "system_error.o",
+        "tinfo.o"
+      ],
+      "sha256": "8f8e305fde36472e837cd5491e6eec7cc44202330ef1fb92a7b2a013c9e71b7a"
+    },
+    "esp32s3-libs/3.3.10/dio_qspi/libbootloader_support.a": {
+      "members": [
+        "bootloader_common_loader.c.obj",
+        "bootloader_flash.c.obj",
+        "bootloader_flash_config_esp32s3.c.obj",
+        "bootloader_mem.c.obj",
+        "bootloader_sha.c.obj",
+        "bootloader_utility.c.obj",
+        "esp_image_format.c.obj",
+        "flash_encrypt.c.obj"
+      ],
+      "sha256": "c1642f46556a0e7f2b5943e083463739709295db4a4ef9f2f3321b573bc60e1b"
+    },
+    "esp32s3-libs/3.3.10/dio_qspi/libesp_hw_support.a": {
+      "members": [
+        "adc_share_hw_ctrl.c.obj",
+        "brownout.c.obj",
+        "chip_info.c.obj",
+        "clk_ctrl_os.c.obj",
+        "cpu.c.obj",
+        "cpu_region_protect.c.obj",
+        "esp_clk.c.obj",
+        "esp_clk_tree.c.obj",
+        "esp_clk_tree_common.c.obj",
+        "esp_cpu_intr.c.obj",
+        "esp_gpio_reserve.c.obj",
+        "esp_memory_utils.c.obj",
+        "gdma.c.obj",
+        "hw_random.c.obj",
+        "intr_alloc.c.obj",
+        "io_mux.c.obj",
+        "mspi_timing_config.c.obj",
+        "mspi_timing_tuning.c.obj",
+        "periph_ctrl.c.obj",
+        "regi2c_ctrl.c.obj",
+        "rtc_clk.c.obj",
+        "rtc_init.c.obj",
+        "rtc_module.c.obj",
+        "rtc_sleep.c.obj",
+        "rtc_time.c.obj",
+        "sar_periph_ctrl.c.obj",
+        "sleep_gpio.c.obj",
+        "sleep_modes.c.obj",
+        "spi_bus_lock.c.obj",
+        "spi_share_hw_ctrl.c.obj",
+        "systimer.c.obj"
+      ],
+      "sha256": "4bb60c17097f443c68f0625b8f754ddf654aea7733e7370101d22e0116235489"
+    },
+    "esp32s3-libs/3.3.10/dio_qspi/libesp_psram.a": {
+      "members": [
+        "esp_psram.c.obj",
+        "esp_psram_impl_ap_quad.c.obj",
+        "esp_psram_mspi.c.obj"
+      ],
+      "sha256": "92eacaf8821679ed94ddae757abfb856733545cbeedf864f0840a8ca2ad5e961"
+    },
+    "esp32s3-libs/3.3.10/dio_qspi/libesp_system.a": {
+      "members": [
+        "apb_backup_dma.c.obj",
+        "cache_err_int.c.obj",
+        "clk.c.obj",
+        "cpu_start.c.obj",
+        "crosscore_int.c.obj",
+        "debug_helpers.c.obj",
+        "debug_helpers_asm.S.obj",
+        "esp_err.c.obj",
+        "esp_ipc.c.obj",
+        "esp_ipc_isr.c.obj",
+        "esp_ipc_isr_handler.S.obj",
+        "esp_ipc_isr_port.c.obj",
+        "esp_system.c.obj",
+        "esp_system_chip.c.obj",
+        "freertos_hooks.c.obj",
+        "highint_hdl.S.obj",
+        "int_wdt.c.obj",
+        "panic.c.obj",
+        "panic_arch.c.obj",
+        "panic_handler.c.obj",
+        "panic_handler_asm.S.obj",
+        "reset_reason.c.obj",
+        "stack_check.c.obj",
+        "startup.c.obj",
+        "startup_funcs.c.obj",
+        "system_internal.c.obj",
+        "task_wdt.c.obj",
+        "task_wdt_impl_timergroup.c.obj",
+        "ubsan.c.obj"
+      ],
+      "sha256": "74ce4b0217d7bef806c80bd0f8e5f318070b5e0bc7b442e64e2b22b6aa9dd791"
+    },
+    "esp32s3-libs/3.3.10/dio_qspi/libfreertos.a": {
+      "members": [
+        "app_startup.c.obj",
+        "event_groups.c.obj",
+        "heap_idf.c.obj",
+        "idf_additions.c.obj",
+        "list.c.obj",
+        "port.c.obj",
+        "port_common.c.obj",
+        "port_systick.c.obj",
+        "portasm.S.obj",
+        "queue.c.obj",
+        "tasks.c.obj",
+        "timers.c.obj"
+      ],
+      "sha256": "7d1e3e046c842f6768371fd92edcd93c04745857cebeee32eff9e04eb935e6d5"
+    },
+    "esp32s3-libs/3.3.10/dio_qspi/libspi_flash.a": {
+      "members": [
+        "cache_utils.c.obj",
+        "esp_flash_api.c.obj",
+        "esp_flash_spi_init.c.obj",
+        "flash_brownout_hook.c.obj",
+        "flash_mmap.c.obj",
+        "flash_ops.c.obj",
+        "memspi_host_driver.c.obj",
+        "spi_flash_chip_boya.c.obj",
+        "spi_flash_chip_drivers.c.obj",
+        "spi_flash_chip_gd.c.obj",
+        "spi_flash_chip_generic.c.obj",
+        "spi_flash_chip_issi.c.obj",
+        "spi_flash_chip_mxic.c.obj",
+        "spi_flash_chip_mxic_opi.c.obj",
+        "spi_flash_chip_th.c.obj",
+        "spi_flash_chip_winbond.c.obj",
+        "spi_flash_hpm_enable.c.obj",
+        "spi_flash_oct_flash_init.c.obj",
+        "spi_flash_os_func_app.c.obj",
+        "spi_flash_os_func_noos.c.obj"
+      ],
+      "sha256": "d9cec1e13d307057fcdba2986ac27c3cc401c9823bde6b3b01e725260d61719c"
+    },
+    "esp32s3-libs/3.3.10/lib/libapp_update.a": {
+      "members": [
+        "esp_ota_ops.c.obj"
+      ],
+      "sha256": "03c06e44e96aebc3adedf1d3f0acb817b79a2ce16528c9947a7c5b0f43d9ddc9"
+    },
+    "esp32s3-libs/3.3.10/lib/libbt.a": {
+      "members": [
+        "bt.c.obj"
+      ],
+      "sha256": "a30752539af2f4944ed0454fd598af7777dec435765d86460f5d1b199e8d6698"
+    },
+    "esp32s3-libs/3.3.10/lib/libcoexist.a": {
+      "members": [
+        "coexist_api.o",
+        "coexist_core.o",
+        "coexist_dbg.o",
+        "coexist_param.o",
+        "coexist_scheme.o"
+      ],
+      "sha256": "fc370f917302c0da9437063ba76113e9102bc8af4a6985aa9ba2d2c09231dfbd"
+    },
+    "esp32s3-libs/3.3.10/lib/libcxx.a": {
+      "members": [
+        "cxx_guards.cpp.obj",
+        "cxx_init.cpp.obj"
+      ],
+      "sha256": "0140025618097971f12f0203ae99063a2b92396e0f0b2ff88fa2adc384c7fcf1"
+    },
+    "esp32s3-libs/3.3.10/lib/libefuse.a": {
+      "members": [
+        "esp_efuse_api.c.obj",
+        "esp_efuse_fields.c.obj",
+        "esp_efuse_rtc_calib.c.obj",
+        "esp_efuse_startup.c.obj",
+        "esp_efuse_table.c.obj",
+        "esp_efuse_utility.c.obj"
+      ],
+      "sha256": "b5dd9de34db42d1be953c9a6f024ecd431a0a4835ac782f7aab5209c8e302d2a"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_adc.a": {
+      "members": [
+        "adc_common.c.obj"
+      ],
+      "sha256": "9afe165424a64cc37944befd6936e2ec21825a5484f5f22838c75603b23bbfbe"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_app_format.a": {
+      "members": [
+        "esp_app_desc.c.obj"
+      ],
+      "sha256": "132dc2a1bd00a4729b14f45285724b3d82dc8cef9c2ebcb28617007b227bff7d"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_coex.a": {
+      "members": [
+        "esp_coex_adapter.c.obj",
+        "lib_printf.c.obj"
+      ],
+      "sha256": "6c7f18528194abf13917ab5f4b50a11c08ebadba4d196f590fc7ec92f74064c3"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_common.a": {
+      "members": [
+        "esp_err_to_name.c.obj"
+      ],
+      "sha256": "a22827307f40bedc7c3cfd66d48d8ddeb23b6131fae37b1b67778bc6f35cb43c"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_driver_gpio.a": {
+      "members": [
+        "gpio.c.obj",
+        "rtc_io.c.obj"
+      ],
+      "sha256": "d1b311c20a70580b6b1afa73fc22deb8aa427ec53d5addc3cd368e5211467cd8"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_driver_i2c.a": {
+      "members": [
+        "i2c_common.c.obj",
+        "i2c_master.c.obj"
+      ],
+      "sha256": "d2e724ee6258d12fed06704ee0ce46d741e68fb608b7f6ecbadcdc52a36c7525"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_driver_i2s.a": {
+      "members": [
+        "i2s_common.c.obj",
+        "i2s_platform.c.obj",
+        "i2s_std.c.obj"
+      ],
+      "sha256": "2c2fff14b94fa020d4416cef6b21021fbd78921bfca3df39c6dd06100643bbcb"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_driver_ledc.a": {
+      "members": [
+        "ledc.c.obj"
+      ],
+      "sha256": "edb27953e5c04f690a77a1e60ba4f35e971ea4b8e76d79238b6a53e6d5d9f60c"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_driver_rmt.a": {
+      "members": [
+        "rmt_common.c.obj",
+        "rmt_encoder.c.obj",
+        "rmt_encoder_bytes.c.obj",
+        "rmt_encoder_copy.c.obj",
+        "rmt_rx.c.obj",
+        "rmt_tx.c.obj"
+      ],
+      "sha256": "1d32bf09d371a9b5d9f8992c79e88897bafa7a4a38855819460d163fe745fb93"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_driver_spi.a": {
+      "members": [
+        "spi_common.c.obj",
+        "spi_master.c.obj"
+      ],
+      "sha256": "bd1be73dbde001df62ca934f60834807f909d8eb8ff14a4e3d0d47bd7df611a5"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_driver_uart.a": {
+      "members": [
+        "uart.c.obj",
+        "uart_vfs.c.obj"
+      ],
+      "sha256": "5307d2b0c1d0b59042618fe138591455ae2bb0f7fd519d0f344125b36f00c329"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_driver_usb_serial_jtag.a": {
+      "members": [
+        "usb_serial_jtag.c.obj",
+        "usb_serial_jtag_connection_monitor.c.obj",
+        "usb_serial_jtag_vfs.c.obj"
+      ],
+      "sha256": "359b1df2cdd6b419cc1ee4066ebe2bf5e621fd98be54b6a60f19480e64213b3a"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_event.a": {
+      "members": [
+        "esp_event.c.obj"
+      ],
+      "sha256": "34fcbfcc120758410cf7936d1e39dd876ba104ed3533a41641afda1dee2c633c"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_mm.a": {
+      "members": [
+        "esp_cache_msync.c.obj",
+        "esp_cache_utils.c.obj",
+        "esp_mmu_map.c.obj",
+        "ext_mem_layout.c.obj",
+        "heap_align_hw.c.obj"
+      ],
+      "sha256": "5e301dcce28336b672208b34d4ebea4e5d130f8488ab24d59e8b55a9f51eff96"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_partition.a": {
+      "members": [
+        "partition.c.obj",
+        "partition_target.c.obj"
+      ],
+      "sha256": "a67c92178c30c32e4c1da2b85ea9abf7b00505c9b46005873cf5384e6aea844a"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_phy.a": {
+      "members": [
+        "phy_override.c.obj"
+      ],
+      "sha256": "f89f1367fd4a20b44aed0fbc3565bd5f21b8091928e22ea78c199ff054182841"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_pm.a": {
+      "members": [
+        "pm_locks.c.obj"
+      ],
+      "sha256": "92ba331cc34087350583170a98e7cc42c782a43bc8ecc449ca051e6ae6cd1180"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_ringbuf.a": {
+      "members": [
+        "ringbuf.c.obj"
+      ],
+      "sha256": "550a59558e7c9ca3d2239acec13eba8ca0bade116abcb95d6dd495a7e59cf63b"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_rom.a": {
+      "members": [
+        "esp_rom_cache_esp32s2_esp32s3.c.obj",
+        "esp_rom_cache_writeback_esp32s3.S.obj",
+        "esp_rom_efuse.c.obj",
+        "esp_rom_spiflash.c.obj",
+        "esp_rom_sys.c.obj"
+      ],
+      "sha256": "48b728533fa63bdc7df28e18f8e4d1f03cbf7a7729eed3437d13508b851a175d"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_security.a": {
+      "members": [
+        "esp_crypto_lock.c.obj",
+        "esp_crypto_periph_clk.c.obj",
+        "init.c.obj"
+      ],
+      "sha256": "fff2eca8206c05b7aca579881fac33cd6bc50b393ac7ec5be80e894e26cec47c"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_timer.a": {
+      "members": [
+        "esp_timer.c.obj",
+        "esp_timer_impl_common.c.obj",
+        "esp_timer_impl_systimer.c.obj",
+        "esp_timer_init.c.obj",
+        "ets_timer_legacy.c.obj",
+        "system_time.c.obj"
+      ],
+      "sha256": "ea5abf722aedf7f146eadd0c57c256e71594e4534c8d01a19457a085d82325c3"
+    },
+    "esp32s3-libs/3.3.10/lib/libesp_vfs_console.a": {
+      "members": [
+        "vfs_console.c.obj"
+      ],
+      "sha256": "6f6808dae82e1248eb809a28fe257696d1ff676a94ae7d4ff5f67e17092fc3eb"
+    },
+    "esp32s3-libs/3.3.10/lib/libespcoredump.a": {
+      "members": [
+        "core_dump_common.c.obj",
+        "core_dump_crc.c.obj",
+        "core_dump_elf.c.obj",
+        "core_dump_flash.c.obj",
+        "core_dump_init.c.obj",
+        "core_dump_port.c.obj",
+        "core_dump_stack_switch.S.obj"
+      ],
+      "sha256": "9dc3dc36c97363698108c301adc5dcbf22719b5561fef3d45fcb2055fc1f9c5a"
+    },
+    "esp32s3-libs/3.3.10/lib/libespressif__esp_diagnostics.a": {
+      "members": [
+        "esp_diagnostics_log_hook.c.obj",
+        "esp_diagnostics_utils.c.obj"
+      ],
+      "sha256": "905cb8f311887e11276001c4fb82571445f938eab610702a2c0285353c5a1f55"
+    },
+    "esp32s3-libs/3.3.10/lib/libhal.a": {
+      "members": [
+        "adc_hal_common.c.obj",
+        "brownout_hal.c.obj",
+        "cache_hal.c.obj",
+        "clk_tree_hal.c.obj",
+        "efuse_hal.c.obj",
+        "gdma_hal_ahb_v1.c.obj",
+        "gdma_hal_top.c.obj",
+        "gpio_hal.c.obj",
+        "hal_utils.c.obj",
+        "i2c_hal.c.obj",
+        "i2s_hal.c.obj",
+        "ledc_hal.c.obj",
+        "ledc_hal_iram.c.obj",
+        "mmu_hal.c.obj",
+        "mpu_hal.c.obj",
+        "rmt_hal.c.obj",
+        "sha_hal.c.obj",
+        "spi_flash_encrypt_hal_iram.c.obj",
+        "spi_flash_hal.c.obj",
+        "spi_flash_hal_gpspi.c.obj",
+        "spi_flash_hal_iram.c.obj",
+        "spi_hal.c.obj",
+        "spi_hal_iram.c.obj",
+        "systimer_hal.c.obj",
+        "uart_hal.c.obj",
+        "uart_hal_iram.c.obj"
+      ],
+      "sha256": "f9e79cf99a731b6c9c039ee72ee2d96b15b7640664eaf4147a008ad2b182e98d"
+    },
+    "esp32s3-libs/3.3.10/lib/libheap.a": {
+      "members": [
+        "heap_caps.c.obj",
+        "heap_caps_base.c.obj",
+        "heap_caps_init.c.obj",
+        "memory_layout.c.obj",
+        "memory_layout_utils.c.obj",
+        "multi_heap.c.obj",
+        "multi_heap_poisoning.c.obj",
+        "tlsf.c.obj"
+      ],
+      "sha256": "0bde4059004dd766a83c5927d0f370d41f3ca623b1b88d31004453038d794b1e"
+    },
+    "esp32s3-libs/3.3.10/lib/liblog.a": {
+      "members": [
+        "log.c.obj",
+        "log_binary_heap.c.obj",
+        "log_level.c.obj",
+        "log_linked_list.c.obj",
+        "log_lock.c.obj",
+        "log_timestamp.c.obj",
+        "log_write.c.obj",
+        "tag_log_level.c.obj",
+        "util.c.obj"
+      ],
+      "sha256": "849c0723f02d90e12534a838e820befa22eb10c415eb0c671216745d8083b920"
+    },
+    "esp32s3-libs/3.3.10/lib/libmbedcrypto.a": {
+      "members": [
+        "esp_crypto_shared_gdma.c.obj",
+        "esp_sha256.c.obj",
+        "esp_sha_gdma_impl.c.obj",
+        "sha.c.obj"
+      ],
+      "sha256": "60be4929ca9ae4aadacd3b1c4295aeaab07092b49de7f6abdad755e342f95db1"
+    },
+    "esp32s3-libs/3.3.10/lib/libnewlib.a": {
+      "members": [
+        "abort.c.obj",
+        "assert.c.obj",
+        "esp_time_impl.c.obj",
+        "getentropy.c.obj",
+        "heap.c.obj",
+        "init.c.obj",
+        "locks.c.obj",
+        "newlib_init.c.obj",
+        "pthread.c.obj",
+        "reent_init.c.obj",
+        "reent_syscalls.c.obj",
+        "stdatomic.c.obj",
+        "stdatomic_s32c1i.c.obj",
+        "syscalls.c.obj",
+        "time.c.obj"
+      ],
+      "sha256": "13d50fa4ad247eb3f0cc284940b7da87ca56a93cf26f24bac7f4239e2187c4b2"
+    },
+    "esp32s3-libs/3.3.10/lib/libnvs_flash.a": {
+      "members": [
+        "nvs_api.cpp.obj",
+        "nvs_encrypted_partition.cpp.obj",
+        "nvs_handle_simple.cpp.obj",
+        "nvs_item_hash_list.cpp.obj",
+        "nvs_page.cpp.obj",
+        "nvs_pagemanager.cpp.obj",
+        "nvs_partition.cpp.obj",
+        "nvs_partition_lookup.cpp.obj",
+        "nvs_partition_manager.cpp.obj",
+        "nvs_platform.cpp.obj",
+        "nvs_storage.cpp.obj",
+        "nvs_types.cpp.obj"
+      ],
+      "sha256": "67143321c9076015bdab84c5a9d5f5730bc5219bc6783034caf67a99f3da7a80"
+    },
+    "esp32s3-libs/3.3.10/lib/libnvs_sec_provider.a": {
+      "members": [
+        "nvs_sec_provider.c.obj"
+      ],
+      "sha256": "f47752d4090c8de51919149a95a673565a2a49bbea884c7c5dcc4964c70525a1"
+    },
+    "esp32s3-libs/3.3.10/lib/libpthread.a": {
+      "members": [
+        "pthread.c.obj",
+        "pthread_cond_var.c.obj",
+        "pthread_local_storage.c.obj",
+        "pthread_rwlock.c.obj",
+        "pthread_semaphore.c.obj"
+      ],
+      "sha256": "3733969c62deba684e237f4895bb29df584d47d144286b5e1097922c4c99d5f7"
+    },
+    "esp32s3-libs/3.3.10/lib/libsoc.a": {
+      "members": [
+        "dport_access_common.c.obj",
+        "gdma_periph.c.obj",
+        "gpio_periph.c.obj",
+        "i2c_periph.c.obj",
+        "i2s_periph.c.obj",
+        "interrupts.c.obj",
+        "ledc_periph.c.obj",
+        "rmt_periph.c.obj",
+        "rtc_io_periph.c.obj",
+        "spi_periph.c.obj",
+        "uart_periph.c.obj"
+      ],
+      "sha256": "e8ccdfef768f04ab6dd4aa5b5988293f968197fc30ac17544aee5f2e26d8af07"
+    },
+    "esp32s3-libs/3.3.10/lib/libvfs.a": {
+      "members": [
+        "nullfs.c.obj",
+        "vfs.c.obj"
+      ],
+      "sha256": "549489a33766e18156952d174d71e4e40439c32c32f4dcd8e0cf6604ab57991b"
+    },
+    "esp32s3-libs/3.3.10/lib/libxt_hal.a": {
+      "members": [
+        "interrupts--intlevel.o",
+        "state_asm--restore_extra_nw.o",
+        "state_asm--save_extra_nw.o",
+        "windowspill_asm.o"
+      ],
+      "sha256": "4823e6c657199a6726f3163f15e1222edb85a8a33eeaafd2aad0cc06150cc4ec"
+    },
+    "esp32s3-libs/3.3.10/lib/libxtensa.a": {
+      "members": [
+        "xtensa_context.S.obj",
+        "xtensa_intr.c.obj",
+        "xtensa_intr_asm.S.obj",
+        "xtensa_vectors.S.obj"
+      ],
+      "sha256": "7ecc9bd3b4a64b097a1a7dae3a614a47221cbc4cf5e68e5bd86142415891e422"
+    }
+  },
+  "board": {
+    "fqbn": "esp32:esp32:esp32s3:FlashSize=4M,FlashMode=dio,CDCOnBoot=default,USBMode=hwcdc",
+    "optimization": "-Os",
+    "partitions_csv_sha256": "2683fd26b661bc909dcb8a9f05723d36c4000f9396995941a278fda409b753f7",
+    "properties": [
+      "build.flash_freq=40m",
+      "build.img_freq=40m",
+      "build.boot_freq=80m"
+    ],
+    "sdkconfig_sha256": "abb8abcf2dc98e7d3962de6dabe535160d34b64756ae267d78dd86a38a3764d0"
+  },
+  "compiler": {
+    "xtensa-esp32s3-elf-g++": {
+      "sha256": "004e294577ab054218508eaba90f92f9c2d504217ba6b78ecbd1d81f58f6ae73",
+      "version": "14.2.0"
+    },
+    "xtensa-esp32s3-elf-gcc": {
+      "sha256": "004e294577ab054218508eaba90f92f9c2d504217ba6b78ecbd1d81f58f6ae73",
+      "version": "14.2.0"
+    }
+  },
+  "factory": "00012ca912a0a7e6216c6e04749f12d522756e8d0320f49dbeaa09365be84ad7",
+  "libraries": {
+    "M5Cardputer": {
+      "commit": "2d4fa6646e4e5b47e0af96214b003aa7b15b8d81",
+      "library_properties_sha256": "ccd50dc7f8d743f156a2324dc544ba12d699181913d970f2930ed9e717239098",
+      "library_properties_version": "1.1.1",
+      "tag": "1.2.0"
+    },
+    "M5GFX": {
+      "commit": "5268353cffabd2925b87ed9bcc05ded4e22cc3d1",
+      "library_properties_sha256": "5ab46b50ad3bc0a15a54f7dca4be1ad39603fe3d1c2b69ae11609f24752dfeb7",
+      "library_properties_version": "0.2.21",
+      "tag": "0.2.21"
+    },
+    "M5Unified": {
+      "commit": "28c6a1f03d05f3ff3216adc89b09c9328448ad53",
+      "library_properties_sha256": "69a0d2ed56295f001196bc4a362ed8cc470892598c7c2434c762e82fb210a35f",
+      "library_properties_version": "0.2.11",
+      "tag": "0.2.11"
+    }
+  },
+  "native_sources": {
+    "firmware/src/audio_stats.h": "bddcde030d7900dce08bb635b9faa033d5533f2a0de37ed5e81871673588aedc",
+    "firmware/src/ble_midi.h": "758c0ee2d72a222a1ace0fb0d16e3ed3bff8926018f849aec6fa8f432bf2f228",
+    "firmware/src/ble_midi_central.h": "8dc1c975aee721d0f4b5541769bbde6955d34f78a8a44008e080158ddb3b22c1",
+    "firmware/src/command_help.h": "cf7d1c4fe181cf1675511e22abce04ecfa7613543029d4b2ad4dd680de7bd580",
+    "firmware/src/console_guide.h": "c4ed9b45ef3e09b0dd4d825c3af9e40e980625b663ecf8edb1d3cda653c4851d",
+    "firmware/src/drone.cpp": "72a50deb73a819bcad36071b44b4a5ea2365793127b58ebe248d1047f1fe7154",
+    "firmware/src/drone.h": "0474554933421dbbb6912d1ca4058d13411631f15b8dcae25361a5efc3276fd3",
+    "firmware/src/emulated_keyboard.h": "0dd79c397a653b818341a4cc867340b8131925992da6865976103e52e4fdb883",
+    "firmware/src/emulator.cpp": "a6d9d8a19eb63768e4a27f9239637c65228c393457d2fa7f0a177751781e7503",
+    "firmware/src/emulator.h": "95826fee7bf87e770aef800c1d3a986dc4e2acd6c73dba5223b659d2b63dfea4",
+    "firmware/src/key_analysis.cpp": "3c5235d823f23eb32f4c6403086bee69c042dc899ca01251a48a0d969b9effdd",
+    "firmware/src/key_analysis.h": "2a9ce087ecb1f55aa3be0cf6865a36e772ea5398ad2e8d4ad29336df4775216d",
+    "firmware/src/library.h": "6fb66acfa0dc337cb0de208ef06e27d2624eb634aa76082aef39ad298a63d4b7",
+    "firmware/src/live_take_view.h": "ab4f5f70f7c0157b0169a75520b647a8c4aca64759114235cc25b3e30225fe7d",
+    "firmware/src/main.cpp": "201a48848692f7dff3298e71243a52db93e6198df6b3532757c41b71b30a9785",
+    "firmware/src/mixer_rows.h": "894ff37345b6442e9aa1750af01f32b797177e5c88023956d3b04ca8ed0ea9b5",
+    "firmware/src/native_fifo.h": "7bd97855b178b7303c0d28f0c734de93bd28b712fdd8bf658d9f435b35530e9d",
+    "firmware/src/native_panel.h": "8e56158ddff7f6338c3837272fc64e7c859663aea133d337ed1b1cc79a6a05aa",
+    "firmware/src/native_take_feedback.h": "9ac832e9a8e88679a24efa00a79e98de218caea11a47bf696877898f1c5f9105",
+    "firmware/src/numbered_patterns.h": "d8937d5daa3ddc80391b9785261ac3005028be6273a8d8bf1196e7e9d8592ea9",
+    "firmware/src/pitch.h": "f795fa3094ff95e8e723fc2af50ca8fae1e385a8129f3a9abab6184e111c19ea",
+    "firmware/src/queued_take.h": "f9c49beddecdaa58d3d7ac417ba94c535b611182e6de04d339cc6f804db57c28",
+    "firmware/src/ram_cut_selection.h": "fa619f5ab2fb99dfbc4ee1b36feb32e48ece603a3ccf9123b5cf4bcf6312d087",
+    "firmware/src/read_only_take.h": "b57a0fb276f33b279af5f0e8f073f465ecddc09e2c03d2d684975304f5c59367",
+    "firmware/src/reference_notes.h": "47e9dbfd441b2856925adbd270f5623c54b59510bb716407ce0a46729968280f",
+    "firmware/src/sample_anchor_audition.h": "38b28cc40a6a8b0ab432cd5c48f62bc9499770994b6ee88975a71aca651ba344",
+    "firmware/src/sample_anchor_snap.h": "f05e220687292f41323573f3a34aa7b4df5e6d5af83ae4493c279d217043cecb",
+    "firmware/src/sample_route_view.h": "965f62dad5520471e315ab21edebfe14ef14b72e3b76fd5e34efc0c0fc5093b8",
+    "firmware/src/sampler.h": "b53004af39fd9ea3336c93d619ab2f60fb3153193f0cae243f6447639d9c5a62",
+    "firmware/src/sd_take_probe.h": "3e9dabdb2a3232d130038f13399872f69fa85664ff92f258c85ac45f08bc2d17",
+    "firmware/src/session.cpp": "96b9ad00f3a8dc12151fbdbff585672ec8e6ba8d782fed8d4226fefb287da5da",
+    "firmware/src/session.h": "89f4e1b4cae44ad531085aee21da577bbfdec89f6382055418941092692afcd4",
+    "firmware/src/sound.h": "f1820eda4f031bff24c755edeabe24bd5e3d36621368a5d316ae70b3a742b2d4",
+    "firmware/src/splash.h": "d4f2a6448837b65dd32789c42837bcbc40673af787c5b1e2181f2402fe62db10",
+    "firmware/src/studio.cpp": "3ebcc0356c8b1096a7ea87f787ddb20859fac787f67c34b5a4d2b44b12859dbb",
+    "firmware/src/studio.h": "69fd36b6814cf9bbdbdcae00f6558b4c9c031332ebb879a21541d04ec82f91ba",
+    "firmware/src/take_browser.h": "c00266cdefbb008a9e40cc2ac4347646d0db8db9059b9e77eb506d8cd2e1b729",
+    "firmware/src/take_controller.h": "f44b441293eebaaefb9a3eb0b426722dc85e11055aea5a4583925f2d19b8a44a",
+    "firmware/src/take_diag.h": "f7b967ee86bea034f279441bf67aa01bcf805830a6d2e1e89c685de825a3224a",
+    "firmware/src/take_mailbox.h": "a6413bfd985934e6fda258ba7880b23a403aa8d9ca5664be48cabec7fbaab778",
+    "firmware/src/take_save_plan.h": "f2801ffc720e996b68675f911ffcb89d0f2e92458c9aa565a75fef0884b3c75e",
+    "firmware/src/take_slots.h": "9dac1ed053dc6415492c37575716bf89be31e9bde6a26402a362ae3cfc8b60fd",
+    "firmware/src/take_storage.h": "68a8fd27be67aa128e8905482b97c62e97f076de59fff5cabe41f398d241126f",
+    "firmware/src/terminal.cpp": "ad84ec2282de05509b6ccd7e11df693c78dccfd037273e61fd8e83c4d723caeb",
+    "firmware/src/terminal.h": "723a97badfac70846d46de2af97f4c31f6072b7140f096a99ee5d45b17814b38",
+    "firmware/src/usb_midi_controller.h": "acc84cce9962376e8192846a2f53e474e04b512847e6525aa2801754e505c420",
+    "firmware/src/usb_midi_device.cpp": "16486668b80967d8f0d33fb079dedbae70aa02f73e751f00e76c0d983769c8f1",
+    "firmware/src/usb_midi_device.h": "da2cd24c953481bdd50e577e2fc611e7ff080eaeb677682a9eae2259340ed72b",
+    "firmware/src/usb_midi_owner.h": "2af62319c817cb883e9921979717f2e31b48f1f3696da78b2dec8484122b92d4",
+    "firmware/src/usb_midi_sent.h": "f2cee15eab8e9318f3ffd7ec5c76df66138ff9843bbc0aafd7e81c0e92d27cc9",
+    "firmware/src/usb_midi_transport.h": "2a2753240699a118d354a26eeb4764b4c18199b797757fe26506585b7dfc16b1",
+    "firmware/src/visuals.h": "44793e6fa6cc57fd6e80f6f7f5e7008ad034493433d3eff199199e5905c14860"
+  },
+  "packages": {
+    "esp-x32": "4e090a6cbf1ff7769684d9a248c9b8bdbe4c0ada098adda54b4c67a91449afa7",
+    "esp32-core": "05cbb2cac185265b8b64f1dfa6982e4ae6d57db67f690a291f119a0b2b6aaab2",
+    "esp32s3-libs": "edee967acfbdba03e8baef75d28564e0b74ee10daa640639174b1ae935763302"
+  },
+  "revision": "7b6b10264a31411de71e73aabe144162e543f8a6",
+  "scope": [
+    "littleseed.bin",
+    "LittleSeed-0.9.0-relink.zip",
+    "NOTICES.md",
+    "SHA256SUMS.txt"
+  ]
+}

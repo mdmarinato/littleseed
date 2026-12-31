@@ -18,6 +18,7 @@ permissions:
 
 jobs:
   assets:
+    if: inputs.tag != 'v0.9.0'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -30,8 +31,8 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
           RUN_ID: ${{ inputs.run_id }}
         run: |
-          if grep -Fq '<!-- source-candidate-no-assets -->' downloads/README.md; then
-            echo "::error::Source candidate has no approved release assets. Complete distribution review before packaging."
+          if grep -Eq '<!-- (source-candidate-no-assets|ota-only) -->' downloads/README.md; then
+            echo "::error::Generic full-package publication is disabled for this tree."
             exit 1
           fi
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$RUN_ID" =~ ^[0-9]+$ ]]
@@ -54,3 +55,77 @@ jobs:
           # Recheck the draft before upload; this workflow never publishes it.
           [[ "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" == true ]]
           gh release upload "$RELEASE_TAG" build/release/littleseed.bin build/release/simulator.html build/release/flash-profile.zip build/release/demos.zip build/release/SHA256SUMS.txt --clobber
+
+  ota-only:
+    if: inputs.tag == 'v0.9.0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SOURCE_SHA: 7b6b10264a31411de71e73aabe144162e543f8a6
+      RUN_ID: ${{ inputs.run_id }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: source
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: packaging
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: source
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - name: Require the exact reviewed OTA scope, successful checks and empty draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$RUN_ID" = 52960073218
+          jq -e --arg sha "$SOURCE_SHA" '.revision==$sha and .scope==["littleseed.bin","LittleSeed-0.9.0-relink.zip","NOTICES.md","SHA256SUMS.txt"]' ../packaging/tools/ota-release/review.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '[.name,.path,.event,.conclusion,.head_sha] | join(":")' | python3 tools/package-release.py --check-ci "$SOURCE_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52960073159" | jq -e --arg sha "$SOURCE_SHA" '.head_sha==$sha and .name=="CodeQL" and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/releases/505180644" | jq -e --arg sha "$SOURCE_SHA" '.draft and .target_commitish==$sha and .tag_name=="v0.9.0" and (.assets|length)==0'
+      - uses: arduino/setup-arduino-cli@b3cda96fddef6af6c56b4c5efb5c47e2357935db # v2.1.0
+        with:
+          version: '1.4.1'
+      - name: Configure explicit isolated Arduino directories
+        run: |
+          mkdir -p build/toolchain/{data,downloads,user}
+          config="$PWD/build/toolchain/arduino-cli.yaml"
+          arduino-cli config init --dest-file "$config"
+          for directory in data downloads user; do
+            arduino-cli --config-file "$config" config set "directories.$directory" "$PWD/build/toolchain/$directory"
+          done
+      - name: Install the pinned ESP32 core and board libraries
+        run: |
+          arduino-cli --config-file "$PWD/build/toolchain/arduino-cli.yaml" core update-index --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
+          arduino-cli --config-file "$PWD/build/toolchain/arduino-cli.yaml" core install esp32:esp32@3.3.10 --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
+          mkdir -p build/libraries
+          git clone --depth 1 --branch 0.2.21 https://github.com/m5stack/M5GFX.git build/libraries/M5GFX
+          git clone --depth 1 --branch 0.2.11 https://github.com/m5stack/M5Unified.git build/libraries/M5Unified
+          git clone --depth 1 --branch 1.2.0 https://github.com/m5stack/M5Cardputer.git build/libraries/M5Cardputer
+      - name: Build the ESP32-S3 application and flash profile
+        run: ./tools/build-arduino.sh --config-file "$PWD/build/toolchain/arduino-cli.yaml" --libraries build/libraries
+      - name: Verify the compiled diagnostics version
+        run: python3 tools/package-release.py --check-built-version build/littleseed.bin
+      - name: Record the actual stock build provenance
+        run: python3 tools/firmware-provenance.py emit --config-file "$PWD/build/toolchain/arduino-cli.yaml" --output build/firmware-provenance.json
+      - name: Verify all retained libraries and test stock and modified Arduino links
+        run: |
+          python3 ../packaging/tools/ota-release/package.py "$PWD" "$PWD/build/toolchain/data/packages/esp32" "$PWD/build/libraries" "$RUNNER_TEMP/ota"
+      - name: Upload only the reviewed application and matching license materials to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/505180644" | jq -e --arg sha "$SOURCE_SHA" '.draft and .target_commitish==$sha and .tag_name=="v0.9.0" and (.assets|length)==0'
+          cd "$RUNNER_TEMP/ota/release"
+          sha256sum --strict -c SHA256SUMS.txt
+          gh release upload v0.9.0 littleseed.bin LittleSeed-0.9.0-relink.zip NOTICES.md SHA256SUMS.txt --repo "$GITHUB_REPOSITORY"
+          gh release download v0.9.0 -p '*' --dir ../check --repo "$GITHUB_REPOSITORY"
+          diff -qr . ../check
+          cd ../check
+          sha256sum --strict -c SHA256SUMS.txt

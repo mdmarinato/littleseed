@@ -1,4 +1,4 @@
-name: Hosted simulator
+name: Verify OTA downloads
 on:
   schedule:
     - cron: '37 */6 * * *'
@@ -17,36 +17,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Identify source candidate asset gate
-        id: asset_gate
-        run: |
-          if grep -Fq '<!-- source-candidate-no-assets -->' downloads/README.md; then
-            echo "pending=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::Source candidate: hosted artifact verification intentionally not run; no public assets approved."
-          else
-            echo "pending=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Compare public files with the recorded checksums
-        if: steps.asset_gate.outputs.pending == 'false'
+      - name: Verify the stock OTA release and its companion files
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          grep -Fq "/releases/download/$VERSION/littleseed.bin" README.md
+          set -euo pipefail
+          version=v0.9.0
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/latest.json"
+          jq -e --arg version "$version" '
+            .tag_name == $version and (.draft == false) and (.prerelease == false) and
+            ([.assets[].name] | sort) == ["LittleSeed-0.9.0-relink.zip", "NOTICES.md", "SHA256SUMS.txt", "littleseed.bin"]
+          ' "$RUNNER_TEMP/latest.json"
+          grep -Fq "/releases/download/$version/littleseed.bin" README.md
           mkdir -p "$RUNNER_TEMP/assets"
-          base="https://github.com/mdmarinato/littleseed/releases/download/$VERSION"
-          curl -fsSL --retry 3 --max-time 45 "$base/SHA256SUMS.txt" -o "$RUNNER_TEMP/manifest"
-          diff "downloads/$VERSION/SHA256SUMS.txt" "$RUNNER_TEMP/manifest"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$version"
           cd "$RUNNER_TEMP/assets"
-          for file in littleseed.bin simulator.html flash-profile.zip demos.zip; do
-            curl -fsSL --retry 3 --max-time 45 "$base/$file" -o "$file"
+          for file in SHA256SUMS.txt littleseed.bin NOTICES.md LittleSeed-0.9.0-relink.zip; do
+            curl -fsSL --retry 3 --max-time 90 "$base/$file" -o "$file"
           done
-          sha256sum -c "$RUNNER_TEMP/manifest"
-      - name: Verify the separately published Studio build
-        if: steps.asset_gate.outputs.pending == 'false'
-        run: |
-          mkdir -p "$RUNNER_TEMP/hosted"
-          cd "$RUNNER_TEMP/hosted"
-          curl -fsSL --retry 3 --max-time 45 'https://mdmarinato.github.io/adv-emu/littleseed/' -o simulator.html
-          sha256sum -c "$GITHUB_WORKSPACE/simulator/hosted.sha256"
+          cmp "$GITHUB_WORKSPACE/downloads/$version/SHA256SUMS.txt" SHA256SUMS.txt
+          sha256sum --strict -c SHA256SUMS.txt
+          cmp "$GITHUB_WORKSPACE/tools/ota-release/NOTICES.md" NOTICES.md
+          unzip -tq LittleSeed-0.9.0-relink.zip
+          curl -fsSL --retry 3 --max-time 90 "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/littleseed.bin" -o latest.bin
+          cmp littleseed.bin latest.bin
+          cd "$GITHUB_WORKSPACE"
+          python3 tools/package-release.py --check-version "$version" "$RUNNER_TEMP/assets/littleseed.bin"

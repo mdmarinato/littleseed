@@ -1,6 +1,6 @@
 # Roadmap
 
-[0.7.2 results](qualification.md) · [Build and test](development.md) · [Commands](commands.md)
+[0.9.0 software checks and historical results](qualification.md) · [Build and test](development.md) · [Commands](commands.md)
 
 ## Device validation
 
