@@ -11,14 +11,16 @@ using namespace seed::ble_midi;
 constexpr unsigned rate=22050,maxFrames=176400,maxEvents=32768;
 struct Options {
     unsigned frames=0,pause=0,resume=0;
+    uint32_t anchor=0;
     uint16_t lanes=mdmaLaneMask;
-    bool notes=true,stopAtEnd=false;
+    bool notes=true,stopAtEnd=false,blePackets=false;
 };
 int usage() {
     std::fputs("Usage: midi-trace 'LOCAL SEQUENCER COMMAND' FRAMES [--lanes 1245 | --clock-only]\n"
                "                   [--pause FRAME --resume FRAME] [--stop]\n"
+               "                   [--anchor-ms UINT32] [--ble-packets]\n"
                "  FRAMES: 1..176400 at 22050 Hz; --stop explicitly stops at final frame.\n"
-               "  CSV to stdout; fixture summary to stderr; no audio or MIDI I/O.\n",stderr);
+               "  CSV to stdout (or bounded BLE packet manifest); summary to stderr; no audio or MIDI I/O.\n",stderr);
     return 1;
 }
 bool number(const char* text,unsigned max,unsigned& v) {
@@ -35,7 +37,7 @@ bool number(const char* text,unsigned max,unsigned& v) {
 bool parse(int argc,char** argv,Options& o) {
     if(argc<3 || !*argv[1] || std::strlen(argv[1])>=seed::lineCapacity ||
        !number(argv[2],maxFrames,o.frames) || !o.frames) return false;
-    bool laneOption=false,clockOnly=false;
+    bool laneOption=false,clockOnly=false,anchorOption=false;
     for(int i=3;i<argc;++i) {
         if(!std::strcmp(argv[i],"--lanes")) {
             if(laneOption || clockOnly || ++i==argc || !parseMdmaLanes(argv[i],o.lanes)) return false;
@@ -50,11 +52,45 @@ bool parse(int argc,char** argv,Options& o) {
         } else if(!std::strcmp(argv[i],"--stop")) {
             if(o.stopAtEnd) return false;
             o.stopAtEnd=true;
+        } else if(!std::strcmp(argv[i],"--anchor-ms")) {
+            unsigned value=0;
+            if(anchorOption || ++i==argc || !number(argv[i],UINT32_MAX,value)) return false;
+            anchorOption=true;o.anchor=uint32_t(value);
+        } else if(!std::strcmp(argv[i],"--ble-packets")) {
+            if(o.blePackets) return false;
+            o.blePackets=true;
         } else return false;
     }
     return (!o.pause && !o.resume) || (o.pause && o.pause<o.resume && o.resume<o.frames);
 }
 struct Event {unsigned frame;uint32_t due;uint8_t status,a,b;};
+struct PacketRow {unsigned firstFrame,lastFrame,count;uint32_t due;Packet packet;};
+// Offline exact same-time grouping as BLE UI, using shared 20-byte Packet
+// and atomic decoder. Full manifest is validated before any output.
+bool packetize(const std::vector<Event>& events,std::vector<PacketRow>& rows) {
+    unsigned pos=0;
+    while(pos<events.size()) {
+        if(rows.size()==maxEvents) return false; // never more packets than events
+        const unsigned first=pos;
+        const auto due=events[pos].due;
+        PacketRow row{events[pos].frame,events[pos].frame,0,due,{}};
+        while(pos<events.size() && events[pos].due==due) {
+            const auto& event=events[pos];
+            if(!row.packet.append({uint16_t(due&8191),event.status,event.a,event.b})) break;
+            row.lastFrame=event.frame;++row.count;++pos;
+        }
+        if(!row.count || row.packet.size>20) return false;
+        Batch decoded{};
+        if(!decode(row.packet.bytes,row.packet.size,decoded) || decoded.count!=row.count) return false;
+        for(unsigned i=0;i<row.count;++i) {
+            const auto& event=events[first+i];
+            const auto m=decoded.events[i];
+            if(m.timestamp!=(due&8191) || m.status!=event.status || m.a!=event.a || m.b!=event.b) return false;
+        }
+        rows.push_back(row);
+    }
+    return true;
+}
 struct Trace {
     std::vector<Event> events;
     Keys wire;
@@ -85,7 +121,7 @@ int run(const char* command,const Options& options) {
     seed::Terminal engine(rate);seed::Player player;
     if(!engine.midiLocalNotesSet(options.notes,options.lanes)) return 1;
     Leader leader;leader.setLink(1,engine.midiClockState());
-    RenderTimeline timeline;timeline.reset(0);
+    RenderTimeline timeline;timeline.reset(options.anchor);
     Trace trace;trace.events.reserve(1024);
     bool ok=true;
     auto observe=[&](ClockState state,unsigned frame,unsigned offset,bool restart) {
@@ -121,15 +157,27 @@ int run(const char* command,const Options& options) {
         if(trace.wire.count()) ok=false;
     }
     if(!ok) {std::fputs("MIDI event/ownership bound violated. No trace emitted.\n",stderr);return 1;}
-    std::puts("frame,due_ms,status,channel,data1,data2");
-    for(const auto& event:trace.events)
-        std::printf("%u,%u,%u,%u,%u,%u\n",event.frame,unsigned(event.due),unsigned(event.status),
-                    event.status<0xf0?unsigned(event.status&15)+1:0u,unsigned(event.a),unsigned(event.b));
+    std::vector<PacketRow> packets;
+    if(options.blePackets) {
+        if(!packetize(trace.events,packets)) {std::fputs("BLE codec roundtrip/bound failed. No trace emitted.\n",stderr);return 1;}
+        std::puts("first_frame,last_frame,due_ms,event_count,packet_hex");
+        for(const auto& row:packets) {
+            std::printf("%u,%u,%u,%u,",row.firstFrame,row.lastFrame,unsigned(row.due),row.count);
+            for(unsigned i=0;i<row.packet.size;++i) std::printf("%02x",unsigned(row.packet.bytes[i]));
+            std::putchar('\n');
+        }
+    } else {
+        std::puts("frame,due_ms,status,channel,data1,data2");
+        for(const auto& event:trace.events)
+            std::printf("%u,%u,%u,%u,%u,%u\n",event.frame,unsigned(event.due),unsigned(event.status),
+                        event.status<0xf0?unsigned(event.status&15)+1:0u,unsigned(event.a),unsigned(event.b));
+    }
     char lanes[5]{};formatMdmaLanes(options.lanes,lanes);
     std::fprintf(stderr,"trace: frames=%u rate=%u events=%zu clocks=%u starts=%u continues=%u stops=%u "
-                        "note_on=%u note_off=%u held=%u pcm=%08x lanes=%s stop_at_end=%u\n",
+                        "note_on=%u note_off=%u held=%u pcm=%08x lanes=%s stop_at_end=%u anchor_ms=%u format=%s packets=%zu\n",
                  options.frames,rate,trace.events.size(),trace.clocks,trace.starts,trace.continues,trace.stops,
-                 trace.ons,trace.offs,trace.wire.count(),unsigned(trace.pcm),options.notes?lanes:"off",options.stopAtEnd?1u:0u);
+                 trace.ons,trace.offs,trace.wire.count(),unsigned(trace.pcm),options.notes?lanes:"off",options.stopAtEnd?1u:0u,
+                 unsigned(options.anchor),options.blePackets?"ble":"csv",packets.size());
     return 0;
 }
 }

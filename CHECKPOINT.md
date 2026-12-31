@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 68/100
+
+Host midi-trace --ble-packets [--anchor-ms UINT32] emits actual shared Packet codec, maximal same-full-due groups <=20 bytes, first/last actual render frame, due ms, count and hex. Entire bounded manifest decoded/compared to source before any stdout, default CSV header unchanged, explicit anchor tests 13-bit and32-bit wraps, no radio/USB/audio or implicit transport.
+- Root composed six CLI/source tests pass; dense actual32768-frame pause/wrapped fixture185 native events/133 packets (125 clocks,28 balanced note pairs, explicit Start+Continue+2 Stops), max176400 clock-only437 events/436 packets, invalid flags no stdout, deterministic and independent exact-byte parse. Isolated full104/factory+dense parity and ASan/UBSan trace/bounds pass. Firmware source unchanged, no target flash delta or images modified. Next USB packet manifest with exact codec.
+
+---
+
 # LittleSeed — checkpoint 67/100
 
 Host-only build/midi-trace CLI uses actual native Player/Leader/LocalNotes/RenderTimeline; explicit local sequencer command and1..176400 frames bounded32768 events, CSV frame,due_ms,status,channel,data1,data2, stderr PCM hash/events/held state, selectable role lanes or clock-only, explicit pause/resume and optional Stop (no inferred Stop). No device, audio output, external music or radio.

@@ -27,7 +27,10 @@ class Trace(unittest.TestCase):
         self.assertEqual(int(summary["events"]), len(rows))
         self.assertEqual(int(summary["rate"]), RATE)
         self.assertEqual([r["frame"] for r in rows], sorted(r["frame"] for r in rows))
-        self.assertTrue(all(r["due_ms"] == 24 + r["frame"] * 1000 // RATE for r in rows))
+        anchor = int(summary["anchor_ms"])
+        self.assertEqual(summary["format"], "csv")
+        self.assertEqual(summary["packets"], "0")
+        self.assertTrue(all(r["due_ms"] == (anchor + 24 + r["frame"] * 1000 // RATE) & 0xffffffff for r in rows))
         self.assertTrue(all(0 <= r["frame"] <= int(summary["frames"]) for r in rows))
         self.assertEqual(int(summary["clocks"]), sum(r["status"] == 248 for r in rows))
         self.assertEqual(int(summary["starts"]), sum(r["status"] == 250 for r in rows))
@@ -99,6 +102,74 @@ class Trace(unittest.TestCase):
                                    capture_output=True, text=True, check=True)
         self.assertEqual(summary["pcm"], re.search(r"pcm=(\w+)", shell.stdout).group(1))
 
+    def compare_packets(self, *args):
+        rows, summary, _ = self.run_trace(*args)
+        result = subprocess.run([BIN, *map(str, args), "--ble-packets"], capture_output=True, text=True, check=True)
+        self.assertTrue(result.stdout.startswith("first_frame,last_frame,due_ms,event_count,packet_hex\n"))
+        manifest = list(csv.DictReader(io.StringIO(result.stdout)))
+        reported = dict(re.findall(r"(\w+)=([\w]+)", result.stderr))
+        self.assertEqual(reported["format"], "ble")
+        self.assertEqual(int(reported["packets"]), len(manifest))
+        self.assertLessEqual(len(manifest), len(rows))
+        self.assertEqual({k: v for k, v in reported.items() if k not in ("format", "packets")},
+                         {k: v for k, v in summary.items() if k not in ("format", "packets")})
+        pos = 0
+        for entry in manifest:
+            first, last, due, count = (int(entry[k]) for k in ("first_frame", "last_frame", "due_ms", "event_count"))
+            data = bytes.fromhex(entry["packet_hex"])
+            self.assertEqual(entry["packet_hex"], data.hex())
+            self.assertGreaterEqual(len(data), 3)
+            self.assertLessEqual(len(data), 20)
+            self.assertGreater(count, 0)
+            group = rows[pos:pos + count]
+            self.assertEqual(len(group), count)
+            self.assertEqual((first, last), (group[0]["frame"], group[-1]["frame"]))
+            self.assertTrue(all(event["due_ms"] == due for event in group))
+            # Independent explicit-status BLE-MIDI packet decoder.
+            timestamp = due & 8191
+            self.assertEqual(data[0], 0x80 | (timestamp >> 7))
+            at = 1
+            for event in group:
+                self.assertEqual(data[at], 0x80 | (timestamp & 127))
+                self.assertEqual(data[at + 1], event["status"])
+                at += 2
+                if event["status"] < 240:
+                    self.assertEqual(data[at:at + 2], bytes((event["data1"], event["data2"])))
+                    self.assertEqual(event["channel"], (event["status"] & 15) + 1)
+                    at += 2
+            self.assertEqual(at, len(data))
+            pos += count
+            # Given the next event shares the full due time, splitting is
+            # allowed only when the next complete MIDI message did not fit.
+            if pos < len(rows) and rows[pos]["due_ms"] == due:
+                extra = 4 if rows[pos]["status"] < 240 else 2
+                self.assertGreater(len(data) + extra, 20)
+        self.assertEqual(pos, len(rows))
+        repeat = subprocess.run([BIN, *map(str, args), "--ble-packets"], capture_output=True, text=True, check=True)
+        self.assertEqual((result.stdout, result.stderr), (repeat.stdout, repeat.stderr))
+        return rows, manifest
+
+    def test_ble_packets_exact_roundtrip_and_dense_split(self):
+        dense = "tempo 240; chords c; kick1 808 techno4; bass1 303 house1; lead1 sine house1; pad1 sine house1; pad2 sine house1"
+        rows, manifest = self.compare_packets(dense, 32768, "--pause", 4097, "--resume", 8193, "--stop")
+        # Dense first downbeat contains more than one 20-byte ATT payload.
+        self.assertGreater(sum(int(r["due_ms"]) == 24 for r in manifest), 1)
+        self.assertGreater(len(rows), len(manifest))
+        self.compare_packets("study D1", 32768, "--lanes", "4")
+
+    def test_ble_packet_wrap_and_clock_only_max_bound(self):
+        for anchor in (8150, 4294967000, 4294967295):
+            rows, manifest = self.compare_packets(PATTERN, RATE, "--anchor-ms", anchor, "--lanes", "2", "--stop")
+            self.assertEqual(rows[0]["due_ms"], (anchor + 24) & 0xffffffff)
+            self.assertEqual(rows[-1]["due_ms"], (anchor + 1024) & 0xffffffff)
+            if anchor != 4294967295:
+                self.assertTrue(any((rows[i]["due_ms"] & 8191) < (rows[i-1]["due_ms"] & 8191)
+                                    for i in range(1, len(rows))))
+                if anchor > 0xffff0000:
+                    self.assertTrue(any(rows[i]["due_ms"] < rows[i-1]["due_ms"] for i in range(1, len(rows))))
+        rows, manifest = self.compare_packets("study D1", 176400, "--clock-only", "--anchor-ms", 0)
+        self.assertLessEqual(len(manifest), 32768)
+
     def test_reject_invalid_fixture_before_csv(self):
         for args in (
             ("help", 100), ("drone off", 100), (PATTERN, 0), (PATTERN, 176401),
@@ -109,7 +180,9 @@ class Trace(unittest.TestCase):
             (PATTERN, 100, "--pause", 10, "--resume", 100),
             (PATTERN, 100, "--pause", 0, "--resume", 10),
             (PATTERN, 100, "--stop", "--stop"), (PATTERN, 100, "--unknown"),
-            ("x" * 256, 100),
+            ("x" * 256, 100), (PATTERN, 100, "--anchor-ms"), (PATTERN, 100, "--anchor-ms", -1),
+            (PATTERN, 100, "--anchor-ms", 4294967296), (PATTERN, 100, "--anchor-ms", 0, "--anchor-ms", 1),
+            (PATTERN, 100, "--ble-packets", "--ble-packets"), ("help", 100, "--ble-packets"),
         ):
             self.run_trace(*args, ok=False)
 
