@@ -4,6 +4,7 @@ import csv
 import io
 import re
 import subprocess
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -169,6 +170,108 @@ class Trace(unittest.TestCase):
                     self.assertTrue(any(rows[i]["due_ms"] < rows[i-1]["due_ms"] for i in range(1, len(rows))))
         rows, manifest = self.compare_packets("study D1", 176400, "--clock-only", "--anchor-ms", 0)
         self.assertLessEqual(len(manifest), 32768)
+
+    def compare_smf(self, bpm, *args):
+        rows, summary, _ = self.run_trace(*args)
+        result = subprocess.run([BIN, *map(str, args), "--smf", str(bpm)], capture_output=True, check=True)
+        data = result.stdout
+        self.assertLessEqual(len(data), 14 + 8 + 7 + 32768 * 7 + 7)
+        self.assertEqual(struct.unpack(">4sIHHH", data[:14]), (b"MThd", 6, 0, 1, 960))
+        self.assertEqual(struct.unpack(">4sI", data[14:22]), (b"MTrk", len(data) - 22))
+        reported = dict(re.findall(r"(\w+)=(\w+)", result.stderr.decode()))
+        self.assertEqual(reported["format"], "smf")
+        self.assertEqual(int(reported["smf_bytes"]), len(data))
+        self.assertEqual(int(reported["smf_bpm"]), bpm)
+        self.assertEqual(int(reported["smf_ppqn"]), 960)
+        self.assertEqual(summary, {k: v for k, v in reported.items() if k not in ("smf_bpm", "smf_ppqn", "smf_bytes")} | {"format": "csv"})
+        # Independent strict SMF parser; only full-status note events,
+        # exactly one tempo meta and end-of-track at the chosen frame.
+        pos, tick = 22, 0
+
+        def delta():
+            nonlocal pos
+            n = 0
+            for i in range(4):
+                self.assertLess(pos, len(data))
+                byte = data[pos]
+                pos += 1
+                if i == 0 and byte & 0x80:
+                    self.assertNotEqual(byte, 0x80)
+                n = n * 128 + (byte & 127)
+                if not byte & 0x80:
+                    return n
+            self.fail("overlong SMF VLQ")
+
+        tempo = (60_000_000 + bpm // 2) // bpm
+        self.assertEqual(delta(), 0)
+        self.assertEqual(data[pos:pos+3], bytes((0xff, 0x51, 3)))
+        self.assertEqual(int.from_bytes(data[pos+3:pos+6], "big"), tempo)
+        pos += 6
+
+        def at(frame):
+            denominator = RATE * tempo
+            return (frame * 960 * 1_000_000 + denominator // 2) // denominator
+
+        expected = [(at(r["frame"]), r["status"], r["data1"], r["data2"])
+                    for r in rows if r["status"] & 0xf0 in (0x80, 0x90)]
+        actual, held = [], set()
+        while pos < len(data):
+            tick += delta()
+            if data[pos] == 0xff:
+                self.assertEqual(data[pos:], bytes((0xff, 0x2f, 0)))
+                self.assertEqual(tick, at(int(summary["frames"])))
+                pos += 3
+                break
+            status, a, b = data[pos:pos+3]
+            self.assertIn(status & 0xf0, (0x80, 0x90))
+            self.assertLessEqual(max(a, b), 127)
+            key = (status & 15, a)
+            if status & 0xf0 == 0x90 and b:
+                self.assertNotIn(key, held)
+                held.add(key)
+            else:
+                self.assertIn(key, held)
+                held.remove(key)
+            actual.append((tick, status, a, b))
+            pos += 3
+        self.assertEqual(pos, len(data))
+        self.assertFalse(held)
+        self.assertEqual(actual, expected)
+        self.assertGreater(len(actual), 0)
+        repeat = subprocess.run([BIN, *map(str, args), "--smf", str(bpm)], capture_output=True, check=True)
+        self.assertEqual((result.stdout, result.stderr), (repeat.stdout, repeat.stderr))
+        return rows, actual
+
+    def test_smf_matches_native_notes_and_explicit_stop(self):
+        rows, notes = self.compare_smf(240, PATTERN, RATE, "--lanes", "12", "--stop")
+        self.assertEqual(notes[0], (0, 0x90, 36, rows[2]["data2"]))
+        self.assertTrue(all(status & 15 in (0, 1) for _, status, _, _ in notes))
+        dense = "tempo 240; chords c; kick1 808 techno4; bass1 303 house1; lead1 sine house1; pad1 sine house1; pad2 sine house1"
+        self.compare_smf(137, dense, 32768, "--pause", 4097, "--resume", 8193, "--stop")
+        self.compare_smf(40, "study D1", 176400, "--lanes", "4", "--stop")
+        # A one-frame stop may round an on/off to the same tick. Preserve
+        # event ordering; do not invent a minimum gate or extend duration.
+        _, tiny = self.compare_smf(40, PATTERN, 1, "--lanes", "1", "--stop")
+        self.assertEqual([n[0] for n in tiny], [0, 0])
+
+    def test_reject_invalid_smf_without_binary_output(self):
+        for args in (
+            (PATTERN, 100, "--smf", 120),
+            (PATTERN, 100, "--smf", 120, "--stop", "--clock-only"),
+            (PATTERN, 100, "--smf", 120, "--stop", "--ble-packets"),
+            (PATTERN, 100, "--smf", 120, "--stop", "--usb-packets"),
+            (PATTERN, 100, "--usb-packets", "--smf", 120, "--stop"),
+            (PATTERN, 100, "--smf", 120, "--stop", "--anchor-ms", 0),
+            (PATTERN, 100, "--smf", 120, "--smf", 120, "--stop"),
+            (PATTERN, 100, "--smf", 39, "--stop"),
+            (PATTERN, 100, "--smf", 241, "--stop"),
+            (PATTERN, 100, "--smf", "--stop"),
+            (PATTERN, 100, "--smf", 120, "--stop", "--lanes", "5"),
+            ("help", 100, "--smf", 120, "--stop"),
+        ):
+            result = subprocess.run([BIN, *map(str,args)], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, b"")
 
     def test_reject_invalid_fixture_before_csv(self):
         for args in (

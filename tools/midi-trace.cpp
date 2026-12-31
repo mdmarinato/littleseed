@@ -6,12 +6,16 @@
 #include <cstdio>
 #include <cstring>
 #include <vector>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 namespace {
 using namespace seed::ble_midi;
 constexpr unsigned rate=22050,maxFrames=176400,maxEvents=32768;
 struct Options {
-    unsigned frames=0,pause=0,resume=0;
+    unsigned frames=0,pause=0,resume=0,smfBpm=0;
     uint32_t anchor=0;
     uint16_t lanes=mdmaLaneMask;
     bool notes=true,stopAtEnd=false,blePackets=false,usbPackets=false;
@@ -19,9 +23,10 @@ struct Options {
 int usage() {
     std::fputs("Usage: midi-trace 'LOCAL SEQUENCER COMMAND' FRAMES [--lanes 1245 | --clock-only]\n"
                "                   [--pause FRAME --resume FRAME] [--stop]\n"
-               "                   [--anchor-ms UINT32] [--ble-packets | --usb-packets]\n"
+               "                   [--anchor-ms UINT32] [--ble-packets | --usb-packets | --smf BPM]\n"
                "  FRAMES: 1..176400 at 22050 Hz; --stop explicitly stops at final frame.\n"
-               "  CSV to stdout (or bounded BLE/USB packet manifest); summary to stderr; no audio or MIDI I/O.\n",stderr);
+               "  CSV, BLE/USB packet manifest, or binary SMF0 to stdout; summary to stderr.\n"
+               "  --smf BPM: 40..240, requires --stop and note lanes, no anchor/packet format.\n",stderr);
     return 1;
 }
 bool number(const char* text,unsigned max,unsigned& v) {
@@ -63,8 +68,11 @@ bool parse(int argc,char** argv,Options& o) {
         } else if(!std::strcmp(argv[i],"--usb-packets")) {
             if(o.usbPackets || o.blePackets) return false;
             o.usbPackets=true;
+        } else if(!std::strcmp(argv[i],"--smf")) {
+            if(o.smfBpm || ++i==argc || !number(argv[i],240,o.smfBpm) || o.smfBpm<40) return false;
         } else return false;
     }
+    if(o.smfBpm && (!o.stopAtEnd || !o.notes || anchorOption || o.blePackets || o.usbPackets)) return false;
     return (!o.pause && !o.resume) || (o.pause && o.pause<o.resume && o.resume<o.frames);
 }
 struct Event {unsigned frame;uint32_t due;uint8_t status,a,b;};
@@ -94,6 +102,58 @@ bool packetize(const std::vector<Event>& events,std::vector<PacketRow>& rows) {
         rows.push_back(row);
     }
     return true;
+}
+// Standard MIDI File type 0, one track, explicit fixed tempo. Musical
+// events preserve the actual source channels, pitches, gates and order;
+// realtime transport is represented only by the original frame spacing.
+constexpr unsigned smfPpqn=960;
+constexpr size_t maxSmfBytes=14+8+7+maxEvents*7+7;
+using Bytes=std::vector<uint8_t>;
+void bigEndian(Bytes& bytes,uint32_t n,unsigned width) {
+    while(width) {--width;bytes.push_back(uint8_t(n>>(width*8)));}
+}
+bool vlq(Bytes& bytes,uint32_t n) {
+    if(n>0x0fffffffu) return false;
+    uint8_t reverse[4]{};unsigned count=0;
+    do {reverse[count++]=uint8_t(n&127);n>>=7;} while(n);
+    while(count) {--count;bytes.push_back(uint8_t(reverse[count]|(count?0x80:0)));}
+    return true;
+}
+uint32_t smfTick(unsigned frame,unsigned tempoUs) {
+    const uint64_t denominator=uint64_t(rate)*tempoUs;
+    return uint32_t((uint64_t(frame)*smfPpqn*1000000u+denominator/2)/denominator);
+}
+bool makeSmf(const std::vector<Event>& events,unsigned frames,unsigned bpm,Bytes& file) {
+    if(!bpm || frames>maxFrames || events.size()>maxEvents) return false;
+    const unsigned tempoUs=(60000000u+bpm/2)/bpm;
+    Bytes track{0,0xff,0x51,3};bigEndian(track,tempoUs,3);
+    uint32_t previous=0;unsigned notes=0;Keys keys;
+    for(const auto& event:events) {
+        const unsigned kind=event.status&0xf0,ch=event.status&15;
+        if(kind!=0x80 && kind!=0x90) continue;
+        if(event.frame>frames || event.a>127 || event.b>127) return false;
+        const bool on=kind==0x90 && event.b;
+        if(keys.held(ch,event.a)==on) return false;
+        keys.apply({0,event.status,event.a,event.b});
+        const auto tick=smfTick(event.frame,tempoUs);
+        if(tick<previous || !vlq(track,tick-previous)) return false;
+        track.insert(track.end(),{event.status,event.a,event.b});previous=tick;++notes;
+    }
+    const auto end=smfTick(frames,tempoUs);
+    if(!notes || keys.count() || end<previous || !vlq(track,end-previous)) return false;
+    track.insert(track.end(),{0xff,0x2f,0});
+    if(track.size()+22>maxSmfBytes) return false;
+    file={'M','T','h','d',0,0,0,6,0,0,0,1};
+    bigEndian(file,smfPpqn,2);
+    file.insert(file.end(),{'M','T','r','k'});bigEndian(file,uint32_t(track.size()),4);
+    file.insert(file.end(),track.begin(),track.end());
+    return true;
+}
+bool writeSmf(const Bytes& bytes) {
+#ifdef _WIN32
+    if(_setmode(_fileno(stdout),_O_BINARY)==-1) return false;
+#endif
+    return std::fwrite(bytes.data(),1,bytes.size(),stdout)==bytes.size() && std::fflush(stdout)==0;
 }
 struct Trace {
     std::vector<Event> events;
@@ -163,7 +223,13 @@ int run(const char* command,const Options& options) {
     if(!ok) {std::fputs("MIDI event/ownership bound violated. No trace emitted.\n",stderr);return 1;}
     std::vector<PacketRow> packets;
     std::vector<seed::usb_midi::Packet> usbPackets;
-    if(options.blePackets) {
+    Bytes smf;
+    if(options.smfBpm) {
+        if(!makeSmf(trace.events,options.frames,options.smfBpm,smf)) {
+            std::fputs("SMF requires a bounded stopped note trace. No file emitted.\n",stderr);return 1;
+        }
+        if(!writeSmf(smf)) {std::fputs("SMF output failed.\n",stderr);return 1;}
+    } else if(options.blePackets) {
         if(!packetize(trace.events,packets)) {std::fputs("BLE codec roundtrip/bound failed. No trace emitted.\n",stderr);return 1;}
         std::puts("first_frame,last_frame,due_ms,event_count,packet_hex");
         for(const auto& row:packets) {
@@ -198,10 +264,12 @@ int run(const char* command,const Options& options) {
     }
     char lanes[5]{};formatMdmaLanes(options.lanes,lanes);
     std::fprintf(stderr,"trace: frames=%u rate=%u events=%zu clocks=%u starts=%u continues=%u stops=%u "
-                        "note_on=%u note_off=%u held=%u pcm=%08x lanes=%s stop_at_end=%u anchor_ms=%u format=%s packets=%zu\n",
+                        "note_on=%u note_off=%u held=%u pcm=%08x lanes=%s stop_at_end=%u anchor_ms=%u format=%s packets=%zu",
                  options.frames,rate,trace.events.size(),trace.clocks,trace.starts,trace.continues,trace.stops,
                  trace.ons,trace.offs,trace.wire.count(),unsigned(trace.pcm),options.notes?lanes:"off",options.stopAtEnd?1u:0u,
-                 unsigned(options.anchor),options.blePackets?"ble":options.usbPackets?"usb":"csv",options.usbPackets?usbPackets.size():packets.size());
+                 unsigned(options.anchor),options.smfBpm?"smf":options.blePackets?"ble":options.usbPackets?"usb":"csv",options.usbPackets?usbPackets.size():packets.size());
+    if(options.smfBpm) std::fprintf(stderr," smf_bpm=%u smf_ppqn=%u smf_bytes=%zu",options.smfBpm,smfPpqn,smf.size());
+    std::fputc('\n',stderr);
     return 0;
 }
 }

@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 77/100
+
+Host-only actual native-note Standard MIDI File export: midi-trace --smf BPM --stop binary stdout, fixed explicit tempo, SMF0/960 PPQN, nearest render-frame tick mapping documented, native MDMA channels/pitches/velocities/gates unchanged (not General MIDI remap), no realtime wire transport encoded, explicit Stop closes notes and EOT at requested frame. Reject open notes/clock-only/anchor/other packet formats, no implicit note generation, bounded duration. Separate from existing Studio export pre-mute/solo GM-like/browser path, useful DAW import of actual local native trace.
+- Root actual composed 8 native/BLE/SMF and4 USB CLI tests+source checks EXIT0, mutually exclusive formats/default CSV retained. Independent binary parse vs actual CSV, notes/tempo/tick rounding, paused fixture, dense/fixed40BPM boundaries, invalid no output; isolated full104 and final composed ASan/UBSan dense28 pairs/278B and maximum176400/36 pairs/326B, local PCM parity. Standard file recognized SMF0/960. Zero firmware/target changes; synthetic/local authorized source only, no device or flash.
+
+---
+
 # LittleSeed — checkpoint 76/100
 
 Native SAMPLE POS explicit a Hear shortcut uses existing stopped-only owner sampler preview, selected width/anchor and exact source revision bound from actual LiveTakeOwner ACK, no automatic audition on scroll/edit. Older ScreenState-before-ACK ignored; newer source invalidates route; ordinary owner events invalidate, deliberate repeated audition/cancel preserve unchanged route. Matching ticket pending/rendered/refused and cancel queued, targeted cancellation cannot interrupt newer preview, deliberate edit/navigation/transport cancels; if cancel queue full suppress edit and surface busy. No duplicate DSP, staged/sample source changes or extra PCM buffer; ScreenState +8B, LiveTakeAck +4B (240<=244), owner ticket4B, bounded UI <=16B. Accepted speaker blocks may drain, no acoustic claim.
