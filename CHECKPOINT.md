@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 45/100
+
+Independent USB profile now uses shared actual Player/Terminal observer and MIDI Leader/Keys, explicit terminal usb arm leader, usb arm monitor, usb status, usb off, USB mount+epoch qualification. Fixed FreeRTOS UI↔audio queues, audio thread no USB I/O; sample-frame timestamps, disarm on stale/overflow, no replay, echo or auto-rearm. Monitor source-local RX ledger/CC123, no audible RX or follower yet. Explicit off sends one FC only after actual Start, reports unconfirmed if host rejects.
+- Actual controller/engine fake FreeRTOS+USB tests: 190 exact 136 BPM clock boundaries, 76800 bit-identical PCM frames, pause/resume/stop, channel-scoped RX/stale epoch/release, no echo, queue overflow, wrong route and stale-time disarm. Focused ASan/UBSan, full make test and source checks passed; 104 scenes/sampler exact.
+- Actual ESP32-S3 opt-in compile 1,043,311 flash /197,348 RAM, app1,043,456 SHA 9df2c963615e975d5eb0e5c5e07ffa26eac6f7dabc9b9961378c3916ded63f67, read/write linked. Stock exact footprint and only metadata/digest difference; no probe symbols. Physical USB clock latency, enumeration and hardware routing unqualified; no combined probes/flash.
+
+---
+
 # LittleSeed — checkpoint 44/100
 
 Opt-in USB MIDI TinyUSB + CDC profile, distinct artifact from stock HWCDC; descriptor and bounded transport probe only, no owner armed or engine mutation. Explicit connection semantics, input eight packets per loop, ledger/clock source and echo tests, source-local release on disconnect, no MIDI output forwarded by default. Build refuses simultaneous BLE+USB probe profiles. Isolated actual Arduino 3.3.10 ESP32-S3 compile/link 1,039,075/1,310,720 flash (79%), globals196,740/327,680 (60%), app bin1,039,216 SHA f1205d99a9527820704ec2e768344bf5c439c971192d5be9e97a6727695e85a2; stock exact footprint. Root composed BLE+USB source with independent test targets and loop gates, actual make test check-sources pass (both host transport tests). No actual USB enumeration, MIDI-send verification, heap/latency/RF proof or flash; next isolated owner integration, physical connection requires proper host and FM-1 support.

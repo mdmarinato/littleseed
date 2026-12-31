@@ -21,7 +21,7 @@
 #include <M5Cardputer.h>
 #include "emulated_keyboard.h"
 #ifdef SEED_USB_MIDI_PROBE
-#include "usb_midi_device.h"
+#include "usb_midi_controller.h"
 #endif
 #include <freertos/queue.h>
 #include <esp_heap_caps.h>
@@ -104,6 +104,9 @@ struct ScreenState {
 };
 
 seed::Terminal terminal(sampleRate);
+#ifdef SEED_USB_MIDI_PROBE
+seed::usb_midi::Controller usbMidi(sampleRate);
+#endif
 #ifdef SEED_BLE_MIDI_PROBE
 seed::BleMidiCentral bleMidi;
 #endif
@@ -172,6 +175,9 @@ void play(void*) {
 #ifdef SEED_BLE_MIDI_PROBE
         if(!emulated && bleMidi.available()) bleMidi.ownerBegin(terminal.midiClockState(),millis());
 #endif
+#ifdef SEED_USB_MIDI_PROBE
+        if (!emulated && usbMidi.available()) usbMidi.ownerBegin(terminal.midiClockState(),millis());
+#endif
         while (xQueueReceive(commands, &command, 0) == pdTRUE) {
             // Stock has no physical take producer. The experimental RAM
             // probe uses distinct request tags and a one-entry ACK queue.
@@ -219,6 +225,9 @@ void play(void*) {
 #ifdef SEED_BLE_MIDI_PROBE
             if(!emulated && bleMidi.available()) bleMidi.observe(terminal.midiClockState(),millis(),reply==seed::Reply::PresetStarted);
 #endif
+#ifdef SEED_USB_MIDI_PROBE
+            if (!emulated && usbMidi.available()) usbMidi.observe(terminal.midiClockState(),0,reply==seed::Reply::PresetStarted);
+#endif
             if (reply == seed::Reply::Grooves) {
                 recipes = terminal.grooveList();
                 pendingRecipes = terminal.status().queued;
@@ -256,6 +265,13 @@ void play(void*) {
             bleMidi.ownerFlush();
         } else
 #endif
+#ifdef SEED_USB_MIDI_PROBE
+        if (!emulated && usbMidi.ownerLeading()) {
+            player.renderObserved(terminal,block,[&](seed::ble_midi::ClockState state,unsigned frame,bool restart) {
+                usbMidi.observe(state,frame,restart);
+            });
+        } else
+#endif
         player.render(terminal,block);
         const uint32_t renderMicros = micros() - renderStart;
         if (reply == seed::Reply::Grooves && (oldScene != player.current || (pendingRecipes && !terminal.status().queued))) {
@@ -285,6 +301,9 @@ void play(void*) {
             accepted = M5Cardputer.Speaker.playRaw(block, blockSize, sampleRate, false, 1, speakerChannel);
             if (accepted) slot = (slot + 1) % 3;
         }
+#ifdef SEED_USB_MIDI_PROBE
+        if (!emulated && usbMidi.available()) usbMidi.ownerFinish(blockSize,accepted);
+#endif
         // The fastest live view draws at 20 Hz. Sample at ~29 Hz on the
         // board, but always publish commands and transport changes immediately.
         const uint32_t snapshotStart = micros();
@@ -1034,6 +1053,9 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
 #ifdef SEED_BLE_MIDI_PROBE
     if(const char* ble=bleMidi.command(text)) {feedback=ble;busy=false;return;}
 #endif
+#ifdef SEED_USB_MIDI_PROBE
+    if (const char* usb=usbMidi.command(text)) {feedback=usb;busy=false;return;}
+#endif
     const int topic = seed::lookupHelp(text);
     showHelp = topic != seed::noHelp;
     if (showHelp) guide.card = topic;
@@ -1218,6 +1240,9 @@ void setup() {
 #ifdef SEED_BLE_MIDI_PROBE
     if(!emulated) bleMidi.begin(); // queues only; radio starts on explicit scan/connect
 #endif
+#ifdef SEED_USB_MIDI_PROBE
+    if (!emulated) usbMidi.begin(); // queues only, explicit local arm still required
+#endif
     commands = xQueueCreate(8, sizeof(Command));
     slotResults = xQueueCreate(1, sizeof(bool));
 #ifdef SEED_RTOS_TAKE_PROBE
@@ -1243,8 +1268,7 @@ void loop() {
     if(!emulated) bleMidi.service();
 #endif
 #ifdef SEED_USB_MIDI_PROBE
-    // Descriptor/transport probe only: no owner is armed, drain bounded input.
-    if (!emulated) seed::usb_midi::device().poll([](seed::usb_midi::Input) {});
+    if (!emulated) usbMidi.service(millis());
 #endif
     static uint64_t previousKeys = 0;
     static bool previousEnter = false, previousBackspace = false, previousTab = false;

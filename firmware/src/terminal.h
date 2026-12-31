@@ -6,7 +6,7 @@
 #endif
 #include "drone.h"
 #include "key_analysis.h"
-#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
 #include "ble_midi.h"
 #endif
 
@@ -124,7 +124,7 @@ public:
           attackStep_(attackSamples_ ? 1.0f / attackSamples_ : 0) {}
     Reply submit(const char* line);
     float sample();
-#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
     // Exact sequencer position: six MIDI clocks per sixteenth. No drone
     // clock, no transport mutation, and no BLE dependency in the engine.
     ble_midi::ClockState midiClockState() const {

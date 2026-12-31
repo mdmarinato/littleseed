@@ -186,7 +186,7 @@ public:
             }
         }
     }
-#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
     // Same player/chain semantics, with an owner-only sample observation.
     // The callback must do bounded RAM bookkeeping, never radio/queue I/O.
     template<unsigned N,class Observe>
