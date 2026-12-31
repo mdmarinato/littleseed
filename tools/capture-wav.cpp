@@ -16,7 +16,8 @@ bool record(const char* command, Take& bytes) {
     }
     if (engine.submit("sample capture") != seed::Reply::Updated) return false;
     for (unsigned i = 0; i < seed::Sampler::size; ++i) engine.sample();
-    return engine.sampler().writeTakeWav(bytes.data(), bytes.size());
+    if (engine.submit("stop") != seed::Reply::Stopped) return false;
+    return engine.exportTake(bytes.data(), bytes.size()) == seed::Terminal::TakeResult::Ok;
 }
 
 bool restore(const char* path, Take& bytes) {

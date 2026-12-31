@@ -206,6 +206,16 @@ cmp build/take.wav build/take-copy.wav
 
 It creates only new files and refuses to replace an existing take. A take is 8,192 mono frames of signed 16-bit PCM at 22,050 Hz, with the fixed 44-byte RIFF/WAVE header written by the exporter. The lossless `copy` command accepts exactly this layout. The separate host-only `import` command reads conventional RIFF/WAVE PCM16 mono or stereo (8–192 kHz), including metadata chunks. It averages stereo, applies a band-limited resampler, crops to 8,192 frames from an optional nonnegative millisecond offset, and zero-pads a short ending. It accepts files up to 512 MiB but reads only the selected audio and filter support. Unsupported encodings, malformed chunks, invalid offsets and existing output paths are rejected; the source file is never changed. An invalid import cannot replace the current take. The mix slot format and factory assets are unchanged.
 
+To audition a converted take through the native engine (rather than just inspect its bytes):
+
+```sh
+make build/render
+./build/render build/grains.wav 2 'bass1 303 house1' --take build/take-import.wav --edit 'patch 1 osc 6'
+./build/render build/slice.wav 2 'bass1 303 house1' --take build/take-import.wav --edit 'patch 1 osc 7'
+```
+
+The native `Terminal::importTake` / `exportTake` boundary accepts the exact canonical format only, at 22,050 Hz. The engine owner calls it between render invocations with caller-owned memory. Playback and pause both reject transfers; explicitly stopping clears active voices before replacement. A partial recording refuses import until canceled with `sample builtin`, and cannot be exported. No file I/O or added buffer is present in the engine, and its mix/session bytes stay unchanged. In audition mode, the renderer validates the take and all requested edits before opening a new output file; it refuses to overwrite an existing file, including the input take. This native path is not exposed to the browser emulator or Cardputer UI yet.
+
 This is a host staging step. Device capture is still volatile; the [Cardputer ADV microSD](https://docs.m5stack.com/en/core/Cardputer-Adv#pinmap) path needs separate board verification before exposing writes. In particular, qualify absent/full/removed media and audio timing on the pinned library stack before enabling any export or import controls on the device.
 
 ## Offline simulator

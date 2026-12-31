@@ -137,6 +137,12 @@ public:
     uint8_t pulse(unsigned index) const { return pulses_[index]; }
     float fraction() const { return float(stepPhase_) / stepPeriod_; }
     const Sampler& sampler() const { return sampler_; }
+    // A canonical take transfer belongs to the engine owner, between render
+    // calls. External storage and the bounded buffer belong to the caller.
+    // No queued mix changes, session data or renderer state are modified.
+    enum class TakeResult { Ok, WrongRate, Busy, Incomplete, Invalid };
+    TakeResult importTake(const uint8_t* bytes, unsigned length);
+    TakeResult exportTake(uint8_t* bytes, unsigned length) const;
 #endif
     Reply borrowRhythm(const char* track, const SceneRhythm& rhythm);
     Status status() const;

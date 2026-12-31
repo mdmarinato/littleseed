@@ -52,6 +52,13 @@ class NativeTake(unittest.TestCase):
                              (1, 2, RATE, FRAMES))
             return struct.unpack("<" + "h" * FRAMES, wav.readframes(FRAMES))
 
+    def test_record_export_from_engine(self):
+        result = subprocess.run([TOOL, "record", self.source, "preset acid"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        received = self.run_tool("copy")
+        self.assertTrue(any(received))
+        self.assertEqual(self.source.read_bytes(), self.out.read_bytes())
+
     def test_exact_native_and_metadata(self):
         samples = [-32768, -123, 0, 32767] * (FRAMES // 4)
         self.source.write_bytes(riff(chunk(b"JUNK", b"odd"), pcm(samples), fmt()))

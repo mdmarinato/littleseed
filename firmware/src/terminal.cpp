@@ -2101,6 +2101,23 @@ void Terminal::gestureStep() {
     if (changed) syncControls(slot);
 }
 
+#ifndef __wasm__
+Terminal::TakeResult Terminal::importTake(const uint8_t* bytes, unsigned length) {
+    if (rate_ != Sampler::wavRate) return TakeResult::WrongRate;
+    // Paused voices keep their cursor and envelope; replacing the sample there
+    // would jump to the new waveform on resume. An explicit stop clears them.
+    if (paused_ || status().running || sampler_.recording()) return TakeResult::Busy;
+    return sampler_.readTakeWav(bytes, length) ? TakeResult::Ok : TakeResult::Invalid;
+}
+
+Terminal::TakeResult Terminal::exportTake(uint8_t* bytes, unsigned length) const {
+    if (rate_ != Sampler::wavRate) return TakeResult::WrongRate;
+    if (paused_ || status().running) return TakeResult::Busy;
+    if (!sampler_.usingTake()) return TakeResult::Incomplete;
+    return sampler_.writeTakeWav(bytes, length) ? TakeResult::Ok : TakeResult::Invalid;
+}
+#endif
+
 Reply Terminal::submit(const char* line) {
     unsigned length = 0;
     while (line[length]) {

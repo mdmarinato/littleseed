@@ -445,6 +445,80 @@ void captureWavRoundTrip() {
     std::puts("Capture WAV: lossless signed PCM, exact grain/slice playback and invalid-input rollback passed.");
 }
 
+void engineTakeTransfer() {
+    using Result = Terminal::TakeResult;
+    Sampler source;
+    source.record();
+    for (unsigned i = 0; i < Sampler::size; ++i) source.capture(i % 96 < 48 ? 0.6f : -0.6f);
+    uint8_t wav[Sampler::wavSize]{}, out[Sampler::wavSize]{};
+    assert(source.writeTakeWav(wav, sizeof wav));
+    Terminal native(rate);
+    std::memset(out, 0x5a, sizeof out);
+    assert(native.exportTake(out, sizeof out) == Result::Incomplete);
+    assert(std::all_of(std::begin(out), std::end(out), [](uint8_t b){return b == 0x5a;}));
+    Terminal alternate(48000);
+    assert(alternate.importTake(wav, sizeof wav) == Result::WrongRate);
+    assert(alternate.exportTake(out, sizeof out) == Result::WrongRate);
+    auto before = save(native);
+    assert(native.importTake(wav, sizeof wav) == Result::Ok);
+    assert(native.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(wav, out, sizeof wav));
+    assert(native.importTake(wav, sizeof wav - 1) == Result::Invalid);
+    assert(native.importTake(nullptr, sizeof wav) == Result::Invalid);
+    wav[0] ^= 1;
+    assert(native.importTake(wav, sizeof wav) == Result::Invalid);
+    wav[0] ^= 1;
+    assert(native.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(wav, out, sizeof wav));
+    auto after = save(native);
+    assert(before.size == after.size && !std::memcmp(before.bytes, after.bytes, before.size));
+
+    // A normal drum mix is PCM-identical with and without an imported take.
+    Terminal baseline(rate);
+    assert(native.submit("kick1 808 house1") == Reply::Started);
+    assert(baseline.submit("kick1 808 house1") == Reply::Started);
+    assert(native.importTake(wav, sizeof wav) == Result::Busy);
+    assert(native.exportTake(out, sizeof out) == Result::Busy);
+    for (unsigned i = 0; i < rate; ++i) assert(native.sample() == baseline.sample());
+    assert(native.submit("pause") == Reply::Paused);
+    assert(baseline.submit("pause") == Reply::Paused);
+    assert(native.importTake(wav, sizeof wav) == Result::Busy);
+    assert(native.exportTake(out, sizeof out) == Result::Busy);
+    assert(native.submit("play") == Reply::Resumed && baseline.submit("play") == Reply::Resumed);
+    for (unsigned i = 0; i < rate / 4; ++i) assert(native.sample() == baseline.sample());
+    assert(native.submit("stop") == Reply::Stopped && baseline.submit("stop") == Reply::Stopped);
+    assert(native.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(wav, out, sizeof wav));
+    // A mix slot save/load and a fresh factory scene preserve the take.
+    before = save(native);
+    assert(before.load(native) && native.exportTake(out, sizeof out) == Result::Ok);
+    assert(!std::memcmp(wav, out, sizeof wav));
+    for (auto scene : {"study D2", "study D4"}) {
+        Player actual, reference;
+        assert(actual.submit(native, scene) == Reply::PresetStarted);
+        assert(reference.submit(baseline, scene) == Reply::PresetStarted);
+        auto a = save(native), b = save(baseline);
+        assert(a.size == b.size && !std::memcmp(a.bytes, b.bytes, a.size));
+        bool different = false;
+        for (unsigned i = 0; i < rate * 2; ++i) {
+            const float x = native.sample(), y = baseline.sample();
+            assert(std::isfinite(x) && std::abs(x) <= 1);
+            different |= x != y;
+        }
+        assert(different);
+        assert(native.submit("stop") == Reply::Stopped);
+        assert(native.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(wav, out, sizeof wav));
+    }
+    // A half-captured take cannot be overwritten silently. Explicitly cancel
+    // it on the owner via the normal command before importing.
+    assert(native.submit("play") == Reply::Resumed);
+    assert(native.submit("sample capture") == Reply::Updated);
+    for (unsigned i = 0; i < 100; ++i) native.sample();
+    assert(native.submit("stop") == Reply::Stopped);
+    assert(native.importTake(wav, sizeof wav) == Result::Busy && native.sampler().recording());
+    assert(native.exportTake(out, sizeof out) == Result::Incomplete);
+    assert(native.submit("sample builtin") == Reply::Updated);
+    assert(native.importTake(wav, sizeof wav) == Result::Ok);
+    std::puts("Take transfer: owner idle guard, wrong rate, exact payload, session isolation, grain/slice and capture rollback passed.");
+}
+
 void consoleWalkthrough() {
     ConsoleGuide guide;
     assert(!guide.active() && !guide.example());
@@ -528,4 +602,4 @@ void visualMotion() {
     assert(draw().footer.find("Full ") != std::string::npos);
 }
 
-int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); library(); }
+int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); engineTakeTransfer(); library(); }
