@@ -8,6 +8,8 @@
 
 A live-coding groovebox for the M5Stack Cardputer ADV. Sequence eight tracks, layer two drones, shape sounds and turn patterns into songs.
 
+[Product overview](docs/overview.html) (HTML: open from a local checkout).
+
 ## Explore
 
 | Library | Orbit | Mixer |

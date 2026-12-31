@@ -1,3 +1,18 @@
+# LittleSeed — checkpoint 42/100
+
+Sequence base: `71d942e`; previous verified remote checkpoint `b83ac3a`, main unchanged. Angelo expanded scope to parallel product-site presentation and direct MDMA interoperability. Adopted isolated site draft after local verification.
+
+## Completed
+- New `docs/overview.html` is a distinct responsive portable-groovebox product presentation, not a second Studio implementation or a duplicated technical manual. Uses existing authentic library screenshot, clear separate stable and experimental workflow, links to hosted Studio/current canonical manuals and related MDMA with interoperability explicitly unqualified. README links to local HTML source; no site deployment, access change, firmware/source/DSP or stable assets changed.
+
+## Evidence
+- Isolated design verified actual local HTTP entry, existing assets, links/anchors, labels/landmarks, responsive CSS, contrast and reduced motion. Active checkout `python3 .github/check-references.py` and local 19 paths/anchors check passed, `git diff --check`. Browser engine unavailable in isolated test environment; no screenshot, physical display or hosted publication claim. Firmware and factory sources unchanged; last checkpoint 41 exact stock/104-scene evidence intact.
+
+## Next checkpoint
+- Continue actual BLE-MIDI central/owner and sync work in coordinated separate local checkout, then integrate verified results on the dedicated branch. Keep product pages nonredundant, native audio/workflow enhancements and physical qualification separate.
+
+---
+
 # LittleSeed — checkpoint 41/100
 
 Sequence base: `71d942e`; previous published checkpoint: `e6eec9e`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `e6eec9ecb85988a9e38c06c2eaa0fc94034d0e17` and `origin/main` unchanged at `71d942e`; local HEAD clean and aligned. Publication remains separate.
