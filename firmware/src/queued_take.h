@@ -113,6 +113,9 @@ public:
     bool suggestOriginalCuts(Sampler::CutPoints& cuts,unsigned start,unsigned end,unsigned radius) const {
         return originalViewToken() && Sampler::inspectWavCutPoints(buffer_.data(),buffer_.size(),cuts,start,end,radius);
     }
+    bool inspectOriginalWaveform(Sampler::Waveform& waveform,unsigned start,unsigned end) const {
+        return originalViewToken() && Sampler::inspectWavWaveform(buffer_.data(),buffer_.size(),waveform,start,end);
+    }
     bool normalizePlanned() const noexcept { return plan_.normalize(); }
     TakeBrowser::Source previewSource() const noexcept {
         return normalizePlanned() ? TakeBrowser::Source::RamNormalize :
@@ -228,7 +231,7 @@ public:
     static const char* message(Code code) {
         switch (code) {
             case Code::Pass: return nullptr;
-            case Code::Usage: return "RAM save/load/view/select/crop/loop/gain";
+            case Code::Usage: return "Use RAM select/crop/loop/normalize";
             case Code::Empty: return "RAM take empty";
             case Code::Saved: return "RAM take saved";
             case Code::Busy: return "RAM take busy";

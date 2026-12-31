@@ -338,13 +338,62 @@ void ramCutSelection() {
     assert(reference.exportTake(expected.data(),expected.size())==R::Ok);
     assert(engine.exportTake(result.data(),result.size())==R::Ok && result==expected && buffer==source);
     assert(submit("sample ram original")==Code::Original && selection.open(ui,preview));
+    // Actual model zoom/action path: preserve stationary endpoint, focus
+    // around last moved boundary, compare every visible bin to owner legacy.
+    assert(submit("sample ram load")==Code::Queued && service()==Code::Loaded);
+    assert(selection.open(ui,preview));
+    assert(selection.move(ui,Move::StartRight));
+    for (unsigned i=Select::bins;i>3;--i) assert(selection.move(ui,Move::EndLeft));
+    const unsigned beforeZoom=sent, fixedEnd=selection.cuts().end.frame;
+    assert(selection.setResolution(ui,Select::Resolution::Detail) && selection.step()==64);
+    assert(selection.cuts().start.frame==512 && selection.cuts().end.frame==fixedEnd);
+    assert(selection.window().end-selection.window().start==1024 && !selection.focusedStart());
+    assert(selection.move(ui,Move::StartRight) && selection.focusedStart());
+    assert(selection.cuts().start.frame==576 && selection.cuts().end.frame==fixedEnd);
+    auto compareWindow=[&] {
+        const auto& window=selection.window();
+        seed::Sampler::Waveform referenceWindow{};
+        assert(engine.inspectWaveform(referenceWindow,window.start,window.end)==R::Ok);
+        assert(window.count==referenceWindow.count);
+        for (unsigned b=0;b<window.count;++b) {
+            assert(window.bins[b].minimum==referenceWindow.bins[b].minimum);
+            assert(window.bins[b].maximum==referenceWindow.bins[b].maximum);
+        }
+    };
+    compareWindow();
+    assert(selection.setResolution(ui,Select::Resolution::Exact) && selection.step()==1);
+    assert(selection.cuts().start.frame==576 && selection.cuts().end.frame==fixedEnd);
+    assert(selection.move(ui,Move::StartRight) && selection.cuts().start.frame==577);
+    assert(selection.cuts().end.frame==fixedEnd && selection.window().end-selection.window().start==128);
+    compareWindow();
+    assert(selection.move(ui,Move::EndLeft) && !selection.focusedStart());
+    assert(selection.cuts().start.frame==577 && selection.cuts().end.frame==fixedEnd-1);
+    compareWindow();
+    assert(selection.draft(ui,line,Select::Draft::Loop) && !std::strcmp(line,"sample ram loop 577 1535 8"));
+    assert(sent==beforeZoom && buffer==source && ui.status()==Code::Saved);
+    assert(engine.exportTake(result.data(),result.size())==R::Ok && result==source);
+    assert(submit(line)==Code::LoopPlanned && sent==beforeZoom && !selection.current(ui));
+    assert(submit("sample ram load")==Code::Queued && service()==Code::Loaded);
+    assert(reference.importTake(source.data(),source.size())==R::Ok);
+    assert(reference.submit("sample loop 577 1535 8")==seed::Reply::Updated);
+    assert(reference.exportTake(expected.data(),expected.size())==R::Ok);
+    assert(engine.exportTake(result.data(),result.size())==R::Ok && result==expected && buffer==source);
+    assert(submit("sample ram original")==Code::Original && selection.open(ui,preview));
     assert(ui.submit("sample ram load",[](const Event&){return false;})==Code::QueueFull);
     assert(!selection.current(ui) && !selection.draft(ui,line)); // even rejected transfer invalidates older selection
     assert(selection.open(ui,preview));
     for (unsigned i=0;i<20;++i) assert(selection.move(ui,Move::StartRight));
     assert(selection.startBin()==Select::bins-1 && selection.endBin()==Select::bins);
     assert(selection.move(ui,Move::EndLeft) && selection.endBin()==Select::bins);
+    assert(selection.setResolution(ui,Select::Resolution::Exact));
+    for (unsigned i=0;i<512;++i) assert(selection.move(ui,Move::StartRight));
+    assert(selection.cuts().start.frame==8191 && selection.cuts().end.frame==8192);
+    assert(selection.window().start==8192-128 && selection.window().end==8192);
+    assert(selection.move(ui,Move::EndLeft) && selection.cuts().end.frame==8192);
+    assert(selection.draft(ui,line,Select::Draft::Loop) && !std::strcmp(line,"sample ram loop 8191 8192 0"));
+    assert(!selection.setResolution(ui,static_cast<Select::Resolution>(255)));
     assert(submit("sample ram load")==Code::Queued && !selection.current(ui) && !selection.move(ui,Move::EndRight));
+    assert(!selection.setResolution(ui,Select::Resolution::Detail));
     assert(service()==Code::Loaded);
     assert(submit("sample ram discard")==Code::Discarded && !selection.current(ui));
     assert(submit("sample ram save")==Code::Queued && service()==Code::Saved && !selection.current(ui));
@@ -362,7 +411,7 @@ void ramCutSelection() {
     assert(!seed::Sampler::inspectWavCutPoints(source.data(),source.size(),wax,1,1,64) && wax.start.frame==prior);
     source[0]^=1;
     assert(!seed::Sampler::inspectWavCutPoints(source.data(),source.size(),wax,0,8192,64) && wax.start.frame==prior);
-    puts("RAM visual selection: precise crossings, bounded bins, draft-only, immutable source, stale ticket and owner guards");
+    puts("RAM visual selection: precise crossings, detail/exact zoom, 1-frame loop and exact owner PCM, draft-only, stale ticket guards");
 }
 
 void equalEnvelope(const seed::Sampler::TakeEnvelope& a,const seed::Sampler::TakeEnvelope& b) {
@@ -562,8 +611,12 @@ void concurrent() {
                 assert(submit("sample ram select")==Code::Select && selection.open(ui,summary));
                 assert(selection.move(ui,seed::RamCutSelection::Move::StartRight));
                 assert(selection.move(ui,seed::RamCutSelection::Move::EndLeft));
+                assert(selection.setResolution(ui,seed::RamCutSelection::Resolution::Exact));
+                assert(selection.move(ui,seed::RamCutSelection::Move::StartRight));
                 char draft[seed::lineCapacity]{};
-                assert(selection.draft(ui,draft) && submit(draft)==Code::CropPlanned);
+                const bool loop=(i/10)%2==0;
+                assert(selection.draft(ui,draft,loop?seed::RamCutSelection::Draft::Loop:seed::RamCutSelection::Draft::Crop));
+                assert(submit(draft)==(loop?Code::LoopPlanned:Code::CropPlanned));
             } else assert(submit(mode==0?"sample ram loop 12 4000 8":"sample ram normalize 80")==
                           (mode==0?Code::LoopPlanned:Code::NormalizePlanned));
             seed::TakePreview planned{};

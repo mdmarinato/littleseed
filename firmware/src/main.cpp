@@ -530,6 +530,11 @@ void drawTakeDiag(unsigned page) {
 void drawTakeBrowser(unsigned page) {
     const auto& row=takeBrowser.rows[page];
     const bool sd=takeBrowser.source==seed::TakeBrowser::Source::Sd;
+#ifdef SEED_RTOS_TAKE_PROBE
+    if (takeBrowser.source==seed::TakeBrowser::Source::RamSelect)
+        canvas.printf("SEL %uf  L/R Start U/D End",ramCutSelection.step());
+    else
+#endif
     canvas.printf("%s %u/%u  %s",sd?"SD":takeBrowser.source==seed::TakeBrowser::Source::RamCrop?"CUT":takeBrowser.source==seed::TakeBrowser::Source::RamLoop?"LOOP":takeBrowser.source==seed::TakeBrowser::Source::RamNormalize?"GAIN":takeBrowser.source==seed::TakeBrowser::Source::Live?"LIVE":takeBrowser.source==seed::TakeBrowser::Source::RamSelect?"SEL":"RAM",page+1,takeBrowser.count,seed::TakeBrowser::label(row.result));
     canvas.setCursor(8,73);
     canvas.setTextColor(white);
@@ -545,9 +550,31 @@ void drawTakeBrowser(unsigned page) {
     } else
 #endif
     canvas.printf("Peak %u%%   Nonzero %u",unsigned(row.peak)*100/32768,unsigned(row.nonzero));
-    // Fixed full-scale signed envelope, not a sample trace; one column per
-    // 512 source frames, including exact silent bins.
+    // Fixed signed envelope: overview 16 bins, detail/fine 32 actual bins
+    // of selected original-WAV window. Markers project exact frames.
     canvas.drawFastHLine(8,109,224,grey);
+#ifdef SEED_RTOS_TAKE_PROBE
+    if (takeBrowser.source==seed::TakeBrowser::Source::RamSelect &&
+        ramCutSelection.resolution()!=seed::RamCutSelection::Resolution::Overview) {
+        const auto& waveform=ramCutSelection.window();
+        if (waveform.count && waveform.start<waveform.end) {
+            for (unsigned i=0;i<waveform.count;++i) {
+                const auto& bin=waveform.bins[i];
+                const int x=8+int((2*i+1)*224/(2*waveform.count));
+                const int top=109-int(bin.maximum)*16/32768;
+                const int bottom=109-int(bin.minimum)*16/32768;
+                canvas.drawFastVLine(x,top,bottom-top+1,mint);
+            }
+            const auto& cut=ramCutSelection.cuts();
+            const auto mark=[&](unsigned frame,uint16_t color) {
+                if (frame>=waveform.start && frame<=waveform.end)
+                    canvas.drawFastVLine(8+int((frame-waveform.start)*224/(waveform.end-waveform.start)),91,36,color);
+            };
+            mark(cut.start.frame,0xffe0);mark(cut.end.frame,0x07ff);
+            return;
+        }
+    }
+#endif
     for (unsigned i=0;i<seed::TakePreview::bins;++i) {
         const auto& bin=row.waveform[i];
         const int top=109-int(bin.maximum)*16/32768;
@@ -782,7 +809,7 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
     if (busy) canvas.print("Not applied: Queue busy");
     else if (padFeedback && !isListing(padFeedback)) canvas.print(padFeedback);
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
-    else if (isTakeBrowser(padFeedback)) canvas.print(takeBrowser.source==seed::TakeBrowser::Source::RamSelect ? "L/R Start U/D End Enter Draft" : takeBrowser.source==seed::TakeBrowser::Source::Live ? "Snapshot only   Bksp Exit" : "1-4 Fn+;/.  Tab draft  Bksp Exit");
+    else if (isTakeBrowser(padFeedback)) canvas.print(takeBrowser.source==seed::TakeBrowser::Source::RamSelect ? "1/2/3 Zoom EnterCut TabLoop" : takeBrowser.source==seed::TakeBrowser::Source::Live ? "Snapshot only   Bksp Exit" : "1-4 Fn+;/.  Tab draft  Bksp Exit");
     else if (isTakeDiag(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
 #endif
     else if (isSongPreview(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
@@ -1186,9 +1213,14 @@ void loop() {
                 else if (valid && keys.right && !previousRight) valid=ramCutSelection.move(ramTakeUi,Move::StartRight);
                 else if (valid && keys.up && !previousUp) valid=ramCutSelection.move(ramTakeUi,Move::EndRight);
                 else if (valid && keys.down && !previousDown) valid=ramCutSelection.move(ramTakeUi,Move::EndLeft);
-                else if (valid && enter && !previousEnter) {
+                else if (valid && !modifiers && count && typed[0]>='1' && typed[0]<='3') {
+                    using Resolution=seed::RamCutSelection::Resolution;
+                    valid=ramCutSelection.setResolution(ramTakeUi,typed[0]=='1'?Resolution::Overview:
+                                                        typed[0]=='2'?Resolution::Detail:Resolution::Exact);
+                } else if (valid && ((enter && !previousEnter) || (keys.tab && !previousTab))) {
                     char command[seed::lineCapacity]{};
-                    valid=ramCutSelection.draft(ramTakeUi,command);
+                    valid=ramCutSelection.draft(ramTakeUi,command,keys.tab?seed::RamCutSelection::Draft::Loop:
+                                                                seed::RamCutSelection::Draft::Crop);
                     if (valid) { setLine(command); padFeedback=nullptr; closedPage=true; }
                 }
                 if (!valid) { padFeedback="RAM selection expired"; feedbackSince=millis(); closedPage=true; }

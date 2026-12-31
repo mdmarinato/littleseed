@@ -331,8 +331,9 @@ public:
         unsigned boundary(unsigned i) const { return count && i <= count ? start + (end - start) * i / count : end; }
     };
     static_assert(sizeof(Waveform) <= 160, "Waveform snapshot must not own PCM storage");
-    bool inspectWaveform(Waveform& waveform, unsigned start = 0, unsigned end = size) const {
-        if (!editableTake() || start >= end || end > size) return false;
+    template<typename Read>
+    static bool summarizeWaveform(Waveform& waveform,unsigned start,unsigned end,Read&& read) {
+        if (start>=end || end>size) return false;
         Waveform result;
         result.start = start;
         result.end = end;
@@ -340,15 +341,23 @@ public:
         for (unsigned bin = 0; bin < result.count; ++bin) {
             const unsigned first = result.boundary(bin), limit = result.boundary(bin + 1);
             auto& range = result.bins[bin];
-            range.minimum = range.maximum = pcm_[first];
+            range.minimum = range.maximum = read(first);
             for (unsigned i = first + 1; i < limit; ++i) {
-                const auto sample = pcm_[i];
+                const auto sample = read(i);
                 if (sample < range.minimum) range.minimum = sample;
                 if (sample > range.maximum) range.maximum = sample;
             }
         }
         waveform = result;
         return true;
+    }
+
+    bool inspectWaveform(Waveform& waveform,unsigned start=0,unsigned end=size) const {
+        return editableTake() && summarizeWaveform(waveform,start,end,[&](unsigned i){return pcm_[i];});
+    }
+    static bool inspectWavWaveform(const uint8_t* bytes,unsigned length,Waveform& waveform,unsigned start,unsigned end) {
+        return canonicalTakeWav(bytes,length) && summarizeWaveform(waveform,start,end,
+            [&](unsigned i){return takeWavFrame(bytes,i);});
     }
 
     // Read-only bounded suggestions for a half-open cut. A boundary is

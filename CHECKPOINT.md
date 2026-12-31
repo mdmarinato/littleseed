@@ -1,3 +1,24 @@
+# LittleSeed — checkpoint 32/100
+
+Sequence base: `71d942e`; previous published checkpoint: `7783d8e`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `7783d8e8b91a4edff0090678f8b40a0fafdf1138` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.
+
+## Completed
+- SEL original RAM waveform now has three exact UI resolutions: 1 overview step512 ±64 crossing radius, 2 detail step64 ±8 (1,024-frame window), 3 exact step1 radius0 (128-frame window). Detail/exact cache actual signed min/max over 32 bins of bounded canonical WAV region using shared legacy waveform accessor, no second sampler/PCM array. Last moved endpoint gets centered/clamped zoom; numeric boundaries exact, marker drawn only if in window. Switching resolution preserves displayed coordinates; movement keeps opposite displayed endpoint unchanged, clamps nonempty ordered interval. No owner event, source/engine mutation or SD I/O for zoom/move.
+- Enter drafts crop as before, Tab now drafts loop with exact selected range and 8-frame fade/crossfade capped to half region; loop half=1 uses 0 to avoid invalid crossfade (one-frame loop valid). Both commands are only text drafts. Separate Enter selects plan, preview and explicit load apply engine transformation, no auto load. Original-view token guards zoom/movement/draft against any queue attempt/loan/stale/discard/new snapshot and non-original plan. Stock excludes selector/extra metadata; device display/keys untested.
+
+## Evidence
+- Actual selector model test: anchored switch, detail move 512→576 without end movement, exact move to 577, end1536→1535 independently, every zoom bin agrees with independent owner legacy window, no event until explicit loop plan/load, engine PCM byte-equal to legacy `sample loop 577 1535 8`, original WAV unchanged. One-frame interval 8191..8192 clamps and drafts valid loop with crossfade0; exact right-edge window 8064..8192; stale/invalid resolution/loan rejected. Existing coarse/crop test, 430 metadata/1,160 RAM owner transfers/300 console/100 SD mock reads retained, including zoomed crop/loop drafts from actual UI model.
+- `make -j2 test check-sources build/benchmark` passed all current and prior native/CLI groups. `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: exact 104/104 factory PCM hashes/frame counts; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense rehearsal hashes `3e15ecfc`/`343b99f9`, control `d81e2e20`; `git diff --check` passed.
+- ASan/UBSan and ThreadSanitizer actual owner/queue targeted test both exited 0, no reported violations. Host scheduling/timing only, not target deadline qualification.
+- **Actual combined ESP32-S3 compile-only passed** with pinned CLI/core/libs and both experimental flags: 1,033,031 / 1,310,720 bytes (78%; +1,268), globals 181,620 / 327,680 (+144 fixed zoom metadata), nominal locals 146,060. Separate ignored artifact SHA256 `77e56b62b2768893db137bd6a07daad9af9977c84ae7648f821416baf2fb84f8`; new selector feedback present. No physical runtime claim.
+- **Final stock ESP32-S3 compile-only passed exit 0**: 974,375 / 1,310,720 program (-8 vs checkpoint31; not binary identical), 164,404 / 327,680 globals unchanged, nominal locals 163,276. Ignored stock image 974,528 bytes SHA256 `03803f3eeef661b959b3c3b52946be68eda8f51984dc36bd1d52b9c34c1aeceb`, normal build/littleseed.bin restored and byte-compared; combined 1,033,184 bytes separately labeled. Zoom feedback absent stock, present combined. No physical media/flash, main/release changes.
+
+## Next checkpoint
+1. Add precise live cutpoint metadata query (owner ACK only) or improved asynchronous feedback arbitration, avoiding extra PCM or direct UI sampler reads.
+2. Physical timing/display/SD/media qualification remains separate; no hardware/flash/writer.
+
+---
+
 # LittleSeed — checkpoint 31/100
 
 Sequence base: `71d942e`; previous published checkpoint: `e054354`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `e054354e2e89c43cbdb36c7efd1f2558430e073c` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.
