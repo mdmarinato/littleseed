@@ -508,3 +508,28 @@ ARDUINO_CLI="$PWD/build/toolchain/bin/arduino-cli" SEED_BUILD_JOBS=4 \
 ```
 
 Keep this artifact distinctly labeled experimental; `sample sdcheck` never imports a take, and physical `sample load/save` routing remains disabled. Host contract tests exercise fixed paths/pins, malformed length/header, short reads, changed length/non-EOF, failures, close, exact buffer transfer via mock TakeSlots, and no writer.
+
+### Compile-gated RTOS-owned RAM take handoff
+
+The pinned Xtensa compiler cannot guarantee the old C++ atomic mailbox's lock-free requirement. The separate `queued_take.h` protocol therefore uses only the existing typed command FIFO and a one-entry acknowledgment FIFO for cross-task ownership, without weakening the old guard. Distinct TakeImport/TakeExport tags carry a monotonic nonzero epoch; the caller-owned buffer itself has fixed lifetime, and its pointer/PCM never travels in a queue record. UI admits a single request using nonblocking send. On a full queue it retains ownership; after acceptance it must not access or reuse the buffer until a matching epoch + kind ACK. Owner alone services the request in the existing between-block command loop, rejects stale/duplicate epochs, calls native guarded import/export, and sends a small outcome ACK with zero wait. No storage, allocations, polling, waiting, per-sample callback or C++ atomic state is needed in this protocol. An unexpected failed ACK or mismatched ACK leaves the UI pending (fail closed); no timeout releases the buffer. FreeRTOS queue operations are the synchronization boundary, not assumed lock-free atomics. The official [xQueueSendToBack](https://orgwww.freertos.org/Documentation/02-Kernel/04-API-references/06-Queues/05-xQueueSendToBack) and [xQueueReceive](https://centre.freertos.org/Documentation/02-Kernel/04-API-references/06-Queues/09-xQueueReceive) references describe copied queue records and immediate return on full/empty with zero wait.
+
+A separate `SEED_RTOS_TAKE_PROBE` compile flag exposes a **single volatile RAM snapshot** through explicit UI commands:
+
+- `sample ram save`: snapshot a completed stopped take to the fixed 16,428-byte RAM buffer. Cannot replace an existing snapshot.
+- `sample ram load`: restore that RAM snapshot only while owner allows it.
+- `sample ram status`: empty/saved/waiting.
+- `sample ram cancel`: once admitted, import cannot be rolled back; report actual completion. Export is discarded after its ACK; it does not release the buffer early.
+- `sample ram discard`: explicitly invalidate the saved snapshot when idle; never during loan.
+
+The optional build reserves one static caller-owned buffer and tiny UI/owner metadata (no runtime storage allocation); default build omits both. Snapshot is lost on reset. No SD/NVS take writer, no automatic sample load, and no change to existing session storage or factory playback. There is deliberately no early-cancel promise once a request entered the FIFO; an explicit separate synchronization mechanism would be needed to add that safely.
+
+Compile without hardware:
+
+```sh
+ARDUINO_CLI="$PWD/build/toolchain/bin/arduino-cli" SEED_BUILD_JOBS=4 \
+  ./tools/build-arduino.sh --config-file "$PWD/build/toolchain/arduino-cli.yaml" \
+    --libraries "$PWD/build/libraries" \
+    --build-property compiler.cpp.extra_flags=-DSEED_RTOS_TAKE_PROBE
+```
+
+Compile-only and host SPSC/ACK concurrency tests do not qualify target timing, actual RAM headroom, FreeRTOS runtime scheduling or physical audio. Keep the experimental artifact distinctly labeled; no flash based on compilation alone.

@@ -2,6 +2,9 @@
 #include <Preferences.h>
 #include "session.h"
 #include "native_fifo.h"
+#ifdef SEED_RTOS_TAKE_PROBE
+#include "queued_take.h"
+#endif
 #ifdef SEED_SD_READ_PROBE
 #include "sd_take_probe.h"
 #endif
@@ -40,6 +43,14 @@ constexpr unsigned inputX = 20;
 using Command = seed::NativeEvent;
 using Transfer = Command::Kind;
 seed::Session sessionSlot;
+#ifdef SEED_RTOS_TAKE_PROBE
+// Experimental single volatile caller-owned buffer. No SD/NVS persistence;
+// its lifetime is the firmware, and UI never accesses it while loaned.
+seed::TakeBuffer ramTakeBuffer{};
+seed::QueuedTakeUi ramTakeUi;
+seed::QueuedTakeOwner ramTakeOwner(ramTakeBuffer);
+QueueHandle_t ramTakeResults;
+#endif
 QueueHandle_t slotResults;
 Transfer pending = Transfer::None;
 char slotName[] = "mix1";
@@ -118,8 +129,19 @@ void play(void*) {
         const uint32_t serviceStart = micros();
         Command command;
         while (xQueueReceive(commands, &command, 0) == pdTRUE) {
-            // Take events have no physical producer/backend yet. Only
-            // existing console and session operations are enabled here.
+            // Stock has no physical take producer. The experimental RAM
+            // probe uses distinct request tags and a one-entry ACK queue.
+            if (command.isQueuedTake()) {
+#ifdef SEED_RTOS_TAKE_PROBE
+                const auto result=ramTakeOwner.service(terminal,command,[&](seed::QueuedTakeAck ack) noexcept {
+                    return xQueueSendToBack(ramTakeResults,&ack,0)==pdTRUE;
+                });
+                if (result==seed::QueuedTakeOwner::Result::AckFailed) reply=seed::Reply::QueueFull;
+                else reply=seed::Reply::Empty;
+                ++revision;
+#endif
+                continue;
+            }
             if (command.kind == Transfer::Take) continue;
             if (command.isSession()) {
                 const bool success = command.serviceSession(terminal, sessionSlot, player);
@@ -698,6 +720,11 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
         setLine("");
         return;
     }
+#ifdef SEED_RTOS_TAKE_PROBE
+    const auto ramCode=ramTakeUi.submit(text,[&](const Command& event) noexcept {
+        return xQueueSendToBack(commands,&event,0)==pdTRUE;
+    });
+#endif
 #ifdef SEED_SD_READ_PROBE
     const auto sdRequest=seed::SdProbeRequest::parse(text);
     if (sdRequest.kind!=seed::SdProbeRequest::Kind::Pass) {
@@ -710,6 +737,11 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
                 feedback="Stop before SD check";
             else feedback=seed::probeAdvTake(sdRequest.slot);
         }
+    } else
+#endif
+#ifdef SEED_RTOS_TAKE_PROBE
+    if (ramCode!=seed::QueuedTakeUi::Code::Pass) {
+        feedback=seed::QueuedTakeUi::message(ramCode);
     } else
 #endif
     if (!std::strncmp(text, "save ", 5) || !std::strncmp(text, "load ", 5)) {
@@ -759,9 +791,16 @@ void setup() {
     canvas.createSprite(240, 135);
     commands = xQueueCreate(8, sizeof(Command));
     slotResults = xQueueCreate(1, sizeof(bool));
+#ifdef SEED_RTOS_TAKE_PROBE
+    ramTakeResults=xQueueCreate(1,sizeof(seed::QueuedTakeAck));
+#endif
     screenStates = xQueueCreate(1, sizeof(ScreenState));
     if (!emulated) audioReports = xQueueCreate(1, sizeof(seed::AudioStats));
-    if (!slotResults || !commands || !screenStates || (!emulated && (!audioReports || !M5Cardputer.Speaker.begin())) ||
+    if (
+#ifdef SEED_RTOS_TAKE_PROBE
+        !ramTakeResults ||
+#endif
+        !slotResults || !commands || !screenStates || (!emulated && (!audioReports || !M5Cardputer.Speaker.begin())) ||
         xTaskCreatePinnedToCore(play, "Audio", 16384, nullptr, 3, nullptr, emulated ? 1 : 0) != pdPASS) {
         if (emulated) nativePanel.println("Audio initialization failed");
         else M5Cardputer.Display.println("Audio initialization failed");
@@ -780,6 +819,15 @@ void loop() {
     static const char* padFeedback = nullptr;
     static ScreenState screen{{130, 1, 1, 40, 40, false, false, false, 0}, seed::Reply::Empty, 0, {}, {}, {}};
 
+#ifdef SEED_RTOS_TAKE_PROBE
+    seed::QueuedTakeAck ramAck{};
+    if (xQueueReceive(ramTakeResults,&ramAck,0)==pdTRUE) {
+        padFeedback=seed::QueuedTakeUi::message(ramTakeUi.collect(ramAck));
+        queueBusy=false;
+        feedbackSince=millis();
+        redraw=true;
+    }
+#endif
     bool result;
     if (xQueueReceive(slotResults, &result, 0) == pdTRUE) {
         padFeedback = finishSlot(result);

@@ -1,0 +1,204 @@
+#pragma once
+
+#ifndef __wasm__
+#include "native_fifo.h"
+#include "take_storage.h"
+
+namespace seed {
+
+// FreeRTOS-compatible buffer ownership: one caller-owned buffer lives for
+// the lifetime of the UI and owner. A successful FIFO send loans it until
+// the matching ACK is received. Queue send/receive provide the inter-task
+// synchronization; no C++ atomic handshake, pointer or PCM in the event.
+// The old lock-free mailbox remains a distinct host path.
+struct QueuedTakeAck {
+    uint32_t epoch=0;
+    NativeEvent::Kind kind=NativeEvent::Kind::None;
+    Terminal::TakeResult result=Terminal::TakeResult::Invalid;
+};
+static_assert(std::is_trivially_copyable<QueuedTakeAck>::value,"ACK must be copyable");
+static_assert(sizeof(QueuedTakeAck)<=16,"ACK must not carry PCM");
+
+struct RamTakeCommand {
+    enum class Kind { Pass, Usage, Save, Load, Status, Cancel, Discard };
+    Kind kind=Kind::Pass;
+    static RamTakeCommand parse(const char* text) {
+        if (!text) return {};
+        unsigned n=0;
+        while (n<lineCapacity && text[n]) ++n;
+        if (n==lineCapacity) return {Kind::Usage};
+        const char* end=text+n;
+        auto blank=[](char c){return c==' ' || c=='\t';};
+        auto next=[&] {
+            while (text<end && blank(*text)) ++text;
+            const char* begin=text;
+            while (text<end && !blank(*text)) ++text;
+            return Token{begin,unsigned(text-begin)};
+        };
+        if (!next().is("sample") || !next().is("ram")) return {};
+        const auto verb=next();
+        const auto kind=verb.is("save") ? Kind::Save : verb.is("load") ? Kind::Load :
+                        verb.is("status") ? Kind::Status : verb.is("cancel") ? Kind::Cancel :
+                        verb.is("discard") ? Kind::Discard : Kind::Usage;
+        return next().size ? RamTakeCommand{Kind::Usage} : RamTakeCommand{kind};
+    }
+private:
+    struct Token {
+        const char* text;
+        unsigned size;
+        bool is(const char* expected) const {
+            return size==std::strlen(expected) && !std::memcmp(text,expected,size);
+        }
+    };
+};
+
+class QueuedTakeUi {
+public:
+    enum class Code {
+        Pass, Usage, Empty, Saved, Busy, Exists, Queued, QueueFull, Waiting,
+        Nothing, CancelPending, CancelTooLate, Cancelled, Loaded,
+        LoadedAfterCancel, StopFirst, Incomplete, WrongRate, Invalid, Fault,
+        StaleAck, EpochExhausted, Discarded
+    };
+    QueuedTakeUi()=default;
+    QueuedTakeUi(const QueuedTakeUi&)=delete;
+    QueuedTakeUi& operator=(const QueuedTakeUi&)=delete;
+
+    // UI-only: the caller must not touch the loaned buffer while active().
+    bool active() const noexcept { return pendingEpoch_!=0; }
+    bool hasSnapshot() const noexcept { return snapshot_; }
+    Code status() const noexcept {
+        return active() ? Code::Waiting : snapshot_ ? Code::Saved : Code::Empty;
+    }
+
+    template<typename Enqueue>
+    Code submit(const char* line,Enqueue&& enqueue) noexcept {
+        using K=RamTakeCommand::Kind;
+        switch (RamTakeCommand::parse(line).kind) {
+            case K::Pass: return Code::Pass;
+            case K::Usage: return Code::Usage;
+            case K::Status: return status();
+            case K::Cancel:
+                if (!active()) return Code::Nothing;
+                cancel_=true;
+                return pendingKind_==NativeEvent::Kind::TakeExport ? Code::CancelPending : Code::CancelTooLate;
+            case K::Discard:
+                if (active()) return Code::Busy;
+                if (!snapshot_) return Code::Nothing;
+                snapshot_=false; return Code::Discarded;
+            case K::Save:
+                if (active()) return Code::Busy;
+                if (snapshot_) return Code::Exists;
+                return dispatch(NativeEvent::Kind::TakeExport,static_cast<Enqueue&&>(enqueue));
+            case K::Load:
+                if (active()) return Code::Busy;
+                if (!snapshot_) return Code::Empty;
+                return dispatch(NativeEvent::Kind::TakeImport,static_cast<Enqueue&&>(enqueue));
+        }
+        return Code::Fault;
+    }
+
+    // UI-only ACK collection. Never release/reuse the buffer on a stale,
+    // malformed or unrelated ACK. Import cannot be undone after admission;
+    // export cancellation discards the snapshot only after owner ACK.
+    Code collect(QueuedTakeAck ack) noexcept {
+        if (!active() || ack.epoch!=pendingEpoch_ || ack.kind!=pendingKind_) return Code::StaleAck;
+        const auto code=ownerCode(ack.result);
+        if (code==Code::Fault) return code;
+        const bool saving=pendingKind_==NativeEvent::Kind::TakeExport;
+        pendingEpoch_=0;
+        pendingKind_=NativeEvent::Kind::None;
+        const bool cancelled=cancel_;
+        cancel_=false;
+        if (saving && cancelled) return Code::Cancelled;
+        if (code!=Code::Loaded) return code;
+        if (saving) { snapshot_=true; return Code::Saved; }
+        return cancelled ? Code::LoadedAfterCancel : Code::Loaded;
+    }
+
+    static const char* message(Code code) {
+        switch (code) {
+            case Code::Pass: return nullptr;
+            case Code::Usage: return "Use sample ram save/load/status/cancel/discard";
+            case Code::Empty: return "RAM take empty";
+            case Code::Saved: return "RAM take saved";
+            case Code::Busy: return "RAM take busy";
+            case Code::Exists: return "RAM slot exists. Discard first";
+            case Code::Queued: return "RAM take queued";
+            case Code::QueueFull: return "Queue full. Retry RAM command";
+            case Code::Waiting: return "Waiting for RAM take ACK";
+            case Code::Nothing: return "No RAM action pending";
+            case Code::CancelPending: return "Discard after export ACK";
+            case Code::CancelTooLate: return "Load queued; cannot undo";
+            case Code::Cancelled: return "RAM export discarded";
+            case Code::Loaded: return "RAM take loaded. Type play";
+            case Code::LoadedAfterCancel: return "RAM loaded before cancel";
+            case Code::StopFirst: return "Stop or finish capture first";
+            case Code::Incomplete: return "No completed take";
+            case Code::WrongRate: return "Wrong take sample rate";
+            case Code::Invalid: return "Invalid RAM take";
+            case Code::StaleAck: return "Stale RAM ACK ignored";
+            case Code::EpochExhausted: return "RAM tickets exhausted";
+            case Code::Discarded: return "RAM snapshot discarded";
+            default: return "RAM take protocol fault";
+        }
+    }
+private:
+    template<typename Enqueue>
+    Code dispatch(NativeEvent::Kind kind,Enqueue&& enqueue) noexcept {
+        if (nextEpoch_==UINT32_MAX) return Code::EpochExhausted;
+        NativeEvent event=NativeEvent::take(++nextEpoch_);
+        event.kind=kind;
+        pendingEpoch_=event.epoch;
+        pendingKind_=kind;
+        cancel_=false;
+        // A false enqueue MUST mean no event was sent (as with FreeRTOS).
+        if (enqueue(event)) return Code::Queued;
+        pendingEpoch_=0;
+        pendingKind_=NativeEvent::Kind::None;
+        return Code::QueueFull;
+    }
+    static Code ownerCode(Terminal::TakeResult result) noexcept {
+        switch (result) {
+            case Terminal::TakeResult::Ok: return Code::Loaded;
+            case Terminal::TakeResult::Busy: return Code::StopFirst;
+            case Terminal::TakeResult::Incomplete: return Code::Incomplete;
+            case Terminal::TakeResult::WrongRate: return Code::WrongRate;
+            case Terminal::TakeResult::Invalid: return Code::Invalid;
+        }
+        return Code::Fault;
+    }
+    uint32_t nextEpoch_=0,pendingEpoch_=0;
+    NativeEvent::Kind pendingKind_=NativeEvent::Kind::None;
+    bool snapshot_=false,cancel_=false;
+};
+
+class QueuedTakeOwner {
+public:
+    enum class Result { Pass, Stale, Acked, AckFailed };
+    explicit QueuedTakeOwner(TakeBuffer& callerBuffer):buffer_(callerBuffer) {}
+    QueuedTakeOwner(const QueuedTakeOwner&)=delete;
+    QueuedTakeOwner& operator=(const QueuedTakeOwner&)=delete;
+
+    // Owner task only, between blocks at FIFO position; no storage, waiting
+    // or allocation. One accepted request until matching ACK. A full/broken
+    // ACK queue fails closed: UI still owns no access to the loaned buffer.
+    template<typename SendAck>
+    Result service(Terminal& engine,const NativeEvent& event,SendAck&& sendAck) noexcept {
+        if (!event.isQueuedTake()) return Result::Pass;
+        if (!event.epoch || event.epoch<=lastEpoch_) return Result::Stale;
+        lastEpoch_=event.epoch;
+        const auto result=event.kind==NativeEvent::Kind::TakeImport
+            ? engine.importTake(buffer_.data(),buffer_.size())
+            : engine.exportTake(buffer_.data(),buffer_.size());
+        const QueuedTakeAck ack{event.epoch,event.kind,result};
+        return sendAck(ack) ? Result::Acked : Result::AckFailed;
+    }
+private:
+    TakeBuffer& buffer_;
+    uint32_t lastEpoch_=0;
+};
+
+static_assert(sizeof(QueuedTakeUi)<=32 && sizeof(QueuedTakeOwner)<=32,"Ownership metadata only; no PCM");
+} // namespace seed
+#endif
