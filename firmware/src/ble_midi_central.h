@@ -46,7 +46,7 @@ public:
         if(!std::strcmp(text,"ble help lanes")) return "1 drums 2 bass 4 lead 5 pad";
         if(!std::strcmp(text,"ble help diag")) return "ble diag / diag rx / disconnect";
         if(!std::strcmp(text,"ble help rx")) return "ble diag rx clock/jitter/notes";
-        if(!std::strcmp(text,"ble help faults")) return "ble diag fault / rx fault / state";
+        if(!std::strcmp(text,"ble help faults")) return "ble diag rx fault/state/conflict";
         if(!available()) return "BLE unavailable";
         if(!std::strcmp(text,"ble peer")) {
             if(epoch_) {std::snprintf(feedback_,sizeof feedback_,"Connected %s",connectedName_);return feedback_;}
@@ -63,7 +63,10 @@ public:
         }
         if(!std::strcmp(text,"ble status")) {
             char lanes[5]{};ble_midi::formatMdmaLanes(transmitLanes_,lanes);
-            if(!epoch_) {std::snprintf(feedback_,sizeof feedback_,"BLE off %s RX%s TX%s L%s",roleFollower_?"follow":"lead",audible_?"on":"off",transmit_?"on":"off",lanes);return feedback_;}
+            if(!epoch_) {
+                if(conflictNotice_) return "BLE conflict; choose one leader";
+                std::snprintf(feedback_,sizeof feedback_,"BLE off %s RX%s TX%s L%s",roleFollower_?"follow":"lead",audible_?"on":"off",transmit_?"on":"off",lanes);return feedback_;
+            }
             Status status{};xQueuePeek(status_,&status,0);
             if(status.epoch!=epoch_) status={};
             const char phases[]="IARPC";
@@ -87,8 +90,8 @@ public:
         if(!std::strncmp(text,"ble diag rx",11) && (!text[11] || text[11]==' ')) return rxDiagnostic(text+11);
         if(!std::strcmp(text,"ble disconnect")) {disconnect();return "BLE disconnected";}
         if(epoch_) return "BLE: disconnect first";
-        if(!std::strcmp(text,"ble leader")) {roleFollower_=false;return "BLE leader selected";}
-        if(!std::strcmp(text,"ble follower")) {roleFollower_=true;transmit_=false;return "BLE follower selected";}
+        if(!std::strcmp(text,"ble leader")) {roleFollower_=false;conflictNotice_=false;return "BLE leader selected";}
+        if(!std::strcmp(text,"ble follower")) {roleFollower_=true;transmit_=false;conflictNotice_=false;return "BLE follower selected";}
         if(!std::strcmp(text,"ble notes on")) {audible_=true;return "BLE notes monitor on";}
         if(!std::strcmp(text,"ble notes off")) {audible_=false;return "BLE notes monitor off";}
         if(!std::strcmp(text,"ble tx notes on")) {if(roleFollower_) return "TX notes require leader";transmit_=true;return "BLE local notes TX on";}
@@ -108,8 +111,8 @@ public:
     void service() {
         if(!available()) return;
         if(!epoch_) {Tx stale{};for(unsigned i=0;i<96 && xQueueReceive(tx_,&stale,0)==pdTRUE;++i) {}return;}
-        Fault bad{};xQueuePeek(fault_,&bad,0);
-        if(bad.epoch==epoch_ || !client_ || !client_->isConnected() || !characteristic_) {due_.linkFault();disconnect();return;}
+        if(pollFault()) return;
+        if(!client_ || !client_->isConnected() || !characteristic_) {due_.linkFault();disconnect();return;}
         // A single poll time for backlog detection. Never send future
         // events early; one simultaneous realtime group may span ATT
         // packets. Nearby note-only groups remain due-only and bounded.
@@ -138,6 +141,9 @@ public:
                 realtime|=hasStart || hasClock || next.event.status==ble_midi::resume || next.event.status==ble_midi::stop;
                 ++count;++events;
             }
+            // Recheck the owner fault before each pending radio write.
+            // An already in-flight library call cannot be cancelled.
+            if(pollFault()) return;
             if(!characteristic_->writeValue(packet.bytes,packet.size,false)) {due_.writeFault();disconnect();return;}
             if(!due_.sent(event.event.milliseconds,events,realtime,hasClock,hasStart,millis())) {disconnect();return;}
         }
@@ -153,6 +159,7 @@ public:
                 rxStats_.panic(notes_.keys(),notes_.voices());publishRx();
             }
             if(next) rxStats_.reset();
+            collision_.reset();
             if(ownerFollower_) {follower_.disconnect(engine);player.clear();}
             engine.midiLocalNotesSet(false);
             ownerEpoch_=next;ownerFollower_=next && current.follower;
@@ -194,7 +201,15 @@ public:
                 const bool accepted=ownerFollower_ && (prior==S::Armed || prior==S::Running || prior==S::Resume);
                 if(ownerFollower_) follower_.receive(message,packet.arrived,engine);
                 rxStats_.message(message,packet.arrived,accepted,notes_.dropped()-previousDropped);
+                if(!ownerFollower_) {
+                    const auto conflict=collision_.observe(message,packet.arrived);
+                    if(conflict!=ble_midi::PeerClockConflict::None) {
+                        rxStats_.conflict(conflict);
+                        ownerFail(engine,RxFault::Conflict);break;
+                    }
+                }
             }
+            if(!ownerEpoch_) break;
             changed=true;
         }
         if(changed) publishRx();
@@ -256,7 +271,7 @@ public:
         stagedCount_=0;
     }
 private:
-    bool neverInitialized_=true,roleFollower_=false,audible_=false,transmit_=false;
+    bool neverInitialized_=true,roleFollower_=false,audible_=false,transmit_=false,conflictNotice_=false;
     bool ownerFollower_=false,ownerAudible_=false,ownerTransmit_=false,ownerTxArmed_=false,localFault_=false;
     uint16_t transmitLanes_=ble_midi::mdmaLaneMask,ownerTransmitLanes_=ble_midi::mdmaLaneMask;
     QueueHandle_t link_{},fault_{},rx_{},tx_{},status_{},rxReport_{};
@@ -270,6 +285,7 @@ private:
     ble_midi::RenderTimeline timeline_;
     ble_midi::DuePolicy due_;
     ble_midi::RxDiagnostics rxStats_;
+    ble_midi::LeaderCollision collision_;
     ble_midi::PeerRoster peers_;
     char connectedName_[ble_midi::PeerRoster::nameLength+1]{};
     ClockEvent staged_[96]{};
@@ -308,11 +324,18 @@ private:
         if(prior.epoch==epoch) return;
         Fault failed{epoch,reason};xQueueOverwrite(fault_,&failed);
     }
+    bool pollFault() {
+        Fault bad{};xQueuePeek(fault_,&bad,0);
+        if(bad.epoch!=epoch_) return false;
+        if(bad.reason==RxFault::Conflict) conflictNotice_=true;
+        due_.linkFault();disconnect();return true;
+    }
     void ownerFail(Terminal& engine,RxFault reason=RxFault::Other) {
         signalFault(ownerEpoch_,reason);
         rxStats_.lost(reason);rxStats_.panic(notes_.keys(),notes_.voices());publishRx();
         if(ownerFollower_) follower_.disconnect(engine);
         engine.midiLocalNotesSet(false);
+        collision_.reset();
         notes_.reset(false);ownerFollower_=ownerAudible_=ownerTransmit_=ownerTxArmed_=localFault_=false;
         ownerEpoch_=0;leader_.setLink(0,{});stagedCount_=0;publishStatus();
     }
@@ -331,6 +354,11 @@ private:
             (unsigned long)d.malformed,(unsigned long)d.overflow,(unsigned long)d.stale,(unsigned long)d.wireGaps,(unsigned long)d.arrivalGaps,(unsigned long)d.otherFaults);
         else if(!std::strcmp(suffix," state")) std::snprintf(feedback_,sizeof feedback_,"Tout%lu Loss%lu Loc%lu P%lu K%lu V%lu",
             (unsigned long)d.timeouts,(unsigned long)d.losses,(unsigned long)d.localStops,(unsigned long)d.panics,(unsigned long)d.clearedKeys,(unsigned long)d.clearedVoices);
+        else if(!std::strcmp(suffix," conflict")) {
+            using C=ble_midi::PeerClockConflict;
+            const char* reason=d.lastConflict==C::Start?"FA":d.lastConflict==C::Continue?"FB":d.lastConflict==C::Clocks?"F8 train":"none";
+            std::snprintf(feedback_,sizeof feedback_,"Peer conflict %lu last %s",(unsigned long)d.conflicts,reason);
+        }
         else return "ble diag rx clock/jitter/notes";
         return feedback_;
     }
@@ -397,7 +425,7 @@ private:
         if(!ccc->writeValue(enabled,2,true) || !client_->isConnected()) {disconnect();return "BLE subscribe failed";}
         if(++nextEpoch_==0) ++nextEpoch_;
         std::memcpy(connectedName_,exact,ble_midi::PeerRoster::nameLength+1);
-        epoch_=nextEpoch_;due_.reset();Link current{epoch_,roleFollower_,audible_,transmit_,transmitLanes_};xQueueOverwrite(link_,&current);
+        epoch_=nextEpoch_;due_.reset();conflictNotice_=false;Link current{epoch_,roleFollower_,audible_,transmit_,transmitLanes_};xQueueOverwrite(link_,&current);
         return roleFollower_?"BLE follower: wait Start":"BLE leader: stop/play";
     }
 };

@@ -573,5 +573,74 @@ void txLaneAllowlist() {
     }
 }
 
+void leaderCollision() {
+    using C=PeerClockConflict;
+    LeaderCollision guard;
+    auto event=[&](uint8_t status,unsigned timestamp,uint32_t arrival,bool wire=true) {
+        return guard.observe({uint16_t(timestamp),status,0,0},arrival,wire);
+    };
+    assert(event(start,0,0)==C::Start && event(stop,1,1)==C::Start); // latched
+    guard.reset();assert(event(resume,0,0)==C::Continue);
+    guard.reset();assert(event(stop,0,0)==C::None);
+    assert(event(clock,100,10)==C::None);
+    assert(event(clock,100,20)==C::None); // duplicate timestamp, no evidence
+    assert(event(clock,120,30)==C::None);
+    assert(event(stop,121,31)==C::None); // transport cleanup clears candidate
+    assert(event(clock,140,40)==C::None && event(clock,160,60)==C::None);
+    assert(event(clock,180,200)==C::None); // stale spacing restarts candidate
+    assert(event(clock,200,220)==C::None && event(clock,220,240)==C::Clocks);
+    guard.reset();
+    assert(event(clock,8190,0xfffffff0u)==C::None);
+    assert(event(clock,18,0xfffffff0u)==C::None);
+    assert(event(clock,38,0xfffffff0u)==C::None); // one batched callback only, no conflict
+    assert(event(clock,58,4u)==C::Clocks); // second distinct arrival across wrap
+    guard.reset();
+    assert(event(clock,1,10)==C::None && event(clock,2,20)==C::None); // implausible wire interval
+    assert(event(clock,22,40)==C::None && event(clock,42,60)==C::Clocks);
+    guard.reset();
+    assert(event(clock,0,10,false)==C::None && event(clock,0,10,false)==C::None);
+    assert(event(clock,0,30,false)==C::None && event(clock,0,50,false)==C::Clocks); // USB arrival only
+    guard.reset();
+    // Stale/malformed packets never reach the guard, and do not count
+    // toward corroboration; the link owner separately faults these.
+    const uint8_t bad[]={0x80,0x80,0xfa,0x80};Batch batch{};
+    assert(!decode(bad,sizeof bad,batch));
+    auto fresh=[&](Message m,uint32_t arrival,uint32_t now) {
+        return int32_t(now-arrival)>100?C::None:guard.observe(m,arrival);
+    };
+    assert(fresh({0,start,0,0},10,111)==C::None);
+    assert(fresh({0,clock,0,0},120,120)==C::None);
+    assert(fresh({20,clock,0,0},140,140)==C::None);
+    assert(fresh({40,clock,0,0},160,160)==C::Clocks);
+    RxDiagnostics report;report.conflict(C::Clocks);report.lost(RxFault::Conflict);
+    assert(report.stats.conflicts==1 && report.stats.losses==1 && report.stats.lastConflict==C::Clocks);
+    report.stats.conflicts=UINT32_MAX;report.lost(RxFault::Conflict);assert(report.stats.conflicts==UINT32_MAX);
 }
-int main(){packets();leaderBehavior();actualEngine();actualFollower();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();rxDiagnostics();peerRoster();txLaneAllowlist();}
+void collisionIsolation() {
+    seed::Terminal engine(22050),control(22050);seed::Player local,other;
+    engine.midiLocalNotesSet(true);
+    assert(local.submit(engine,"study D1")==seed::Reply::PresetStarted && other.submit(control,"study D1")==seed::Reply::PresetStarted);
+    RemoteNotes notes;notes.reset(true);notes.apply({0,0x90,60,100},22050);
+    assert(notes.keys()==1 && notes.voices()==1);
+    unsigned noteOns=0;
+    assert(engine.midiLocalNotesDrain([&](Message m){if((m.status&0xf0)==0x90 && m.b) ++noteOns;return true;}));
+    assert(noteOns>0);
+    int16_t a[256]{},b[256]{};
+    local.render(engine,a);other.render(control,b);assert(!std::memcmp(a,b,sizeof a));
+    LeaderCollision guard;
+    assert(guard.observe({0,start,0,0},10)==PeerClockConflict::Start);
+    // Same source-local teardown used by the native link owner: disable
+    // local MIDI emission and clear remote monitor, not Terminal transport.
+    engine.midiLocalNotesSet(false);notes.reset(false);
+    assert(engine.status().running && !notes.keys() && !notes.voices());
+    for(unsigned i=0;i<64;++i) {
+        local.render(engine,a);other.render(control,b);notes.mix(a,22050);
+        assert(!std::memcmp(a,b,sizeof a));
+        assert(engine.midiLocalNotesDrain([](Message){assert(false);return false;}));
+    }
+    guard.reset();assert(guard.observe({0,clock,0,0},100)==PeerClockConflict::None);
+    std::puts("BLE leader collision: immediate fresh FA/FB, corroborated F8 only, wrap/duplicate/gap and source-local cleanup without local PCM change.");
+}
+
+}
+int main(){packets();leaderBehavior();actualEngine();actualFollower();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();rxDiagnostics();peerRoster();txLaneAllowlist();leaderCollision();collisionIsolation();}

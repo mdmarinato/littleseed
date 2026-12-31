@@ -382,7 +382,41 @@ private:
 // RX diagnostics belong to the audio owner, never the BLE callback.
 // Arrival-to-owner age and sender timestamp spacing are distinct
 // measurements; neither is physical radio/audio phase evidence.
-enum class RxFault:uint8_t {None,Loss,Malformed,Overflow,Stale,Other};
+enum class PeerClockConflict:uint8_t {None,Start,Continue,Clocks};
+// Explicit leader role only. Caller must supply fresh, valid decoded
+// peer MIDI. A lone/delayed F8 is not enough to infer a second leader.
+// Three plausible clocks and >=2 distinct arrival observations corroborate
+// a train; duplicates/gaps cannot build confidence. USB can explicitly use
+// arrival-only intervals (no synthetic sender timestamp).
+class LeaderCollision {
+public:
+    void reset(){*this=LeaderCollision{};}
+    PeerClockConflict observe(Message m,uint32_t arrived,bool senderTimestamp=true) {
+        if(reason_!=PeerClockConflict::None) return reason_;
+        if(m.status==start) return reason_=PeerClockConflict::Start;
+        if(m.status==resume) return reason_=PeerClockConflict::Continue;
+        if(m.status==stop) {run_=arrivals_=0;return reason_;}
+        if(m.status!=clock) return reason_;
+        if(!run_ || senderTimestamp!=wireMode_) {seed(m,arrived,senderTimestamp);return reason_;}
+        const uint32_t gap=arrived-arrival_;
+        const unsigned interval=senderTimestamp?(unsigned(m.timestamp)-stamp_)&8191:gap;
+        if(interval==0 && gap<=100) return reason_; // duplicate evidence, never add confidence
+        if(interval<8 || interval>70 || gap>100) {seed(m,arrived,senderTimestamp);return reason_;}
+        if(run_<3) ++run_;
+        if(gap && arrivals_<2) ++arrivals_;
+        stamp_=m.timestamp;arrival_=arrived;
+        if(run_>=3 && arrivals_>=2) reason_=PeerClockConflict::Clocks;
+        return reason_;
+    }
+private:
+    uint32_t arrival_=0;unsigned stamp_=0;uint8_t run_=0,arrivals_=0;
+    bool wireMode_=true;
+    PeerClockConflict reason_=PeerClockConflict::None;
+    void seed(Message m,uint32_t arrived,bool senderTimestamp) {
+        stamp_=m.timestamp;arrival_=arrived;run_=arrivals_=1;wireMode_=senderTimestamp;
+    }
+};
+enum class RxFault:uint8_t {None,Loss,Malformed,Overflow,Stale,Other,Conflict};
 class RxDiagnostics {
 public:
     struct Range {
@@ -399,7 +433,8 @@ public:
     struct Stats {
         uint32_t packets=0,messages=0,bytes=0,clocks=0,accepted=0,ignored=0,starts=0,continues=0,stops=0;
         uint32_t noteOn=0,noteOff=0,cc123=0,drops=0,panics=0,clearedKeys=0,clearedVoices=0;
-        uint32_t malformed=0,overflow=0,stale=0,wireGaps=0,arrivalGaps=0,timeouts=0,losses=0,localStops=0,otherFaults=0;
+        uint32_t malformed=0,overflow=0,stale=0,wireGaps=0,arrivalGaps=0,timeouts=0,losses=0,localStops=0,otherFaults=0,conflicts=0;
+        PeerClockConflict lastConflict=PeerClockConflict::None;
         Range depth{},age{},wire{},arrival{},deviation{};
     } stats;
     void reset(){*this=RxDiagnostics{};}
@@ -438,12 +473,14 @@ public:
     void panic(unsigned keys,unsigned voices){inc(stats.panics);add(stats.clearedKeys,keys);add(stats.clearedVoices,voices);segment();}
     void timeout(){inc(stats.timeouts);segment();}
     void localStop(){inc(stats.localStops);segment();}
+    void conflict(PeerClockConflict reason){stats.lastConflict=reason;}
     void lost(RxFault reason) {
         inc(stats.losses);
         if(reason==RxFault::Malformed) inc(stats.malformed);
         else if(reason==RxFault::Overflow) inc(stats.overflow);
         else if(reason==RxFault::Stale) inc(stats.stale);
         else if(reason==RxFault::Other) inc(stats.otherFaults);
+        else if(reason==RxFault::Conflict) inc(stats.conflicts);
         segment();
     }
 private:

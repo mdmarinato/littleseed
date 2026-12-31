@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 62/100
+
+Explicit BLE competing-leader interlock, leader-only: fresh decoded peer FA/FB immediate conflict; F8 needs three distinct plausible sender intervals8–70ms, at least two distinct callback arrival observations with <=100ms gaps. Duplicate timestamp ignored, invalid/implausible/delayed reset, FC clears evidence; stale/single/one batch not corroborated. Owner latches scoped link fault, UI checks before each ATT write, clears source-owned monitor/TX references, best-effort selected-channel CC123/FC, conflict reason/status and diag; local sequencer keeps running, no auto role switch/restart or echo.
+- Root actual BLE/USB focused/source checks pass; isolated104 exact/factory/dense control and ASan/UBSan, local PCM unaffected after scoped teardown, USB arrival-only shared policy also tested.
+- Actual BLE-only target1,291,303/1,310,720 (19,417 free), globals172,428, image1,291,456 SHAef1f691b2299331aedd1c1865ea769ce568c757ef479172cdf75fcb6cbcdf4c0; stock974375/164404 bin974528 SHA9cc0fececec122d3dafbda104682449b8c27f149b00687b59e6503eb8907a54e, restored/conflict absent stock. No RF/physical timing/partition/flash. Next USB arrival-only conflict parity and live independent monitor control.
+
+---
+
 # LittleSeed — checkpoint 61/100
 
 Native SAMPLE POS read-only staged-map review now numbered rows1–3; key jumps directly to exact displayed staged step+width (even pages2/3), exits review without changing other pairs. Tab intentionally replaces/removes at selected row; empty row ignored. No staged data mutation by navigation, no owner guard/confirmation bypass, no new fields or audio/render behavior.
