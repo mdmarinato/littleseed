@@ -1,16 +1,13 @@
-# littleseed 0.8.8 for M5Stack Cardputer ADV
+# Historical release v0.8.8
 
-For this exact build, use the [GitHub release page](https://github.com/mdmarinato/littleseed/releases/tag/v0.8.8). Download the application and manifest from the same release. [Install and verify](../../docs/install.md).
-
-Back up your projects first. Verify the digest of `littleseed.bin`, then choose only that application file in **M5Launcher WUI → Menu → OTA**. Start at low volume. The separate `flash-profile.zip` is for ADV-emu; it is not an OTA file or a full flash image.
+Historical metadata only. The earlier image is omitted from this source candidate; no download is offered here. Previous Git history remains unchanged. This record does not qualify 0.9.0.
 
 ## What changed
 
-- The ADV audio diagnostics display **0.8.8**. Audio processing, controls, saved mix formats and flash layout are unchanged.
-- Give piano and parameter controls more room on narrow screens, wrap long status messages and expose active notes to screen readers.
+Historical evidence is not current candidate verification.
 
 ## Verification and limits
 
-The GitHub release manifest covers `littleseed.bin`, `simulator.html`, `flash-profile.zip` and `demos.zip`. Download these files beside `SHA256SUMS.txt` and run `sha256sum -c SHA256SUMS.txt`. Expect four OK results.
+Historical evidence is not current candidate verification.
 
-This note does not announce a new M5Burner entry or hosted Studio build. The documented M5Burner entry is for **0.8.6**. Consult the [device checklist](../../docs/roadmap.md#device-validation) for physical speaker timing, internal flash persistence and physical controller testing in Studio. On-device sample capture stays in RAM.
+[Release gates and recovery](../../docs/install.md).

@@ -903,6 +903,26 @@ class TakeShell(unittest.TestCase):
         self.assertEqual(len(old),2);self.assertEqual(old[0],old[1])
         self.assertEqual(out.count("source missing or not admitted"),3)
 
+    def test_original_exercise_recipe_rebuild_preserves_prior_plan(self):
+        # Both records are newly generated original repeated-pitch tests.
+        # A recipe is not a snapshot; changing source bytes must refuse.
+        old=self.root/"old.lsset";new=self.root/"new.lsset";mix=self.root/"new.lsm"
+        before=self.root/"before.wav";after=self.root/"after.wav"
+        out=self.set_export("lead(subculture)","stop","save 1","drain","set plan mix1:1",
+                            f"set export-recipe {old}","set show",
+                            "preset empty","lead(subculture_alt)","stop","save 1","drain",
+                            f"set import-recipe {old}","set show","set plan mix1:1",
+                            f"set export-recipe {new}",f"mix export 1 {mix}",f"set export {before}",ok=False)
+        self.assertIn("set recipe: source bytes do not match recipe",out)
+        self.assertIn("entry=1 ref=mix1",out)
+        oldshows=re.findall(r"set\[1\]: mix1 .*source=\w+",out)
+        self.assertGreaterEqual(len(oldshows),2);self.assertEqual(oldshows[0],oldshows[1])
+        self.assertNotEqual(old.read_bytes(),new.read_bytes())
+        reopened=self.set_export("stop","drain",f"mix import 1 {mix}",f"set import-recipe {new}",
+                                 f"set export {after}")
+        self.assertIn("set recipe: ready",reopened)
+        self.assertEqual(before.read_bytes(),after.read_bytes())
+
     def test_set_recipe_no_replace_race_short_write_and_bounds(self):
         target=self.root/"race.lsset"
         plans=["set plan studyA7:1","set plan studyA8:1"]

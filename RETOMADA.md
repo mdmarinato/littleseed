@@ -98,7 +98,7 @@ ESP32-S3 application: **969,744 bytes**. SHA-256: `e622dc4cb39c4476f7fee054be52c
 1. Back up the real Cardputer and validate the packaged RC3 following the [development checks](docs/development.md#verify-audio-under-full-load-on-cardputer-adv). Record actual sound interruptions, queue counters, minimum heap, safe restart, four mix slots and external MIDI separately. Native emulation and offline rendering are not physical results.
 2. Prototype SD capture import/export only after confirming board SPI wiring and the mount path on the actual hardware. Keep file I/O on the UI side, PCM ownership on the audio side, and leave the mix slot format alone. Test absent/full/removed media and interruption recovery before enabling the user command.
 3. Arbitrary saved-mix chains need validated immutable references, a bounded preflight buffer and an exact transition proof; do not move NVS reads into the render loop. Extend pad ties to wider pattern transitions and MIDI only after resolving onset/note-off semantics.
-4. Keep stereo routing, Windows UART0, reference transcriptions and LauncherHub as separate qualification work. No release, tag, merge or flash without a separate instruction.
+4. Keep stereo routing, Windows UART0, original exercise tables and LauncherHub as separate qualification work. No release, tag, merge or flash without a separate instruction.
 
 ## Prior checkpoint
 
@@ -146,7 +146,7 @@ The table records the original 0.8.2-rc package at commit `e1d5195`; that image 
 | `kick1 level down 15`, then `undo` | Restore the last supported immediate edit without losing your place. |
 | `scene kick1 genre A1 ch1` | On the ADV, copy just the compatible source rhythm to the kick at the next bar. The rest of the mix stays in place. |
 | `gesture kick1 rec 1`, move `kick1 level 55` while recording, then `gesture kick1 play` | Replay up to three control lanes for a single layer. A new manual move takes over just that control. Takes are transient. |
-| `pad1 voicing open` | Change the next generated pad chord. This does not alter pinned notes or reference transcriptions; current v1/v2 saves still recall root voicing. |
+| `pad1 voicing open` | Change the next generated pad chord. This does not alter pinned notes or original exercise tables; current v1/v2 saves still recall root voicing. |
 | `song save 1 genre A1 B2`, then `song play 1` | Save factory-scene references in a slot independent of mixes. Only explicit playback replaces the running mix. |
 
 The expanded code checkpoint is `ef64605034c2f4b1bd8afc33e857079339775c3d`. Its ESP32-S3 application is **968,800 bytes**, SHA-256 `fe40a543cad8d1cd4debc46cceccaf6ae63a3e58be5efffc628170bdb7c841d4`. The pinned toolchain reports 968,647 bytes of program storage and 164,148 bytes of static RAM, leaving 163,532 bytes in the link budget. This is not a measurement of free runtime heap.
@@ -155,7 +155,7 @@ On this code checkpoint, `make check` passed: native, WebAssembly, Chromium and 
 
 The exact application passed the native USB Serial/JTAG and UART0 smoke tests in ADV-emu 0.5.6. UART0 also exercised undo, layer scene, voicing and recorded gestures. The native NVS run reproduced the opening PCM for all four mix slots and two factory song slots after a cold emulator restart. The final splash was captured at 240 × 135. Cold-start repetition on this exact app gave 10/10 valid single boots with no injected load and 10/10 with same-core load, zero guest assertions. None of these are physical flash, LCD, audio or external MIDI results.
 
-The broader work is not finished: cross-pattern note ties, persistent audio captures, arbitrary mixes in ADV songs, stereo on real hardware, reference transcriptions, Windows UART0 and LauncherHub remain on the [roadmap](docs/roadmap.md#later-work).
+The broader work is not finished: cross-pattern note ties, persistent audio captures, arbitrary mixes in ADV songs, stereo on real hardware, original exercise tables, Windows UART0 and LauncherHub remain on the [roadmap](docs/roadmap.md#later-work).
 
 ### Cardputer acceptance pass (owner-run)
 

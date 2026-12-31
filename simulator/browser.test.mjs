@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import test from 'node:test';
 import { chromium } from 'playwright-core';
+import { syntheticLegacySlot } from '../tests/legacy-slot.mjs';
 
 test('the standalone simulator plays and edits a terminal sequence', async t => {
   const html = await readFile(new URL('../build/simulator.html', import.meta.url));
@@ -60,14 +61,13 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   });
   assert.equal((await page.goto(url)).status(), 200);
 
-  assert.equal(await page.getAttribute('.download', 'href'),
-    'https://github.com/mdmarinato/littleseed/releases/latest/download/littleseed.bin');
-  assert.equal(await page.textContent('.download'), '↓ littleseed.bin · Latest');
+  assert.equal(await page.locator('.download').count(),0);
+  assert.equal(await page.locator('.firmware').textContent(),'0.9.0 source candidate · no firmware download');
   assert.equal(await page.textContent('#device-view'), 'Cardputer via ADV-emu');
   assert.equal(await page.getAttribute('#device-view', 'aria-pressed'), 'true');
   assert.ok(await page.locator('.device').isVisible());
   assert.ok(await page.locator('#studio').isHidden());
-  assert.deepEqual(await page.locator('.project-links a').allTextContents(), ['Setup', 'Downloads', 'Source']);
+  assert.equal(await page.locator('.project-links a').count(),0);
   await page.click('#studio-view');
   for (const width of [360, 1366]) {
     await page.setViewportSize({ width, height: 640 });
@@ -188,13 +188,14 @@ test('the standalone simulator plays and edits a terminal sequence', async t => 
   await page.click("#studio-view");
   await pressed('Kick step 1', true);
 
-  // Start from a real 0.4 slot, then build and exchange a two-part song.
-  const previous = (await readFile(new URL('../tests/acid-v04.b64', import.meta.url), 'utf8')).trim();
+  // Start from independently constructed v0.4 wire-format bytes.
+  const previous = syntheticLegacySlot(await WebAssembly.compile(await readFile(new URL('../build/terminal.wasm', import.meta.url))));
   await page.evaluate(value => localStorage.setItem('littleseed.v1.mix.1',value), previous);
   await page.click('#load');
   const notice = text => page.waitForFunction(s => document.querySelector('#notice').textContent.includes(s),text);
   await notice('Loaded slot 1');
-  assert.equal(await byName('Bass resonance').inputValue(), '84');
+  assert.equal(await byName('Bass resonance').inputValue(), '71');
+  assert.equal(await page.inputValue('#tempo'), '137');
   await page.click('#editor');
   const pianoKey = byName('G1 step 3');
   await page.setViewportSize({ width: 360, height: 640 });

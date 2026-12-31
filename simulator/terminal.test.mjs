@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { checkProjectCapacity, checkStereo } from '../tests/project.mjs';
+import { syntheticLegacySlot } from '../tests/legacy-slot.mjs';
 import { commonPeriod, rhythmLength } from './orbit.mjs';
 import { genres, genreMix } from './genres.mjs';
 import { SeedEngine } from './engine.mjs';
@@ -18,6 +19,7 @@ test('WebAssembly renders the terminal transport and validates chains', async t 
   try {
     const wasm = await compileWasm(join(work, 'terminal.wasm'));
     const { instance, module } = await WebAssembly.instantiate(wasm);
+    await t.test('synthetic v0.4 bare-base64 slot migrates exactly', () => syntheticLegacySlot(module));
     await t.test('64 patterns survive recall and invalid projects fail safely', () => checkProjectCapacity(module));
     await t.test('Stereo effects respect the limiter at four rates', () => checkStereo(module));
     await t.test('relative live moves match absolute levels and preserve the next-bar queue', () => {

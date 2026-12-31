@@ -1,16 +1,20 @@
 # References and credits
 
-## Listening exercises
+## Original rhythm exercises
 
-[Sixteen linked studies](rhythm-studies.md#compare-the-studies) document the source, cue, observation and adaptation for each video. The firmware uses original synthesis and a generated vowel. For repeatable edits, see [the command recipes](cardputer-library.md#try-each-of-the-sixteen-techniques).
-
-## Rhythm transcriptions
-
-Keep source screenshots and archives outside the repository. Record English source metadata, `studies`, `metric_plan`, variants and uncertainties in the JSON. Use zero-based steps within each visible bar, with `null` for unknowns. Casepeat uses zero-based steps across the full loop. Regenerate the C++ reference tables with `python3 tools/generate-references.py` and verify with `--check`. [Casepeat Subculture](../data/references/casepeat_subculture_midi_database.json) · [Rhythm studies I](../data/references/rhythm-studies-01.json) · [Rhythm studies II](../data/references/rhythm-studies-02.json)
+The current source candidate uses original generic exercises and synthesis, without external
+MIDI, audio recordings or transcribed melodic/rhythm tables. Historical study IDs and
+legacy pattern names remain compatibility identifiers, not promises to reproduce older material.
+The old reference files and previous firmware archives are excluded from this source snapshot;
+prior Git history is unchanged. Regenerate/check the independent exercise banks using
+`python3 tools/generate-references.py` and `--check`.
 
 ## Sound and calibration
 
-The `sub` kick falls toward 49 Hz and the `808` toward 54 Hz. Ordinary bass defaults to A1. Generated Subculture uses F♯2, while the direct preset preserves the transcribed F♯4 and D4 events and pickup overlap. The default lead and pad can clash on C and C♯. Session harmony aligns generated parts. Direct Subculture pads move from A major to E major, and `lead(subculture)` and `lead(subculture_alt)` preserve the two transcriptions.
+The `sub` kick and `808` use original synthesized pitch sweeps. Generated parts follow
+session harmony. The legacy `subculture` and alternate commands now use simple repeated
+test pitches, not earlier melodic transcriptions. The same identifiers and session schema
+remain readable; sound may differ from older versions.
 
 Studio 0.5 introduced a 909-style kit, a two-oscillator voice, a state-variable filter and stereo effects. These are original synthesis models. The 12-bar [Night Garden example](../simulator/example.mjs) in Studio 0.7 renders at 48 kHz in stereo. FFmpeg measured −17.4 LUFS integrated and −2.8 dBTP in both the 24-bit PCM and 32-bit float versions (23.23 seconds). A rendered file cannot establish the level at the physical speaker.
 
@@ -31,13 +35,7 @@ ffmpeg -nostats -i build/acid.wav -filter_complex ebur128=peak=true -f null -
 | House Lights | −17.3 LUFS | −1.2 dBTP |
 | Dusk Drift | −19.6 LUFS | −5.9 dBTP |
 
-The historical measurements below used 24-second mono renders at 22.05 kHz, hard clipping and FFmpeg `ebur128=peak=true`. These measurements describe the reference scenes listed here. The current CI demos render Acid Bloom and a cosmic drone.
-
-| Reference scene | Integrated loudness | True peak |
-| --- | --- | --- |
-| House with 808 kick, clap and shifted 303 bass | −18.1 LUFS | −0.3 dBTP |
-| Subculture with 808 kick, 303 bass, slide 3 lead and pad | −17.1 LUFS | −1.1 dBTP |
-| Cosmic drone, seed 42, root 55 Hz and four voices | −33.9 LUFS | −20.5 dBTP |
+Measurements of earlier builds are historical only; they are not evidence of the current original exercise bank or physical device output.
 
 ## License and credits
 
