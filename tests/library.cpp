@@ -6,6 +6,7 @@
 #include "../firmware/src/command_help.h"
 #include "../tools/set-rehearsal.h"
 #include "../tools/smf.h"
+#include "../tools/sha256.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -18,6 +19,26 @@
 namespace {
 using namespace seed;
 constexpr unsigned rate = 22050;
+
+void hostSha256() {
+    // Independently generated hashlib SHA-256 vectors, including both
+    // padding edges and the maximum bounded Session record.
+    const unsigned lengths[]={0,1,55,56,63,64,65,12288};
+    const char* expected[]={
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+        "463eb28e72f82e0a96c0a4cc53690c571281131f672aa229e0d45ae59b598b59",
+        "da2ae4d6b36748f2a318f23e7ab1dfdf45acdc9d049bd80e59de82a60895f562",
+        "29af2686fd53374a36b0846694cc342177e428d1647515f078784d69cdb9e488",
+        "fdeab9acf3710362bd2658cdc9a29e8f9c757fcf9811603a8c447cd1d9151108",
+        "4bfd2c8b6f1eec7a2afeb48b934ee4b2694182027e6d0fc075074f2fabb31781",
+        "2ffe74f47a7bb7350e913f6b9259080cbe3cee97b2d313d5e2fe2942108d98e9"};
+    std::array<uint8_t,seed::Session::capacity> bytes{};
+    for(unsigned i=0;i<bytes.size();++i) bytes[i]=uint8_t(i%251);
+    for(unsigned i=0;i<sizeof lengths/sizeof *lengths;++i)
+        assert(!std::strcmp(host_sha256::digest(bytes.data(),lengths[i]).data(),expected[i]));
+    std::puts("Host SHA-256: independent empty/padding-edge/max Session vectors exact.");
+}
 
 Session save(Terminal& engine) {
     Session out;
@@ -1517,4 +1538,4 @@ void visualMotion() {
     assert(draw().footer.find("Full ") != std::string::npos);
 }
 
-int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); savedSlotInfo(); savedSlotReservation(); immutableSetRehearsal(); boundedSmfWriter(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); nativeFifoEvent(); sampleLoop(); sampleCutPoints(); library(); }
+int main() { hostSha256(); consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); savedSlotInfo(); savedSlotReservation(); immutableSetRehearsal(); boundedSmfWriter(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); nativeFifoEvent(); sampleLoop(); sampleCutPoints(); library(); }

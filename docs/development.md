@@ -1005,6 +1005,24 @@ Export uses the existing verified host publisher with an exclusive `NEW.lsm.ls-m
 
 Host evidence: a synthetic 137 BPM v2 mix (551 bytes, source `43d20005`) round-tripped in separate processes with identical raw bytes, 38,628 PCM frames/hash `117d552d`, WAV 77,300 bytes, MIDI 73 bytes/8 note events/3,840 ticks, and 525-byte cue JSON. Every output was byte-identical. A synthetic default-studio-equivalent v1 record also round-tripped byte-for-byte without migration and produced identical WAV/MIDI. Tests exercise invalid checksum, range and version, truncated/oversized/extra-byte/empty records, symlink/FIFO, occupied slot/immutable plan/live PCM preservation, sample-reference refusal, stage/destination conflict, concurrent export and short-write injection. No hardware, NVS/SD extraction, radio or firmware change.
 
+**Reopen the same ordered set.** A portable mix file does not store the arrangement of a larger set. A host recipe is a small, explicit, path-free list of the *already admitted* source references, bar counts and exact source identities:
+
+```sh
+build/take-shell --ram stop drain \
+  'mix import 1 my-mix.lsm' \
+  'set plan mix1:1 studyA7:2 mix1:1' 'set export-recipe my-set.lsset'
+
+build/take-shell --ram stop drain \
+  'mix import 1 my-mix.lsm' \
+  'set import-recipe my-set.lsset' 'set show' 'set rehearse'
+```
+
+The lowercase `.lsset` file is strict ASCII with LF, header `LSSET1`, and one line per ordered entry: `SOURCE BARS BYTES SHA256`, single spaces, lowercase 64-hex SHA-256 of the **whole exact binary Session record**. Maximum eight entries and 719 bytes, 1–4 bars per entry and the same 60-second admission cap. Repeated sources are intentional and preserved in order; all instances must match their actual source record. No file paths, Session/PCM payload, MIDI, bindings, cue timing or audio embedded; this is not a backup of each mix or a signature/authentication scheme.
+
+Export hashes the existing immutable plan snapshots, not a later-edited slot, and publishes through the same verified no-replace writer with an exclusive `NEW.lsset.ls-recipe-pending/set.lsset` stage. Import explicitly reads only the recipe using the bounded no-follow opened-handle helper shared with mix files, then resolves references exclusively from the already imported RAM slots and compiled factory scenes. No automatic search/read of `.lsm` files, source recreation, live load or playback. Every source must pass the real plan admission and exactly match recorded byte length and SHA-256 before the candidate replaces the previous plan. An otherwise equivalent v1 and v2 mix is still distinct; no migration on import. The existing 32-bit source checksum printed by slot/cue tools remains diagnostic only, not the recipe identity. Missing/unqualified/changed source, malformed/oversized recipe, link, failed read or later failed entry leaves the prior admitted draft intact. The recipe commands use the normal host set FIFO/take/session gate and do not change device or live state. Ancestor paths remain user-selected, not a filesystem sandbox; the Windows handle branch remains runtime-unqualified.
+
+Host validation uses independent Python hashlib vectors at empty/padding-edge/max Session lengths, SHA-256 of actual exported v1/v2 records and raw generated factory bytes, including repeated source order. In a four-entry synthetic set (v2 mix 551 bytes, v1 mix 319 bytes, factory 755 bytes), recipe 314 bytes, total 200,411 frames/hash `40156861`, WAV 400,866 bytes, MIDI 422 bytes/80 note events/four tempos/19,200 ticks and cue JSON 1,547 bytes all round-tripped byte-identically in separate processes. Tests reject same-size different source bytes, equivalent-sound v1/v2 mismatch, stale factory/duplicate hash and incorrect size, invalid syntax/bounds, missing slots despite matching-named local files, occupied destination/stage, symlink/FIFO, short-write and concurrent publication. Source slots, previous admitted plan and live PCM remain unchanged on failure. No firmware, NVS/SD, physical transport or radio operation.
+
 To take the admitted draft into a DAW as one continuous local audio file, add an explicit export:
 
 ```sh
@@ -1014,7 +1032,7 @@ build/take-shell --ram \
   'set plan mix1:1 mix2:1' 'set rehearse' 'set export native-set.wav'
 ```
 
-The destination must be a new lowercase `.wav` path with an existing parent directory. Quote the whole `set export PATH` console argument if the path contains spaces. Among set operations, only explicit set exports (WAV, MIDI, cues) write files. The WAV export renders the same admitted snapshots and sample boundaries as rehearsal into exactly-sized preallocated RAM, then writes 22,050 Hz mono signed 16-bit PCM (44-byte header; maximum 2,646,044 bytes for 60 seconds). Printed segment starts/ends and PCM checksums are the same manifest as rehearsal, plus total WAV bytes. No audio device is opened; a later slot overwrite or other live engine edits cannot alter this draft's PCM.
+The destination must be a new lowercase `.wav` path with an existing parent directory. Quote the whole `set export PATH` console argument if the path contains spaces. Among set operations, only explicit exports (WAV, MIDI, cues, recipe) write files. The WAV export renders the same admitted snapshots and sample boundaries as rehearsal into exactly-sized preallocated RAM, then writes 22,050 Hz mono signed 16-bit PCM (44-byte header; maximum 2,646,044 bytes for 60 seconds). Printed segment starts/ends and PCM checksums are the same manifest as rehearsal, plus total WAV bytes. No audio device is opened; a later slot overwrite or other live engine edits cannot alter this draft's PCM.
 
 Publication reuses the existing host audition writer: exclusive same-directory `NEW.wav.ls-set-pending/set.wav`, sync and exact read-back of all bytes before atomic no-replace hard link; existing destination, symlink, staging directory or invalid parent are refused. Competing exporters cannot replace each other. A short write or failed publication leaves **no partial final WAV**, and may leave a stage for explicit inspection. A completed final file with a sync/cleanup problem is reported separately. Do not automatically remove an existing stage or treat it as a valid final audio file. Hard-link filesystem support is required; no power-cut/FAT/SD hardware durability claim. This is a disposable host export, not persistent take storage or a new firmware feature.
 

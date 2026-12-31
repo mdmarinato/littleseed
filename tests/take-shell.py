@@ -5,6 +5,7 @@ import re
 import csv
 import io
 import json
+import hashlib
 import struct
 import subprocess
 import tempfile
@@ -731,6 +732,164 @@ class TakeShell(unittest.TestCase):
         old=partial.read_bytes()
         self.set_export(*setups[0],f"mix export 1 {failed}",ok=False)
         self.assertFalse(failed.exists());self.assertEqual(partial.read_bytes(),old)
+
+    @staticmethod
+    def factory_record(index):
+        # Independently extract generated factory byte strings, not the
+        # recipe tool's own SHA implementation or a re-saved approximation.
+        records=re.findall(r'(?:\\x[0-9a-f]{2})+(?:"\n"(?:\\x[0-9a-f]{2})+)*',
+                           (BIN/"factory_data.h").read_text())
+        assert len(records)==104
+        return bytes.fromhex("".join(re.findall(r"\\x([0-9a-f]{2})",records[index])))
+
+    def test_set_recipe_cross_process_exact_sha_v1_v2_and_order(self):
+        first,second=self.root/"first.lsm",self.root/"second-v2.lsm"
+        legacy=self.root/"second-v1.lsm"
+        self.set_export("tempo 137; kick1 808 house1","stop","save 1","drain",f"mix export 1 {first}",
+                        "preset empty","tempo 124; kick1 808 house1","stop","save 2","drain",f"mix export 2 {second}")
+        raw1,raw2=first.read_bytes(),second.read_bytes()
+        v1=bytearray(raw2[:-4-(7+8*(20+8)+1)]);v1[3]=1
+        legacy.write_bytes(self.mix_rehash(v1));rawv1=legacy.read_bytes()
+        recipe,copy=self.root/"concert.lsset",self.root/"copy.lsset"
+        before=[self.root/f"before.{ext}" for ext in ("wav","mid","json")]
+        after=[self.root/f"after.{ext}" for ext in ("wav","mid","json")]
+        setup=("stop","drain",f"mix import 1 {first}",f"mix import 2 {legacy}")
+        outputs=lambda paths:(f"set export {paths[0]}",f"set export-midi {paths[1]}",f"set export-cues {paths[2]}")
+        old=self.set_export(*setup,"set plan mix1:1 studyA7:1 mix2:2 mix1:1",f"set export-recipe {recipe}",
+                            *outputs(before))
+        self.assertIn("4 entries",old)
+        factory=self.factory_record(66) # study A7
+        entries=[("mix1",1,raw1),("studyA7",1,factory),("mix2",2,rawv1),("mix1",1,raw1)]
+        expected="LSSET1\n"+"".join(f"{ref} {bars} {len(data)} {hashlib.sha256(data).hexdigest()}\n"
+                                     for ref,bars,data in entries)
+        self.assertEqual(recipe.read_bytes(),expected.encode("ascii"))
+        current=self.set_export(*setup,"preset dusk","stop","drain",f"set import-recipe {recipe}",
+                                f"set export-recipe {copy}",*outputs(after),"play","drain","render 4096")
+        self.assertIn("set recipe: ready",current)
+        self.assertEqual(recipe.read_bytes(),copy.read_bytes())
+        for one,two in zip(before,after):self.assertEqual(one.read_bytes(),two.read_bytes())
+        self.assertEqual(first.read_bytes(),raw1);self.assertEqual(legacy.read_bytes(),rawv1)
+        baseline=self.set_export("preset dusk","stop","play","drain","render 4096")
+        self.assertEqual(re.findall(r"render: \d+ frames pcm=(\w+)",current),
+                         re.findall(r"render: \d+ frames pcm=(\w+)",baseline))
+        # Same sounding v2 source is still NOT the exact admitted v1 bytes.
+        stale=self.set_export("stop","drain",f"mix import 1 {first}",f"mix import 2 {second}",
+                              f"set import-recipe {recipe}",ok=False)
+        self.assertIn("source bytes do not match recipe",stale)
+
+    def test_set_recipe_stale_invalid_missing_and_atomic_plan(self):
+        first=self.root/"source.lsm";recipe=self.root/"original.lsset"
+        setup=("tempo 137; kick1 808 house1","stop","save 1","drain")
+        self.set_export(*setup,f"mix export 1 {first}","set plan mix1:1 studyA7:1",f"set export-recipe {recipe}")
+        raw=recipe.read_bytes();rows=raw.decode("ascii").splitlines()
+        line=rows[1].split(" ");other=rows[2].split(" ")
+        tampered=[]
+        # Strict grammar: no missing/unsupported version, path references,
+        # noncanonical whitespace/number/hash, trailing/extra lines or >8.
+        tampered.extend([b"",b"LSSET2\n"+raw.split(b"\n",1)[1],raw[:-1],raw+b"\n",
+                         raw.replace(b"\n",b"\r\n"),raw+b"x"*800,
+                         ("LSSET1\n"+(rows[1]+"\n")*9).encode(),
+                         raw.replace(b"mix1",b"../source.lsm"),raw.replace(b"mix1 ",b"mix1  "),
+                         raw.replace(b"mix1 1 ",b"mix1 0 "),raw.replace(b"mix1 1 ",b"mix1 5 "),
+                         raw.replace(b"mix1 1 ",b"mix1 01 "),
+                         raw.replace(line[3].encode(),line[3].upper().encode()),
+                         ("LSSET1\n"+rows[1]+" extra\n").encode()])
+        paths=[]
+        for i,data in enumerate(tampered):
+            path=self.root/f"bad{i}.lsset";path.write_bytes(data);paths.append(path)
+        stale=self.root/"stale.lsset"
+        changed=other.copy();changed[3]="0"*64
+        stale.write_text("LSSET1\n"+rows[1]+"\n"+" ".join(changed)+"\n")
+        duplicate=self.root/"duplicate-stale.lsset"
+        changed=line.copy();changed[3]="0"*64
+        duplicate.write_text("LSSET1\n"+rows[1]+"\n"+" ".join(changed)+"\n")
+        wrongsize=self.root/"wrong-size.lsset"
+        changed=line.copy();changed[2]=str(int(changed[2])+1)
+        wrongsize.write_text("LSSET1\n"+" ".join(changed)+"\n"+rows[2]+"\n")
+        missing=self.root/"missing.lsset";missing.write_bytes(raw.replace(b"mix1",b"mix4"))
+        # Even an identically named local .lsm is not loaded implicitly.
+        (self.root/"mix4.lsm").write_bytes(first.read_bytes())
+        symlink=self.root/"symlink.lsset"
+        try:
+            symlink.symlink_to(recipe);paths.append(symlink)
+        except (OSError,NotImplementedError): pass
+        import os
+        fifo=self.root/"pipe.lsset"
+        if hasattr(os,"mkfifo"):os.mkfifo(fifo);paths.append(fifo)
+        # Existing plan fingerprint must survive every failed admission.
+        commands=["stop","drain",f"mix import 1 {first}","set plan studyA8:1","set show",
+                  *(f"set import-recipe {path}" for path in paths),f"set import-recipe {stale}",
+                  f"set import-recipe {duplicate}",f"set import-recipe {wrongsize}",
+                  f"set import-recipe {missing}","set show",
+                  f"set import-recipe {recipe}","set show"]
+        result=subprocess.run([TOOL,"--ram",*commands],cwd=self.root,capture_output=True,text=True,timeout=20)
+        self.assertNotEqual(result.returncode,0,result.stdout+result.stderr)
+        out=result.stdout;old=re.findall(r"set\[1\]: studyA8 .*source=\w+",out)
+        self.assertEqual(len(old),2);self.assertEqual(old[0],old[1])
+        self.assertEqual(out.count("source bytes do not match recipe"),3)
+        self.assertIn("source missing or not admitted",out)
+        self.assertEqual(out.count("set recipe: ready"),1)
+        self.assertIn("set[1]: mix1",out);self.assertIn("set[2]: studyA7",out)
+        # Same length, different saved bytes after plan admission; export
+        # must use the admitted snapshot, not the newly overwritten slot.
+        snapshot=self.root/"snapshot.lsset";changedmix=self.root/"changed.lsm"
+        out=self.set_export(*setup,"set plan mix1:1 studyA7:1","tempo 124; kick1 808 house1",
+                            "stop","save 1","drain",f"mix export 1 {changedmix}",f"set export-recipe {snapshot}",
+                            f"set import-recipe {snapshot}","set show",ok=False)
+        self.assertEqual(snapshot.read_bytes(),raw)
+        self.assertEqual(len(changedmix.read_bytes()),len(first.read_bytes()))
+        self.assertNotEqual(changedmix.read_bytes(),first.read_bytes())
+        self.assertIn("source bytes do not match recipe",out)
+        self.assertIn("set[1]: mix1 bars=1 bpm=137",out)
+        self.assertEqual(recipe.read_bytes(),raw)
+        self.set_export("set plan studyA7:1",f"set export-recipe {recipe}",ok=False)
+        if symlink.is_symlink():
+            self.set_export("set plan studyA7:1",f"set export-recipe {symlink}",ok=False)
+            self.assertTrue(symlink.is_symlink())
+        self.assertEqual(recipe.read_bytes(),raw)
+        self.assertIn("available only in --ram",self.shell(f"set import-recipe {recipe}",ok=False))
+        # Explicitly repeated references with distinct bars remain valid.
+        repeated=self.root/"repeated.lsset"
+        self.set_export("set plan studyA7:1 studyA7:2",f"set export-recipe {repeated}")
+        out=self.set_export(f"set import-recipe {repeated}","set show")
+        self.assertIn("set[1]: studyA7 bars=1",out);self.assertIn("set[2]: studyA7 bars=2",out)
+
+    def test_set_recipe_no_replace_race_short_write_and_bounds(self):
+        target=self.root/"race.lsset"
+        plans=["set plan studyA7:1","set plan studyA8:1"]
+        processes=[subprocess.Popen([TOOL,"--ram",plan,f"set export-recipe {target}"],
+                                    cwd=self.root,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True) for plan in plans]
+        for p in processes:p.communicate(timeout=20)
+        self.assertEqual(sorted(p.returncode for p in processes),[0,1])
+        winner=next(i for i,p in enumerate(processes) if p.returncode==0)
+        self.assertIn(plans[winner].split()[2].split(":")[0].encode(),target.read_bytes())
+        self.assertFalse(Path(str(target)+".ls-recipe-pending").exists())
+        maximum=self.root/"max.lsset"
+        self.set_export("set plan "+" ".join(["studyA7:1"]*8),f"set export-recipe {maximum}")
+        self.assertLessEqual(maximum.stat().st_size,719)
+        self.assertIn("set[8]: studyA7",self.set_export(f"set import-recipe {maximum}","set show"))
+        pending=self.root/"pending.lsset"
+        stage=Path(str(pending)+".ls-recipe-pending");stage.mkdir()
+        sentinel=stage/"keep";sentinel.write_bytes(b"untouched")
+        self.set_export(plans[0],f"set export-recipe {pending}",ok=False)
+        self.assertFalse(pending.exists());self.assertEqual(sentinel.read_bytes(),b"untouched")
+        try:
+            import resource,signal
+            limit=resource.RLIMIT_FSIZE;sig=signal.SIGXFSZ
+        except (ImportError,AttributeError):
+            self.skipTest("file-size fault injection unavailable")
+        def short_write():
+            signal.signal(sig,signal.SIG_IGN);resource.setrlimit(limit,(32,32))
+        failed=self.root/"short.lsset"
+        result=subprocess.run([TOOL,"--ram",plans[0],f"set export-recipe {failed}"],
+                              cwd=self.root,capture_output=True,text=True,preexec_fn=short_write)
+        self.assertNotEqual(result.returncode,0);self.assertFalse(failed.exists())
+        self.assertIn("No final was published",result.stderr)
+        partial=Path(str(failed)+".ls-recipe-pending")/"set.lsset"
+        self.assertTrue(partial.is_file());self.assertLessEqual(partial.stat().st_size,32)
+        before=partial.read_bytes()
+        self.set_export(plans[0],f"set export-recipe {failed}",ok=False)
+        self.assertEqual(partial.read_bytes(),before);self.assertFalse(failed.exists())
 
     def test_ram_mixed_fifo_full_cancel_and_conflict(self):
         out = self.ram(*self.captured(), "stop", "drain", "clear", "clear", "clear", "save 1",

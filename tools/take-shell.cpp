@@ -8,6 +8,7 @@
 #include "mix-file.h"
 #include "set-midi.h"
 #include "set-cues.h"
+#include "set-recipe.h"
 #include "take-audition.h"
 #include <algorithm>
 #include <array>
@@ -208,6 +209,31 @@ private:
             const auto result=setPlan_.prepare(line+9,mixSlots_);
             std::printf("set: %s\n",set_rehearsal::message(result));
             if(result!=set_rehearsal::Result::Ok) inputError_=true;
+            return true;
+        }
+        const bool recipeImport=!std::strcmp(line,"set import-recipe") || !std::strncmp(line,"set import-recipe ",18);
+        const bool recipeExport=!std::strcmp(line,"set export-recipe") || !std::strncmp(line,"set export-recipe ",18);
+        if(recipeImport || recipeExport) {
+            if(std::strlen(line)<=18) {
+                std::puts("set: use set import-recipe EXISTING.lsset or set export-recipe NEW.lsset");
+                inputError_=true;return true;
+            }
+            const fs::path path(line+18);
+            if(path.extension()!=".lsset") {
+                std::puts("set: choose an explicit .lsset file");inputError_=true;return true;
+            }
+            if(recipeImport) {
+                const auto result=set_recipe::open(path,mixSlots_,setPlan_);
+                std::printf("set recipe: %s\n",set_recipe::message(result));
+                if(result!=set_recipe::Result::Ok) inputError_=true;
+            } else {
+                unsigned bytes=0;
+                if(!setPlan_.count()) {std::puts("set: no admitted plan");inputError_=true;return true;}
+                if(!set_recipe::publish(path,setPlan_,bytes)) {
+                    std::puts("set recipe: export failed; no replacement");inputError_=true;return true;
+                }
+                std::printf("set recipe: exported %u bytes, %u entries\n",bytes,setPlan_.count());
+            }
             return true;
         }
         const bool exporting=!std::strncmp(line,"set export ",11);
@@ -534,7 +560,7 @@ int main(int argc, char** argv) {
                    "Take commands: sample save/load 1-4, sample status/retry/cancel.\n"
                    "In --ram: save/load 1-4 also rehearse volatile mix sessions; slot info 1-4 grants stopped reservation; slot cancel dismisses.\n"
                    "Mix files (stopped --ram): mix export N NEW.lsm; mix import N EXISTING.lsm (empty RAM slot only).\n"
-                   "Set: set plan mix1:1 studyA7:2 ..., set show, set rehearse, set export NEW.wav, set export-midi NEW.mid, set export-cues NEW.json, set clear.\n", stderr);
+                   "Set: set plan mix1:1 studyA7:2 ..., set show, set rehearse, set export NEW.wav, set export-midi NEW.mid, set export-cues NEW.json, set export-recipe NEW.lsset, set import-recipe EXISTING.lsset, set clear.\n", stderr);
         return 1;
     }
     std::unique_ptr<seed::TakeSlotBank> bank;
