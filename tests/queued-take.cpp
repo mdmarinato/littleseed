@@ -2,6 +2,7 @@
 #include "../firmware/src/take_diag.h"
 #include "../firmware/src/library.h"
 #include <atomic>
+#include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <cstdio>
@@ -45,6 +46,12 @@ void grammar() {
     const auto crop=seed::RamTakeCommand::parse(" sample ram crop 3 8192 2 ");
     assert(crop.kind==K::Crop && crop.plan.start==3 && crop.plan.end==8192 && crop.plan.fade==2);
     assert(seed::RamTakeCommand::parse("sample ram original").kind==K::Original);
+    const auto gain=seed::RamTakeCommand::parse("sample ram normalize 100");
+    assert(gain.kind==K::Normalize && gain.plan.normalize() && gain.plan.percent==100);
+    for (auto* line:{"sample ram normalize","sample ram normalize 0","sample ram normalize 101",
+                    "sample ram normalize -1","sample ram normalize 1.0","sample ram normalize 80 extra",
+                    "sample ram normalize 999999999"})
+        assert(seed::RamTakeCommand::parse(line).kind==K::Usage);
     const auto loopPlan=seed::RamTakeCommand::parse("sample ram loop 3 8192 2");
     assert(loopPlan.kind==K::Loop && loopPlan.plan.loop() && loopPlan.plan.period()==8187);
     for (auto* line:{"sample ram loop 0 0 0","sample ram loop 0 8 1","sample ram loop 0 8 5",
@@ -157,20 +164,23 @@ void planWorkflow() {
         "sample ram loop 0 8192 0","sample ram loop 0 1 0","sample ram loop 1 2 0",
         "sample ram loop 8191 8192 0","sample ram loop 0 4 2","sample ram loop 0 8192 4096",
         "sample ram loop 3 101 7","sample ram loop 63 2048 0","sample ram loop 1 8192 191",
-        "sample ram loop 0 17 8"
+        "sample ram loop 0 17 8",
+        "sample ram normalize 1","sample ram normalize 50","sample ram normalize 80","sample ram normalize 100"
     };
     for (const char* plan:plans) {
         const auto before=sent;
         const bool loop=std::strstr(plan," loop ")!=nullptr;
-        const auto selection=loop?Code::LoopPlanned:Code::CropPlanned;
-        assert(submit(plan)==selection && ui.loopPlanned()==loop && ui.cropPlanned()!=loop &&
+        const bool normalize=std::strstr(plan," normalize ")!=nullptr;
+        const auto selection=normalize?Code::NormalizePlanned:loop?Code::LoopPlanned:Code::CropPlanned;
+        assert(submit(plan)==selection && ui.loopPlanned()==loop && ui.normalizePlanned()==normalize &&
+               ui.cropPlanned()==(!normalize&&!loop) &&
                ui.status()==selection && before==sent);
         assert(buffer==original && engine.exportTake(result.data(),result.size())==R::Ok && result==original);
         assert(submit("sample ram crop 1 1 0")==Code::Usage && ui.status()==selection);
         seed::TakePreview preview{},expectedPreview{};
         assert(ui.preview(preview)==Code::View);
         seed::TakeBrowser browser;
-        assert(browser.ram(preview,ui.previewSource()) && browser.source==(loop?seed::TakeBrowser::Source::RamLoop:seed::TakeBrowser::Source::RamCrop));
+        assert(browser.ram(preview,ui.previewSource()) && browser.source==(normalize?seed::TakeBrowser::Source::RamNormalize:loop?seed::TakeBrowser::Source::RamLoop:seed::TakeBrowser::Source::RamCrop));
         char command[seed::lineCapacity]{};
         assert(browser.loadCommand(0,false,command) && !std::strcmp(command,"sample ram load"));
         char legacy[64]{};
@@ -191,7 +201,7 @@ void planWorkflow() {
         assert(ui.collect({pending.epoch+1,pending.kind,R::Ok})==Code::StaleAck && ui.active());
         assert(service()==Code::Loaded && buffer==original);
         assert(engine.exportTake(result.data(),result.size())==R::Ok && result==expected);
-        assert(submit("sample ram original")==Code::Original && !ui.cropPlanned() && !ui.loopPlanned());
+        assert(submit("sample ram original")==Code::Original && !ui.cropPlanned() && !ui.loopPlanned() && !ui.normalizePlanned());
         assert(submit("sample ram load")==Code::Queued && service()==Code::Loaded);
         assert(engine.exportTake(result.data(),result.size())==R::Ok && result==original);
     }
@@ -212,10 +222,66 @@ void planWorkflow() {
     std::memcpy(pending.line,&invalid,sizeof invalid);
     assert(service()==Code::Invalid && ui.loopPlanned() && buffer==original);
     assert(engine.exportTake(result.data(),result.size())==R::Ok && result==original);
-    assert(submit("sample ram discard")==Code::Discarded && !ui.cropPlanned() && !ui.loopPlanned());
-    assert(submit("sample ram save")==Code::Queued && service()==Code::Saved && !ui.cropPlanned() && !ui.loopPlanned());
+    assert(submit("sample ram discard")==Code::Discarded && !ui.cropPlanned() && !ui.loopPlanned() && !ui.normalizePlanned());
+    assert(submit("sample ram save")==Code::Queued && service()==Code::Saved && !ui.cropPlanned() && !ui.loopPlanned() && !ui.normalizePlanned());
     assert(buffer==original);
-    puts("RAM plans: 18 exact legacy-engine crop/loop comparisons, virtual preview, immutable source, retry and owner guards");
+    puts("RAM plans: 22 exact legacy-engine crop/loop/normalize comparisons, virtual preview, immutable source, retry and owner guards");
+}
+
+void normalizeLimits() {
+    using Plan=seed::Sampler::TakePlan;
+    seed::TakeBuffer buffer{},result{},source=fixture();
+    UI ui(buffer); Owner owner(buffer);
+    seed::Terminal engine(rate),reference(rate);
+    Event pending{}; Ack ack{};
+    unsigned sent=0;
+    auto enqueue=[&](const Event& event){pending=event; ++sent; return true;};
+    auto submit=[&](const char* text){return ui.submit(text,enqueue);};
+    auto service=[&]{assert(owner.service(engine,pending,[&](Ack value){ack=value;return true;})==Result::Acked);
+                     return ui.collect(ack);};
+    for (unsigned level:{0u,1023u,1024u,32767u}) {
+        // Exact synthetic PCM header retained; include signed samples, zeros.
+        std::fill(source.begin()+44,source.end(),0);
+        auto set=[&](unsigned i,int16_t sample) {
+            const unsigned raw=uint16_t(sample);
+            source[44+2*i]=uint8_t(raw); source[45+2*i]=uint8_t(raw>>8);
+        };
+        set(0,int16_t(level)); set(1,-int16_t(level)); set(2,int16_t(level/2));
+        assert(ui.loadReadOnly(1,[&](unsigned,seed::TakeBuffer& dst){dst=source;return seed::TakeStorage::Result::Ok;},enqueue)==Code::Queued);
+        assert(service()==Code::Loaded && buffer==source);
+        assert(submit("sample ram loop 0 8 2")==Code::LoopPlanned);
+        const auto before=sent;
+        const auto select=submit("sample ram normalize 50");
+        assert(before==sent && buffer==source);
+        assert(engine.exportTake(result.data(),result.size())==R::Ok && result==source);
+        if (level<1024) {
+            assert(select==Code::NormalizeRejected && ui.loopPlanned() && !ui.normalizePlanned());
+            seed::TakePreview untouched{}; untouched.peak=99;
+            Plan rejected{0,0,0,Plan::Mode::Normalize,50};
+            assert(!seed::summarizeTake(source,untouched,rejected) && untouched.peak==99);
+            assert(submit("sample ram load")==Code::Queued);
+            std::memcpy(pending.line,&rejected,sizeof rejected);
+            assert(service()==Code::Invalid && ui.loopPlanned());
+            assert(engine.exportTake(result.data(),result.size())==R::Ok && result==source);
+        } else {
+            assert(select==Code::NormalizePlanned && !ui.loopPlanned());
+            seed::TakePreview preview{};
+            assert(ui.preview(preview)==Code::View && preview.peak==16384);
+            assert(reference.importTake(source.data(),source.size())==R::Ok);
+            assert(reference.submit("sample normalize 50")==seed::Reply::Updated);
+            seed::TakeBuffer expected{};
+            assert(reference.exportTake(expected.data(),expected.size())==R::Ok);
+            assert(submit("sample ram load")==Code::Queued && service()==Code::Loaded);
+            assert(engine.exportTake(result.data(),result.size())==R::Ok && result==expected && buffer==source);
+            assert(submit("sample ram load")==Code::Queued);
+            Plan malformed{1,0,0,Plan::Mode::Normalize,50}; // mode fields must be canonical
+            std::memcpy(pending.line,&malformed,sizeof malformed);
+            assert(service()==Code::Invalid && ui.normalizePlanned());
+            assert(engine.exportTake(result.data(),result.size())==R::Ok && result==expected);
+        }
+        assert(submit("sample ram discard")==Code::Discarded && !ui.normalizePlanned());
+    }
+    puts("RAM gain: silence, over-cap 16x, exact 16x, attenuation, corrupt plan, unchanged SD mock");
 }
 
 // Host-only SPSC ACK mock: release publishes completed result/buffer,
@@ -306,9 +372,9 @@ void concurrent() {
         assert(ack()==(i%2==0?Code::LoadedAfterCancel:Code::Loaded));
         assert(buffer==expected);
         if (i%10==0) {
-            const bool loop=i%20==0;
-            assert(submit(loop?"sample ram loop 12 4000 8":"sample ram crop 12 4000 8")==
-                   (loop?Code::LoopPlanned:Code::CropPlanned));
+            const unsigned mode=(i/10)%3;
+            assert(submit(mode==0?"sample ram loop 12 4000 8":mode==1?"sample ram crop 12 4000 8":"sample ram normalize 80")==
+                   (mode==0?Code::LoopPlanned:mode==1?Code::CropPlanned:Code::NormalizePlanned));
             dispatch("sample ram load");
             assert(ack()==Code::Loaded && buffer==expected);
             assert(submit("sample ram original")==Code::Original);
@@ -354,4 +420,4 @@ void concurrent() {
                 unsigned(diagnostics.maxOwnerUs),unsigned(diagnostics.maxRoundtripUs),unsigned(diagnostics.full));
 }
 }
-int main() { grammar(); sequential(); planWorkflow(); concurrent(); }
+int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); concurrent(); }

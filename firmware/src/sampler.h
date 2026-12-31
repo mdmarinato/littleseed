@@ -69,15 +69,18 @@ public:
         return true;
     }
     // Immutable one-operation plan for caller-owned canonical PCM. All-zero
-    // crop means original; crop pads to size, loop tiles a blended period.
+    // crop means original; crop pads, loop tiles, normalize scales peak.
     struct TakePlan {
-        enum class Mode : uint16_t { Crop, Loop };
+        enum class Mode : uint16_t { Crop, Loop, Normalize };
         uint16_t start=0,end=0,fade=0;
         Mode mode=Mode::Crop;
+        uint16_t percent=0;
+        bool normalize() const { return mode==Mode::Normalize; }
         bool loop() const { return mode==Mode::Loop; }
-        bool original() const { return mode==Mode::Crop && !start && !end && !fade; }
+        bool original() const { return mode==Mode::Crop && !start && !end && !fade && !percent; }
         bool valid() const {
-            return original() || ((mode==Mode::Crop || loop()) && start<end && end<=size &&
+            if (normalize()) return !start && !end && !fade && percent>=1 && percent<=100;
+            return original() || ((mode==Mode::Crop || loop()) && !percent && start<end && end<=size &&
                                   fade<=(end-start)/2 && (!loop() || fade!=1));
         }
         unsigned period() const { return unsigned(end-start-fade); } // validated loop only
@@ -86,9 +89,31 @@ public:
         const unsigned raw=bytes[44+2*i] | (unsigned(bytes[45+2*i])<<8);
         return int16_t(raw<32768 ? int(raw) : int(raw)-65536);
     }
+    struct TakePlanContext { uint32_t peak=0,target=0; };
+    // Validate source and derive gain from actual PCM, not UI-supplied peak.
+    // Silent and >16x gain plans are rejected before any PCM changes.
+    static bool prepareTakePlan(const uint8_t* bytes,unsigned length,TakePlan plan,TakePlanContext& context) {
+        if (!plan.valid() || !canonicalTakeWav(bytes,length)) return false;
+        TakePlanContext prepared{};
+        if (plan.normalize()) {
+            for (unsigned i=0;i<size;++i) {
+                const auto level=magnitude(takeWavFrame(bytes,i));
+                if (level>prepared.peak) prepared.peak=level;
+            }
+            prepared.target=(32767u*plan.percent+50u)/100u;
+            if (!prepared.peak || prepared.target>prepared.peak*16u) return false;
+        }
+        context=prepared;
+        return true;
+    }
     // Caller validates canonical bytes and plan once. Shared exact integer
     // mapping for preview and owner import; no scratch PCM.
-    static int16_t takePlanFrame(const uint8_t* bytes,TakePlan plan,unsigned i) {
+    static int16_t takePlanFrame(const uint8_t* bytes,TakePlan plan,TakePlanContext context,unsigned i) {
+        if (plan.normalize()) {
+            const int16_t sample=takeWavFrame(bytes,i);
+            const uint32_t level=(magnitude(sample)*context.target+context.peak/2u)/context.peak;
+            return int16_t(sample<0 ? -int32_t(level) : int32_t(level));
+        }
         if (plan.loop()) {
             const unsigned period=plan.period();
             const unsigned index=i%period;
@@ -112,12 +137,13 @@ public:
         return int16_t(sample<0 ? -int(level) : int(level));
     }
     bool readTakePlanWav(const uint8_t* bytes,unsigned length,TakePlan plan) {
-        if (!plan.valid() || !canonicalTakeWav(bytes,length)) return false;
+        TakePlanContext context{};
+        if (!prepareTakePlan(bytes,length,plan,context)) return false;
         if (plan.original()) return readTakeWav(bytes,length);
         // Compute blended loop period once; subsequent frames repeat PCM
         // already written to this owner-local sampler, no repeated division.
         const unsigned first=plan.loop() ? plan.period() : size;
-        for (unsigned i=0;i<first;++i) pcm_[i]=takePlanFrame(bytes,plan,i);
+        for (unsigned i=0;i<first;++i) pcm_[i]=takePlanFrame(bytes,plan,context,i);
         for (unsigned i=first;i<size;++i) pcm_[i]=pcm_[i-first];
         written_=size;
         useTake_=true;

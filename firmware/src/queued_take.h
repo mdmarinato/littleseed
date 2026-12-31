@@ -22,7 +22,7 @@ static_assert(std::is_trivially_copyable<QueuedTakeAck>::value,"ACK must be copy
 static_assert(sizeof(QueuedTakeAck)<=16,"ACK must not carry PCM");
 
 struct RamTakeCommand {
-    enum class Kind { Pass, Usage, Save, Load, Status, Cancel, Discard, View, Crop, Loop, Original };
+    enum class Kind { Pass, Usage, Save, Load, Status, Cancel, Discard, View, Crop, Loop, Normalize, Original };
     Kind kind=Kind::Pass;
     Sampler::TakePlan plan{};
     static RamTakeCommand parse(const char* text) {
@@ -40,6 +40,18 @@ struct RamTakeCommand {
         };
         if (!next().is("sample") || !next().is("ram")) return {};
         const auto verb=next();
+        if (verb.is("normalize")) {
+            const auto token=next();
+            if (!token.size) return {Kind::Usage};
+            unsigned percent=0;
+            for (unsigned i=0;i<token.size;++i) {
+                if (token.text[i]<'0' || token.text[i]>'9') return {Kind::Usage};
+                percent=percent*10+unsigned(token.text[i]-'0');
+                if (percent>100) return {Kind::Usage};
+            }
+            if (!percent || next().size) return {Kind::Usage};
+            return {Kind::Normalize,{0,0,0,Sampler::TakePlan::Mode::Normalize,uint16_t(percent)}};
+        }
         if (verb.is("crop") || verb.is("loop")) {
             uint16_t values[3]{};
             for (auto& v:values) {
@@ -82,7 +94,7 @@ public:
         Nothing, CancelPending, CancelTooLate, Cancelled, Loaded,
         LoadedAfterCancel, StopFirst, Incomplete, WrongRate, Invalid, Fault,
         StaleAck, EpochExhausted, Discarded, ReadMissing, ReadUnavailable,
-        ReadInvalid, ReadFailed, StagedQueueFull, View, CropPlanned, LoopPlanned, Original
+        ReadInvalid, ReadFailed, StagedQueueFull, View, CropPlanned, LoopPlanned, NormalizePlanned, NormalizeRejected, Original
     };
     explicit QueuedTakeUi(TakeBuffer& callerBuffer):buffer_(callerBuffer) {}
     QueuedTakeUi(const QueuedTakeUi&)=delete;
@@ -91,14 +103,16 @@ public:
     // UI-only: the caller must not touch the loaned buffer while active().
     bool active() const noexcept { return pendingEpoch_!=0; }
     bool hasSnapshot() const noexcept { return snapshot_; }
-    bool cropPlanned() const noexcept { return !plan_.original() && !plan_.loop(); }
+    bool cropPlanned() const noexcept { return !plan_.original() && !plan_.loop() && !plan_.normalize(); }
     bool loopPlanned() const noexcept { return plan_.loop(); }
+    bool normalizePlanned() const noexcept { return plan_.normalize(); }
     TakeBrowser::Source previewSource() const noexcept {
-        return loopPlanned() ? TakeBrowser::Source::RamLoop :
+        return normalizePlanned() ? TakeBrowser::Source::RamNormalize :
+               loopPlanned() ? TakeBrowser::Source::RamLoop :
                cropPlanned() ? TakeBrowser::Source::RamCrop : TakeBrowser::Source::Ram;
     }
     Code status() const noexcept {
-        return active() ? Code::Waiting : snapshot_ ? (loopPlanned() ? Code::LoopPlanned : cropPlanned() ? Code::CropPlanned : Code::Saved) : Code::Empty;
+        return active() ? Code::Waiting : snapshot_ ? (normalizePlanned() ? Code::NormalizePlanned : loopPlanned() ? Code::LoopPlanned : cropPlanned() ? Code::CropPlanned : Code::Saved) : Code::Empty;
     }
 
     template<typename Enqueue>
@@ -112,6 +126,16 @@ public:
             case K::View:
                 if (active()) return Code::Busy;
                 return snapshot_ ? Code::View : Code::Empty;
+            case K::Normalize: {
+                if (active()) return Code::Busy;
+                if (!snapshot_) return Code::Empty;
+                if (!Sampler::canonicalTakeWav(buffer_.data(),buffer_.size())) return Code::Invalid;
+                Sampler::TakePlanContext context{};
+                if (!Sampler::prepareTakePlan(buffer_.data(),buffer_.size(),command.plan,context))
+                    return Code::NormalizeRejected;
+                plan_=command.plan;
+                return Code::NormalizePlanned;
+            }
             case K::Crop:
             case K::Loop:
             case K::Original:
@@ -192,7 +216,7 @@ public:
     static const char* message(Code code) {
         switch (code) {
             case Code::Pass: return nullptr;
-            case Code::Usage: return "RAM save/load/view/crop/loop/original";
+            case Code::Usage: return "RAM save/load/view/crop/loop/normalize/original";
             case Code::Empty: return "RAM take empty";
             case Code::Saved: return "RAM take saved";
             case Code::Busy: return "RAM take busy";
@@ -221,6 +245,8 @@ public:
             case Code::View: return "RAM preview";
             case Code::CropPlanned: return "Crop planned. View or load";
             case Code::LoopPlanned: return "Loop planned. View or load";
+            case Code::NormalizePlanned: return "Gain planned. View or load";
+            case Code::NormalizeRejected: return "Silent or gain exceeds 16x";
             case Code::Original: return "Original selected";
             default: return "RAM take protocol fault";
         }

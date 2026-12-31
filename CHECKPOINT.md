@@ -1,3 +1,23 @@
+# LittleSeed — checkpoint 29/100
+
+Sequence base: `71d942e`; previous published checkpoint: `714e7e8`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `714e7e88c026d96cc0dba0d3d2d2fa9b2e35496e` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.
+
+## Completed
+- Experimental `sample ram normalize PERCENT` selects one immutable peak-normalization plan (explicit integer 1..100), target rounded (32767*percent+50)/100, exact signed PCM magnitude rounding as existing legacy engine. Supports gain and attenuation, signed -32768 without overflow; silent or >16x boost rejects before replacing selection, exact 16x valid. Not loudness/compression. Gain/crop/loop replace one another; no accumulating edits. `sample ram view` exact prospective peak/nonzero/16 signed bins with GAIN title, status shows gain plan. Planning/preview do not queue, change engine, mutate source or perform storage I/O.
+- Only separate explicit load applies plan; by-value percent/mode, zero region fields, no trusted UI-provided peak or gain. Actual owner revalidates mode/fields/native rate/stopped/no capture/canonical bytes and independently scans original for peak and 16x cap before any PCM writes. Shared mapping preview/import; bounded two PCM passes and no new sample-proportional memory, queue/ACK size unchanged. Existing loan/cancel/retry guard applies. RAM WAV remains immutable, SD source untouched, original+load restores. No physical writer, flash/media, hardware or stock command route.
+
+## Evidence
+- Native real Terminal/owner test now 22 exact byte-for-byte comparisons with legacy engine (8 crop, 10 loop, 4 gain percentages 1/50/80/100 over signed fullscale fixture); exact preview peak/nonzero/all bins. Additional synthetic canonical SD mock cases silent, peak 1023 (reject >16x), peak 1024 (exact 16x to target 16384), peak 32767 (attenuation), preserve previous loop selection on reject, forged mode/fields rejected by owner before sampler mutation, original and SD mock bytes unchanged. Running/Busy/stale ACK/full queue and restore tests retained. Actual concurrent engine/owner 1,160 transfers including crop/loop/normalize + original loads, 300 console, 100 staged reads. ASan/UBSan and TSan targeted test exit 0, no violations reported; host timing only.
+- `make -j2 test check-sources build/benchmark` passed all native/CLI groups. `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: exact 104/104 PCM hashes/frame counts; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense rehearsal hashes `3e15ecfc`/`343b99f9`, control `d81e2e20`; `git diff --check` passed.
+- **Actual combined ESP32-S3 compile-only passed** with pinned CLI/core/libs and both experimental flags: 1,028,487 / 1,310,720 (78%; +836), globals 181,412 / 327,680 unchanged, nominal locals 146,268. Ignored combined artifact SHA256 `ee826b1408476428b9b3a69426943930e32609f60bb2e4a535651257d5642af7`; gain feedback present. No physical target runtime claim.
+- **Final stock ESP32-S3 compile-only passed exit 0**: 974,411 / 1,310,720 program (-8 vs checkpoint28; not binary identical), 164,404 / 327,680 globals unchanged, nominal locals 163,276. Ignored stock image 974,560 bytes SHA256 `76ba5fa5b501a76eedb3bd3c016356d8ac2b580d1b47351eed7c88d79b378506`, restored as normal build/littleseed.bin and byte-compared. Combined 1,028,640 bytes separately labeled. Gain feedback absent stock, present combined. No physical flash/media, release or main changes.
+
+## Next checkpoint
+1. Separate typed metadata-only owner live-view ACK (no UI direct sampler read, no PCM source changes), or integrated immutable selection audition workflow. Preserve stock/104 scenes and one PCM buffer.
+2. Real target audio timing, heap/display, physical media and writer qualification remain separate; no hardware/flash or writer.
+
+---
+
 # LittleSeed — checkpoint 28/100
 
 Sequence base: `71d942e`; previous published checkpoint: `78b586e`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `78b586e718b042dd6612c044c9d2101d9878bad1` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.

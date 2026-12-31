@@ -512,7 +512,7 @@ void drawTakeDiag(unsigned page) {
 void drawTakeBrowser(unsigned page) {
     const auto& row=takeBrowser.rows[page];
     const bool sd=takeBrowser.source==seed::TakeBrowser::Source::Sd;
-    canvas.printf("%s %u/%u  %s",sd?"SD":takeBrowser.source==seed::TakeBrowser::Source::RamCrop?"CUT":takeBrowser.source==seed::TakeBrowser::Source::RamLoop?"LOOP":"RAM",page+1,takeBrowser.count,seed::TakeBrowser::label(row.result));
+    canvas.printf("%s %u/%u  %s",sd?"SD":takeBrowser.source==seed::TakeBrowser::Source::RamCrop?"CUT":takeBrowser.source==seed::TakeBrowser::Source::RamLoop?"LOOP":takeBrowser.source==seed::TakeBrowser::Source::RamNormalize?"GAIN":"RAM",page+1,takeBrowser.count,seed::TakeBrowser::label(row.result));
     canvas.setCursor(8,73);
     canvas.setTextColor(white);
     if (row.result!=seed::TakeStorage::Result::Ok) {

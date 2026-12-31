@@ -17,14 +17,15 @@ struct TakePreview {
     Bin waveform[bins]{};
 };
 static_assert(sizeof(TakePreview)<=80,"Take preview must not own PCM");
-inline bool summarizeTake(const TakeBuffer& bytes,TakePreview& summary,Sampler::TakePlan crop={}) {
-    if (!crop.valid() || !Sampler::canonicalTakeWav(bytes.data(),bytes.size())) return false;
+inline bool summarizeTake(const TakeBuffer& bytes,TakePreview& summary,Sampler::TakePlan plan={}) {
+    Sampler::TakePlanContext context{};
+    if (!Sampler::prepareTakePlan(bytes.data(),bytes.size(),plan,context)) return false;
     TakePreview result{};
     result.result=TakeStorage::Result::Ok;
     constexpr unsigned width=Sampler::size/TakePreview::bins;
     static_assert(width*TakePreview::bins==Sampler::size,"Every frame in exactly one bin");
     for (unsigned i=0;i<Sampler::size;++i) {
-        const int16_t sample=Sampler::takePlanFrame(bytes.data(),crop,i);
+        const int16_t sample=Sampler::takePlanFrame(bytes.data(),plan,context,i);
         const unsigned magnitude=sample<0 ? unsigned(-int(sample)) : unsigned(sample);
         if (magnitude>result.peak) result.peak=uint16_t(magnitude);
         result.nonzero+=sample!=0;
@@ -41,7 +42,7 @@ inline bool summarizeTake(const TakeBuffer& bytes,TakePreview& summary,Sampler::
 
 class TakeBrowser {
 public:
-    enum class Source { None, Sd, Ram, RamCrop, RamLoop };
+    enum class Source { None, Sd, Ram, RamCrop, RamLoop, RamNormalize };
     Source source=Source::None;
     unsigned count=0;
     TakePreview rows[TakeSlotBank::count]{};
@@ -61,7 +62,7 @@ public:
         *this=result;
     }
     bool ram(const TakePreview& summary,Source source=Source::Ram) {
-        if (summary.result!=TakeStorage::Result::Ok || (source!=Source::Ram && source!=Source::RamCrop && source!=Source::RamLoop)) return false;
+        if (summary.result!=TakeStorage::Result::Ok || (source!=Source::Ram && source!=Source::RamCrop && source!=Source::RamLoop && source!=Source::RamNormalize)) return false;
         TakeBrowser result{};
         result.source=source;
         result.count=1;
@@ -75,7 +76,7 @@ public:
         if (page>=count || rows[page].result!=TakeStorage::Result::Ok) return false;
         if (source==Source::Sd && sdLoadEnabled)
             std::snprintf(command,sizeof command,"sample sdload %u",page+1);
-        else if (source==Source::Ram || source==Source::RamCrop || source==Source::RamLoop) std::strcpy(command,"sample ram load");
+        else if (source==Source::Ram || source==Source::RamCrop || source==Source::RamLoop || source==Source::RamNormalize) std::strcpy(command,"sample ram load");
         else return false;
         return true;
     }
