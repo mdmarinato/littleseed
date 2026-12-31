@@ -315,7 +315,22 @@ const char* finishSlot(bool success) {
 char songPreview[seed::lineCapacity];
 unsigned previewSlot = 0;
 bool isSongPreview(const char* feedback) { return feedback == songPreview; }
-bool isListing(const char* feedback) { return isSongPreview(feedback) || hotkeys.isListing(feedback); }
+#if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
+seed::TakeBrowser takeBrowser;
+const char takeBrowserTag[]="Take browser";
+bool isTakeBrowser(const char* feedback) { return feedback==takeBrowserTag; }
+#ifdef SEED_RTOS_TAKE_PROBE
+constexpr bool sdDraftEnabled=true;
+#else
+constexpr bool sdDraftEnabled=false;
+#endif
+#endif
+bool isListing(const char* feedback) {
+#if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
+    if (isTakeBrowser(feedback)) return true;
+#endif
+    return isSongPreview(feedback) || hotkeys.isListing(feedback);
+}
 
 // Recipes use a separate namespace. Storage and validation stay on the UI
 // task; only a validated ordinary chain command reaches the audio queue.
@@ -388,6 +403,9 @@ unsigned bindingLines(const char* text, int page = -1) {
 
 unsigned pageCount(const ScreenState& state, const char* feedback) {
     if (showAudio || showHelp) return 1;
+#if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
+    if (isTakeBrowser(feedback)) return takeBrowser.count;
+#endif
     if (isListing(feedback)) {
         const unsigned rows = bindingLines(feedback);
         return rows ? (rows + bindingRows - 1) / bindingRows : 1;
@@ -429,6 +447,30 @@ void drawHelp() {
     }
 }
 
+#if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
+void drawTakeBrowser(unsigned page) {
+    const auto& row=takeBrowser.rows[page];
+    const bool sd=takeBrowser.source==seed::TakeBrowser::Source::Sd;
+    canvas.printf("%s %u/%u  %s",sd?"SD":"RAM",page+1,takeBrowser.count,seed::TakeBrowser::label(row.result));
+    canvas.setCursor(8,73);
+    canvas.setTextColor(white);
+    if (row.result!=seed::TakeStorage::Result::Ok) {
+        canvas.print("No waveform for this slot");
+        return;
+    }
+    canvas.printf("Peak %u%%   Nonzero %u",unsigned(row.peak)*100/32768,unsigned(row.nonzero));
+    // Fixed full-scale signed envelope, not a sample trace; one column per
+    // 512 source frames, including exact silent bins.
+    canvas.drawFastHLine(8,109,224,grey);
+    for (unsigned i=0;i<seed::TakePreview::bins;++i) {
+        const auto& bin=row.waveform[i];
+        const int top=109-int(bin.maximum)*16/32768;
+        const int bottom=109-int(bin.minimum)*16/32768;
+        canvas.drawFastVLine(14+14*i,top,bottom-top+1,mint);
+    }
+}
+#endif
+
 void drawPage(const ScreenState& state, const char* feedback, unsigned page, unsigned count) {
     canvas.setTextColor(mint);
     canvas.setCursor(8, 59);
@@ -468,6 +510,9 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
         }
         return;
     }
+#if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
+    if (isTakeBrowser(feedback)) { drawTakeBrowser(page); return; }
+#endif
     canvas.printf("%u/%u  ", page + 1, count);
     if (isListing(feedback)) {
         if (isSongPreview(feedback)) canvas.printf("Song %u  Factory recipe", previewSlot);
@@ -642,6 +687,9 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
     canvas.setCursor(8, promptY + 38);
     if (busy) canvas.print("Not applied: Queue busy");
     else if (padFeedback && !isListing(padFeedback)) canvas.print(padFeedback);
+#if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
+    else if (isTakeBrowser(padFeedback)) canvas.print("1-4 Fn+;/.  Tab draft  Bksp Exit");
+#endif
     else if (isSongPreview(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
     else if (showHelp && guide.card >= 0) canvas.print("Fn+;/. Browse  Tab Copy  Bksp Up");
     else if (showMixer) {
@@ -728,17 +776,26 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
 #ifdef SEED_SD_READ_PROBE
     const auto sdRequest=seed::SdProbeRequest::parse(text);
     if (sdRequest.kind!=seed::SdProbeRequest::Kind::Pass) {
-        if (sdRequest.kind==seed::SdProbeRequest::Kind::Usage) feedback="Use sample sdcheck/sdload 1-4";
+        if (sdRequest.kind==seed::SdProbeRequest::Kind::Usage) feedback="Use sample sdlist/sdcheck/sdload";
 #ifndef SEED_RTOS_TAKE_PROBE
         else if (sdRequest.kind==seed::SdProbeRequest::Kind::Load) feedback="SD load requires RAM probe";
 #endif
         else if (emulated || M5.getBoard()!=m5gfx::board_t::board_M5CardputerADV) feedback="SD: ADV only";
+#ifdef SEED_RTOS_TAKE_PROBE
+        else if (ramTakeUi.active()) feedback="RAM take busy";
+#endif
         else {
             ScreenState last{};
             if (uxQueueMessagesWaiting(commands) || xQueuePeek(screenStates,&last,0)!=pdTRUE ||
                 last.status.running || last.status.paused || !last.status.stopped)
                 feedback="Stop before SD check";
             else {
+                if (sdRequest.kind==seed::SdProbeRequest::Kind::List) {
+                    if (seed::listAdvTakes(takeBrowser)) {
+                        feedback=takeBrowserTag;
+                        tutorial.leave();
+                    } else feedback="SD list unavailable";
+                } else
 #ifdef SEED_RTOS_TAKE_PROBE
                 if (sdRequest.kind==seed::SdProbeRequest::Kind::Load) {
                     const auto code=ramTakeUi.loadReadOnly(sdRequest.slot,seed::readAdvTake,
@@ -755,7 +812,14 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
 #endif
 #ifdef SEED_RTOS_TAKE_PROBE
     if (ramCode!=seed::QueuedTakeUi::Code::Pass) {
-        feedback=seed::QueuedTakeUi::message(ramCode);
+        if (ramCode==seed::QueuedTakeUi::Code::View) {
+            seed::TakePreview summary;
+            const auto result=ramTakeUi.preview(summary);
+            if (result==seed::QueuedTakeUi::Code::View && takeBrowser.ram(summary)) {
+                feedback=takeBrowserTag;
+                tutorial.leave();
+            } else feedback=seed::QueuedTakeUi::message(result);
+        } else feedback=seed::QueuedTakeUi::message(ramCode);
     } else
 #endif
     if (!std::strncmp(text, "save ", 5) || !std::strncmp(text, "load ", 5)) {
@@ -959,6 +1023,26 @@ void loop() {
                 feedbackSince = millis();
                 padHeld = true;
             }
+#if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
+        } else if (!length && !toggle && !triggerPad && isTakeBrowser(padFeedback) &&
+                   (enter || keys.backspace || keys.tab || keys.up || keys.down ||
+                    (!modifiers && count && typed[0]>='1' && typed[0]<='4'))) {
+            const unsigned pages=takeBrowser.count;
+            if (keys.backspace && !previousBackspace) {
+                padFeedback=nullptr;
+                closedPage=true;
+            } else if (keys.tab && !previousTab) {
+                char command[seed::lineCapacity]{};
+                if (takeBrowser.loadCommand(helpPage%pages,sdDraftEnabled,command)) {
+                    setLine(command); // draft only: separate Enter submits
+                    padFeedback=nullptr;
+                    closedPage=true;
+                }
+            } else if (keys.up && !previousUp) helpPage=(helpPage+pages-1)%pages;
+            else if (keys.down && !previousDown) helpPage=(helpPage+1)%pages;
+            else if (!modifiers && count && typed[0]>='1' && unsigned(typed[0]-'1')<pages)
+                helpPage=unsigned(typed[0]-'1');
+#endif
         } else if (!length && !toggle && !triggerPad && showHelp &&
                    (enter || keys.backspace || keys.tab || keys.up || keys.down ||
                     (!modifiers && count && typed[0] >= '1' && typed[0] <= '8'))) {

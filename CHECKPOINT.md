@@ -1,3 +1,25 @@
+# LittleSeed — checkpoint 24/100
+
+Sequence base: `71d942e`; previous published checkpoint: `addedb4`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `addedb44920e7e1321eca3b4d9be7a661432500c`, `origin/main` unchanged at `71d942e`; local HEAD/FETCH_HEAD aligned. Publication remains separate.
+
+## Completed
+- Experimental native `sample sdlist`: explicit ADV-only app-read-only catalogue scans four fixed slots in **one mount** with one reused temporary 16,428-byte scratch buffer, then closes/unmounts/releases SPI and scratch. Refactored common mount helper; same explicit pins/no-autoformat/FILE_READ only. Per-slot validation/status and signed min/max 16-bin envelope (512 frames each), peak code and nonzero count from actual canonical PCM bytes; failed slots clear metadata and no live sampler copy/mutation. SD commands reject while RAM owner loan active in combined build. Existing RAM snapshot untouched. Bounded `TakeBrowser` metadata ≤352 bytes, no sample/owner state.
+- Experimental `sample ram view` computes same bounded metadata only from existing valid caller-owned RAM snapshot when idle (no pending ACK); active/empty rejects without touching output or buffer. No owner event, storage or playback.
+- Target UI visual browser: one page per SD slot (or single RAM page), fixed-scale signed waveform with status/peak/nonzero; numeric 1–4 or Fn navigation, backspace exit. Tab on valid slot drafts `sample sdload N` (combined flag only) or `sample ram load` into console, separate Enter needed to actually run. No auto mount/load or implicit audio preview. Invalid/empty slot and SD-only build cannot draft SD load; selected source is revalidated on actual load. Stock excludes browser. No take writer, session/factory change, physical action or deployment.
+
+## Evidence
+- `make -j2 test check-sources build/benchmark` passed all native and CLI groups (5 capture/12 transaction/11 edit/2 render/21 shell/11 preview/12 chops), including catalogue mock with four statuses, exact signed endpoints/extrema/zero bins, nonzero and peak, open/close counts; invalid/draft guards, selected valid draft parsed and actual native queue import/export matches source bytes; RAM summary identical and no metadata read while ACK pending. Existing concurrent 1,100 transfers/300 console/100 staged reads now also inspect RAM metadata after ACK; ThreadSanitizer exit 0. ASan/UBSan read-only/browser test exit 0; no reported violations.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: 104/104 factory PCM hashes/frame counts exact; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense quick rehearsal `3e15ecfc`/`343b99f9`, control `d81e2e20`. `git diff --check` passed.
+- **Actual combined ESP32-S3 compile-only passed exit 0** using pinned CLI/core/libs and `--build-property 'compiler.cpp.extra_flags=-DSEED_SD_READ_PROBE -DSEED_RTOS_TAKE_PROBE'`: program 1,023,363 / 1,310,720 bytes (78%; +1,940), globals 181,300 / 327,680 (55%; +288 metadata), nominal locals 146,380. Untracked artifact SHA256 `25adc08d6f64a62f8ba197e97117b703456f419a070f72eee83840babf7777cf`. Device display/keys/audio/heap timing untested; waveform is visual only, not acoustic preview.
+- Arduino FAT mount still registers write callback; false disables format but is not physical block-write protection. No physical SD mount/write, device/flash/upload, automatic mount or release/main changes.
+- **Final stock cross-compile passed exit 0**: exact previous footprint 974,411 / 1,310,720 flash and 164,404 / 327,680 globals, nominal locals 163,276. Normal untracked image 974,560 bytes SHA256 `7c512b19289b7062e5e569eab1284091fe2bc98ab8965c6d25132ebd2d6eb6d7` restored as `build/littleseed.bin`; combined image 1,023,504 bytes distinctly labeled. Browser feedback strings confirmed present in combined and absent in stock. No physical test/flash.
+
+## Next checkpoint
+1. Useful next native workflow: owner-side read-only live capture metadata snapshot (separate typed queue/ACK, no cross-thread sampler access) or safe RAM visual cut/loop command drafting, retaining original. Compile both gated and stock, host engine/queue regression.
+2. Target runtime heap/audio timing, true physical block-read-only SD and Cap-Bus contention remain independent gates. No device mount, format or flash without separate qualification.
+
+---
+
 # LittleSeed — checkpoint 23/100
 
 Sequence base: `71d942e`; previous published checkpoint: `b5e2450`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `b5e24502878dda51458687d58370c60aa7448dde`, `origin/main` unchanged at `71d942e`; local HEAD/FETCH_HEAD aligned. Publication remains separate.

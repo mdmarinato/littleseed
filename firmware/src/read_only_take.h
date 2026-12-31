@@ -22,7 +22,7 @@ struct AdvTakeSd {
 };
 
 struct SdProbeRequest {
-    enum class Kind { Pass, Usage, Slot, Load };
+    enum class Kind { Pass, Usage, Slot, Load, List };
     Kind kind = Kind::Pass;
     unsigned slot = 0;
     static SdProbeRequest parse(const char* text) {
@@ -47,6 +47,11 @@ struct SdProbeRequest {
         while (text<end && !blank(*text)) ++text;
         const unsigned length=unsigned(text-verb);
         const bool load=length==6 && !std::memcmp(verb,"sdload",6);
+        const bool list=length==6 && !std::memcmp(verb,"sdlist",6);
+        if (list) {
+            while (text<end && blank(*text)) ++text;
+            return text==end ? SdProbeRequest{Kind::List} : SdProbeRequest{Kind::Usage};
+        }
         if (!load && (length!=7 || std::memcmp(verb,"sdcheck",7))) return {};
         while (text<end && blank(*text)) ++text;
         if (text==end || *text<'1' || *text>'4') return {Kind::Usage};

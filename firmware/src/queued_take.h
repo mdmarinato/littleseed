@@ -3,6 +3,7 @@
 #ifndef __wasm__
 #include "native_fifo.h"
 #include "take_storage.h"
+#include "take_browser.h"
 
 namespace seed {
 
@@ -20,7 +21,7 @@ static_assert(std::is_trivially_copyable<QueuedTakeAck>::value,"ACK must be copy
 static_assert(sizeof(QueuedTakeAck)<=16,"ACK must not carry PCM");
 
 struct RamTakeCommand {
-    enum class Kind { Pass, Usage, Save, Load, Status, Cancel, Discard };
+    enum class Kind { Pass, Usage, Save, Load, Status, Cancel, Discard, View };
     Kind kind=Kind::Pass;
     static RamTakeCommand parse(const char* text) {
         if (!text) return {};
@@ -39,7 +40,7 @@ struct RamTakeCommand {
         const auto verb=next();
         const auto kind=verb.is("save") ? Kind::Save : verb.is("load") ? Kind::Load :
                         verb.is("status") ? Kind::Status : verb.is("cancel") ? Kind::Cancel :
-                        verb.is("discard") ? Kind::Discard : Kind::Usage;
+                        verb.is("discard") ? Kind::Discard : verb.is("view") ? Kind::View : Kind::Usage;
         return next().size ? RamTakeCommand{Kind::Usage} : RamTakeCommand{kind};
     }
 private:
@@ -59,7 +60,7 @@ public:
         Nothing, CancelPending, CancelTooLate, Cancelled, Loaded,
         LoadedAfterCancel, StopFirst, Incomplete, WrongRate, Invalid, Fault,
         StaleAck, EpochExhausted, Discarded, ReadMissing, ReadUnavailable,
-        ReadInvalid, ReadFailed, StagedQueueFull
+        ReadInvalid, ReadFailed, StagedQueueFull, View
     };
     explicit QueuedTakeUi(TakeBuffer& callerBuffer):buffer_(callerBuffer) {}
     QueuedTakeUi(const QueuedTakeUi&)=delete;
@@ -79,6 +80,9 @@ public:
             case K::Pass: return Code::Pass;
             case K::Usage: return Code::Usage;
             case K::Status: return status();
+            case K::View:
+                if (active()) return Code::Busy;
+                return snapshot_ ? Code::View : Code::Empty;
             case K::Cancel:
                 if (!active()) return Code::Nothing;
                 cancel_=true;
@@ -97,6 +101,14 @@ public:
                 return dispatch(NativeEvent::Kind::TakeImport,static_cast<Enqueue&&>(enqueue));
         }
         return Code::Fault;
+    }
+
+    // UI-only metadata peek of the already saved RAM snapshot. Never read
+    // the caller buffer while the owner loan is outstanding.
+    Code preview(TakePreview& summary) const {
+        if (active()) return Code::Busy;
+        if (!snapshot_) return Code::Empty;
+        return summarizeTake(buffer_,summary) ? Code::View : Code::Invalid;
     }
 
     // UI-only app-read-only import. The reader must finish and close its
@@ -144,7 +156,7 @@ public:
     static const char* message(Code code) {
         switch (code) {
             case Code::Pass: return nullptr;
-            case Code::Usage: return "Use sample ram save/load/status/cancel/discard";
+            case Code::Usage: return "Use sample ram save/load/view/status/cancel/discard";
             case Code::Empty: return "RAM take empty";
             case Code::Saved: return "RAM take saved";
             case Code::Busy: return "RAM take busy";
@@ -170,6 +182,7 @@ public:
             case Code::ReadInvalid: return "SD take invalid";
             case Code::ReadFailed: return "SD take read failed";
             case Code::StagedQueueFull: return "SD staged. Use sample ram load";
+            case Code::View: return "RAM preview";
             default: return "RAM take protocol fault";
         }
     }

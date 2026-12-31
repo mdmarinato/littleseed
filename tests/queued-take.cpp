@@ -40,6 +40,7 @@ void grammar() {
     assert(seed::RamTakeCommand::parse("sample ram status").kind==K::Status);
     assert(seed::RamTakeCommand::parse("sample ram cancel").kind==K::Cancel);
     assert(seed::RamTakeCommand::parse("sample ram discard").kind==K::Discard);
+    assert(seed::RamTakeCommand::parse("sample ram view").kind==K::View);
     for (auto* line : {"sample ram","sample ram save 1","sample ram load;stop","sample ram save extra",
                        "sample ram ../","sample ram unknown"})
         assert(seed::RamTakeCommand::parse(line).kind==K::Usage);
@@ -59,6 +60,9 @@ void sequential() {
         assert(owner.service(engine,pending,[&](Ack result) noexcept { ack=result; return true; })==Result::Acked);
     };
     assert(submit("sample ram status")==Code::Empty && submit("sample ram load")==Code::Empty);
+    seed::TakePreview preview{};
+    preview.peak=123;
+    assert(submit("sample ram view")==Code::Empty && ui.preview(preview)==Code::Empty && preview.peak==123);
     assert(submit("sample ram save")==Code::Queued && ui.active());
     service();
     assert(ui.collect(ack)==Code::Incomplete && !ui.active() && !ui.hasSnapshot());
@@ -72,12 +76,20 @@ void sequential() {
     // contract says false means no event. Duplicate older accepted events
     // are rejected after owner processing, below.
     assert(submit("sample ram save")==Code::Busy && submit("sample ram discard")==Code::Busy);
+    assert(submit("sample ram view")==Code::Busy && ui.preview(preview)==Code::Busy && preview.peak==123);
     assert(ui.collect({pending.epoch+1,pending.kind,R::Ok})==Code::StaleAck && ui.active());
     assert(ui.collect({pending.epoch,Event::Kind::TakeImport,R::Ok})==Code::StaleAck && ui.active());
     assert(ui.collect({pending.epoch,pending.kind,static_cast<R>(99)})==Code::Fault && ui.active());
     service();
     const auto savedEvent=pending;
     assert(ui.collect(ack)==Code::Saved && !ui.active() && ui.hasSnapshot() && buffer==expected);
+    assert(submit("sample ram view")==Code::View && ui.preview(preview)==Code::View);
+    seed::TakePreview expectedPreview{};
+    assert(seed::summarizeTake(expected,expectedPreview));
+    assert(preview.peak==expectedPreview.peak && preview.nonzero==expectedPreview.nonzero && buffer==expected);
+    for (unsigned i=0;i<seed::TakePreview::bins;++i)
+        assert(preview.waveform[i].minimum==expectedPreview.waveform[i].minimum &&
+               preview.waveform[i].maximum==expectedPreview.waveform[i].maximum);
     assert(ui.collect(ack)==Code::StaleAck && submit("sample ram save")==Code::Exists);
     assert(engine.submit("sample reverse")==seed::Reply::Updated);
     assert(owner.service(engine,savedEvent,[](Ack) noexcept { assert(false); return false; })==Result::Stale);
@@ -202,6 +214,9 @@ void concurrent() {
         assert(code==Code::Queued || code==Code::StagedQueueFull);
         if (code==Code::StagedQueueFull) dispatch("sample ram load");
         assert(ack()==Code::Loaded && ui.hasSnapshot() && buffer==file && opened==1);
+        seed::TakePreview snapshot{}, independent{};
+        assert(ui.preview(snapshot)==Code::View && seed::summarizeTake(file,independent));
+        assert(snapshot.peak==independent.peak && snapshot.nonzero==independent.nonzero);
         assert(ui.submit("sample ram discard",enqueue)==Code::Discarded);
         dispatch("sample ram save");
         assert(ack()==Code::Saved && buffer==file);

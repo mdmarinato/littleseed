@@ -69,6 +69,10 @@ void grammar() {
         assert(load.kind==Req::Kind::Load && load.slot==slot);
     }
     assert(!seed::AdvTakeSd::path(0) && !seed::AdvTakeSd::path(5) && !seed::AdvTakeSd::path(~0u));
+    assert(Req::parse("sample sdlist").kind==Req::Kind::List);
+    assert(Req::parse(" sample\t sdlist ").kind==Req::Kind::List);
+    assert(Req::parse("sample sdlist 1").kind==Req::Kind::Usage);
+    assert(Req::parse("sample sdlist ../").kind==Req::Kind::Usage);
     for (auto* text : {"sample sdcheck","sample sdcheck 0","sample sdcheck 5","sample sdcheck 01",
                        "sample sdcheck 1;stop","sample sdcheck 1/../","sample sdcheck 1 extra",
                        "sample sdload","sample sdload 0","sample sdload 5","sample sdload 01","sample sdload 1;stop",
@@ -140,6 +144,85 @@ void ownerContract() {
     assert(source.opens==opens && source.reads==reads);
     assert(slots.submit("sample cancel",enqueue).code==Code::Cancelled);
 }
+class CatalogSource final : public Reader {
+public:
+    Slots::Buffer first=fixture(),fourth{};
+    unsigned opens=0,closes=0,pos=0,slot=0;
+    CatalogSource() {
+        fourth=first;
+        for (unsigned i=0;i<seed::Sampler::size;++i) {
+            const int value=i<512 ? (i%2 ? 32767 : -32768) : i<1024 ? 0 : int(i)-4096;
+            const uint16_t raw=uint16_t(value);
+            fourth[44+2*i]=uint8_t(raw); fourth[45+2*i]=uint8_t(raw>>8);
+        }
+    }
+    R open(const char* path) override {
+        assert(!slot);
+        ++opens;
+        unsigned selected=0;
+        for (unsigned i=1;i<=4;++i) if (!std::strcmp(path,seed::AdvTakeSd::path(i))) selected=i;
+        assert(selected);
+        if (selected==2) return R::Missing;
+        slot=selected; pos=0; return R::Ok;
+    }
+    uint64_t size() const override { assert(slot); return slot==3 ? wavSize-1 : wavSize; }
+    size_t read(uint8_t* bytes,size_t count) override {
+        assert(slot==1 || slot==4);
+        const auto n=std::min(count,size_t(wavSize-pos));
+        const auto& source=slot==1?first:fourth;
+        std::memcpy(bytes,source.data()+pos,n); pos+=unsigned(n); return n;
+    }
+    bool atEnd() const override { return pos==wavSize; }
+    void close() override { assert(slot); slot=0; ++closes; }
+};
+void browser() {
+    CatalogSource source;
+    Bank bank(source);
+    seed::TakeBuffer scratch{};
+    seed::TakeBrowser view;
+    view.scan(bank,scratch);
+    assert(view.source==seed::TakeBrowser::Source::Sd && view.count==4 && source.opens==4 && source.closes==3 && !source.slot);
+    assert(view.rows[0].result==R::Ok && view.rows[1].result==R::Missing && view.rows[2].result==R::Invalid && view.rows[3].result==R::Ok);
+    for (unsigned i : {1u,2u}) {
+        assert(!view.rows[i].peak && !view.rows[i].nonzero);
+        for (const auto& bin:view.rows[i].waveform) assert(!bin.minimum && !bin.maximum);
+    }
+    const auto& fourth=view.rows[3];
+    assert(fourth.peak==32768 && fourth.nonzero==seed::Sampler::size-513);
+    assert(fourth.waveform[0].minimum==-32768 && fourth.waveform[0].maximum==32767);
+    assert(!fourth.waveform[1].minimum && !fourth.waveform[1].maximum);
+    for (unsigned i=2;i<seed::TakePreview::bins;++i) {
+        assert(fourth.waveform[i].minimum==int(i*512)-4096);
+        assert(fourth.waveform[i].maximum==int((i+1)*512-1)-4096);
+    }
+    char command[seed::lineCapacity]="keep";
+    assert(!view.loadCommand(1,true,command) && !std::strcmp(command,"keep"));
+    assert(!view.loadCommand(4,true,command) && !std::strcmp(command,"keep"));
+    assert(!view.loadCommand(3,false,command) && !std::strcmp(command,"keep"));
+    assert(view.loadCommand(3,true,command) && !std::strcmp(command,"sample sdload 4"));
+    assert(source.opens==4 && source.closes==3); // browsing/drafting never reopens
+    const auto chosen=Req::parse(command);
+    assert(chosen.kind==Req::Kind::Load && chosen.slot==4);
+    seed::TakeBuffer loan{}, out{};
+    seed::QueuedTakeUi ui(loan);
+    seed::QueuedTakeOwner owner(loan);
+    seed::Terminal engine(seed::Sampler::wavRate);
+    seed::NativeEvent queued{};
+    assert(ui.loadReadOnly(chosen.slot,[&](unsigned slot,seed::TakeBuffer& bytes){return bank.read(slot,bytes);},
+        [&](const seed::NativeEvent& event) noexcept { queued=event; return true; })==seed::QueuedTakeUi::Code::Queued);
+    seed::QueuedTakeAck ack{};
+    assert(owner.service(engine,queued,[&](seed::QueuedTakeAck a) noexcept {ack=a;return true;})==seed::QueuedTakeOwner::Result::Acked);
+    assert(ui.collect(ack)==seed::QueuedTakeUi::Code::Loaded);
+    assert(engine.exportTake(out.data(),out.size())==seed::Terminal::TakeResult::Ok && out==source.fourth);
+    assert(loan==source.fourth);
+    seed::TakePreview ram{};
+    assert(ui.preview(ram)==seed::QueuedTakeUi::Code::View && ram.peak==fourth.peak);
+    assert(view.ram(ram) && view.source==seed::TakeBrowser::Source::Ram && view.count==1);
+    assert(view.loadCommand(0,false,command) && !std::strcmp(command,"sample ram load"));
+    assert(!view.loadCommand(1,true,command));
+    assert(source.opens==5 && source.closes==4 && loan==source.fourth);
+}
+
 void queuedReadOnlyImport() {
     using UI=seed::QueuedTakeUi;
     using U=UI::Code;
@@ -218,6 +301,6 @@ void queuedReadOnlyImport() {
 }
 }
 int main() {
-    grammar(); reads(); ownerContract(); queuedReadOnlyImport();
-    std::puts("Read-only SD contract: fixed ADV paths/pins, exact bounded canonical reads, failure/close guards, UI-only transfer, queue-owned SD import staging/retry/guards and no writer passed.");
+    grammar(); reads(); ownerContract(); browser(); queuedReadOnlyImport();
+    std::puts("Read-only SD contract: fixed ADV paths/pins, exact bounded canonical reads, failure/close guards, UI-only transfer, SD browser exact metadata/draft and queued import guards passed.");
 }

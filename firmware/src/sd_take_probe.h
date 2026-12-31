@@ -5,6 +5,7 @@
 // guarantee. The stock build excludes this entire path.
 #ifdef SEED_SD_READ_PROBE
 #include "read_only_take.h"
+#include "take_browser.h"
 #include <SD.h>
 #include <SPI.h>
 #include <esp_heap_caps.h>
@@ -34,30 +35,52 @@ private:
     mutable fs::File file_;
 };
 
-// UI task only, explicit check or import preflight. The caller already
-// owns the buffer; never allocate another PCM array or enter the owner task.
-// Read-only at application layer only; FAT mount itself is not protected.
-inline TakeStorage::Result readAdvTake(unsigned slot,TakeBuffer& bytes) {
-    using Result=TakeStorage::Result;
-    if (!AdvTakeSd::path(slot)) return Result::Invalid;
-    if (SD.cardType()!=CARD_NONE) return Result::Unavailable;
+// UI task only, explicit operation, one mount and no app writes. The
+// worker closes every opened file before returning to unmount/release SPI.
+template<typename Work>
+bool withAdvTakeBank(Work&& work) {
+    if (SD.cardType()!=CARD_NONE) return false;
     constexpr uint32_t caps=MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT;
     constexpr unsigned reserve=24*1024;
-    if (heap_caps_get_free_size(caps)<reserve) return Result::Unavailable;
-    Result result=Result::Unavailable;
-    // S3 FSPI is SPI2; pinned M5GFX ADV display uses SPI3. The Cap-Bus
-    // shares these SD signals; runtime tests require no Cap module.
+    if (heap_caps_get_free_size(caps)<reserve) return false;
+    bool completed=false;
     SPIClass sdSpi(FSPI);
     if (sdSpi.begin(AdvTakeSd::clk,AdvTakeSd::miso,AdvTakeSd::mosi,AdvTakeSd::cs)) {
         if (SD.begin(AdvTakeSd::cs,sdSpi,AdvTakeSd::frequency,"/ls-sd",1,AdvTakeSd::formatIfEmpty)) {
             SdTakeSource source;
             ReadOnlyTakeBank bank(source);
-            result=bank.read(slot,bytes);
-            SD.end(); // close/unmount before releasing SPI; no app writes/format
+            work(bank);
+            SD.end();
+            completed=true;
         }
         sdSpi.end();
     }
+    return completed;
+}
+
+// Caller already owns the buffer; never allocate another PCM array or
+// enter the owner task. FAT mount itself is not block-write protected.
+inline TakeStorage::Result readAdvTake(unsigned slot,TakeBuffer& bytes) {
+    using Result=TakeStorage::Result;
+    if (!AdvTakeSd::path(slot)) return Result::Invalid;
+    Result result=Result::Unavailable;
+    withAdvTakeBank([&](ReadOnlyTakeBank& bank){result=bank.read(slot,bytes);});
     return result;
+}
+
+// A catalogue scans all four fixed slots with one scratch take under one
+// explicit mount. Only metadata survives; no caller RAM snapshot touched.
+inline bool listAdvTakes(TakeBrowser& browser) {
+    constexpr uint32_t caps=MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT;
+    constexpr unsigned reserve=24*1024;
+    if (heap_caps_get_largest_free_block(caps)<sizeof(TakeBuffer) ||
+        heap_caps_get_free_size(caps)<sizeof(TakeBuffer)+reserve) return false;
+    void* storage=heap_caps_malloc(sizeof(TakeBuffer),caps);
+    if (!storage) return false;
+    auto* scratch=new(storage) TakeBuffer{};
+    const bool complete=withAdvTakeBank([&](ReadOnlyTakeBank& bank){browser.scan(bank,*scratch);});
+    heap_caps_free(storage);
+    return complete;
 }
 
 // Existing inspection command owns a disposable caller buffer. The new
