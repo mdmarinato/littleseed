@@ -104,8 +104,14 @@ void actualFollower() {
     seed::Terminal engine(22050);seed::Player player;
     assert(player.submit(engine,"study D1")==seed::Reply::PresetStarted);
     Follower follower;follower.connect(engine);
+    RxDiagnostics diagnostics;
     assert(engine.midiFollowing() && !engine.midiClockState().active);
-    auto receive=[&](uint8_t status,unsigned ms) {follower.receive({uint16_t((8190u+ms)&8191),status,0,0},ms,engine);};
+    auto receive=[&](uint8_t status,unsigned ms) {
+        const auto prior=follower.state();
+        const Message message{uint16_t((8190u+ms)&8191),status,0,0};
+        follower.receive(message,ms,engine);
+        diagnostics.message(message,ms,prior==Follower::State::Armed || prior==Follower::State::Running || prior==Follower::State::Resume);
+    };
     auto render=[&] {
         int16_t block[256]{};player.render(engine,block);
         return engine.midiClockState().tick;
@@ -122,6 +128,9 @@ void actualFollower() {
         for(unsigned j=0;j<5;++j) assert(render()==i);
     }
     assert(follower.estimatedBpm()==125 && engine.status().bpm==125);
+    assert(diagnostics.stats.clocks==122 && diagnostics.stats.accepted==121 && diagnostics.stats.ignored==1);
+    assert(diagnostics.stats.wire.count==120 && diagnostics.stats.wire.min==20 && diagnostics.stats.wire.max==20 &&
+           diagnostics.stats.arrival.min==20 && diagnostics.stats.arrival.max==20 && diagnostics.stats.deviation.max==0);
     receive(stop,2421);assert(follower.state()==Follower::State::Paused && !engine.midiClockState().active && render()==120);
     receive(clock,2440);assert(render()==120);
     receive(resume,2441);assert(follower.state()==Follower::State::Resume && render()==120);
@@ -432,5 +441,48 @@ void highTempoDueTrace() {
                 clockCount,trace.size(),policy.stats.depthMax,policy.stats.lateMax);
 }
 
+void rxDiagnostics() {
+    RxDiagnostics d;
+    d.depth(2);d.depth(8);d.depth(0);
+    d.packet(9,2);d.packet(20,9);
+    assert(d.stats.packets==2 && d.stats.bytes==29 && d.stats.depth.last==0 && d.stats.depth.max==8 &&
+           d.stats.age.min==2 && d.stats.age.max==9);
+    auto tick=[&](unsigned stamp,uint32_t arrival,bool accepted=true) {
+        d.message({uint16_t(stamp),clock,0,0},arrival,accepted);
+    };
+    d.message({8189,start,0,0},0xffffffefu,false);
+    tick(8190,0xfffffff0u);tick(2,0xfffffff4u); // exact 13-bit and 32-bit wrap
+    tick(22,0xfffffff4u); // two F8 in same received packet: arrival spacing zero
+    tick(42,10u);tick(42,11u); // duplicate sender timestamp counted gap
+    tick(242,12u); // wire gap
+    tick(262,2000u); // arrival gap despite normal wire interval
+    d.message({264,stop,0,0},2010,false);
+    tick(300,2020,false);tick(320,2045,false);
+    assert(d.stats.clocks==9 && d.stats.accepted==7 && d.stats.ignored==2 && d.stats.starts==1 && d.stats.stops==1);
+    assert(d.stats.wire.count==5 && d.stats.wire.min==4 && d.stats.wire.max==20 && d.stats.wireGaps==2);
+    assert(d.stats.arrival.count==6 && d.stats.arrival.min==0 && d.stats.arrival.max==25 && d.stats.arrivalGaps==1);
+    assert(d.stats.deviation.count==4 && d.stats.deviation.max==20 && d.stats.deviation.last==5);
+    d.timeout();tick(340,2065,false); // new segment: no stale comparison
+    assert(d.stats.deviation.count==4 && d.stats.timeouts==1 && d.stats.ignored==3);
+    d.message({341,resume,0,0},2066,false);assert(d.stats.continues==1);
+    RemoteNotes notes;notes.reset(true);
+    auto note=[&](Message m) {const unsigned prev=notes.dropped();notes.apply(m,22050);d.message(m,2070,false,notes.dropped()-prev);};
+    for(unsigned i=0;i<9;++i) note({0,0x90,uint8_t(60+i),100});
+    note({0,0x90,68,100}); // duplicate drop is not re-counted
+    note({0,0x90,60,0});note({0,0x80,61,0});note({0,0xb1,123,0}); // unrelated channel
+    assert(d.stats.noteOn==10 && d.stats.noteOff==2 && d.stats.cc123==1 && d.stats.drops==1 && notes.keys()==7);
+    d.localStop();d.panic(notes.keys(),notes.voices());notes.reset(false);
+    assert(d.stats.localStops==1 && d.stats.panics==1 && d.stats.clearedKeys==7 && d.stats.clearedVoices==8);
+    d.lost(RxFault::Malformed);d.lost(RxFault::Overflow);d.lost(RxFault::Stale);d.lost(RxFault::Loss);d.lost(RxFault::Other);
+    assert(d.stats.losses==5 && d.stats.malformed==1 && d.stats.overflow==1 && d.stats.stale==1 && d.stats.otherFaults==1);
+    d.stats.messages=d.stats.clocks=d.stats.accepted=UINT32_MAX;d.stats.bytes=UINT32_MAX-1;
+    d.packet(64,100000);tick(0,0);
+    assert(d.stats.messages==UINT32_MAX && d.stats.clocks==UINT32_MAX && d.stats.accepted==UINT32_MAX &&
+           d.stats.bytes==UINT32_MAX && d.stats.age.max==65535);
+    d.stats.depth.count=UINT32_MAX;d.depth(9);assert(d.stats.depth.count==UINT32_MAX && d.stats.depth.max==9);
+    d.reset();assert(d.stats.messages==0 && d.stats.wire.count==0 && d.stats.losses==0);
+    std::puts("BLE RX diagnostics: wire vs arrival/owner age, batched zero arrival, wraps/gaps, accepted/ignored clock, source note/panic/fault counts and saturation.");
 }
-int main(){packets();leaderBehavior();actualEngine();actualFollower();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();}
+
+}
+int main(){packets();leaderBehavior();actualEngine();actualFollower();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();rxDiagnostics();}

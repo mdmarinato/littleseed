@@ -14,6 +14,8 @@ namespace seed {
 class BleMidiCentral {
     using ClockState=ble_midi::ClockState;
     using ClockEvent=ble_midi::ClockEvent;
+    using RxFault=ble_midi::RxFault;
+    struct Fault {uint32_t epoch=0;RxFault reason=RxFault::None;};
     struct Link {uint32_t epoch=0;bool follower=false,audible=false,transmit=false;};
     struct Rx {uint32_t epoch=0,arrived=0;uint8_t size=0,bytes[64]{};};
     struct Tx {uint32_t epoch=0;ClockEvent event{};};
@@ -25,14 +27,15 @@ class BleMidiCentral {
 public:
     bool begin() {
         instance_=this;
-        link_=xQueueCreate(1,sizeof(Link));fault_=xQueueCreate(1,sizeof(Link));
+        link_=xQueueCreate(1,sizeof(Link));fault_=xQueueCreate(1,sizeof(Fault));
         rx_=xQueueCreate(8,sizeof(Rx));tx_=xQueueCreate(96,sizeof(Tx));status_=xQueueCreate(1,sizeof(Status));
+        rxReport_=xQueueCreate(1,sizeof(ble_midi::RxDiagnostics::Stats));
         if(!available()) return false;
-        Link zero{};xQueueOverwrite(link_,&zero);xQueueOverwrite(fault_,&zero);
-        Status idle{};xQueueOverwrite(status_,&idle);
+        Link zero{};xQueueOverwrite(link_,&zero);Fault noFault{};xQueueOverwrite(fault_,&noFault);
+        Status idle{};xQueueOverwrite(status_,&idle);publishRx();
         return true;
     }
-    bool available() const {return link_ && fault_ && rx_ && tx_ && status_;}
+    bool available() const {return link_ && fault_ && rx_ && tx_ && status_ && rxReport_;}
     const char* command(const char* text) {
         if(std::strncmp(text,"ble ",4)) return nullptr;
         if(!available()) return "BLE unavailable";
@@ -58,6 +61,7 @@ public:
                           (unsigned long)d.bunched,(unsigned long)d.reversed,(unsigned long)d.writeFaults,(unsigned long)d.linkFaults);
             return feedback_;
         }
+        if(!std::strncmp(text,"ble diag rx",11) && (!text[11] || text[11]==' ')) return rxDiagnostic(text+11);
         if(!std::strcmp(text,"ble disconnect")) {disconnect();return "BLE disconnected";}
         if(epoch_) return "BLE: disconnect first";
         if(!std::strcmp(text,"ble leader")) {roleFollower_=false;return "BLE leader selected";}
@@ -73,7 +77,7 @@ public:
     void service() {
         if(!available()) return;
         if(!epoch_) {Tx stale{};for(unsigned i=0;i<96 && xQueueReceive(tx_,&stale,0)==pdTRUE;++i) {}return;}
-        Link bad{};xQueuePeek(fault_,&bad,0);
+        Fault bad{};xQueuePeek(fault_,&bad,0);
         if(bad.epoch==epoch_ || !client_ || !client_->isConnected() || !characteristic_) {due_.linkFault();disconnect();return;}
         // A single poll time for backlog detection. Never send future
         // events early; one simultaneous realtime group may span ATT
@@ -109,10 +113,15 @@ public:
     }
     // Owner boundary only. Link role cannot change within one epoch.
     void ownerBegin(Terminal& engine,Player& player,uint32_t ms) {
-        Link current{},bad{};xQueuePeek(link_,&current,0);xQueuePeek(fault_,&bad,0);
+        Link current{};Fault bad{};xQueuePeek(link_,&current,0);xQueuePeek(fault_,&bad,0);
         const uint32_t next=bad.epoch==current.epoch?0:current.epoch;
         bool changed=next!=ownerEpoch_;
         if(changed) {
+            if(ownerEpoch_) {
+                rxStats_.lost(bad.epoch==ownerEpoch_?bad.reason:RxFault::Loss);
+                rxStats_.panic(notes_.keys(),notes_.voices());publishRx();
+            }
+            if(next) rxStats_.reset();
             if(ownerFollower_) {follower_.disconnect(engine);player.clear();}
             engine.midiLocalNotesSet(false);
             ownerEpoch_=next;ownerFollower_=next && current.follower;
@@ -128,21 +137,34 @@ public:
         }
         stagedCount_=0;
         if(ownerActive() && !timeline_.aligned(ms)) {ownerFail(engine);return;}
-        if(ownerFollower_ && follower_.timeout(ms,engine)) {notes_.reset(ownerAudible_);changed=true;}
+        if(ownerFollower_ && follower_.timeout(ms,engine)) {
+            rxStats_.timeout();rxStats_.panic(notes_.keys(),notes_.voices());notes_.reset(ownerAudible_);changed=true;
+        }
+        if(ownerEpoch_) {
+            const unsigned depth=uxQueueMessagesWaiting(rx_);
+            changed|=depth!=rxStats_.stats.depth.last;rxStats_.depth(depth);
+        }
         Rx packet{};
         for(unsigned count=0;count<8 && xQueueReceive(rx_,&packet,0)==pdTRUE;++count) {
             if(!ownerEpoch_ || packet.epoch!=ownerEpoch_) continue;
+            const auto age=int32_t(uint32_t(millis())-packet.arrived);
+            rxStats_.packet(packet.size,age>0?unsigned(age):0);
             ble_midi::Batch batch{};
-            if(int32_t(ms-packet.arrived)>100 || !ble_midi::decode(packet.bytes,packet.size,batch)) {
-                ownerFail(engine);break;
-            }
+            if(age>100) {ownerFail(engine,RxFault::Stale);break;}
+            if(!ble_midi::decode(packet.bytes,packet.size,batch)) {ownerFail(engine,RxFault::Malformed);break;}
             for(unsigned i=0;i<batch.count;++i) {
                 const auto message=batch.events[i];
+                const unsigned previousDropped=notes_.dropped();
                 notes_.apply(message,22050);
+                const auto prior=follower_.state();
+                using S=ble_midi::Follower::State;
+                const bool accepted=ownerFollower_ && (prior==S::Armed || prior==S::Running || prior==S::Resume);
                 if(ownerFollower_) follower_.receive(message,packet.arrived,engine);
+                rxStats_.message(message,packet.arrived,accepted,notes_.dropped()-previousDropped);
             }
             changed=true;
         }
+        if(changed) publishRx();
         if(changed || notes_.voices()!=publishedVoiceCount_) publishStatus();
         const uint32_t due=ownerTimestamp(0);
         observe(engine.midiClockState(),due,false);
@@ -156,7 +178,9 @@ public:
         if(ownerFollower_) {
             if(reply==Reply::PresetStarted || reply==Reply::Paused || reply==Reply::Resumed ||
                reply==Reply::Stopped || reply==Reply::SessionReset) {
-                follower_.localStop(engine);player.clear();notes_.reset(ownerAudible_);publishStatus();
+                follower_.localStop(engine);player.clear();
+                rxStats_.localStop();rxStats_.panic(notes_.keys(),notes_.voices());notes_.reset(ownerAudible_);
+                publishRx();publishStatus();
             }
         } else {
             const auto state=engine.midiClockState();
@@ -199,7 +223,7 @@ public:
 private:
     bool neverInitialized_=true,roleFollower_=false,audible_=false,transmit_=false;
     bool ownerFollower_=false,ownerAudible_=false,ownerTransmit_=false,ownerTxArmed_=false,localFault_=false;
-    QueueHandle_t link_{},fault_{},rx_{},tx_{},status_{};
+    QueueHandle_t link_{},fault_{},rx_{},tx_{},status_{},rxReport_{};
     BLEClient* client_=nullptr;
     BLERemoteCharacteristic* characteristic_=nullptr;
     Callbacks callbacks_;
@@ -209,6 +233,7 @@ private:
     ble_midi::Follower follower_;
     ble_midi::RenderTimeline timeline_;
     ble_midi::DuePolicy due_;
+    ble_midi::RxDiagnostics rxStats_;
     ClockEvent staged_[96]{};
     unsigned stagedCount_=0,publishedVoiceCount_=0;
     char feedback_[64]{};
@@ -224,20 +249,48 @@ private:
         auto& self=*instance_;
         Link current{};xQueuePeek(self.link_,&current,0);
         if(!current.epoch) return;
-        if(!data || size<3 || size>64) {xQueueOverwrite(self.fault_,&current);return;}
+        if(!data || size<3 || size>64) {self.signalFault(current.epoch,RxFault::Malformed);return;}
         Rx packet{};packet.epoch=current.epoch;packet.arrived=millis();packet.size=uint8_t(size);std::memcpy(packet.bytes,data,size);
-        if(xQueueSendToBack(self.rx_,&packet,0)!=pdTRUE) xQueueOverwrite(self.fault_,&current);
+        if(xQueueSendToBack(self.rx_,&packet,0)!=pdTRUE) self.signalFault(current.epoch,RxFault::Overflow);
     }
     void callbackLost() {
         Link current{};xQueuePeek(link_,&current,0);
-        if(current.epoch) xQueueOverwrite(fault_,&current);
+        signalFault(current.epoch,RxFault::Loss);
     }
-    void ownerFail(Terminal& engine) {
-        Link failed{ownerEpoch_};xQueueOverwrite(fault_,&failed);
+    // Best effort first observed fault reason for this epoch. Multiple
+    // callback/owner failures may race; report only the observed cause,
+    // not a count of every callback, and always fail closed.
+    void signalFault(uint32_t epoch,RxFault reason) {
+        if(!epoch) return;
+        Fault prior{};xQueuePeek(fault_,&prior,0);
+        if(prior.epoch==epoch) return;
+        Fault failed{epoch,reason};xQueueOverwrite(fault_,&failed);
+    }
+    void ownerFail(Terminal& engine,RxFault reason=RxFault::Other) {
+        signalFault(ownerEpoch_,reason);
+        rxStats_.lost(reason);rxStats_.panic(notes_.keys(),notes_.voices());publishRx();
         if(ownerFollower_) follower_.disconnect(engine);
         engine.midiLocalNotesSet(false);
         notes_.reset(false);ownerFollower_=ownerAudible_=ownerTransmit_=ownerTxArmed_=localFault_=false;
         ownerEpoch_=0;leader_.setLink(0,{});stagedCount_=0;publishStatus();
+    }
+    void publishRx() {xQueueOverwrite(rxReport_,&rxStats_.stats);}
+    const char* rxDiagnostic(const char* suffix) {
+        ble_midi::RxDiagnostics::Stats d{};xQueuePeek(rxReport_,&d,0);
+        if(!*suffix) std::snprintf(feedback_,sizeof feedback_,"P%lu M%lu Q%u/%u A%u/%u",(unsigned long)d.packets,(unsigned long)d.messages,
+            unsigned(d.depth.last),unsigned(d.depth.max),unsigned(d.age.last),unsigned(d.age.max));
+        else if(!std::strcmp(suffix," clock")) std::snprintf(feedback_,sizeof feedback_,"F8%lu A%lu I%lu FA%lu FB%lu FC%lu",
+            (unsigned long)d.clocks,(unsigned long)d.accepted,(unsigned long)d.ignored,(unsigned long)d.starts,(unsigned long)d.continues,(unsigned long)d.stops);
+        else if(!std::strcmp(suffix," jitter")) std::snprintf(feedback_,sizeof feedback_,"W%u-%u A%u-%u D%u N%lu",
+            unsigned(d.wire.min),unsigned(d.wire.max),unsigned(d.arrival.min),unsigned(d.arrival.max),unsigned(d.deviation.max),(unsigned long)d.deviation.count);
+        else if(!std::strcmp(suffix," notes")) std::snprintf(feedback_,sizeof feedback_,"On%lu Off%lu CC%lu Drop%lu",
+            (unsigned long)d.noteOn,(unsigned long)d.noteOff,(unsigned long)d.cc123,(unsigned long)d.drops);
+        else if(!std::strcmp(suffix," fault")) std::snprintf(feedback_,sizeof feedback_,"Bad%lu Ov%lu Old%lu Gap%lu/%lu F%lu",
+            (unsigned long)d.malformed,(unsigned long)d.overflow,(unsigned long)d.stale,(unsigned long)d.wireGaps,(unsigned long)d.arrivalGaps,(unsigned long)d.otherFaults);
+        else if(!std::strcmp(suffix," state")) std::snprintf(feedback_,sizeof feedback_,"Tout%lu Loss%lu Loc%lu P%lu K%lu V%lu",
+            (unsigned long)d.timeouts,(unsigned long)d.losses,(unsigned long)d.localStops,(unsigned long)d.panics,(unsigned long)d.clearedKeys,(unsigned long)d.clearedVoices);
+        else return "ble diag rx clock/jitter/notes";
+        return feedback_;
     }
     void publishStatus() {
         const Status snapshot{ownerEpoch_,notes_.keys(),notes_.voices(),notes_.dropped(),ownerFollower_?follower_.estimatedBpm():0,

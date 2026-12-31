@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 54/100
+
+Owner-only BLE RX statistics: explicit ble diag rx packet/messages/depth/dequeue age; clock F8 seen/accepted/ignored + FA/FB/FC; jitter separate sender wire timestamp and callback arrival intervals/deviation, not physical jitter; notes source on/off/CC123/drop; fault malformed/overflow/age/wire+arrival gaps; state timeout/loss/local stops/panic/released keys/voices. Saturating counters, 13/32-bit wrap, batched arrival0, segment reset, one observed fault reason/epoch, callback signal only/no race. Staleness actual dequeue age; no render behavior change.
+- Root focused BLE+USB actual tests and source checks pass, actual Follower accepted121/ignored1 and120 valid20ms interval samples, synthetic independent wraps, batched0, gaps/source notes/panic/saturation. Existing native TX/clock/monitor/USB exact preserved. Isolated full suite 104/104/factory and ASan/UBSan pass.
+- Actual BLE-only ESP32-S3 flash1,288,251/1,310,720 (22,469 free), globals172,268, image1,288,400 SHA 2599872ac28e44924c5595a77c1f8b64331f3caf6d4baaacda3a8868ca2e010c; stock974375/164404 bin974528 SHA3dbec9ba852374f8cf8e3981294d3712a01c4bd67a234646c16015ad5a58aebe, RX diag absent stock. No combined flags/partition/hardware/flash. Next bounded peer roster/help, USB diagnostic parity.
+
+---
+
 # LittleSeed — checkpoint 53/100
 
 Independent native SAMPLE POS staged-map review: Enter with any staged map opens read-only 3-rows/page showing width and exact sample frame anchor; arrows page, Backspace returns to edit without clearing, Enter drafts text, separate Enter executes existing owner command. Staged count, partial pages, no unstaged width bypass, no stage/edit/draft while review; atomic owner unchanged. Existing stale-route/identity/lock/capacity guard preserved.

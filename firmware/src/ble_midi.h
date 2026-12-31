@@ -109,14 +109,14 @@ public:
         }
         if(!audible_ || kind!=0x90 || existed || rate<500) return;
         const float hz=midiFrequency(m.a);
-        if(hz>=rate*0.5f) {++dropped_;return;} // avoid alias above Nyquist
+        if(hz>=rate*0.5f) {if(dropped_!=UINT32_MAX) ++dropped_;return;} // avoid alias above Nyquist
         Voice* free=nullptr;
         for(auto& v:voices_) {
             if(v.active && v.channel==ch && v.note==m.a) {free=&v;break;}
             if(!v.active && !free) free=&v;
         }
         if(free) {*free={0.25f,hz/rate,0,m.b*(0.06f/127),uint8_t(ch),m.a,true};return;}
-        ++dropped_;
+        if(dropped_!=UINT32_MAX) ++dropped_;
     }
     float sample(unsigned rate) {
         if(rate<500) return 0;
@@ -287,6 +287,75 @@ private:
     uint32_t now_=0,last_=0,pollDue_=0,lastClockDue_=0,lastClockWall_=0;
     bool haveLast_=false,inPoll_=false,haveClock_=false;
     static void inc(uint32_t& n){if(n!=UINT32_MAX) ++n;}
+};
+// RX diagnostics belong to the audio owner, never the BLE callback.
+// Arrival-to-owner age and sender timestamp spacing are distinct
+// measurements; neither is physical radio/audio phase evidence.
+enum class RxFault:uint8_t {None,Loss,Malformed,Overflow,Stale,Other};
+class RxDiagnostics {
+public:
+    struct Range {
+        uint32_t count=0;
+        uint16_t last=0,min=0,max=0;
+        void observe(unsigned value) {
+            if(value>65535) value=65535;
+            last=uint16_t(value);
+            if(!count || last<min) min=last;
+            if(last>max) max=last;
+            if(count!=UINT32_MAX) ++count;
+        }
+    };
+    struct Stats {
+        uint32_t packets=0,messages=0,bytes=0,clocks=0,accepted=0,ignored=0,starts=0,continues=0,stops=0;
+        uint32_t noteOn=0,noteOff=0,cc123=0,drops=0,panics=0,clearedKeys=0,clearedVoices=0;
+        uint32_t malformed=0,overflow=0,stale=0,wireGaps=0,arrivalGaps=0,timeouts=0,losses=0,localStops=0,otherFaults=0;
+        Range depth{},age{},wire{},arrival{},deviation{};
+    } stats;
+    void reset(){*this=RxDiagnostics{};}
+    void depth(unsigned n){stats.depth.observe(n);}
+    void packet(unsigned bytes,unsigned age) {inc(stats.packets);add(stats.bytes,bytes);stats.age.observe(age);}
+    void message(Message m,uint32_t arrived,bool acceptedClock,unsigned dropped=0) {
+        inc(stats.messages);add(stats.drops,dropped);
+        if(m.status==start || m.status==resume || m.status==stop) {
+            if(m.status==start) inc(stats.starts);
+            else if(m.status==resume) inc(stats.continues);
+            else inc(stats.stops);
+            segment();return;
+        }
+        if(m.status==clock) {
+            inc(stats.clocks);inc(acceptedClock?stats.accepted:stats.ignored);
+            if(haveClock_) {
+                const unsigned wire=(unsigned(m.timestamp)-stamp_)&8191;
+                const uint32_t arrival=arrived-arrival_;
+                const bool goodWire=wire!=0 && wire<=100;
+                const bool goodArrival=arrival<=1000;
+                if(goodWire) stats.wire.observe(wire);else inc(stats.wireGaps);
+                if(goodArrival) stats.arrival.observe(arrival);else inc(stats.arrivalGaps);
+                if(goodWire && goodArrival) stats.deviation.observe(arrival>=wire?arrival-wire:wire-arrival);
+            }
+            stamp_=m.timestamp;arrival_=arrived;haveClock_=true;return;
+        }
+        const unsigned kind=m.status&0xf0;
+        if(kind==0x90 && m.b) inc(stats.noteOn);
+        else if(kind==0x80 || (kind==0x90 && !m.b)) inc(stats.noteOff);
+        else if(kind==0xb0 && m.a==123) inc(stats.cc123);
+    }
+    void panic(unsigned keys,unsigned voices){inc(stats.panics);add(stats.clearedKeys,keys);add(stats.clearedVoices,voices);segment();}
+    void timeout(){inc(stats.timeouts);segment();}
+    void localStop(){inc(stats.localStops);segment();}
+    void lost(RxFault reason) {
+        inc(stats.losses);
+        if(reason==RxFault::Malformed) inc(stats.malformed);
+        else if(reason==RxFault::Overflow) inc(stats.overflow);
+        else if(reason==RxFault::Stale) inc(stats.stale);
+        else if(reason==RxFault::Other) inc(stats.otherFaults);
+        segment();
+    }
+private:
+    uint32_t arrival_=0;unsigned stamp_=0;bool haveClock_=false;
+    static void inc(uint32_t& n){if(n!=UINT32_MAX) ++n;}
+    static void add(uint32_t& n,unsigned value){if(UINT32_MAX-n<value)n=UINT32_MAX;else n+=value;}
+    void segment(){haveClock_=false;}
 };
 struct ClockState {uint32_t tick=0;bool active=false;bool paused=false;};
 struct ClockEvent {uint32_t milliseconds=0;uint8_t status=0,a=0,b=0;};
