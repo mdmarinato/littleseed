@@ -639,6 +639,7 @@ const char* message(Reply reply) {
         case Reply::AuditionArmed: return "Audition rendering";
         case Reply::AuditionRendered: return "Audition rendered";
         case Reply::AuditionRefused: return "Audition refused; refresh";
+        case Reply::AuditionCancelled: return "Audition cancelled";
 #endif
         case Reply::ChordArguments: return "Use chords am f c g or chords off";
         case Reply::PresetArguments: return "Use preset acid, house, dusk or empty";

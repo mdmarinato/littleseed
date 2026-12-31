@@ -1,6 +1,7 @@
 #pragma once
 #ifndef __wasm__
 #include "native_fifo.h"
+#include "sample_route_view.h"
 
 namespace seed {
 
@@ -45,10 +46,17 @@ public:
         e.line[1]=char(request.width);
         out=e;return true;
     }
+    static NativeEvent cancelEvent(uint32_t ticket) {
+        NativeEvent e{};e.kind=NativeEvent::Kind::TakeAuditionCancel;e.epoch=ticket;return e;
+    }
     bool active() const {return remaining_!=0;}
     void cancel() {remaining_=0;cursor_=0;}
-    enum class Service { Pass, Armed, Refused };
+    enum class Service { Pass, Armed, Refused, Cancelled, Ignored };
     Service ownerEvent(const Terminal& engine,const NativeEvent& e,uint32_t revision,unsigned rate) {
+        if (e.kind==NativeEvent::Kind::TakeAuditionCancel) {
+            if (!active() || e.epoch!=ticket_)return Service::Ignored;
+            cancel();return Service::Cancelled;
+        }
         cancel();
         if (e.kind!=NativeEvent::Kind::TakeAudition) return Service::Pass;
         return arm(engine,e,revision,rate)?Service::Armed:Service::Refused;
@@ -59,7 +67,7 @@ public:
             (e.line[0]!='G' && e.line[0]!='S') || uint8_t(e.line[1])>100 ||
             !eligible(engine,rate)) return false;
         for (unsigned i=2;i<sizeof e.line;++i) if (e.line[i]) return false;
-        request_={e.line[0]=='G',uint8_t(e.line[1])};
+        request_={e.line[0]=='G',uint8_t(e.line[1])};ticket_=e.epoch;
         remaining_=frames;return true;
     }
     // Render into the audio owner's existing block, not a secondary voice,
@@ -84,7 +92,62 @@ private:
     Request request_{};
     unsigned remaining_=0;
     float cursor_=0;
+    uint32_t ticket_=0;
 };
 static_assert(sizeof(SampleAnchorAudition)<=16,"Anchor audition metadata only");
+
+// UI-only revision/ack logic for a selected staged-map position. Does not
+// retain or mutate the route view, PCM, owner engine or its staged pairs.
+class SampleRouteAuditionUi {
+public:
+    enum class State { Idle, Pending, Rendering, Rendered, Refused, CancelQueued, Cancelled };
+    void open(uint32_t sourceRevision) {source_=sourceRevision;bound_=true;pending_=false;state_=State::Idle;}
+    State state() const {return state_;}
+    bool pending() const {return pending_;}
+    bool sourceMatches(uint32_t source) const {return bound_ && source==source_;}
+    template<class Send>
+    bool request(const SampleRouteView& view,const MixerStatus& mixer,bool ready,
+                 uint32_t revision,uint32_t sourceRevision,Send send) {
+        if (pending_) return false;
+        const auto row=view.row();
+        if (!sourceMatches(sourceRevision) || !ready || !view.positioning() || view.reviewing() ||
+            view.source()!=Terminal::SampleRoutes::Source::Take || !view.routeCurrent(mixer) ||
+            (row.osc!=6 && row.osc!=7)) {state_=State::Refused;return false;}
+        NativeEvent e{};
+        if (!SampleAnchorAudition::event({row.osc==6,uint8_t(view.position())},revision,e) || !send(e)) {
+            state_=State::Refused;return false;
+        }
+        ticket_=revision;pending_=true;state_=State::Pending;return true;
+    }
+    template<class Send>
+    bool cancel(Send send) {
+        if (!pending_ || state_==State::CancelQueued)return true;
+        if (!send(SampleAnchorAudition::cancelEvent(ticket_)))return false;
+        state_=State::CancelQueued;return true;
+    }
+    void observe(uint32_t sourceRevision,uint32_t ticket,State reply) {
+        if (!sourceMatches(sourceRevision)) {
+            // Route ACK may arrive before the corresponding ScreenState.
+            // Ignore older display snapshots, including uint32 revision wrap.
+            if (bound_ && int32_t(sourceRevision-source_)>0) {
+                pending_=false;state_=state_==State::CancelQueued || state_==State::Cancelled?State::Cancelled:State::Refused;
+            }
+            return;
+        }
+        if (!pending_) return;
+        if (ticket!=ticket_)return;
+        if (reply==State::Rendering && state_!=State::CancelQueued)state_=reply;
+        if (reply==State::Rendered || reply==State::Refused || reply==State::Cancelled) {
+            const bool cancelling=state_==State::CancelQueued;
+            pending_=false;state_=cancelling?State::Cancelled:reply;
+        }
+    }
+    void dismiss() {if (!pending_)state_=State::Idle;}
+private:
+    uint32_t source_=0,ticket_=0;
+    State state_=State::Idle;
+    bool bound_=false,pending_=false;
+};
+static_assert(sizeof(SampleRouteAuditionUi)<=16,"Audition UI metadata only");
 }
 #endif

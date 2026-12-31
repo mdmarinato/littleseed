@@ -686,7 +686,18 @@ Each pair is `STEP WIDTH` (0 = base, 1–16 = triggered step, width 0–100); du
 In the SD/RTOS-take probe (not BLE/USB probe combinations), stop the
 instrument, complete or load an existing live take, then explicitly enter
 `sample audition grain WIDTH` or `sample audition slice WIDTH` (0–100).
-Use the width shown in SAMPLE POS. This is a short independent read of the
+Use the width shown in SAMPLE POS, or open the stopped completed-take
+SAMPLE POS page and press lowercase **a** to audition its exact selected
+Grain/Slice width directly. This is a deliberate one-shot key, never an
+automatic preview on scrolling, staging or review; the staged map stays
+unchanged. The route ACK's source revision must still match the current
+owner source snapshot. Repeated explicit auditions are allowed after the
+matching owner completion. Pending/rendering/rendered/refused status is
+shown on SAMPLE POS; any other deliberate key enqueues targeted cancel
+before editing (if the cancel queue is busy, retry the edit). A later
+ordinary owner command independently cancels and invalidates the route.
+Already handed-off speaker buffers may finish draining; no physical
+playback is claimed. This is a short independent read of the
 current completed owner-local take, not a sample edit, staged map apply,
 music track, or preview of a saved RAM/SD plan. Built-in and in-progress
 capture sources, running/paused/queued transports and stale owner-revision

@@ -89,6 +89,9 @@ const char liveViewWaiting[]="Waiting for live inspection";
 const char liveCutTag[]="Live cut points";
 seed::LiveCutInfo liveCutSnapshot;
 seed::SampleRouteView sampleRouteView;
+#ifdef SEED_ANCHOR_AUDITION
+seed::SampleRouteAuditionUi routeAudition;
+#endif
 const char sampleRoutesTag[]="Sample routing";
 bool isSampleRoutes(const char* feedback) { return feedback==sampleRoutesTag; }
 bool isLiveCut(const char* feedback) { return feedback==liveCutTag; }
@@ -107,6 +110,7 @@ struct ScreenState {
     seed::VisualState visual{};
 #ifdef SEED_ANCHOR_AUDITION
     bool auditionReady=false; // owner-published completed-source/stop guard
+    uint32_t auditionSourceRevision=0,auditionTicket=0;
 #endif
 };
 
@@ -168,6 +172,7 @@ void play(void*) {
     seed::Player player;
 #ifdef SEED_ANCHOR_AUDITION
     seed::SampleAnchorAudition audition;
+    uint32_t auditionSourceRevision=0,auditionTicket=0;
 #endif
     seed::GrooveList recipes;
     bool pendingRecipes = false;
@@ -194,11 +199,18 @@ void play(void*) {
             // sample/session import). Already accepted speaker blocks may drain.
             const auto previewService=audition.ownerEvent(terminal,command,revision,sampleRate);
             if (previewService!=seed::SampleAnchorAudition::Service::Pass) {
-                reply=previewService==seed::SampleAnchorAudition::Service::Armed?
-                    seed::Reply::AuditionArmed:seed::Reply::AuditionRefused;
-                ++revision;
+                if (previewService!=seed::SampleAnchorAudition::Service::Ignored) {
+                    auditionTicket=command.epoch;
+                    reply=previewService==seed::SampleAnchorAudition::Service::Armed?seed::Reply::AuditionArmed:
+                        previewService==seed::SampleAnchorAudition::Service::Cancelled?seed::Reply::AuditionCancelled:
+                        seed::Reply::AuditionRefused;
+                    ++revision;
+                }
                 continue;
             }
+            // Conservatively invalidate a route snapshot on any ordinary
+            // owner command. Audition/targeted cancel cannot change source.
+            ++auditionSourceRevision;
 #endif
             // Stock has no physical take producer. The experimental RAM
             // probe uses distinct request tags and a one-entry ACK queue.
@@ -217,7 +229,11 @@ void play(void*) {
             if (command.isTakeInspect()) {
                 const auto result=liveTakeOwner.serviceTimed(terminal,command,takeMicros,[&](seed::LiveTakeAck ack) noexcept {
                     return xQueueSendToBack(liveTakeResults,&ack,0)==pdTRUE;
-                });
+                }
+#ifdef SEED_ANCHOR_AUDITION
+                ,auditionSourceRevision
+#endif
+                );
                 if (result==seed::LiveTakeOwner::Result::AckFailed) reply=seed::Reply::QueueFull;
                 else reply=seed::Reply::Empty;
                 ++revision;
@@ -280,6 +296,7 @@ void play(void*) {
             state.visual.update(terminal,player,state.mixer);
 #ifdef SEED_ANCHOR_AUDITION
             state.auditionReady=!audition.active() && seed::SampleAnchorAudition::eligible(terminal,sampleRate);
+            state.auditionSourceRevision=auditionSourceRevision;state.auditionTicket=auditionTicket;
 #endif
             xQueueOverwrite(screenStates, &state);
             nextBlock = micros();
@@ -383,6 +400,7 @@ void play(void*) {
             state.visual.update(terminal,player,state.mixer);
 #ifdef SEED_ANCHOR_AUDITION
             state.auditionReady=!audition.active() && seed::SampleAnchorAudition::eligible(terminal,sampleRate);
+            state.auditionSourceRevision=auditionSourceRevision;state.auditionTicket=auditionTicket;
 #endif
             xQueueOverwrite(screenStates, &state);
             lastRevision = revision;
@@ -452,6 +470,31 @@ bool queue(const char* text, Transfer transfer = Transfer::None) {
 }
 
 #ifdef SEED_ANCHOR_AUDITION
+bool queueRouteAuditionEvent(const Command& event) {
+    return xQueueSendToBack(commands,&event,0)==pdTRUE;
+}
+seed::SampleRouteAuditionUi::State routeAuditionReply(seed::Reply reply) {
+    using S=seed::SampleRouteAuditionUi::State;
+    switch (reply) {
+        case seed::Reply::AuditionArmed:return S::Rendering;
+        case seed::Reply::AuditionRendered:return S::Rendered;
+        case seed::Reply::AuditionRefused:return S::Refused;
+        case seed::Reply::AuditionCancelled:return S::Cancelled;
+        default:return S::Idle;
+    }
+}
+const char* routeAuditionText() {
+    using S=seed::SampleRouteAuditionUi::State;
+    switch (routeAudition.state()) {
+        case S::Pending:return "Audition pending";
+        case S::Rendering:return "Audition rendering";
+        case S::Rendered:return "Audition rendered";
+        case S::Refused:return "Audition refused; refresh";
+        case S::CancelQueued:return "Audition cancel queued";
+        case S::Cancelled:return "Audition cancelled";
+        default:return nullptr;
+    }
+}
 bool queueAudition(seed::SampleAnchorAudition::Request request) {
     ScreenState last{};
     Command event{};
@@ -827,7 +870,15 @@ void drawPage(const ScreenState& state, const char* feedback, unsigned page, uns
             } else canvas.print("Base patch");
             canvas.setCursor(8,112);
             canvas.printf("Map %u/9 %s%s",sampleRouteView.stagedCount(),sampleRouteView.stagedHere()?"Staged ":"",sampleRouteView.canUndoStage()?"u Undo":"");
-            canvas.setCursor(8,125);canvas.print(sampleRouteView.stagedCount()?"Tab stage; Enter review":sampleRouteView.stepBlocked()?"Locked; no stage":"Tab stage; Enter draft");
+            canvas.setCursor(8,125);
+#ifdef SEED_ANCHOR_AUDITION
+            if (const char* auditionText=routeAuditionText()) canvas.print(auditionText);
+            else if (source==seed::Terminal::SampleRoutes::Source::Take && state.auditionReady &&
+                     routeAudition.sourceMatches(state.auditionSourceRevision))
+                canvas.print(sampleRouteView.stagedCount()?"a Hear; Tab; Enter review":sampleRouteView.stepBlocked()?"a Hear; locked step":"a Hear; Tab; Enter draft");
+            else
+#endif
+                canvas.print(sampleRouteView.stagedCount()?"Tab stage; Enter review":sampleRouteView.stepBlocked()?"Locked; no stage":"Tab stage; Enter draft");
             return;
         }
         canvas.printf("SAMPLE ROUTE  Ch%u",sampleRouteView.channel());
@@ -1408,6 +1459,9 @@ void loop() {
         const char* message=seed::LiveTakeUi::message(code);
         if (takeFeedback.complete(FeedbackChannel::Live,liveAck.epoch,released,message)) {
             if (code==seed::LiveTakeUi::Code::RoutesReady && sampleRouteView.open(routes)) {
+#ifdef SEED_ANCHOR_AUDITION
+                routeAudition.open(liveAck.ownerSourceRevision);
+#endif
                 padFeedback=sampleRoutesTag;
                 tutorial.leave();
                 helpPage=0;
@@ -1549,12 +1603,36 @@ void loop() {
         }
         const auto match = startup.ready() && keyCount <= 2 ? hotkeys.match(modifiers, chord[0], chord[1]) : seed::Hotkeys::Match{nullptr, false};
         const bool triggerPad = match.command && !padHeld;
+#ifdef SEED_ANCHOR_AUDITION
+        const bool previewKey=!length && !toggle && !triggerPad && !modifiers && count==1 && typed[0]=='a' &&
+            isSampleRoutes(padFeedback) && sampleRouteView.positioning() && !sampleRouteView.reviewing();
+        bool previewBlocked=false;
+        if (pressed && !previewKey && routeAudition.pending()) {
+            previewBlocked=!routeAudition.cancel(queueRouteAuditionEvent);
+            queueBusy=previewBlocked;
+            if (previewBlocked) feedbackSince=millis();
+        } else if (pressed && !previewKey) routeAudition.dismiss();
+        if (toggle && !previewBlocked) {
+#else
         if (toggle) {
+#endif
             queueBusy = !queue(screen.status.running ? "pause" : "play");
             feedbackSince = millis();
             padFeedback = nullptr;
         }
         const bool enter = keys.enter && !previousEnter;
+#ifdef SEED_ANCHOR_AUDITION
+        if (previewBlocked) {
+            // Keep the current edit untouched until cancellation is queued.
+        } else if (previewKey) {
+            queueBusy=false;
+            ScreenState latest{};
+            if (xQueuePeek(screenStates,&latest,0)!=pdTRUE) latest=screen;
+            routeAudition.request(sampleRouteView,latest.mixer,latest.auditionReady,
+                latest.revision,latest.auditionSourceRevision,queueRouteAuditionEvent);
+            feedbackSince=millis();
+        } else
+#endif
         if (!startup.ready() && keys.tab && !previousTab && !modifiers && !count) {
             queueBusy = !queue(seed::ConsoleGuide::demo);
             if (!queueBusy) {
@@ -1775,6 +1853,11 @@ void loop() {
 
     const unsigned previousRevision = screen.revision;
     xQueueReceive(screenStates, &screen, 0);
+#ifdef SEED_ANCHOR_AUDITION
+    const auto oldAuditionState=routeAudition.state();
+    routeAudition.observe(screen.auditionSourceRevision,screen.auditionTicket,routeAuditionReply(screen.reply));
+    redraw |= oldAuditionState!=routeAudition.state();
+#endif
     currentScene = screen.visual.current;
     if (screen.revision != previousRevision) {
         tutorial.observe(screen.reply);

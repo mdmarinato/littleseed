@@ -13,7 +13,7 @@ namespace seed {
 // Fixed-size, byte-copyable event for one native UI → audio-owner FIFO.
 // No PCM or session bytes, dynamic pointer or storage operation in the event.
 struct NativeEvent {
-    enum class Kind : uint32_t { None, Save, Load, Take, TakeImport, TakeExport, TakeInspect, TakeCutInspect, TakeRouteInspect, TakeAudition };
+    enum class Kind : uint32_t { None, Save, Load, Take, TakeImport, TakeExport, TakeInspect, TakeCutInspect, TakeRouteInspect, TakeAudition, TakeAuditionCancel };
     Kind kind = Kind::None;
     uint32_t epoch = 0;
     char line[lineCapacity]{};

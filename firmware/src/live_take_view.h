@@ -48,6 +48,7 @@ struct LiveTakeAck {
     LiveCutInfo cut{};
     Terminal::SampleRoutes routes{};
     uint32_t serviceMicros=0; // owner inspection only, excludes ACK send
+    uint32_t ownerSourceRevision=0; // route snapshot identity; filled by native owner
 };
 static_assert(std::is_trivially_copyable<LiveTakeAck>::value && sizeof(LiveTakeAck)<=244,
               "Live ACK must remain bounded metadata");
@@ -169,13 +170,13 @@ class LiveTakeOwner {
 public:
     enum class Result { Pass, Stale, Acked, AckFailed };
     template<typename Clock,typename Send>
-    Result serviceTimed(const Terminal& engine,const NativeEvent& event,Clock&& clock,Send&& send) noexcept {
+    Result serviceTimed(const Terminal& engine,const NativeEvent& event,Clock&& clock,Send&& send,uint32_t ownerSourceRevision=0) noexcept {
         if (!event.isTakeInspect()) return Result::Pass;
         if (!event.epoch || event.epoch<=last_) return Result::Stale;
         last_=event.epoch;
         const uint32_t start=clock();
         LiveTakeAck ack{};
-        ack.epoch=event.epoch; ack.kind=event.kind;
+        ack.epoch=event.epoch; ack.kind=event.kind;ack.ownerSourceRevision=ownerSourceRevision;
         if (event.kind==NativeEvent::Kind::TakeCutInspect) {
             LiveCutQuery query{};
             std::memcpy(&query,event.line,sizeof query);

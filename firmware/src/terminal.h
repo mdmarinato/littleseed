@@ -27,7 +27,7 @@ enum class Reply {
     GrooveUnavailable, GroovePartUnavailable, ChordArguments, PresetArguments, PresetStarted, StudioArguments, LocksFull, SessionReset, LiveEditUndone, NoLiveEdit,
     GestureArguments, GestureEmpty, GestureReady, GestureArmed, GestureRecording, GestureQueued, GesturePlaying
 #if defined(SEED_RTOS_TAKE_PROBE) && !defined(SEED_BLE_MIDI_PROBE) && !defined(SEED_USB_MIDI_PROBE)
-    , AuditionArmed, AuditionRendered, AuditionRefused
+    , AuditionArmed, AuditionRendered, AuditionRefused, AuditionCancelled
 #endif
 };
 

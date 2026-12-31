@@ -1222,6 +1222,94 @@ void anchorAuditionProof() {
     std::puts("Stopped anchor audition: 6 exact native grain/slice previews, source/owner state and resumed PCM parity, FIFO cancel/stale/rate guards.");
 }
 
+void routeAuditionShortcut() {
+    using A=seed::SampleAnchorAudition;
+    using U=seed::SampleRouteAuditionUi;
+    using S=U::State;
+    const auto source=fixture();
+    seed::Terminal engine(rate);
+    seed::Player player;
+    assert(engine.importTake(source.data(),source.size())==R::Ok);
+    assert(player.submit(engine,"study D1")==seed::Reply::PresetStarted);
+    assert(player.submit(engine,"stop")==seed::Reply::Stopped);
+    uint32_t sourceRevision=17,revision=99;
+    seed::NativeQueue<4> fifo;
+    auto enqueue=[&](const Event& e){return fifo.push(e);};
+    seed::LiveTakeUi liveUi;seed::LiveTakeOwner liveOwner;
+    assert(liveUi.submit("sample live routes",enqueue)==seed::LiveTakeUi::Code::Queued);
+    Event inspect{};seed::LiveTakeAck ack{};
+    assert(fifo.pop(inspect));
+    assert(liveOwner.serviceTimed(engine,inspect,[]{return uint32_t(0);},
+        [&](seed::LiveTakeAck value){ack=value;return true;},sourceRevision)==seed::LiveTakeOwner::Result::Acked);
+    seed::Sampler::TakeEnvelope envelope{};seed::LiveCutInfo cut{};
+    seed::Terminal::SampleRoutes routes{};
+    assert(liveUi.collect(ack,envelope,cut,routes)==seed::LiveTakeUi::Code::RoutesReady);
+    assert(ack.ownerSourceRevision==sourceRevision);
+    seed::SampleRouteView view;
+    assert(view.open(routes) && view.select(5) && view.beginPosition() && view.source()==seed::Terminal::SampleRoutes::Source::Take);
+    auto mixer=engine.mixerStatus();
+    view.nudgePosition(true);assert(view.stagePosition());
+    const auto width=view.position(),step=view.step(),count=view.stagedCount();
+    U ui;A owner;
+    ui.open(ack.ownerSourceRevision);
+    ui.observe(sourceRevision-1,0,S::Idle);
+    assert(ui.state()==S::Idle); // route ACK preceded its screen snapshot
+    auto request=[&](bool ready=true){return ui.request(view,mixer,ready,revision,sourceRevision,enqueue);};
+    assert(!ui.request(view,mixer,true,revision,sourceRevision+1,enqueue) && fifo.empty() && ui.state()==S::Refused);
+    assert(!request(false) && fifo.empty());
+    auto stale=mixer;stale.channels[4].trackId++;
+    assert(!ui.request(view,stale,true,revision,sourceRevision,enqueue) && fifo.empty());
+    assert(view.beginReview() && !request() && fifo.empty());view.leaveReview();
+    assert(request() && ui.pending() && ui.state()==S::Pending && !request());
+    Event event{};
+    assert(fifo.pop(event) && event.kind==Event::Kind::TakeAudition && event.epoch==revision &&
+           event.line[0]=='G' && uint8_t(event.line[1])==width);
+    ui.observe(sourceRevision,revision-1,S::Rendered);assert(ui.state()==S::Pending);
+    assert(owner.ownerEvent(engine,event,revision,rate)==A::Service::Armed);
+    const uint32_t firstTicket=revision++;
+    ui.observe(sourceRevision,firstTicket,S::Rendering);assert(ui.state()==S::Rendering);
+    int16_t block[256]{};
+    float cursor=0;
+    assert(owner.render(engine,block,rate));
+    for(unsigned i=0;i<256;++i){
+        const float f=i<A::fade?float(i)/A::fade:1.0f;
+        assert(block[i]==int16_t(engine.sampler().play(true,width,cursor,130.81278f/float(rate),rate)*A::gain*f*32767.0f));
+    }
+    assert(!ui.cancel([](const Event&){return false;}) && ui.state()==S::Rendering);
+    assert(ui.cancel(enqueue) && ui.state()==S::CancelQueued && ui.cancel(enqueue));
+    assert(fifo.pop(event) && fifo.empty() && event.kind==Event::Kind::TakeAuditionCancel && event.epoch==firstTicket);
+    assert(owner.ownerEvent(engine,event,revision,rate)==A::Service::Cancelled && !owner.active());
+    ++revision;ui.observe(sourceRevision,firstTicket,S::Cancelled);
+    assert(!ui.pending() && ui.state()==S::Cancelled);
+    // Explicitly repeat unchanged selection without a new route inspection;
+    // an old cancellation must not silence the newer owner request.
+    assert(request() && fifo.pop(event));
+    const uint32_t secondTicket=revision++;
+    assert(owner.ownerEvent(engine,event,secondTicket,rate)==A::Service::Armed);
+    assert(owner.ownerEvent(engine,A::cancelEvent(firstTicket),revision,rate)==A::Service::Ignored && owner.active());
+    ui.observe(sourceRevision,firstTicket,S::Rendered);assert(ui.state()==S::Pending);
+    while(owner.active())assert(owner.render(engine,block,rate));
+    ++revision;ui.observe(sourceRevision,secondTicket,S::Rendered);assert(ui.state()==S::Rendered && !ui.pending());
+    // A normal edit/transport/source event invalidates the source snapshot,
+    // even if the route id, current source mode and cycle happen to match.
+    assert(request() && fifo.pop(event));
+    assert(owner.ownerEvent(engine,event,revision,rate)==A::Service::Armed);++revision;
+    assert(Event::console(event,"stop") && owner.ownerEvent(engine,event,revision,rate)==A::Service::Pass);
+    assert(!owner.active());++revision;++sourceRevision;
+    ui.observe(sourceRevision,revision-1,S::Rendering);assert(!ui.pending() && ui.state()==S::Refused);
+    assert(!request() && fifo.empty());
+    ui.open(sourceRevision-1);ui.observe(sourceRevision,secondTicket,S::Rendered);
+    assert(ui.state()==S::Refused && !ui.pending());
+    assert(view.step()==step && view.position()==width && view.stagedCount()==count && view.stagedHere());
+    assert(view.beginReview());
+    unsigned stagedStep=99,stagedWidth=99;
+    assert(view.reviewEntry(0,stagedStep,stagedWidth) && stagedStep==step && stagedWidth==width);
+    view.leaveReview();
+    seed::TakeBuffer after{};
+    assert(engine.exportTake(after.data(),after.size())==R::Ok && after==source);
+    std::puts("Direct anchor preview: exact selected width, route/source identity, pending/ACK, queue-full edit guard, targeted stale cancel and staged/source parity.");
+}
+
 void feedbackArbitration() {
     using F=seed::NativeTakeFeedback;
     using C=F::Channel;
@@ -1538,4 +1626,4 @@ void concurrent() {
                 unsigned(diagnostics.maxOwnerUs),unsigned(diagnostics.maxRoundtripUs),unsigned(diagnostics.full));
 }
 }
-int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); sampleRouteWorkflow(); atomicRouteMap(); programmedHitNavigation(); sampleDraftUndo(); anchorAuditionProof(); feedbackArbitration(); concurrent(); }
+int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); sampleRouteWorkflow(); atomicRouteMap(); programmedHitNavigation(); sampleDraftUndo(); anchorAuditionProof(); routeAuditionShortcut(); feedbackArbitration(); concurrent(); }
