@@ -600,10 +600,12 @@ class TakeShell(unittest.TestCase):
         self.assertEqual(raw,self.mix_rehash(raw[:-4]))
         self.assertIn(f"mix-file: exported slot=1 bytes={len(raw)} version=2 bpm=137 tracks=1 sample_ref=0",first)
         source=re.search(r"mix-file: exported .*source=(\w+)",first).group(1)
+        sha=hashlib.sha256(raw).hexdigest()
+        self.assertIn(f"source={source} sha256={sha}",first)
         second=self.set_export("stop","drain",f"mix import 1 {original}","slot info 1","drain",
                                f"mix export 1 {output}","set plan mix1:1","set rehearse",
                                f"set export {wav2}",f"set export-midi {mid2}",f"set export-cues {cues2}")
-        self.assertRegex(second,rf"mix-file: imported slot=1 bytes={len(raw)} version=2 .*source={source}")
+        self.assertRegex(second,rf"mix-file: imported slot=1 bytes={len(raw)} version=2 .*source={source} sha256={sha}")
         self.assertRegex(second,rf"slot-info: slot=1 .*source={source}")
         self.assertEqual(output.read_bytes(),raw)
         self.assertEqual(original.read_bytes(),raw)
@@ -776,6 +778,8 @@ class TakeShell(unittest.TestCase):
         stale=self.set_export("stop","drain",f"mix import 1 {first}",f"mix import 2 {second}",
                               f"set import-recipe {recipe}",ok=False)
         self.assertIn("source bytes do not match recipe",stale)
+        self.assertIn(f"entry=3 ref=mix2 expected_bytes={len(rawv1)} expected_sha256={hashlib.sha256(rawv1).hexdigest()} "
+                      f"actual_bytes={len(raw2)} actual_sha256={hashlib.sha256(raw2).hexdigest()}",stale)
 
     def test_set_recipe_stale_invalid_missing_and_atomic_plan(self):
         first=self.root/"source.lsm";recipe=self.root/"original.lsset"
@@ -827,7 +831,17 @@ class TakeShell(unittest.TestCase):
         out=result.stdout;old=re.findall(r"set\[1\]: studyA8 .*source=\w+",out)
         self.assertEqual(len(old),2);self.assertEqual(old[0],old[1])
         self.assertEqual(out.count("source bytes do not match recipe"),3)
+        fraw=self.factory_record(66)
+        mixraw=first.read_bytes();mixsha=hashlib.sha256(mixraw).hexdigest()
+        self.assertIn(f"entry=2 ref=studyA7 expected_bytes={len(fraw)} expected_sha256={'0'*64} "
+                      f"actual_bytes={len(fraw)} actual_sha256={hashlib.sha256(fraw).hexdigest()}",out)
+        self.assertIn(f"entry=2 ref=mix1 expected_bytes={len(mixraw)} expected_sha256={'0'*64} "
+                      f"actual_bytes={len(mixraw)} actual_sha256={mixsha}",out)
+        self.assertIn(f"entry=1 ref=mix1 expected_bytes={len(mixraw)+1} expected_sha256={mixsha} "
+                      f"actual_bytes={len(mixraw)} actual_sha256={mixsha}",out)
         self.assertIn("source missing or not admitted",out)
+        self.assertIn(f"entry=1 ref=mix4 reason=missing mix slot expected_bytes={len(mixraw)} expected_sha256={mixsha}",out)
+        self.assertIn("entry=9 malformed or over-limit row",out)
         self.assertEqual(out.count("set recipe: ready"),1)
         self.assertIn("set[1]: mix1",out);self.assertIn("set[2]: studyA7",out)
         # Same length, different saved bytes after plan admission; export
@@ -840,6 +854,9 @@ class TakeShell(unittest.TestCase):
         self.assertEqual(len(changedmix.read_bytes()),len(first.read_bytes()))
         self.assertNotEqual(changedmix.read_bytes(),first.read_bytes())
         self.assertIn("source bytes do not match recipe",out)
+        self.assertIn(f"entry=1 ref=mix1 expected_bytes={len(first.read_bytes())} "
+                      f"expected_sha256={hashlib.sha256(first.read_bytes()).hexdigest()} "
+                      f"actual_bytes={len(changedmix.read_bytes())} actual_sha256={hashlib.sha256(changedmix.read_bytes()).hexdigest()}",out)
         self.assertIn("set[1]: mix1 bars=1 bpm=137",out)
         self.assertEqual(recipe.read_bytes(),raw)
         self.set_export("set plan studyA7:1",f"set export-recipe {recipe}",ok=False)
@@ -853,6 +870,38 @@ class TakeShell(unittest.TestCase):
         self.set_export("set plan studyA7:1 studyA7:2",f"set export-recipe {repeated}")
         out=self.set_export(f"set import-recipe {repeated}","set show")
         self.assertIn("set[1]: studyA7 bars=1",out);self.assertIn("set[2]: studyA7 bars=2",out)
+
+    def test_set_recipe_recovery_diagnostic_admission_reasons(self):
+        sample,empty=self.root/"sample.lsm",self.root/"empty.lsm"
+        self.set_export("preset acid","stop","patch 1 osc 6","save 1","drain",f"mix export 1 {sample}",
+                        "preset empty","stop","save 2","drain",f"mix export 2 {empty}")
+        def row(ref,record):
+            return f"{ref} 1 {len(record)} {hashlib.sha256(record).hexdigest()}\n"
+        factory=self.factory_record(66)
+        first=row("studyA7",factory)
+        badsample=self.root/"sample.lsset"
+        badsample.write_text("LSSET1\n"+first+row("mix1",sample.read_bytes()))
+        badclock=self.root/"clock.lsset"
+        badclock.write_text("LSSET1\n"+first+row("mix2",empty.read_bytes()))
+        unknown=self.root/"unknown.lsset"
+        unknown.write_text("LSSET1\n"+first+row("studyZ9",factory))
+        malformed=self.root/"malformed.lsset"
+        malformed.write_text("LSSET1\n"+first+"../private-source.lsm 1 551 "+"0"*64+"\n")
+        out=self.set_export("stop","drain",f"mix import 1 {sample}",f"mix import 2 {empty}",
+                            "set plan studyA8:1","set show",f"set import-recipe {badsample}",
+                            f"set import-recipe {badclock}",f"set import-recipe {unknown}",
+                            f"set import-recipe {malformed}","set show",ok=False)
+        for ref,path,reason in (("mix1",sample,"saved mix has sample reference; PCM not in session"),
+                                ("mix2",empty,"source has no sequencer clock")):
+            record=path.read_bytes()
+            self.assertIn(f"entry=2 ref={ref} reason={reason} expected_bytes={len(record)} "
+                          f"expected_sha256={hashlib.sha256(record).hexdigest()}",out)
+        self.assertIn("entry=2 ref=studyZ9 reason=unknown or invalid source reference",out)
+        self.assertIn("entry=2 malformed or over-limit row",out)
+        self.assertNotIn("private-source.lsm",out)
+        old=re.findall(r"set\[1\]: studyA8 .*source=\w+",out)
+        self.assertEqual(len(old),2);self.assertEqual(old[0],old[1])
+        self.assertEqual(out.count("source missing or not admitted"),3)
 
     def test_set_recipe_no_replace_race_short_write_and_bounds(self):
         target=self.root/"race.lsset"

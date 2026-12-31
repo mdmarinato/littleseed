@@ -194,9 +194,10 @@ private:
                 std::puts("mix-file: export failed; no replacement");inputError_=true;return true;
             }
         }
-        std::printf("mix-file: %s slot=%u bytes=%u version=%u bpm=%u tracks=%u sample_ref=%u source=%08x\n",
+        const auto hash=host_sha256::digest(slot.bytes,slot.size);
+        std::printf("mix-file: %s slot=%u bytes=%u version=%u bpm=%u tracks=%u sample_ref=%u source=%08x sha256=%s\n",
                     importing?"imported":"exported",index+1,unsigned(info.bytes),unsigned(info.version),
-                    unsigned(info.bpm),unsigned(info.tracks),unsigned(info.sampleReference),unsigned(info.sourceHash));
+                    unsigned(info.bpm),unsigned(info.tracks),unsigned(info.sampleReference),unsigned(info.sourceHash),hash.data());
         return true;
     }
     bool requestSet(const char* line) {
@@ -223,8 +224,21 @@ private:
                 std::puts("set: choose an explicit .lsset file");inputError_=true;return true;
             }
             if(recipeImport) {
-                const auto result=set_recipe::open(path,mixSlots_,setPlan_);
+                set_recipe::Diagnostic detail{};
+                const auto result=set_recipe::open(path,mixSlots_,setPlan_,&detail);
                 std::printf("set recipe: %s\n",set_recipe::message(result));
+                if(result==set_recipe::Result::Stale && detail.entry) {
+                    std::printf("set recipe detail: entry=%u ref=%s expected_bytes=%u expected_sha256=%s actual_bytes=%u actual_sha256=%s\n",
+                                detail.entry,detail.source,detail.expectedBytes,detail.expectedHash.data(),
+                                detail.actualBytes,detail.actualHash.data());
+                } else if(result==set_recipe::Result::Source && detail.entry) {
+                    const char* reason=detail.admission==set_rehearsal::Result::Usage?"unknown or invalid source reference":
+                                      set_rehearsal::message(detail.admission);
+                    std::printf("set recipe detail: entry=%u ref=%s reason=%s expected_bytes=%u expected_sha256=%s\n",
+                                detail.entry,detail.source,reason,detail.expectedBytes,detail.expectedHash.data());
+                } else if(result==set_recipe::Result::Invalid && detail.entry) {
+                    std::printf("set recipe detail: entry=%u malformed or over-limit row\n",detail.entry);
+                }
                 if(result!=set_recipe::Result::Ok) inputError_=true;
             } else {
                 unsigned bytes=0;

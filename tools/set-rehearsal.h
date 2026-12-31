@@ -39,7 +39,8 @@ public:
     const Entry& entry(unsigned i) const {return entries_[i];}
     // Candidate is entirely separate, so an invalid later source cannot
     // overwrite the last successful draft or mutate the live engine/slots.
-    Result prepare(std::string_view text,const Slots& slots) {
+    Result prepare(std::string_view text,const Slots& slots,unsigned* failedEntry=nullptr) {
+        if(failedEntry) *failedEntry=0;
         Plan candidate;
         seed::Terminal scratch(rate);
         while(true) {
@@ -49,6 +50,7 @@ public:
             const auto end=text.find_first_of(" \t");
             const auto token=text.substr(0,end);
             if(end==std::string_view::npos) text={};else text.remove_prefix(end);
+            if(failedEntry) *failedEntry=candidate.count_+1; // 1-based, only used on failure
             if(candidate.count_==maxEntries) return Result::Usage;
             auto& e=candidate.entries_[candidate.count_];
             const auto colon=token.find(':');
@@ -92,7 +94,9 @@ public:
             ++candidate.count_;
         }
         if(!candidate.count_) return Result::Usage;
-        *this=candidate;return Result::Ok;
+        *this=candidate;
+        if(failedEntry) *failedEntry=0;
+        return Result::Ok;
     }
 
     // Entirely offline: no files, no queue, no audio device, no output

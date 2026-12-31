@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 100/100
+
+Actionable host set recovery: previously multi-source recipe import emitted only generic source missing/stale with no entry identity, and mix file display only 32-bit diagnostic hash. Now strict validated generic ref and 1-based failing entry, actual existing admission reason (missing, sample PCM unavailable, no clock, unknown), expected/current complete raw Session length and SHA-256 on identity mismatch; malformed rows expose only index, no unvalidated text/path/raw record. Mix file import/export adds exact SHA for matching source; retains old failure prefix, no mutation/replacement command. Recovery uses explicitly import matching .lsm into empty slot/fresh shell or matching factory build/replan; absent sample PCM not reconstructed.
+- Root composed actual take-shell43/check-sources EXIT0; isolated full fresh-clone43 incl exact 104 factory PCM/library/factory bytes and seven focused ASan/UBSan CLI PASS. Actual second-entry/duplicate/factory/v1-v2/missing source/admission failure outputs correct, prior plan/live state and successful WAV/MIDI/cues exact. Host-only no firmware changes.
+- 100 substantive checkpoints reached; start exact candidate consolidation, audit branch/main, run full host/WASM/required real browser CI and separate target/physical/licensing gates. No release or main integration until mandatory checks qualified.
+
+---
+
 # LittleSeed — checkpoint 99/100
 
 Explicit local compile-only profile runner: existing builder isolates USB only and other experimental flags can overwrite local stock. New runner archives exact committed source SHA into separate NEW contexts per fixed profile (stock, BLE-only, USB-only, SD+RTOS, standalone slot-info), sanitizes inherited SEED/build flags, requires pinned CLI/core/clean library source, checks actual staged/compiled source, FQBN/options and exact compiler defines, program/static globals and partition capacity, expected NUL diagnostic markers and every foreign marker absent. Distinct app/boot/partitions names+SHA and log retained; failure report and no reuse/promotion/flash. Reuses stock provenance sketch checks, no CI/deploy mutation.
