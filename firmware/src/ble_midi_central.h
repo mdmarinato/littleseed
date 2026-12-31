@@ -436,13 +436,16 @@ private:
         scanner->setActiveScan(true);
         auto* results=scanner->start(3,false);
         if(!results) return "BLE scan failed";
-        BLEAdvertisedDevice selected;
+        // Keep only the owning address and its type before clearing scan results.
+        // Copying a whole advertisement duplicates its payload and vectors.
+        BLEAddress selected;
+        const BLEUUID serviceUuid(ble_midi::serviceUuid);
         ble_midi::PeerRoster::Exact match(exact);
         for(unsigned i=0;i<results->getCount();++i) {
             auto peer=results->getDevice(i);const auto name=peer.getName();
-            if(!ble_midi::PeerRoster::validName(name.c_str()) || !peer.isAdvertisingService(BLEUUID(ble_midi::serviceUuid))) continue;
+            if(!ble_midi::PeerRoster::validName(name.c_str()) || !peer.isAdvertisingService(serviceUuid)) continue;
             peers_.add(name.c_str(),peer.getRSSI(),peer.haveRSSI());
-            if(match.consider(name.c_str())) selected=peer;
+            if(match.consider(name.c_str())) selected=peer.getAddress();
         }
         peers_.sort();
         scanner->clearResults();
@@ -454,8 +457,8 @@ private:
         }
         if(!match.unique()) return match.matches()?"Duplicate MDMA name; refused":"MDMA name not found";
         if(!client_) {client_=BLEDevice::createClient();if(!client_) return "BLE client failed";client_->setClientCallbacks(&callbacks_);}
-        if(!client_->connect(selected.getAddress(),selected.getAddressType(),3000)) return "BLE connect failed";
-        auto* service=client_->getService(ble_midi::serviceUuid);
+        if(!client_->connect(selected,selected.getType(),3000)) return "BLE connect failed";
+        auto* service=client_->getService(serviceUuid);
         characteristic_=service?service->getCharacteristic(ble_midi::characteristicUuid):nullptr;
         if(!characteristic_ || !characteristic_->canNotify() || !characteristic_->canWriteNoResponse()) {disconnect();return "BLE MIDI incompatible";}
         auto* ccc=characteristic_->getDescriptor(BLEUUID(uint16_t(0x2902)));

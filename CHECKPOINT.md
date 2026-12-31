@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 71/100
+
+BLE flash headroom optimization source scan stores selected peer's address+type (seven bytes) by value before clearResults rather than full BLEAdvertisedDevice copy/payload/vectors. Reuses exact service UUID across filter/discovery, removes redundant parser/overload. Keeps fresh exact-name unique connect, duplicate refusal, RSSI advisory, all commands/guards and no automatic connect. No SDK/toolchain/partition modification or feature cuts.
+- Actual baseline BLE1,292,403 → opt-in1,292,119, saving284 bytes and now18,601 free; globals172,460 unchanged; scan code shrink0x71a→0x69c, unused getService(char const*)127B removed by linker. BLE bin SHA74a495274e65830aad03546c85084736c590b8e85d03446b6127755bbdf5160d; stock byte-identical prior974528 SHA13eb6bc95b29c37b2cb55b6fe864fcb527332e54f819e72b565d08c45ec5fae0. Root BLE and both host packet/trace suites + source checks pass; isolated104 scenes/factory/dense and ASan/UBSan pass.
+- No actual scan/device/RF/flash; physical performance remains pending. Next controlled host scheduling stress matrix.
+
+---
+
 # LittleSeed — checkpoint 70/100
 
 Experimental stopped-only sample audition via existing RTOS owner FIFO: sample audition grain|slice WIDTH bound to completed live take expected display revision, no preview if running/paused/builtin/incomplete or stale/queued source. Reuses existing speaker buffers, immutable native Sampler reader/unity cursor, 2048 frames with 64-edge fade/.25 gain (-12dB), no Player/render advancement or extra audio buffers/I/O/storage, cancels on any later owner event/rejected speaker submission. Owner reports rendered only after last generated block, refused on failed submission before publication; already accepted queue may drain, software handoff not acoustic proof. Independent SD/RTOS profile excludes USB/BLE.
