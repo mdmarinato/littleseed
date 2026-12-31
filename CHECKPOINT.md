@@ -1,3 +1,25 @@
+# LittleSeed — checkpoint 30/100
+
+Sequence base: `71d942e`; previous published checkpoint: `9cf1df8`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `9cf1df87ceb483f6a06bc140c67fa8bb76a8a610` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.
+
+## Completed
+- Experimental `sample live view` requests one read-only point-in-time snapshot of actual engine sampler, not the saved RAM WAV/plan. Distinct TakeInspect typed event in existing console/session/RAM FIFO (same event size); owner checks native rate/stopped/unpaused/completed take then one bounded 8,192-frame scan of signed PCM into 16-bin envelope, peak, nonzero; shared exact accumulator with WAV preview. No PCM copy/loan, heap allocation, storage, waits, session mutation or playback. No polling or continuous visualization while running.
+- Independent live ACK by value (≤84 bytes) via actual FreeRTOS nonblocking length-one queue, independent one-flight epoch/kind and validation. RAM loan protocol unaffected; metadata can be observed at FIFO position before UI consumes separate RAM ACK. Stale/malformed ACK rejected; missing ACK fails closed for live inspection; never releases or reads the loaned buffer. Existing owner active/paused/incomplete/wrong-rate protections. Stock discards typed inspection event and omits producer/ACK queue.
+- Native LIVE page with read-only snapshot and exit hint; no load draft, no automatic repeat. Only matching ACK while the UI is still waiting opens the view; later command/feedback can dismiss it, so late snapshot does not overwrite a newer page. UI never directly reads owner sampler. No physical runtime, hardware, SD writer, media or flash.
+
+## Evidence
+- Native real owner test compares exact signed envelope against independent legacy 32-bin pair aggregation and peak/nonzero stats (including -32768), unchanged export bytes, no load draft, wrong-rate/incomplete/running/paused guards, stale/duplicate/malformed ACK, full enqueue and failed ACK. New concurrent test executes 430 live inspections alongside 1,160 actual RAM transfers, 300 console events/100 staged SD mock reads, observing planned crop/loop/gain after import in FIFO order while PCM ownership remains logically loaned until separate RAM ACK. Existing regression tests retained.
+- `make -j2 test check-sources build/benchmark` passed all groups after correcting test harness resume action to `play` following stop. `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: exact 104/104 PCM hashes/frame counts; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense rehearsal hashes `3e15ecfc`/`343b99f9`, control `d81e2e20`; `git diff --check` passed.
+- ASan/UBSan and ThreadSanitizer targeted actual owner/queue test both exited 0 after test harness correction; no reported violations, all 430 metadata snapshots and 1,160 RAM transfers passed. Host-only timings cannot establish target deadlines.
+- Initial experimental target compile exposed Arduino core `word` macro collision in parser; renamed local helper to matchToken. **Actual combined ESP32-S3 compile-only passed** with pinned CLI/core/libs and both experimental flags: 1,030,131 / 1,310,720 (78%; +1,644), globals 181,428 / 327,680 (+16 static metadata), nominal locals 146,252. Separate ignored image SHA256 `f369f13110c6bc27a2f371245e974bc446a8e362fc93e2ca61c791e3d5a21e2a`. ACK queue storage allocated at setup, not represented fully by static globals; physical heap/timing not qualified.
+- **Final stock ESP32-S3 compile-only passed exit 0**: 974,379 / 1,310,720 program (-32 vs checkpoint29; not binary identical), 164,404 / 327,680 globals unchanged, nominal locals 163,276. Ignored stock image 974,528 bytes SHA256 `d1f506d5b299153085e9501391fa9169db9827c2fbfc68051d5fada5dd4c08a3`; normal build/littleseed.bin restored and byte-compared; combined image 1,030,272 bytes separately labeled. Live feedback present combined, absent stock. No physical media/flash, main/release changes.
+
+## Next checkpoint
+1. Add owner-side live cutpoint suggestions or RAM plan visual selection with accurate frame boundaries, no source mutation/extra PCM; or improve the UI asynchronous inspection feedback arbitration with independent channels.
+2. Physical audio timing and heap/SD/media qualification remain separate; no hardware/flash or physical writer.
+
+---
+
 # LittleSeed — checkpoint 29/100
 
 Sequence base: `71d942e`; previous published checkpoint: `714e7e8`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `714e7e88c026d96cc0dba0d3d2d2fa9b2e35496e` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.

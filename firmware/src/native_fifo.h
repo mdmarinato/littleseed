@@ -13,7 +13,7 @@ namespace seed {
 // Fixed-size, byte-copyable event for one native UI → audio-owner FIFO.
 // No PCM or session bytes, dynamic pointer or storage operation in the event.
 struct NativeEvent {
-    enum class Kind : uint32_t { None, Save, Load, Take, TakeImport, TakeExport };
+    enum class Kind : uint32_t { None, Save, Load, Take, TakeImport, TakeExport, TakeInspect };
     Kind kind = Kind::None;
     uint32_t epoch = 0;
     char line[lineCapacity]{};
@@ -40,6 +40,7 @@ struct NativeEvent {
         return event;
     }
     bool isSession() const noexcept { return kind == Kind::Save || kind == Kind::Load; }
+    bool isTakeInspect() const noexcept { return kind == Kind::TakeInspect; }
     bool isQueuedTake() const noexcept { return kind == Kind::TakeImport || kind == Kind::TakeExport; }
 
     // Owner only. UI owns the session stream before enqueue / after ACK.

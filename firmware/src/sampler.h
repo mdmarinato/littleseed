@@ -278,6 +278,48 @@ public:
         return true;
     }
 
+    // Fixed visual envelope shared by caller-WAV preview and live owner
+    // inspection. Each source frame contributes once; no PCM copy.
+    struct TakeEnvelope {
+        static constexpr unsigned bins=16;
+        struct Bin { int16_t minimum=0,maximum=0; };
+        uint16_t peak=0,nonzero=0;
+        Bin waveform[bins]{};
+        void observe(unsigned i,int16_t sample) {
+            constexpr unsigned width=size/bins;
+            static_assert(width*bins==size,"Exact complete bins");
+            const unsigned level=sample<0 ? unsigned(-int(sample)) : unsigned(sample);
+            if (level>peak) peak=uint16_t(level);
+            nonzero+=sample!=0;
+            auto& bin=waveform[i/width];
+            if (i%width==0) bin.minimum=bin.maximum=sample;
+            else {
+                if (sample<bin.minimum) bin.minimum=sample;
+                if (sample>bin.maximum) bin.maximum=sample;
+            }
+        }
+        bool valid() const {
+            if (peak>32768 || nonzero>size || bool(peak)!=bool(nonzero)) return false;
+            unsigned max=0;
+            for (const auto& bin:waveform) {
+                if (bin.minimum>bin.maximum) return false;
+                const unsigned a=bin.minimum<0 ? unsigned(-int(bin.minimum)) : unsigned(bin.minimum);
+                const unsigned b=bin.maximum<0 ? unsigned(-int(bin.maximum)) : unsigned(bin.maximum);
+                if (a>max) max=a;
+                if (b>max) max=b;
+            }
+            return max==peak;
+        }
+    };
+    static_assert(sizeof(TakeEnvelope)<=72,"Envelope metadata only");
+    bool inspectEnvelope(TakeEnvelope& output) const {
+        if (!editableTake()) return false;
+        TakeEnvelope result{};
+        for (unsigned i=0;i<size;++i) result.observe(i,pcm_[i]);
+        output=result;
+        return true;
+    }
+
     // Caller-owned waveform snapshot, bounded to 32 half-open bins. A
     // short zoom uses one bin per sample; longer zooms divide the interval
     // proportionally without gaps, overlap or dropped remainder frames.

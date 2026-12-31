@@ -2130,6 +2130,12 @@ Terminal::TakeResult Terminal::inspectTake(Sampler::TakeStats& stats) const {
     return sampler_.inspectTake(stats) ? TakeResult::Ok : TakeResult::Incomplete;
 }
 
+Terminal::TakeResult Terminal::inspectTakeEnvelope(Sampler::TakeEnvelope& envelope) const {
+    if (rate_ != Sampler::wavRate) return TakeResult::WrongRate;
+    if (paused_ || status().running) return TakeResult::Busy;
+    return sampler_.inspectEnvelope(envelope) ? TakeResult::Ok : TakeResult::Incomplete;
+}
+
 Terminal::TakeResult Terminal::inspectWaveform(Sampler::Waveform& waveform, unsigned start, unsigned end) const {
     if (rate_ != Sampler::wavRate) return TakeResult::WrongRate;
     if (paused_ || status().running) return TakeResult::Busy;

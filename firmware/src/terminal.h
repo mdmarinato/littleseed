@@ -145,6 +145,7 @@ public:
     TakeResult importTakePlan(const uint8_t* bytes,unsigned length,Sampler::TakePlan crop);
     TakeResult exportTake(uint8_t* bytes, unsigned length) const;
     TakeResult inspectTake(Sampler::TakeStats& stats) const;
+    TakeResult inspectTakeEnvelope(Sampler::TakeEnvelope& envelope) const;
     TakeResult inspectWaveform(Sampler::Waveform& waveform, unsigned start = 0, unsigned end = Sampler::size) const;
     TakeResult inspectCutPoints(Sampler::CutPoints& points, unsigned start, unsigned end, unsigned radius = 64) const;
 #endif

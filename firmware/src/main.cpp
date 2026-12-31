@@ -7,6 +7,7 @@
 #endif
 #ifdef SEED_RTOS_TAKE_PROBE
 #include "queued_take.h"
+#include "live_take_view.h"
 #endif
 #ifdef SEED_SD_READ_PROBE
 #include "sd_take_probe.h"
@@ -62,6 +63,10 @@ seed::TakeBuffer ramTakeBuffer{};
 seed::QueuedTakeUi ramTakeUi(ramTakeBuffer);
 seed::QueuedTakeOwner ramTakeOwner(ramTakeBuffer);
 QueueHandle_t ramTakeResults;
+seed::LiveTakeUi liveTakeUi;
+seed::LiveTakeOwner liveTakeOwner;
+QueueHandle_t liveTakeResults;
+const char liveViewWaiting[]="Waiting for live view";
 #endif
 QueueHandle_t slotResults;
 Transfer pending = Transfer::None;
@@ -149,6 +154,17 @@ void play(void*) {
                     return xQueueSendToBack(ramTakeResults,&ack,0)==pdTRUE;
                 });
                 if (result==seed::QueuedTakeOwner::Result::AckFailed) reply=seed::Reply::QueueFull;
+                else reply=seed::Reply::Empty;
+                ++revision;
+#endif
+                continue;
+            }
+            if (command.isTakeInspect()) {
+#ifdef SEED_RTOS_TAKE_PROBE
+                const auto result=liveTakeOwner.service(terminal,command,[&](seed::LiveTakeAck ack) noexcept {
+                    return xQueueSendToBack(liveTakeResults,&ack,0)==pdTRUE;
+                });
+                if (result==seed::LiveTakeOwner::Result::AckFailed) reply=seed::Reply::QueueFull;
                 else reply=seed::Reply::Empty;
                 ++revision;
 #endif
@@ -512,7 +528,7 @@ void drawTakeDiag(unsigned page) {
 void drawTakeBrowser(unsigned page) {
     const auto& row=takeBrowser.rows[page];
     const bool sd=takeBrowser.source==seed::TakeBrowser::Source::Sd;
-    canvas.printf("%s %u/%u  %s",sd?"SD":takeBrowser.source==seed::TakeBrowser::Source::RamCrop?"CUT":takeBrowser.source==seed::TakeBrowser::Source::RamLoop?"LOOP":takeBrowser.source==seed::TakeBrowser::Source::RamNormalize?"GAIN":"RAM",page+1,takeBrowser.count,seed::TakeBrowser::label(row.result));
+    canvas.printf("%s %u/%u  %s",sd?"SD":takeBrowser.source==seed::TakeBrowser::Source::RamCrop?"CUT":takeBrowser.source==seed::TakeBrowser::Source::RamLoop?"LOOP":takeBrowser.source==seed::TakeBrowser::Source::RamNormalize?"GAIN":takeBrowser.source==seed::TakeBrowser::Source::Live?"LIVE":"RAM",page+1,takeBrowser.count,seed::TakeBrowser::label(row.result));
     canvas.setCursor(8,73);
     canvas.setTextColor(white);
     if (row.result!=seed::TakeStorage::Result::Ok) {
@@ -750,7 +766,7 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
     if (busy) canvas.print("Not applied: Queue busy");
     else if (padFeedback && !isListing(padFeedback)) canvas.print(padFeedback);
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
-    else if (isTakeBrowser(padFeedback)) canvas.print("1-4 Fn+;/.  Tab draft  Bksp Exit");
+    else if (isTakeBrowser(padFeedback)) canvas.print(takeBrowser.source==seed::TakeBrowser::Source::Live ? "Snapshot only   Bksp Exit" : "1-4 Fn+;/.  Tab draft  Bksp Exit");
     else if (isTakeDiag(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
 #endif
     else if (isSongPreview(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
@@ -833,6 +849,9 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
     }
 #ifdef SEED_RTOS_TAKE_PROBE
     const auto ramCode=ramTakeUi.submit(text,enqueueRamTake);
+    const auto liveCode=liveTakeUi.submit(text,[](const Command& event) noexcept {
+        return xQueueSendToBack(commands,&event,0)==pdTRUE;
+    });
 #endif
 #ifdef SEED_SD_READ_PROBE
     const auto sdRequest=seed::SdProbeRequest::parse(text);
@@ -894,7 +913,10 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
     } else
 #endif
 #ifdef SEED_RTOS_TAKE_PROBE
-    if (ramCode!=seed::QueuedTakeUi::Code::Pass) {
+    if (liveCode!=seed::LiveTakeUi::Code::Pass) {
+        using Code=seed::LiveTakeUi::Code;
+        feedback=(liveCode==Code::Queued || liveCode==Code::Pending) ? liveViewWaiting : seed::LiveTakeUi::message(liveCode);
+    } else if (ramCode!=seed::QueuedTakeUi::Code::Pass) {
         if (ramCode==seed::QueuedTakeUi::Code::View) {
             seed::TakePreview summary;
             const auto result=ramTakeUi.preview(summary);
@@ -954,12 +976,13 @@ void setup() {
     slotResults = xQueueCreate(1, sizeof(bool));
 #ifdef SEED_RTOS_TAKE_PROBE
     ramTakeResults=xQueueCreate(1,sizeof(seed::QueuedTakeAck));
+    liveTakeResults=xQueueCreate(1,sizeof(seed::LiveTakeAck));
 #endif
     screenStates = xQueueCreate(1, sizeof(ScreenState));
     if (!emulated) audioReports = xQueueCreate(1, sizeof(seed::AudioStats));
     if (
 #ifdef SEED_RTOS_TAKE_PROBE
-        !ramTakeResults ||
+        !ramTakeResults || !liveTakeResults ||
 #endif
         !slotResults || !commands || !screenStates || (!emulated && (!audioReports || !M5Cardputer.Speaker.begin())) ||
         xTaskCreatePinnedToCore(play, "Audio", 16384, nullptr, 3, nullptr, emulated ? 1 : 0) != pdPASS) {
@@ -981,6 +1004,22 @@ void loop() {
     static ScreenState screen{{130, 1, 1, 40, 40, false, false, false, 0}, seed::Reply::Empty, 0, {}, {}, {}};
 
 #ifdef SEED_RTOS_TAKE_PROBE
+    seed::LiveTakeAck liveAck{};
+    if (xQueueReceive(liveTakeResults,&liveAck,0)==pdTRUE) {
+        seed::Sampler::TakeEnvelope envelope{};
+        const auto code=liveTakeUi.collect(liveAck,envelope);
+        // A later UI command can dismiss the waiting page; never reopen
+        // an old inspection over a newer console/browser action.
+        if (padFeedback==liveViewWaiting) {
+            if (code==seed::LiveTakeUi::Code::Ready && takeBrowser.live(envelope)) {
+                padFeedback=takeBrowserTag;
+                tutorial.leave();
+                helpPage=0;
+            } else padFeedback=seed::LiveTakeUi::message(code);
+            feedbackSince=millis();
+            redraw=true;
+        }
+    }
     seed::QueuedTakeAck ramAck{};
     if (xQueueReceive(ramTakeResults,&ramAck,0)==pdTRUE) {
         const auto code=ramTakeUi.collect(ramAck);

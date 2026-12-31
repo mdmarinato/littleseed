@@ -1,4 +1,5 @@
 #include "../firmware/src/queued_take.h"
+#include "../firmware/src/live_take_view.h"
 #include "../firmware/src/take_diag.h"
 #include "../firmware/src/library.h"
 #include <atomic>
@@ -284,24 +285,105 @@ void normalizeLimits() {
     puts("RAM gain: silence, over-cap 16x, exact 16x, attenuation, corrupt plan, unchanged SD mock");
 }
 
+void equalEnvelope(const seed::Sampler::TakeEnvelope& a,const seed::Sampler::TakeEnvelope& b) {
+    assert(a.peak==b.peak && a.nonzero==b.nonzero);
+    for (unsigned i=0;i<seed::Sampler::TakeEnvelope::bins;++i) {
+        assert(a.waveform[i].minimum==b.waveform[i].minimum);
+        assert(a.waveform[i].maximum==b.waveform[i].maximum);
+    }
+}
+void liveSequential() {
+    using L=seed::LiveTakeUi::Code;
+    using O=seed::LiveTakeOwner::Result;
+    seed::LiveTakeUi view;
+    seed::LiveTakeOwner owner;
+    seed::Terminal engine(rate),wrong(44100);
+    Event pending{};
+    seed::LiveTakeAck ack{};
+    seed::Sampler::TakeEnvelope actual{};
+    actual.peak=123;
+    auto enqueue=[&](const Event& event){pending=event;return true;};
+    auto submit=[&](const char* text){return view.submit(text,enqueue);};
+    auto service=[&](const seed::Terminal& t){
+        assert(owner.service(t,pending,[&](seed::LiveTakeAck value){ack=value;return true;})==O::Acked);
+        return view.collect(ack,actual);
+    };
+    for (auto* text:{"sample live","sample live view extra","sample live wrong"})
+        assert(submit(text)==L::Usage);
+    for (auto* text:{"sample ram view","sample liveview","stop"}) assert(submit(text)==L::Pass);
+    assert(view.submit("sample live view",[](const Event&){return false;})==L::Full && !view.active());
+    assert(submit("sample	 live view ")==L::Queued && pending.isTakeInspect() && !pending.isQueuedTake());
+    assert(submit("sample live view")==L::Pending && view.active());
+    assert(service(engine)==L::Incomplete && actual.peak==123 && !view.active());
+    assert(submit("sample live view")==L::Queued && service(wrong)==L::WrongRate && actual.peak==123);
+    auto source=fixture();
+    source[44]=0;source[45]=128;
+    source[44+2*1023]=255;source[45+2*1023]=127;
+    assert(engine.importTake(source.data(),source.size())==R::Ok);
+    assert(submit("sample live view")==L::Queued);
+    assert(owner.service(engine,pending,[&](seed::LiveTakeAck value){ack=value;return true;})==O::Acked);
+    auto malformed=ack;
+    ++malformed.epoch;
+    assert(view.collect(malformed,actual)==L::Stale && view.active() && actual.peak==123);
+    malformed=ack;malformed.kind=Event::Kind::TakeExport;
+    assert(view.collect(malformed,actual)==L::Stale && view.active());
+    malformed=ack;malformed.envelope.peak=1;
+    assert(view.collect(malformed,actual)==L::Fault && view.active() && actual.peak==123);
+    malformed=ack;malformed.result=static_cast<R>(255);
+    assert(view.collect(malformed,actual)==L::Fault && view.active());
+    assert(view.collect(ack,actual)==L::Ready && !view.active());
+    assert(view.collect(ack,actual)==L::Stale);
+    assert(owner.service(engine,pending,[](seed::LiveTakeAck){return false;})==O::Stale);
+    // Independent owner legacy 32-bin waveform + statistics agrees.
+    seed::Sampler::Waveform waveform{};
+    seed::Sampler::TakeStats stats{};
+    assert(engine.inspectWaveform(waveform)==R::Ok && engine.inspectTake(stats)==R::Ok);
+    assert(actual.peak==stats.peak && actual.nonzero==stats.nonzero && actual.peak==32768);
+    for (unsigned i=0;i<seed::Sampler::TakeEnvelope::bins;++i) {
+        assert(actual.waveform[i].minimum==std::min(waveform.bins[2*i].minimum,waveform.bins[2*i+1].minimum));
+        assert(actual.waveform[i].maximum==std::max(waveform.bins[2*i].maximum,waveform.bins[2*i+1].maximum));
+    }
+    seed::TakeBrowser browser;
+    assert(browser.live(actual) && browser.source==seed::TakeBrowser::Source::Live);
+    char line[seed::lineCapacity]="unchanged";
+    assert(!browser.loadCommand(0,true,line) && !std::strcmp(line,"unchanged"));
+    seed::TakeBuffer exported{};
+    assert(engine.exportTake(exported.data(),exported.size())==R::Ok && exported==source);
+    assert(engine.submit("kick1 808 house1")==seed::Reply::Started);
+    assert(submit("sample live view")==L::Queued && service(engine)==L::Busy);
+    assert(engine.submit("pause")==seed::Reply::Paused);
+    assert(submit("sample live view")==L::Queued && service(engine)==L::Busy);
+    assert(engine.submit("stop")==seed::Reply::Stopped);
+    assert(engine.exportTake(exported.data(),exported.size())==R::Ok && exported==source);
+    assert(engine.submit("play")==seed::Reply::Resumed);
+    assert(engine.submit("sample capture")==seed::Reply::Updated);
+    assert(engine.submit("stop")==seed::Reply::Stopped);
+    assert(submit("sample live view")==L::Queued && service(engine)==L::Incomplete);
+    assert(submit("sample live view")==L::Queued);
+    assert(owner.service(engine,pending,[](seed::LiveTakeAck){return false;})==O::AckFailed && view.active());
+    assert(submit("sample live view")==L::Pending); // fail closed, no second ticket
+    puts("Live view: exact legacy stats/32-bin aggregate, no PCM transfer, stale/malformed/queue/transport guards");
+}
+
 // Host-only SPSC ACK mock: release publishes completed result/buffer,
 // acquire returns ownership. Target uses a real FreeRTOS length-one queue.
+template<typename A>
 class AckSlot {
 public:
-    bool send(Ack ack) noexcept {
+    bool send(A ack) noexcept {
         if (ready_.load(std::memory_order_acquire)) return false;
         ack_=ack;
         ready_.store(true,std::memory_order_release);
         return true;
     }
-    bool receive(Ack& ack) noexcept {
+    bool receive(A& ack) noexcept {
         if (!ready_.load(std::memory_order_acquire)) return false;
         ack=ack_;
         ready_.store(false,std::memory_order_release);
         return true;
     }
 private:
-    Ack ack_{};
+    A ack_{};
     std::atomic<bool> ready_{false};
 };
 void concurrent() {
@@ -310,14 +392,16 @@ void concurrent() {
     UI ui(buffer);
     Owner owner(buffer);
     seed::NativeQueue<4> commands;
-    AckSlot acknowledgments;
+    AckSlot<Ack> acknowledgments;
+    AckSlot<seed::LiveTakeAck> metadata;
+    seed::LiveTakeUi liveUi; seed::LiveTakeOwner liveOwner;
     seed::TakeQueueDiag diagnostics;
     const auto clock=[] {
         return uint32_t(std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count());
     };
     std::atomic<bool> stop{false};
-    unsigned transfers=0,ordinary=0;
+    unsigned transfers=0,ordinary=0,inspections=0;
     std::thread audio([&] {
         seed::Terminal engine(rate);
         seed::Player player;
@@ -331,6 +415,9 @@ void concurrent() {
             if (event.isQueuedTake()) {
                 assert(owner.serviceTimed(engine,event,clock,[&](Ack ack) noexcept { return acknowledgments.send(ack); })==Result::Acked);
                 ++transfers;
+            } else if (event.isTakeInspect()) {
+                assert(liveOwner.service(engine,event,[&](seed::LiveTakeAck ack){return metadata.send(ack);})==seed::LiveTakeOwner::Result::Acked);
+                ++inspections;
             } else {
                 player.submit(engine,event.line);
                 ++ordinary;
@@ -362,6 +449,20 @@ void concurrent() {
         Event event{}; assert(Event::console(event,text));
         until([&]{return commands.push(event);});
     };
+    // Metadata queue is independent of the still-loaned RAM buffer; service
+    // at actual FIFO position after import, consume metadata before RAM ACK.
+    auto inspect=[&](const seed::Sampler::TakeEnvelope& expectedEnvelope) {
+        using L=seed::LiveTakeUi::Code;
+        until([&]{const auto code=liveUi.submit("sample live view",[&](const Event& e){return commands.push(e);});
+                  assert(code==L::Queued || code==L::Full);return code==L::Queued;});
+        seed::LiveTakeAck result{};
+        until([&]{return metadata.receive(result);});
+        seed::Sampler::TakeEnvelope envelope{};
+        assert(liveUi.collect(result,envelope)==L::Ready && !liveUi.active());
+        equalEnvelope(expectedEnvelope,envelope);
+    };
+    seed::TakePreview originalEnvelope{};
+    assert(seed::summarizeTake(expected,originalEnvelope));
     constexpr unsigned rounds=300;
     for (unsigned i=0;i<rounds;++i) {
         dispatch("sample ram save"); assert(ui.active()); assert(ack()==Code::Saved);
@@ -369,14 +470,19 @@ void concurrent() {
         console("sample reverse");
         dispatch("sample ram load");
         if (i%2==0) assert(submit("sample ram cancel")==Code::CancelTooLate);
+        inspect(originalEnvelope);
+        assert(ui.active()); // distinct ACK; PCM still logically loaned
         assert(ack()==(i%2==0?Code::LoadedAfterCancel:Code::Loaded));
         assert(buffer==expected);
         if (i%10==0) {
             const unsigned mode=(i/10)%3;
             assert(submit(mode==0?"sample ram loop 12 4000 8":mode==1?"sample ram crop 12 4000 8":"sample ram normalize 80")==
                    (mode==0?Code::LoopPlanned:mode==1?Code::CropPlanned:Code::NormalizePlanned));
+            seed::TakePreview planned{};
+            assert(ui.preview(planned)==Code::View);
             dispatch("sample ram load");
-            assert(ack()==Code::Loaded && buffer==expected);
+            inspect(planned);
+            assert(ui.active() && ack()==Code::Loaded && buffer==expected);
             assert(submit("sample ram original")==Code::Original);
             dispatch("sample ram load");
             assert(ack()==Code::Loaded && buffer==expected);
@@ -402,7 +508,10 @@ void concurrent() {
         const auto code=ui.loadReadOnly(1,source,enqueue);
         assert(code==Code::Queued || code==Code::StagedQueueFull);
         if (code==Code::StagedQueueFull) dispatch("sample ram load");
-        assert(ack()==Code::Loaded && ui.hasSnapshot() && buffer==file && opened==1);
+        seed::TakePreview expectedFile{};
+        assert(seed::summarizeTake(file,expectedFile));
+        inspect(expectedFile);
+        assert(ui.active() && ack()==Code::Loaded && ui.hasSnapshot() && buffer==file && opened==1);
         seed::TakePreview snapshot{}, independent{};
         assert(ui.preview(snapshot)==Code::View && seed::summarizeTake(file,independent));
         assert(snapshot.peak==independent.peak && snapshot.nonzero==independent.nonzero);
@@ -414,10 +523,12 @@ void concurrent() {
     stop.store(true,std::memory_order_release);
     audio.join();
     assert(transfers==rounds*3+reads*2+rounds/10*2 && ordinary==rounds);
+    assert(inspections==rounds+rounds/10+reads);
+    std::printf("Live metadata: %u concurrent owner snapshots interleaved with RAM loan and console FIFO.\n",inspections);
     assert(diagnostics.sent==transfers && diagnostics.acked==transfers && !diagnostics.pendingEpoch && !diagnostics.stale);
     std::printf("Queued RAM Take: %u concurrent owner transfers, %u console events, %u staged reads, exact ACK ownership.\n",transfers,ordinary,reads);
     std::printf("Host-only Take diagnostics: owner max %u us, roundtrip max %u us, %u queue-full responses.\n",
                 unsigned(diagnostics.maxOwnerUs),unsigned(diagnostics.maxRoundtripUs),unsigned(diagnostics.full));
 }
 }
-int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); concurrent(); }
+int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); liveSequential(); concurrent(); }

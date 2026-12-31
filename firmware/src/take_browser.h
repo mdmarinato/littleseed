@@ -9,12 +9,8 @@ namespace seed {
 
 // Small caller-owned metadata only. Exact signed min/max over fixed bins;
 // no sampler copy, renderer state, floating point or device I/O.
-struct TakePreview {
-    static constexpr unsigned bins=16;
-    struct Bin { int16_t minimum=0,maximum=0; };
+struct TakePreview : Sampler::TakeEnvelope {
     TakeStorage::Result result=TakeStorage::Result::NotAttempted;
-    uint16_t peak=0,nonzero=0;
-    Bin waveform[bins]{};
 };
 static_assert(sizeof(TakePreview)<=80,"Take preview must not own PCM");
 inline bool summarizeTake(const TakeBuffer& bytes,TakePreview& summary,Sampler::TakePlan plan={}) {
@@ -22,27 +18,15 @@ inline bool summarizeTake(const TakeBuffer& bytes,TakePreview& summary,Sampler::
     if (!Sampler::prepareTakePlan(bytes.data(),bytes.size(),plan,context)) return false;
     TakePreview result{};
     result.result=TakeStorage::Result::Ok;
-    constexpr unsigned width=Sampler::size/TakePreview::bins;
-    static_assert(width*TakePreview::bins==Sampler::size,"Every frame in exactly one bin");
-    for (unsigned i=0;i<Sampler::size;++i) {
-        const int16_t sample=Sampler::takePlanFrame(bytes.data(),plan,context,i);
-        const unsigned magnitude=sample<0 ? unsigned(-int(sample)) : unsigned(sample);
-        if (magnitude>result.peak) result.peak=uint16_t(magnitude);
-        result.nonzero+=sample!=0;
-        auto& bin=result.waveform[i/width];
-        if (i%width==0) bin.minimum=bin.maximum=sample;
-        else {
-            if (sample<bin.minimum) bin.minimum=sample;
-            if (sample>bin.maximum) bin.maximum=sample;
-        }
-    }
+    for (unsigned i=0;i<Sampler::size;++i)
+        result.observe(i,Sampler::takePlanFrame(bytes.data(),plan,context,i));
     summary=result;
     return true;
 }
 
 class TakeBrowser {
 public:
-    enum class Source { None, Sd, Ram, RamCrop, RamLoop, RamNormalize };
+    enum class Source { None, Sd, Ram, RamCrop, RamLoop, RamNormalize, Live };
     Source source=Source::None;
     unsigned count=0;
     TakePreview rows[TakeSlotBank::count]{};
@@ -67,6 +51,16 @@ public:
         result.source=source;
         result.count=1;
         result.rows[0]=summary;
+        *this=result;
+        return true;
+    }
+    bool live(const Sampler::TakeEnvelope& envelope) {
+        if (!envelope.valid()) return false;
+        TakeBrowser result{};
+        result.source=Source::Live;
+        result.count=1;
+        static_cast<Sampler::TakeEnvelope&>(result.rows[0])=envelope;
+        result.rows[0].result=TakeStorage::Result::Ok;
         *this=result;
         return true;
     }
