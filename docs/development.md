@@ -978,7 +978,7 @@ build/take-shell --ram \
   'set plan mix1:1 mix2:1' 'set rehearse' 'set export native-set.wav'
 ```
 
-The destination must be a new lowercase `.wav` path with an existing parent directory. Quote the whole `set export PATH` console argument if the path contains spaces. This explicit command is the only set operation that writes a file: it renders the same admitted snapshots and sample boundaries as rehearsal into exactly-sized preallocated RAM, then writes 22,050 Hz mono signed 16-bit PCM (44-byte header; maximum 2,646,044 bytes for 60 seconds). Printed segment starts/ends and PCM checksums are the same manifest as rehearsal, plus total WAV bytes. No audio device is opened; a later slot overwrite or other live engine edits cannot alter this draft's PCM.
+The destination must be a new lowercase `.wav` path with an existing parent directory. Quote the whole `set export PATH` console argument if the path contains spaces. Only explicit set export commands (WAV, MIDI, cues) write files. The WAV export renders the same admitted snapshots and sample boundaries as rehearsal into exactly-sized preallocated RAM, then writes 22,050 Hz mono signed 16-bit PCM (44-byte header; maximum 2,646,044 bytes for 60 seconds). Printed segment starts/ends and PCM checksums are the same manifest as rehearsal, plus total WAV bytes. No audio device is opened; a later slot overwrite or other live engine edits cannot alter this draft's PCM.
 
 Publication reuses the existing host audition writer: exclusive same-directory `NEW.wav.ls-set-pending/set.wav`, sync and exact read-back of all bytes before atomic no-replace hard link; existing destination, symlink, staging directory or invalid parent are refused. Competing exporters cannot replace each other. A short write or failed publication leaves **no partial final WAV**, and may leave a stage for explicit inspection. A completed final file with a sync/cleanup problem is reported separately. Do not automatically remove an existing stage or treat it as a valid final audio file. Hard-link filesystem support is required; no power-cut/FAT/SD hardware durability claim. This is a disposable host export, not persistent take storage or a new firmware feature.
 
@@ -999,6 +999,25 @@ This reuses the native host SMF encoder and the verified no-replace publication 
 Type 0, 960 PPQN, a tempo meta per segment (even equal consecutive tempos), at most eight tempos and 32,768 note messages (on/off events, not pairs; maximum SMF 229,485 bytes). Each segment uses its actual loaded BPM, converted to integer microseconds/quarter by the same tie-up rounding as single-tempo export. Relative tick = round(relative frame × 960 × 1,000,000 / (22,050 × segment microseconds/quarter)). The preceding segment's rounded end tick is the next segment's start; convert each absolute relative position independently, preserve same-tick event order, and never accumulate rounded note deltas within a segment. Local quantization is ≤half a tick (≤0.782 ms at 40 BPM); cumulative segment-edge quantization is conservatively ≤6.25 ms across eight segments. The final End Of Track gives the planned duration. Cue output reports source frame range, MIDI tick range, BPM and number of note messages per segment along with the same PCM hashes as WAV/rehearsal.
 
 Import the file's tempo map in the DAW and route MDMA native channel 1 drums (custom notes, not GM), 2 bass, 4 lead, 5 pad to desired instruments. The WAV preserves actual synthesized mix audio, while MIDI contains only the exported native note gates/velocities and segment tempos; no drone audio, effects, continuous pitch glide, instrument settings or sample PCM in MIDI. No claim that DAW instrument import or physical timing has been qualified. Both outputs use the exact same admitted set, no live mutation or target/storage format change.
+
+For a machine-readable edit handoff, add `set export-cues NEW.json` to the same admitted set, beside the optional WAV and MIDI exports:
+
+```sh
+build/take-shell --ram \
+  'tempo 137; kick1 808 house1' stop 'save 1' drain \
+  'preset house' stop 'save 2' drain \
+  'set plan mix1:4 studyA7:1 mix2:1' \
+  'set export native-set.wav' 'set export-midi native-set.mid' \
+  'set export-cues native-set.json'
+```
+
+The versioned `littleseed.set-cues.v1` JSON contains only offline edit metadata: sample rate, MIDI PPQN, total frames, duration in rounded milliseconds, final MIDI tick, total PCM checksum and at most eight segment records. Each segment has its generic admitted source reference (mix slot or factory pad), source byte checksum and size, bars/BPM/integer microseconds per quarter, exact half-open frame range `[start_frame,end_frame_exclusive)`, duration in frames, rounded millisecond start/end/duration, MIDI start/end tick, and PCM checksum. No filesystem paths, session bytes, note events, raw audio or personal identifiers are written. Hashes are 32-bit diagnostic values, not cryptographic proof: source uses the existing FNV-1a byte checksum, PCM uses the existing FNV-style update over each unsigned 16-bit sample.
+
+The cue export runs the same complete isolated PCM rehearsal before publishing and derives ticks from the **same segment timeline** as the MIDI exporter, so its frame edges and tempo markers line up with separately generated WAV and SMF from the unchanged draft. A wholly silent admitted set still has valid cues and optional WAV even when MIDI export correctly refuses an empty note trace. The JSON does not promise a MIDI file exists. Total duration remains ≤60 seconds, metadata is bounded to 8,192 bytes, and the existing verified same-directory no-replace writer is used with `.ls-set-pending/cues.json`. New lowercase `.json` with an existing parent; existing destinations/stages and partial writes are refused. Drafts and live engine are not changed.
+
+For visual sidecars or a video editor, use the documented sample-rate timebase: seconds = exact frame index / sample rate, or use the rounded millisecond fields for convenient manual markers. Each millisecond value is rounded independently from exact frames (ties up), so rounded start + rounded duration can differ from rounded end by 1 ms. MIDI tick rounding retains the segment-local rule above; compare actual files at the same admitted snapshot and manually align their first frame/beat. This is offline timing metadata, **not** a measurement or calibration of physical MDMA, LittleSeed, visual device, USB, BLE or speaker clock synchronization. No device or DAW session was modified or qualified.
+
+The host consistency test decodes each emitted WAV and SMF independently, checks cue source checksum/size against the plan and other exports, exact segment frame/PCM hash and tempo/tick markers, deterministic JSON across slot overwrite, silent/max-duration sets and failed publication without a partial final JSON.
 
 ### Clean committed-tree integration preflight (host only)
 

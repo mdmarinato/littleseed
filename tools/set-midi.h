@@ -1,6 +1,5 @@
 #pragma once
-#include "set-rehearsal.h"
-#include "smf.h"
+#include "set-timing.h"
 
 namespace set_midi {
 struct Event {unsigned frame;seed::ble_midi::Message message;};
@@ -15,7 +14,8 @@ struct Report {
 // Preallocated bounded note trace while rendering; the SMF writer runs only
 // after the actual engine has completed and stopped every segment.
 inline bool make(const set_rehearsal::Plan& plan,smf::Bytes& file,Report& output) {
-    if(!plan.count()) return false;
+    set_timing::Timeline timeline;
+    if(!set_timing::derive(plan,timeline)) return false;
     std::vector<Event> events;events.reserve(smf::maxNotes);
     std::array<Cue,set_rehearsal::maxEntries> cues{};
     unsigned count=0;
@@ -30,25 +30,23 @@ inline bool make(const set_rehearsal::Plan& plan,smf::Bytes& file,Report& output
     });
     if(!rendered || count!=plan.count()) return false;
     smf::Builder writer;
-    uint32_t startTick=0;
     for(unsigned i=0;i<count;++i) {
         const auto& entry=plan.entry(i);
-        const auto startFrame=cues[i].frame,endFrame=startFrame+entry.frames;
+        const auto& timing=timeline.segments[i];
+        const auto startFrame=timing.startFrame,endFrame=timing.endFrame;
+        const auto startTick=timing.startTick,endTick=timing.endTick;
         const unsigned startEvent=cues[i].offset,endEvent=i+1<count?cues[i+1].offset:unsigned(events.size());
-        if((i && startFrame!=cues[i-1].frame+plan.entry(i-1).frames) ||
-           (!i && (startFrame || startEvent)) || endEvent<startEvent || endEvent>events.size() ||
+        if(cues[i].frame!=startFrame || (!i && startEvent) || endEvent<startEvent || endEvent>events.size() ||
            (!writer.tempo(startTick,entry.bpm))) return false;
-        const unsigned microseconds=smf::tempoUs(entry.bpm);
-        const uint32_t endTick=startTick+smf::tick(entry.frames,microseconds);
+        const unsigned microseconds=timing.tempoUs;
         for(unsigned j=startEvent;j<endEvent;++j) {
             const auto& event=events[j];const auto m=event.message;
             if(event.frame<startFrame || event.frame>endFrame ||
-               !writer.note(startTick+smf::tick(event.frame-startFrame,microseconds),m.status,m.a,m.b)) return false;
+               !writer.note(startTick+smf::tick(event.frame-startFrame,microseconds,set_rehearsal::rate),m.status,m.a,m.b)) return false;
         }
         report.sections[i]={startTick,endTick,endEvent-startEvent};
-        startTick=endTick;
     }
-    if(!writer.finish(startTick,file)) return false;
-    report.notes=unsigned(events.size());report.endTick=startTick;output=report;return true;
+    if(!writer.finish(timeline.endTick,file)) return false;
+    report.notes=unsigned(events.size());report.endTick=timeline.endTick;output=report;return true;
 }
 } // namespace set_midi

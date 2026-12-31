@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 86/100
+
+Host-only set export-cues NEW.json from immutable admitted set, shared exact timeline derivation with set MIDI, versioned bounded8,192B/at most eight segments/<=60s. Exact half-open render frame ranges, duration, BPM/tempo_us, 960PPQN ticks and independently rounded milliseconds, generic source references/byte and PCM diagnostics checksums, no paths/notes/raw audio/private data. Same full isolated rehearsal hash before verified non-replace writer, silent set cues valid even if empty-note MIDI refuses. No physical clock alignment claims; local frame timebase/manual alignment. Corrected old docs only explicit WAV/MIDI/cue exports write files.
+- Root composed actual34 take-shell and source checks EXIT0; isolated full104,8 MIDI+4USB and ASan/UBSan tests pass. Three exports same set234989 frames/10657ms/23040ticks PCM67452337; JSON1217B, MIDI671B, WAV470022B, exact per-segment PCM/source and independent WAV/SMF decode. Silent max60s/eight segments1323000 frames38400ticks JSON2946B PCM1175de25; no overwrite, stage conflict and child-only 64B short-write leaves final absent. Firmware unchanged, no target/physical/flash/protected audio. Next standalone native set feasibility, no speculative render allocation.
+
+---
+
 # LittleSeed — checkpoint 85/100
 
 Native experimental SAMPLE POS explicit z near-zero snap, actual owner read-only cutpoint queries at exact representable integer anchor, candidates current width ±4, Slice anchor or Grain first audible head anchor+640 (not whole grain zero claim), true crossing and |after|<=512 only. Rank actual level then nearer width/lower tie. Refuse unavailable/unrepresentable/too loud/blocked/stale; matching source/revision/selection ACK updates only current local draft width, stage map/Tab/A/B/owner confirmation unchanged. Fixed length-one 24B snap ACK, no PCM buffer/render I/O or saved source mutation.

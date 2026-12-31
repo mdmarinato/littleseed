@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import csv
 import io
+import json
 import struct
 import subprocess
 import tempfile
@@ -433,6 +434,117 @@ class TakeShell(unittest.TestCase):
         self.assertTrue(stage.is_file())
         self.assertLessEqual(stage.stat().st_size,64)
         self.assertIn("No final was published",result.stderr)
+
+    def test_native_set_cues_matches_independent_wav_midi_and_snapshot(self):
+        first = "tempo 137; kick1 808 house1"
+        cue, again = self.root / "edit cues.json", self.root / "again.json"
+        wav, midi = self.root / "audio.wav", self.root / "notes.mid"
+        output = self.set_export(first,"stop","save 1","drain",
+                                 "preset house","stop","save 2","drain",
+                                 "set plan mix1:4 studyA7:1 mix2:1","set show",
+                                 f"set export-cues {cue}",
+                                 "preset dusk","stop","save 1","drain",
+                                 f"set export {wav}",f"set export-midi {midi}",f"set export-cues {again}")
+        self.assertEqual(cue.read_bytes(),again.read_bytes())
+        self.assertLessEqual(cue.stat().st_size,8192)
+        self.assertNotIn(str(self.root),cue.read_text())
+        data=json.loads(cue.read_text())
+        self.assertEqual(set(data),{"schema","sample_rate_hz","midi_ppqn","frames",
+                                    "duration_ms_rounded","end_tick","pcm_hash32","segments"})
+        self.assertEqual((data["schema"],data["sample_rate_hz"],data["midi_ppqn"]),("littleseed.set-cues.v1",RATE,960))
+        self.assertEqual((data["frames"],data["duration_ms_rounded"],data["end_tick"]), (234989,10657,23040))
+        pcm=self.wav_pcm(wav,data["frames"])
+        self.assertEqual(data["pcm_hash32"],self.pcm_hash(pcm))
+        self.assertEqual(re.findall(r"set: 3 entries 234989 frames pcm=(\w+)",output),
+                         [data["pcm_hash32"]]*4)
+        metadata=re.findall(r"set\[\d+\]: (\w+) bars=\d+ bpm=\d+ start=\d+ end=\d+ bytes=(\d+) source=(\w+)",output)
+        self.assertEqual(len(metadata),15)
+        self.assertEqual(len(data["segments"]),3)
+        start_frame,start_tick=0,0
+        tempos=[]
+        for i,(seg,source,bpm,bars) in enumerate(zip(data["segments"],["mix1","studyA7","mix2"],[137,140,124],[4,1,1])):
+            self.assertEqual(set(seg),{"index","source_ref","source_hash32","snapshot_bytes","bars","bpm","tempo_us_per_quarter",
+                                      "start_frame","end_frame_exclusive","duration_frames","start_ms_rounded","end_ms_rounded",
+                                      "duration_ms_rounded","start_tick","end_tick","pcm_hash32"})
+            self.assertEqual((seg["index"],seg["source_ref"],seg["bpm"],seg["bars"]),(i+1,source,bpm,bars))
+            self.assertEqual((seg["source_ref"],str(seg["snapshot_bytes"]),seg["source_hash32"]),metadata[i])
+            for j in range(5):
+                self.assertEqual((source,str(seg["snapshot_bytes"]),seg["source_hash32"]),metadata[i+3*j])
+            frames=(RATE*240*bars+bpm-1)//bpm
+            tempo=(60000000+bpm//2)//bpm
+            ticks=(frames*960*1000000+(RATE*tempo)//2)//(RATE*tempo)
+            end_frame,end_tick=start_frame+frames,start_tick+ticks
+            self.assertEqual((seg["start_frame"],seg["end_frame_exclusive"],seg["duration_frames"]),(start_frame,end_frame,frames))
+            self.assertEqual((seg["start_tick"],seg["end_tick"],seg["tempo_us_per_quarter"]),(start_tick,end_tick,tempo))
+            ms=lambda x:(x*1000+RATE//2)//RATE
+            self.assertEqual((seg["start_ms_rounded"],seg["end_ms_rounded"],seg["duration_ms_rounded"]),
+                             (ms(start_frame),ms(end_frame),ms(frames)))
+            self.assertEqual(seg["pcm_hash32"],self.pcm_hash(pcm[start_frame*2:end_frame*2]))
+            tempos.append((start_tick,"tempo",tempo))
+            start_frame,start_tick=end_frame,end_tick
+        events=self.read_set_midi(midi)
+        self.assertEqual([e for e in events if e[1]=="tempo"],tempos)
+        self.assertEqual(events[-1],(data["end_tick"],"end"))
+        self.assertEqual((start_frame,start_tick),(data["frames"],data["end_tick"]))
+        self.assertFalse(Path(str(cue)+".ls-set-pending").exists())
+
+    def test_native_set_cues_silent_max_duration_and_no_overwrite(self):
+        cue=self.root/"max.json"
+        midi=self.root/"empty.mid"
+        no_plan=self.root/"no-plan.json"
+        wrong=self.root/"wrong.txt"
+        stage=self.root/"stage.json"
+        pending=Path(str(stage)+".ls-set-pending")
+        pending.mkdir()
+        sentinel=pending/"other.txt"
+        sentinel.write_bytes(b"intact")
+        output=self.set_export(f"set export-cues {no_plan}","tempo 40; kick1 808 house1","kick1 mute","stop","save 1","drain",
+                               "set plan mix1:2 mix1:2 mix1:1 mix1:1 mix1:1 mix1:1 mix1:1 mix1:1",
+                               f"set export-cues {cue}",f"set export-midi {midi}",
+                               f"set export-cues {cue}",f"set export-cues {wrong}",f"set export-cues {stage}",ok=False)
+        data=json.loads(cue.read_text())
+        self.assertLessEqual(cue.stat().st_size,8192)
+        self.assertEqual((data["frames"],data["duration_ms_rounded"],data["end_tick"],len(data["segments"])),
+                         (1323000,60000,38400,8))
+        self.assertFalse(midi.exists())
+        self.assertFalse(no_plan.exists())
+        self.assertFalse(wrong.exists())
+        self.assertFalse(stage.exists())
+        self.assertEqual(sentinel.read_bytes(),b"intact")
+        self.assertEqual(output.count("choose new .json"),3)
+        self.assertIn("no admitted plan",output)
+        self.assertIn("no MIDI published",output)
+        self.assertEqual(data["segments"][-1]["end_frame_exclusive"],1323000)
+        self.assertEqual(data["segments"][-1]["end_tick"],38400)
+        self.assertTrue(all(seg["source_ref"]=="mix1" for seg in data["segments"]))
+        original=cue.read_bytes()
+        self.set_export("set plan studyA7:1",f"set export-cues {cue}",ok=False)
+        self.assertEqual(cue.read_bytes(),original)
+
+    def test_native_set_cues_failed_stage_no_partial_json(self):
+        try:
+            import resource
+            import signal
+            limit=resource.RLIMIT_FSIZE
+            sig=signal.SIGXFSZ
+        except (ImportError,AttributeError):
+            self.skipTest("file-size fault injection unavailable")
+        def child_limit():
+            signal.signal(sig,signal.SIG_IGN)
+            resource.setrlimit(limit,(64,64))
+        target=self.root/"short.json"
+        result=subprocess.run([TOOL,"--ram","set plan studyA7:1",f"set export-cues {target}"],
+                              cwd=self.root,capture_output=True,text=True,preexec_fn=child_limit)
+        self.assertNotEqual(result.returncode,0)
+        self.assertFalse(target.exists())
+        partial=Path(str(target)+".ls-set-pending")/"cues.json"
+        self.assertTrue(partial.is_file())
+        self.assertLessEqual(partial.stat().st_size,64)
+        self.assertIn("No final was published",result.stderr)
+        before=partial.read_bytes()
+        self.set_export("set plan studyA7:1",f"set export-cues {target}",ok=False)
+        self.assertEqual(partial.read_bytes(),before)
+        self.assertFalse(target.exists())
 
     def test_ram_mixed_fifo_full_cancel_and_conflict(self):
         out = self.ram(*self.captured(), "stop", "drain", "clear", "clear", "clear", "save 1",

@@ -6,6 +6,7 @@
 #include "take-inspect.h"
 #include "set-rehearsal.h"
 #include "set-midi.h"
+#include "set-cues.h"
 #include "take-audition.h"
 #include <algorithm>
 #include <array>
@@ -155,17 +156,21 @@ private:
         }
         const bool exporting=!std::strncmp(line,"set export ",11);
         const bool midiExport=!std::strncmp(line,"set export-midi ",16);
-        if (exporting || midiExport || !std::strcmp(line,"set show") || !std::strcmp(line,"set rehearse")) {
+        const bool cueExport=!std::strncmp(line,"set export-cues ",16);
+        if (exporting || midiExport || cueExport || !std::strcmp(line,"set show") || !std::strcmp(line,"set rehearse")) {
             if(!setPlan_.count()) {std::puts("set: no admitted plan");inputError_=true;return true;}
-            const bool rehearse=exporting || midiExport || !std::strcmp(line,"set rehearse");
+            const bool rehearse=exporting || midiExport || cueExport || !std::strcmp(line,"set rehearse");
             set_rehearsal::Render result{};
             set_midi::Report midi{};
-            if(exporting || midiExport) {
-                const fs::path target(line+(midiExport?16:11));
+            set_cues::Report cues{};
+            if(exporting || midiExport || cueExport) {
+                const fs::path target(line+((midiExport||cueExport)?16:11));
                 auto stage=target;stage += ".ls-set-pending";
-                if(target.extension()!=(midiExport?".mid":".wav") || !take_store::directory(take_store::parentOf(target)) ||
+                if(target.extension()!=(midiExport?".mid":cueExport?".json":".wav") || !take_store::directory(take_store::parentOf(target)) ||
                    !take_store::pathAbsent(target) || !take_store::pathAbsent(stage)) {
-                    std::puts(midiExport?"set: choose new .mid with existing parent and no pending stage":"set: choose new .wav with existing parent and no pending stage");
+                    std::puts(midiExport?"set: choose new .mid with existing parent and no pending stage":
+                              cueExport?"set: choose new .json with existing parent and no pending stage":
+                              "set: choose new .wav with existing parent and no pending stage");
                     inputError_=true;return true;
                 }
                 if(midiExport) {
@@ -179,6 +184,17 @@ private:
                     result=midi.render;
                     std::printf("set: exported MIDI %zu bytes notes=%u tempos=%u end_tick=%u ppqn=%u\n",
                                 file.size(),midi.notes,setPlan_.count(),unsigned(midi.endTick),smf::ppqn);
+                } else if(cueExport) {
+                    smf::Bytes file;
+                    if(!set_cues::make(setPlan_,file,cues)) {
+                        std::puts("set: cue rehearsal or bound failed, no JSON published");inputError_=true;return true;
+                    }
+                    if(!take_audition::publish(target,file,".ls-set-pending","cues.json","Set cues export")) {
+                        inputError_=true;return true;
+                    }
+                    result=cues.render;
+                    std::printf("set: exported cues %zu bytes end_tick=%u ppqn=%u\n",
+                                file.size(),unsigned(cues.timeline.endTick),smf::ppqn);
                 } else {
                     // Exactly the admitted frame count, allocated before rendering.
                     // No file is opened until every source/boundary has completed.
@@ -206,6 +222,7 @@ private:
                             i+1,e.source,e.bars,e.bpm,frame,frame+e.frames,e.snapshot.size,unsigned(e.digest));
                 if(rehearse) std::printf(" pcm=%08x",unsigned(result.section[i]));
                 if(midiExport) std::printf(" tick_start=%u tick_end=%u notes=%u",unsigned(midi.sections[i].startTick),unsigned(midi.sections[i].endTick),midi.sections[i].notes);
+                if(cueExport) std::printf(" tick_start=%u tick_end=%u",unsigned(cues.timeline.segments[i].startTick),unsigned(cues.timeline.segments[i].endTick));
                 std::putchar('\n');frame+=e.frames;
             }
             std::printf("set: %u entries %u frames",setPlan_.count(),setPlan_.frames());
@@ -405,7 +422,7 @@ int main(int argc, char** argv) {
                    "Host UI scheduling: tick, drain, poll, inspect, waveform [START END], cutpoints START END [RADIUS], render/measure FRAMES.\n"
                    "Take commands: sample save/load 1-4, sample status/retry/cancel.\n"
                    "In --ram: save/load 1-4 also rehearse volatile mix sessions.\n"
-                   "Set: set plan mix1:1 studyA7:2 ..., set show, set rehearse, set export NEW.wav, set export-midi NEW.mid, set clear.\n", stderr);
+                   "Set: set plan mix1:1 studyA7:2 ..., set show, set rehearse, set export NEW.wav, set export-midi NEW.mid, set export-cues NEW.json, set clear.\n", stderr);
         return 1;
     }
     std::unique_ptr<seed::TakeSlotBank> bank;
