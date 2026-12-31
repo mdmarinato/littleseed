@@ -1,0 +1,136 @@
+// Host-only, bounded actual Player/Terminal MIDI event fixture.
+// No audio files, radio, or external musical material.
+#include "../firmware/src/library.h"
+#include "../firmware/src/ble_midi.h"
+#include <cstdio>
+#include <cstring>
+#include <vector>
+
+namespace {
+using namespace seed::ble_midi;
+constexpr unsigned rate=22050,maxFrames=176400,maxEvents=32768;
+struct Options {
+    unsigned frames=0,pause=0,resume=0;
+    uint16_t lanes=mdmaLaneMask;
+    bool notes=true,stopAtEnd=false;
+};
+int usage() {
+    std::fputs("Usage: midi-trace 'LOCAL SEQUENCER COMMAND' FRAMES [--lanes 1245 | --clock-only]\n"
+               "                   [--pause FRAME --resume FRAME] [--stop]\n"
+               "  FRAMES: 1..176400 at 22050 Hz; --stop explicitly stops at final frame.\n"
+               "  CSV to stdout; fixture summary to stderr; no audio or MIDI I/O.\n",stderr);
+    return 1;
+}
+bool number(const char* text,unsigned max,unsigned& v) {
+    if(!text || !*text) return false;
+    unsigned n=0;
+    for(;*text;++text) {
+        if(*text<'0'||*text>'9') return false;
+        const unsigned digit=unsigned(*text-'0');
+        if(n>max/10 || (n==max/10 && digit>max%10)) return false;
+        n=n*10+digit;
+    }
+    v=n;return true;
+}
+bool parse(int argc,char** argv,Options& o) {
+    if(argc<3 || !*argv[1] || std::strlen(argv[1])>=seed::lineCapacity ||
+       !number(argv[2],maxFrames,o.frames) || !o.frames) return false;
+    bool laneOption=false,clockOnly=false;
+    for(int i=3;i<argc;++i) {
+        if(!std::strcmp(argv[i],"--lanes")) {
+            if(laneOption || clockOnly || ++i==argc || !parseMdmaLanes(argv[i],o.lanes)) return false;
+            laneOption=true;
+        } else if(!std::strcmp(argv[i],"--clock-only")) {
+            if(laneOption || clockOnly) return false;
+            clockOnly=true;o.notes=false;
+        } else if(!std::strcmp(argv[i],"--pause")) {
+            if(o.pause || ++i==argc || !number(argv[i],o.frames,o.pause) || !o.pause) return false;
+        } else if(!std::strcmp(argv[i],"--resume")) {
+            if(o.resume || ++i==argc || !number(argv[i],o.frames,o.resume) || !o.resume) return false;
+        } else if(!std::strcmp(argv[i],"--stop")) {
+            if(o.stopAtEnd) return false;
+            o.stopAtEnd=true;
+        } else return false;
+    }
+    return (!o.pause && !o.resume) || (o.pause && o.pause<o.resume && o.resume<o.frames);
+}
+struct Event {unsigned frame;uint32_t due;uint8_t status,a,b;};
+struct Trace {
+    std::vector<Event> events;
+    Keys wire;
+    unsigned clocks=0,starts=0,continues=0,stops=0,ons=0,offs=0;
+    uint32_t pcm=2166136261u;
+    bool append(unsigned frame,ClockEvent m) {
+        if(events.size()==maxEvents || (!events.empty() &&
+           (frame<events.back().frame || int32_t(m.milliseconds-events.back().due)<0))) return false;
+        const unsigned kind=m.status&0xf0,ch=m.status&15;
+        if(m.a>127 || m.b>127) return false;
+        if(kind==0x90 && m.b) {
+            if(wire.held(ch,m.a)) return false;
+            ++ons;
+        } else if(kind==0x80 || (kind==0x90&&!m.b)) {
+            if(!wire.held(ch,m.a)) return false;
+            ++offs;
+        } else if(m.status==clock) ++clocks;
+        else if(m.status==start) ++starts;
+        else if(m.status==resume) ++continues;
+        else if(m.status==stop) ++stops;
+        else return false;
+        wire.apply({0,m.status,m.a,m.b});
+        events.push_back({frame,m.milliseconds,m.status,m.a,m.b});return true;
+    }
+    void sample(int16_t sample) {pcm=(pcm^uint16_t(sample))*16777619u;}
+};
+int run(const char* command,const Options& options) {
+    seed::Terminal engine(rate);seed::Player player;
+    if(!engine.midiLocalNotesSet(options.notes,options.lanes)) return 1;
+    Leader leader;leader.setLink(1,engine.midiClockState());
+    RenderTimeline timeline;timeline.reset(0);
+    Trace trace;trace.events.reserve(1024);
+    bool ok=true;
+    auto observe=[&](ClockState state,unsigned frame,unsigned offset,bool restart) {
+        if(!ok) return;
+        const auto due=timeline.stamp(offset,rate);
+        leader.observe(state,due,restart,[&](ClockEvent event){return trace.append(frame,event);});
+        ok=!leader.fault() && engine.midiLocalNotesDrain([&](Message m){return trace.append(frame,{due,m.status,m.a,m.b});});
+    };
+    const auto reply=player.submit(engine,command);
+    if(!engine.midiClockState().active ||
+       (reply!=seed::Reply::Started && reply!=seed::Reply::PresetStarted && reply!=seed::Reply::Resumed)) {
+        std::fputs("Command must start a local sequencer. No trace emitted.\n",stderr);return 1;
+    }
+    observe(engine.midiClockState(),0,0,reply==seed::Reply::PresetStarted);
+    for(unsigned frame=0;frame<options.frames && ok;++frame) {
+        if(frame && (frame==options.pause || frame==options.resume)) {
+            const bool pause=frame==options.pause;
+            if(player.submit(engine,pause?"pause":"play")!=(pause?seed::Reply::Paused:seed::Reply::Resumed)) {
+                std::fputs("Transport fixture rejected. No trace emitted.\n",stderr);return 1;
+            }
+            engine.midiLocalNotesReconcile();observe(engine.midiClockState(),frame,0,false);
+        }
+        int16_t sample[1]{};
+        player.prepare(engine);
+        player.renderObserved(engine,sample,[&](ClockState state,unsigned pos,bool restart) {
+            observe(state,frame+pos,pos,restart);
+        });
+        trace.sample(sample[0]);timeline.advance(1,rate);
+    }
+    if(ok && options.stopAtEnd) {
+        if(player.submit(engine,"stop")!=seed::Reply::Stopped) return 1;
+        engine.midiLocalNotesReconcile();observe(engine.midiClockState(),options.frames,0,false);
+        if(trace.wire.count()) ok=false;
+    }
+    if(!ok) {std::fputs("MIDI event/ownership bound violated. No trace emitted.\n",stderr);return 1;}
+    std::puts("frame,due_ms,status,channel,data1,data2");
+    for(const auto& event:trace.events)
+        std::printf("%u,%u,%u,%u,%u,%u\n",event.frame,unsigned(event.due),unsigned(event.status),
+                    event.status<0xf0?unsigned(event.status&15)+1:0u,unsigned(event.a),unsigned(event.b));
+    char lanes[5]{};formatMdmaLanes(options.lanes,lanes);
+    std::fprintf(stderr,"trace: frames=%u rate=%u events=%zu clocks=%u starts=%u continues=%u stops=%u "
+                        "note_on=%u note_off=%u held=%u pcm=%08x lanes=%s stop_at_end=%u\n",
+                 options.frames,rate,trace.events.size(),trace.clocks,trace.starts,trace.continues,trace.stops,
+                 trace.ons,trace.offs,trace.wire.count(),unsigned(trace.pcm),options.notes?lanes:"off",options.stopAtEnd?1u:0u);
+    return 0;
+}
+}
+int main(int argc,char** argv){Options options;return parse(argc,argv,options)?run(argv[1],options):usage();}

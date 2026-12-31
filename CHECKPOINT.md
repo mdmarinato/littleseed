@@ -1,8 +1,16 @@
+# LittleSeed — checkpoint 67/100
+
+Host-only build/midi-trace CLI uses actual native Player/Leader/LocalNotes/RenderTimeline; explicit local sequencer command and1..176400 frames bounded32768 events, CSV frame,due_ms,status,channel,data1,data2, stderr PCM hash/events/held state, selectable role lanes or clock-only, explicit pause/resume and optional Stop (no inferred Stop). No device, audio output, external music or radio.
+- Root actual composed four CLI tests and source checks pass; actual synthetic 240 BPM1s drum-only97 F8+5 balanced pairs, exact kick gate and FC at22050; explicit pause/resume shifts expected clock, invalid no CSV, D1 lead vs clock-only and independent take-shell PCM hash match, deterministic. Isolated ASan/UBSan max176400/pause/stop, full host104 exact/factory pass. Integrated Makefile retains both existing BLE/USB targets and adds CLI test, no firmware source changes or target flash delta.
+- Previous stock/BLE images unchanged; host-only, no physical or flash. Next exact BLE/USB packet manifest output and independent receiver codec fixture.
+
+---
+
 # LittleSeed — checkpoint 66/100
 
 Live USB monitor parity uses same epoch+ticket request/ACK, explicit usb monitor on/off/query separate from pre-arm usb notes. Immutable initial Link.audible, current owner state tracked through timeout/local-stop reset; clears only independent remote voices, held ledger retained, no held revoice until fresh release/attack, stale epoch ignored. No TX/clock/link/local engine change.
 - Root composed full make test check-sources EXIT0: actual owner pending/applied ACK, local PCM same when mute/enable, retained held keys, duplicate held note not revoiced, fresh off/on sounds, old epoch ignored; local leader TX/clock and follower tick progression unchanged. All prior terminal/library/take/sampler tests pass; no physical timing conclusion.
-- Actual USB-only target1,056,251/1,310,720, globals199,572, app1,056,400 SHA bfb5bafb96bebe705e3bbbfe0594039c5dc726374d9dadeae1296c18622cce8c; stock974375/164404 bin974528 metadata-only65-byte difference, no probe symbols. Isolated source/focused pass, full/sanitizer final evidence separate. No flash/partition/hardware. Next host trace and independent sampler audition.
+- Actual USB-only target1,056,251/1,310,720, globals199,572, app1,056,400 SHA bfb5bafb96bebe705e3bbbfe0594039c5dc726374d9dadeae1296c18622cce8c; stock974375/164404 bin974528 metadata-only65-byte difference, no probe symbols. Isolated full native and final ASan/UBSan owner pass. No flash/partition/hardware. Next host trace and independent sampler audition.
 
 ---
 

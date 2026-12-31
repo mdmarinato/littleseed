@@ -6,10 +6,11 @@ ENGINE = firmware/src/studio.cpp firmware/src/session.cpp firmware/src/terminal.
 CORE = firmware/src/take_storage.h firmware/src/command_help.h firmware/src/sound.h firmware/src/sampler.h firmware/src/studio.h firmware/src/session.h $(ENGINE) firmware/src/terminal.h firmware/src/drone.h firmware/src/key_analysis.h firmware/src/pitch.h firmware/src/reference_notes.h firmware/src/numbered_patterns.h
 
 .PHONY: test demo firmware setup simulator check check-sources check-simulator
-test: build/usb-midi-owner-test build/usb-midi-test build/terminal-test build/library-test build/audio-test build/capture-wav build/render build/take-mailbox-test build/take-controller-test build/take-slots-test build/take-shell build/take-preview build/preview-stats-test build/take-chops build/native-fifo-test build/read-only-take-test build/queued-take-test build/take-diag-test build/take-save-plan-test build/ble-midi-test
+test: build/usb-midi-owner-test build/usb-midi-test build/terminal-test build/library-test build/audio-test build/capture-wav build/render build/take-mailbox-test build/take-controller-test build/take-slots-test build/take-shell build/take-preview build/preview-stats-test build/take-chops build/native-fifo-test build/read-only-take-test build/queued-take-test build/take-diag-test build/take-save-plan-test build/ble-midi-test build/midi-trace
 	./build/ble-midi-test
 	./build/usb-midi-test
 	./build/usb-midi-owner-test
+	$(PYTHON) tests/midi-trace.py
 	./build/terminal-test
 	./build/library-test
 	./build/audio-test
@@ -180,3 +181,8 @@ build/usb-midi-test: tests/usb-midi.cpp firmware/src/usb_midi_transport.h
 
 build/usb-midi-owner-test: tests/usb-midi-owner.cpp tests/usb-midi-fake/freertos/queue.h tests/usb-midi-fake/freertos/FreeRTOS.h firmware/src/usb_midi_owner.h firmware/src/usb_midi_controller.h firmware/src/usb_midi_sent.h firmware/src/usb_midi_transport.h firmware/src/ble_midi.h firmware/src/library.h build/factory_data.h $(CORE)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSEED_USB_MIDI_PROBE -Itests/usb-midi-fake -Ibuild -UNDEBUG tests/usb-midi-owner.cpp $(ENGINE) $(LDFLAGS) -o $@
+
+# Host-only explicitly bounded MIDI fixture trace (no audio or radio output).
+build/midi-trace: tools/midi-trace.cpp firmware/src/ble_midi.h firmware/src/library.h build/factory_data.h $(CORE)
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild tools/midi-trace.cpp $(ENGINE) $(LDFLAGS) -o $@
