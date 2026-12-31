@@ -477,6 +477,7 @@ void sharedUsbDueFaults() {
     Controller controller(22050);Terminal engine(22050);Player player;
     assert(controller.begin());
     controller.service(90);
+    assert(!std::strcmp(controller.command("usb tx notes on"),"USB local notes TX on"));
     assert(!std::strcmp(controller.command("usb arm leader"),"USB leader: stop/play"));
     const auto epoch=device().epoch();
     auto* queue=latestTxQueue();assert(queue);
@@ -645,5 +646,103 @@ void receiverDiagnostics() {
     std::puts("USB RX diagnostics: no wire/deviation, wrap/arrival estimate, ignored F8, owner ages, reject/overflow, scoped notes/panic, no echo.");
 }
 
+void actualUsbLaneMask() {
+    const auto verify=[](uint16_t lanes,unsigned channel,unsigned expectedPairs) {
+        Terminal engine(22050),control(22050);Player player,other;Owner owner(22050);
+        const Link link{1,ClockRole::Local,false,true,lanes};
+        owner.beginBlock(link,engine,player,100);
+        assert(player.submit(engine,"study D1")==Reply::PresetStarted);
+        assert(other.submit(control,"study D1")==Reply::PresetStarted);
+        owner.observe(engine.midiClockState(),0,true);owner.collectAfterCommand(engine);
+        SentNotes accepted;unsigned on=0,off=0,clocks=0;
+        auto emit=[&](TimedOutput event) {
+            const auto m=event.message;
+            if(m.status==0xF8) ++clocks;
+            if(m.status>>4==9 && m.data2) {
+                assert((m.status&15)==channel && !accepted.held(channel,m.data1));++on;
+            } else if(m.status>>4==8 || (m.status>>4==9 && !m.data2)) {
+                assert((m.status&15)==channel && accepted.held(channel,m.data1));++off;
+            }
+            assert(accepted.permits(m));accepted.committed(m);return true;
+        };
+        unsigned frames=0;
+        for(unsigned i=0;i<128;++i) {
+            if(i) owner.beginBlock(link,engine,player,100+frames*1000u/22050u);
+            int16_t a[256]{},b[256]{};
+            player.prepare(engine);other.prepare(control);
+            player.renderObserved(engine,a,[&](ClockState state,unsigned frame,bool restart) {
+                owner.observe(state,frame,restart);owner.collectLocal(engine,frame);
+            });
+            other.render(control,b);
+            assert(!std::memcmp(a,b,sizeof a));frames+=256;
+            assert(owner.finishBlock(256,true,engine,player,emit));
+        }
+        owner.beginBlock(link,engine,player,100+frames*1000u/22050u);
+        assert(player.submit(engine,"stop")==Reply::Stopped);
+        owner.observe(engine.midiClockState(),0,false);owner.collectAfterCommand(engine);
+        assert(owner.finishBlock(256,true,engine,player,emit));
+        assert(!accepted.count() && on==off && on==expectedPairs && clocks>50);
+    };
+    verify(1u<<0,0,9);verify(1u<<3,3,7);
+    std::puts("USB explicit lane masks: actual D1 one-based lanes 1/4, 9/7 balanced pairs, 32768 exact PCM frames each.");
 }
-int main() {actualEngine();model();controllerEntry();actualUsbFollower();audibleMonitor();sentLedger();actualUsbOutgoingNotes();controllerOutgoingAndRelease();denseUsbService();sharedUsbDueFaults();highTempoActualUsbDue();receiverDiagnostics();std::puts("USB reciprocal owner and real UI/audio queue contract: pass.");}
+
+void controllerLaneMask() {
+    Controller controller(22050);Terminal engine(22050);Player player;
+    assert(controller.begin());controller.service(0);
+    const auto before=outgoing.size();
+    assert(std::strstr(controller.command("usb tx lanes"),"1245"));
+    assert(std::strstr(controller.command("usb tx lanes 3"),"unique digits"));
+    assert(std::strstr(controller.command("usb tx lanes 11"),"unique digits"));
+    assert(std::strstr(controller.command("usb tx lanes"),"1245"));
+    assert(std::strstr(controller.command("usb tx lanes 41"),"14 selected"));
+    assert(std::strstr(controller.command("usb tx lanes 4"),"4 selected"));
+    assert(!std::strcmp(controller.command("usb tx notes on"),"USB local notes TX on"));
+    assert(!std::strcmp(controller.command("usb arm leader"),"USB leader: stop/play"));
+    assert(!std::strcmp(controller.command("usb tx lanes 1"),"USB: off first"));
+    assert(std::strstr(controller.command("usb tx lanes"),"4"));
+    controller.ownerBegin(engine,player,100);
+    controller.ownerLocal(engine,player,player.submit(engine,"study D1"));
+    int16_t block[256]{};
+    player.prepare(engine);
+    player.renderObserved(engine,block,[&](ClockState state,unsigned frame,bool restart) {
+        controller.observe(state,frame,restart);controller.collectLocal(engine,frame);
+    });
+    controller.ownerFinish(256,true,engine,player);
+    controller.service(124);
+    assert(outgoing.size()>before+2);
+    SentNotes accepted;
+    for(unsigned i=before;i<outgoing.size();++i) {
+        const auto p=outgoing[i];
+        if(p.status>>4==9) assert((p.status&15)==3);
+        accepted.committed({p.status,p.data1,p.data2});
+    }
+    assert(accepted.count());
+    const auto releaseStart=outgoing.size();
+    assert(!std::strcmp(controller.command("usb off"),"USB MIDI off"));
+    for(unsigned i=releaseStart;i<outgoing.size();++i) {
+        const auto p=outgoing[i];
+        if(p.status==0xFC) continue;
+        assert(p.status==0x83 && accepted.held(3,p.data1));
+        accepted.committed({p.status,p.data1,p.data2});
+    }
+    assert(!accepted.count());
+    controller.ownerBegin(engine,player,125);
+    controller.service(126);
+    assert(std::strstr(controller.command("usb status"),"L4"));
+    assert(!std::strcmp(controller.command("usb arm leader"),"USB leader: stop/play"));
+    auto* queue=latestTxQueue();assert(queue);
+    const auto epoch=device().epoch();
+    // Intentionally corrupt a queued event in the fake; the USB endpoint
+    // must independently fail closed instead of sending a forbidden lane.
+    TimedOutput allowed{epoch,130,{0x93,64,100}},forbidden{epoch,130,{0x90,36,100}};
+    assert(xQueueSendToBack(queue,&allowed,0)==pdTRUE && xQueueSendToBack(queue,&forbidden,0)==pdTRUE);
+    const auto faultBefore=outgoing.size();
+    controller.service(130);
+    assert(outgoing.size()==faultBefore+2 && outgoing[faultBefore].status==0x93 && outgoing.back().status==0x83);
+    assert(!device().armed() && std::strstr(controller.command("usb status"),"fault"));
+    std::puts("USB TX-lane controller: canonical selection, reject active mutation and forbidden queued lane, scoped accepted-key release.");
+}
+
+}
+int main() {actualEngine();model();controllerEntry();actualUsbFollower();audibleMonitor();sentLedger();actualUsbOutgoingNotes();controllerOutgoingAndRelease();denseUsbService();sharedUsbDueFaults();highTempoActualUsbDue();receiverDiagnostics();actualUsbLaneMask();controllerLaneMask();std::puts("USB reciprocal owner and real UI/audio queue contract: pass.");}

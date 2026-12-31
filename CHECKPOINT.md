@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 59/100
+
+Independent USB TX role lane allowlist shares actual MDMA parser/mask/LocalNotes, default1245, explicit usb tx lanes query/unique subset only before arm. Immutable link epoch, source filtering and UI refuses forbidden queued Note On/Off before physical write; successful-key targeted cleanup retained, no received echo. Actual lane1 nine balanced pairs, lane4 seven, each32768 PCM byte-identical to control; previous full44 pairs unchanged.
+- Root composed full make test check-sources passed including 104-scene library, take/owner suites and sampler dense exact PCM; all final six host sections no overgoal/late, not board timing. Actual parser invalid/active mutation/forbidden queue fault/scoped accepted note cleanup and isolated ASan/UBSan pass.
+- Actual USB-only target1,054,515/1,310,720, globals199,516, bin1,054,656 SHA c15318bcb080548bc756ca00876b86e52d3a84d9f1993c78f8ed84c48f855603. Stock exact footprint and metadata-only 65byte diff, no tracker/USB symbols. No physical host/cable/timing/flash. Next hard owner guard same-epoch mutation and competing clock diagnostics.
+
+---
+
 # LittleSeed — checkpoint 58/100
 
 Explicit disconnected-only BLE TX lane allowlist, ble tx lanes query/set unique subset of 1245 (1 drums/2 bass/4 lead/5 pad, default1245). Leader-only, no saved state, link epoch-bound mask; actual LocalNotes filter before source ownership, reject live mask change, source-local cleanup CC123 only selected channels. No local track mute or receive echo.

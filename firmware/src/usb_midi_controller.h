@@ -37,7 +37,13 @@ public:
     const char* command(const char* text) {
         if (std::strncmp(text,"usb ",4)) return nullptr;
         if (!available()) return "USB MIDI unavailable";
+        if (!std::strcmp(text,"usb tx lanes")) {
+            char lanes[5]{};ble_midi::formatMdmaLanes(transmitLanes_,lanes);
+            std::snprintf(feedback_,sizeof feedback_,"TX lanes %s; usb help lanes",lanes);return feedback_;
+        }
+        if (!std::strcmp(text,"usb help lanes")) return "1 drums 2 bass 4 lead 5 pad";
         if (!std::strcmp(text,"usb status")) {
+            char lanes[5]{};ble_midi::formatMdmaLanes(transmitLanes_,lanes);
             OwnerStatus snapshot{};xQueuePeek(status_,&snapshot,0);
             if (closing_) {
                 std::snprintf(feedback_,sizeof feedback_,"USB releasing %u notes",sentNotes_.count());
@@ -47,13 +53,13 @@ public:
                 const char phase=snapshot.phase<sizeof phases-1?phases[snapshot.phase]:'?';
                 const char* role=role_==ClockRole::Local?"leader":role_==ClockRole::Remote?"follower":"monitor";
                 if (role_==ClockRole::Local)
-                    std::snprintf(feedback_,sizeof feedback_,"USB leader TX%s keys %u v%u sent %u",
-                        snapshot.txArmed?"on":transmit_?"wait":"off",snapshot.keys,snapshot.voices,sentNotes_.count());
+                    std::snprintf(feedback_,sizeof feedback_,"USB leader TX%s L%s keys %u v%u sent %u",
+                        snapshot.txArmed?"on":transmit_?"wait":"off",lanes,snapshot.keys,snapshot.voices,sentNotes_.count());
                 else std::snprintf(feedback_,sizeof feedback_,"USB %s%c; keys %u v%u d%u %u BPM",
                     role,role_==ClockRole::Remote?phase:' ',snapshot.keys,snapshot.voices,snapshot.dropped,snapshot.bpm);
-            } else std::snprintf(feedback_,sizeof feedback_,"USB %s; %s RX%s TX%s",
+            } else std::snprintf(feedback_,sizeof feedback_,"USB %s; %s RX%s TX%s L%s",
                 device().ready()?"ready":"unmounted",unconfirmed_?"fault; peer release unconfirmed":faulted_?"fault, rearm":"off",
-                audible_?"on":"off",transmit_?"on":"off");
+                audible_?"on":"off",transmit_?"on":"off",lanes);
             return feedback_;
         }
         if (!std::strcmp(text,"usb diag")) {
@@ -86,6 +92,13 @@ public:
         if (!std::strcmp(text,"usb notes off")) {audible_=false;return "USB notes monitor off";}
         if (!std::strcmp(text,"usb tx notes on")) {transmit_=true;return "USB local notes TX on";}
         if (!std::strcmp(text,"usb tx notes off")) {transmit_=false;return "USB local notes TX off";}
+        if (!std::strncmp(text,"usb tx lanes ",13)) {
+            uint16_t mask=0;
+            if (!ble_midi::parseMdmaLanes(text+13,mask)) return "TX lanes: unique digits 1245";
+            transmitLanes_=mask;
+            char lanes[5]{};ble_midi::formatMdmaLanes(mask,lanes);
+            std::snprintf(feedback_,sizeof feedback_,"TX lanes %s selected",lanes);return feedback_;
+        }
         ClockRole role{};
         if (!std::strcmp(text,"usb arm leader")) role=ClockRole::Local;
         else if (!std::strcmp(text,"usb arm follower")) role=ClockRole::Remote;
@@ -98,7 +111,7 @@ public:
         role_=role;epoch_=candidate;faulted_=false;runningSent_=false;
         unconfirmed_=unconfirmedNotes_=false;sentNotes_.clear();
         clockSeen_=false;clockArrival_=0;due_.reset();releaseStats_={};rejectedPackets_=diagnosticDrops_=0;
-        Link next{epoch_,role_,audible_,transmit_};xQueueOverwrite(link_,&next);
+        Link next{epoch_,role_,audible_,transmit_,transmitLanes_};xQueueOverwrite(link_,&next);
         return role==ClockRole::Local?"USB leader: stop/play":
             role==ClockRole::Remote?"USB follower: await Start":"USB MIDI monitoring";
     }
@@ -152,6 +165,12 @@ public:
             const auto decision=due_.check(out.due,status,wall());
             if (decision==ble_midi::DuePolicy::Decision::Wait) break;
             if (decision==ble_midi::DuePolicy::Decision::Fault) {serviceNow_=wall();off(true);return;}
+            // A malformed/stale producer must not bypass the explicit musical
+            // role or lane allowlist, even if its raw packet would be legal MIDI.
+            if (!clock(status) && (role_!=ClockRole::Local || !transmit_ ||
+                    (status>>4!=8 && status>>4!=9) || !(transmitLanes_&(1u<<(status&15))))) {
+                due_.writeFault();off(true);return;
+            }
             if (!sentNotes_.permits(out.message)) {due_.writeFault();off(true);return;}
             if (xQueueReceive(tx_,&out,0)!=pdTRUE) {due_.linkFault();off(true);return;}
             if (!device().sendLocal(epoch_,out.message)) {due_.writeFault();serviceNow_=wall();off(true);return;}
@@ -228,6 +247,7 @@ private:
     struct ReleaseStats {unsigned attempted=0,released=0,failed=0,unresolved=0,stopFailed=0;} releaseStats_;
     uint32_t epoch_=0,serviceNow_=0,closingSince_=0,rejectedPackets_=0,diagnosticDrops_=0;
     ClockRole role_=ClockRole::None;
+    uint16_t transmitLanes_=ble_midi::mdmaLaneMask;
     bool faulted_=false,runningSent_=false,audible_=false,transmit_=false,clockSeen_=false;
     bool closing_=false,closingFault_=false,unconfirmed_=false,unconfirmedNotes_=false;
     uint32_t clockArrival_=0;

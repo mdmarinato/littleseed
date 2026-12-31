@@ -4,7 +4,7 @@
 #include "ble_midi.h" // shared sequencer clock and independent RX voice semantics
 
 namespace seed::usb_midi {
-struct Link { uint32_t epoch=0; ClockRole role=ClockRole::None; bool audible=false, transmit=false; };
+struct Link { uint32_t epoch=0; ClockRole role=ClockRole::None; bool audible=false, transmit=false;uint16_t lanes=ble_midi::mdmaLaneMask; };
 using RxFault=ble_midi::RxFault;
 struct FaultInfo {uint32_t epoch=0;RxFault reason=RxFault::None;};
 struct TimedInput { Input input{}; uint32_t arrived=0;bool ignored=false; };
@@ -25,7 +25,7 @@ public:
 
     template<class Engine,class Player>
     void beginBlock(Link link, Engine& engine, Player& player, uint32_t now,RxFault previousFault=RxFault::Loss) {
-        if (link.epoch!=link_.epoch || link.role!=link_.role || link.audible!=link_.audible || link.transmit!=link_.transmit) {
+        if (link.epoch!=link_.epoch || link.role!=link_.role || link.audible!=link_.audible || link.transmit!=link_.transmit || link.lanes!=link_.lanes) {
             if (active()) {rxStats_.lost(previousFault);rxStats_.panic(notes_.keys(),notes_.voices());}
             if (following()) {follower_.disconnect(engine);player.clear();}
             engine.midiLocalNotesSet(false);
@@ -36,7 +36,10 @@ public:
             fault_=false;faultReason_=RxFault::None;
             const auto state=engine.midiClockState();
             txArmed_=leading() && link_.transmit && !state.active && !state.paused;
-            engine.midiLocalNotesSet(txArmed_);
+            if (!ble_midi::validMdmaLanes(link_.lanes) ||
+                !engine.midiLocalNotesSet(txArmed_,link_.lanes)) {
+                fail(engine,player);return;
+            }
             leader_.setLink(leading() ? link_.epoch : 0,state);
             if (following()) {follower_.connect(engine);player.clear();}
         }
@@ -87,7 +90,8 @@ public:
         collectLocal(engine,0);
         const auto state=engine.midiClockState();
         if (leading() && link_.transmit && !txArmed_ && !state.active && !state.paused) {
-            txArmed_=true;engine.midiLocalNotesSet(true);
+            if (engine.midiLocalNotesSet(true,link_.lanes)) txArmed_=true;
+            else {engine.midiLocalNotesSet(false);clearFault();}
         }
     }
 

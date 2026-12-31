@@ -80,6 +80,8 @@ clock leaders. On the Cardputer, enter one command at a time:
 | `usb diag rx state` | Follower timeouts (Tout), link endings/losses (Loss), local follower stops (Loc), source-local panics (P) and cleared keys/voices (K/V). |
 | `usb notes on` / `usb notes off` | Select opt-in local audible RX monitor before arming. Default is off. |
 | `usb tx notes on` / `usb tx notes off` | Select opt-in outgoing local sequencer notes before arming. TX notes default off and require the leader role. |
+| `usb tx lanes` / `usb tx lanes 14` | Query or choose the shared MDMA lane allowlist. Default 1245; set only while off, using unique digits 1/2/4/5. |
+| `usb help lanes` | Display one-based destination roles: 1 drums, 2 bass, 4 lead, 5 pad. |
 | `usb arm monitor` | Receive note events without any MIDI clock or transport output. |
 | `usb arm leader` | LittleSeed is the single local MIDI clock leader. Stop and play from a fresh local start if already running. |
 | `usb arm follower` | Stop LittleSeed's free-running clock and wait for remote FA (Start) + first F8. Do not start a second leader. |
@@ -107,7 +109,8 @@ position and packet echo remain unsupported.
 
 ### Native sequencer note output to MDMA
 
-Before arming, enter `usb tx notes on`, then `usb arm leader`. If the
+Before arming, optionally select `usb tx lanes 14` (or another non-empty
+subset of 1245), enter `usb tx notes on`, then `usb arm leader`. If the
 sequencer was already active, TX reports `wait`; use explicit Stop and Play.
 The setting must be off before arming a follower or monitor. The same bounded
 LocalNotes tracker used by the BLE profile captures actual native trigger
@@ -117,7 +120,13 @@ mute/revoice/pause/stop. It does not inspect or retransmit received MIDI.
 The mapping is MDMA-specific, not General MIDI: one-based channel 1 drums
 (Kick=36, Clap=39, Snare=45, ClosedHat=37, OpenHat=38, Shaker=41,
 Percussion=40), channel 2 bass, channel 4 lead, channel 5 pad. Native velocity
-and gate duration follow the actual sequencer. Clock/transport precedes note
+and gate duration follow the actual sequencer. The shared LocalNotes tracker
+filters actual outgoing triggers by this allowlist before note ownership; it
+does not mute or change local synthesis. The selected mask is immutable for
+the active epoch. Stop sending, allow scoped cleanup to finish, change lanes
+while off and explicitly re-arm. The USB endpoint also refuses any queued
+musical message outside the armed leader's enabled lanes before writing it
+(not a filter on incoming notes, clock or the local mix). Clock/transport precedes note
 events at the same rendered frame. The host router must use the correct
 MDMA input, with no MIDI echo and no other clock leader.
 
@@ -198,6 +207,11 @@ initial kick velocity and gate timing, no RX echo, and targeted cleanup
 after simulated write backpressure or an unconfirmed-release deadline. A
 separate fake endpoint test injected 12 queued notes over two due times and
 verified the eight-packet service/cleanup budget and exact scoped releases.
+Explicit lane tests compare actual D1 lane 1 only (9 balanced pairs) and lane
+4 only (7 balanced pairs), each with 32,768 local PCM frames identical to the
+unfiltered renderer. A fake endpoint test checks canonical selection,
+rejection of active mutation, refusal of a forbidden queued lane, and
+targeted release of a previously accepted allowed note.
 A separate actual-engine 240 BPM exercise rendered 65,536 byte-identical
 PCM frames across a wrapping millisecond clock and drove the real USB
 controller using a modeled 2 ms UI poll: 286 exact generated clock events,
@@ -326,3 +340,22 @@ clock/note/PCM tests. The native host suite and source checks passed.
 Neither USB enumeration nor actual packet jitter, memory headroom or
 physical note release has been measured; this checkpoint does not flash
 either instrument.
+
+## Explicit destination-lane qualification
+
+The USB profile now consumes the same MDMA destination-lane parser, formatter,
+allowlist and native LocalNotes gate as the BLE profile. Cross-compilation
+with the pinned toolchain used separate USB and stock build flags:
+
+| Build | Program flash (bytes) | Reported global RAM (bytes) | Application image (bytes) |
+| --- | ---: | ---: | ---: |
+| Stock, both MIDI probes disabled | 974,375 | 164,404 | 974,528 |
+| USB with explicit TX lanes | 1,054,515 | 199,516 | 1,054,656 |
+
+The stock application differs from the previous stock build solely by its
+embedded ELF digest and trailing image checksum/hash, with identical flash
+and RAM footprint and no USB or LocalNotes tracker symbols. Focused tests
+verified the actual selected channel notes and unchanged PCM, command
+selection, forbidden-queue rejection, and accepted-key cleanup. This is
+source/host/cross-compilation evidence, not a measurement of hardware timing
+or actual delivery.
