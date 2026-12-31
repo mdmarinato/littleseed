@@ -575,10 +575,26 @@ void drawTakeDiag(unsigned page) {
 }
 
 void drawTakeBrowser(unsigned page) {
+#ifdef SEED_RTOS_TAKE_PROBE
+    if (takeBrowser.source==seed::TakeBrowser::Source::RamCompare && page==2) {
+        const auto& diff=takeBrowser.difference;
+        canvas.print("A/B DIFF (PCM codes)");
+        canvas.setTextColor(white);
+        canvas.setCursor(8,73);canvas.printf("Changed %u/%u frames",unsigned(diff.changed),seed::Sampler::size);
+        canvas.setCursor(8,86);canvas.printf("Peak abs delta %u",unsigned(diff.peak));
+        canvas.setCursor(8,99);canvas.printf("Mean abs delta %u",diff.mean());
+        canvas.setCursor(8,112);canvas.printf("Peak A/B %u/%u",unsigned(takeBrowser.rows[0].peak),unsigned(takeBrowser.rows[1].peak));
+        canvas.setCursor(8,125);canvas.print("Read-only; not loudness");
+        return;
+    }
+#endif
     const auto& row=takeBrowser.rows[page];
     const bool sd=takeBrowser.source==seed::TakeBrowser::Source::Sd;
 #ifdef SEED_RTOS_TAKE_PROBE
-    if (takeBrowser.source==seed::TakeBrowser::Source::RamSelect)
+    if (takeBrowser.source==seed::TakeBrowser::Source::RamCompare) {
+        const auto& plan=takeBrowser.comparisonPlan;
+        canvas.printf("A/B %s %u/3",page==0?"A original":plan.loop()?"B loop":plan.normalize()?"B gain":"B crop",page+1);
+    } else if (takeBrowser.source==seed::TakeBrowser::Source::RamSelect)
         canvas.printf("SEL %uf  L/R Start U/D End",ramCutSelection.step());
     else
 #endif
@@ -883,7 +899,7 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
     if (busy) canvas.print("Not applied: Queue busy");
     else if (padFeedback && !isListing(padFeedback)) canvas.print(padFeedback);
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
-    else if (isTakeBrowser(padFeedback)) canvas.print(takeBrowser.source==seed::TakeBrowser::Source::RamSelect ? "1/2/3 Zoom EnterCut TabLoop" : takeBrowser.source==seed::TakeBrowser::Source::Live ? "Snapshot only   Bksp Exit" : "1-4 Fn+;/.  Tab draft  Bksp Exit");
+    else if (isTakeBrowser(padFeedback)) canvas.print(takeBrowser.source==seed::TakeBrowser::Source::RamCompare ? "1=A 2=B 3=Diff Bksp Exit" : takeBrowser.source==seed::TakeBrowser::Source::RamSelect ? "1/2/3 Zoom EnterCut TabLoop" : takeBrowser.source==seed::TakeBrowser::Source::Live ? "Snapshot only   Bksp Exit" : "1-4 Fn+;/.  Tab draft  Bksp Exit");
     else if (isTakeDiag(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
 #endif
 #ifdef SEED_RTOS_TAKE_PROBE
@@ -1065,7 +1081,14 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
         using Code=seed::QueuedTakeUi::Code;
         if (ramCode==Code::Waiting || ramCode==Code::CancelPending || ramCode==Code::CancelTooLate)
             takeFeedback.adopt(FeedbackChannel::Ram);
-        if (ramCode==seed::QueuedTakeUi::Code::Select) {
+        if (ramCode==seed::QueuedTakeUi::Code::Compare) {
+            seed::TakeComparison comparison{};
+            const auto code=ramTakeUi.compare(comparison);
+            if (code==seed::QueuedTakeUi::Code::Compare && takeBrowser.compare(comparison)) {
+                feedback=takeBrowserTag;
+                tutorial.leave();
+            } else feedback=seed::QueuedTakeUi::message(code);
+        } else if (ramCode==seed::QueuedTakeUi::Code::Select) {
             seed::TakePreview summary{};
             if (ramCutSelection.open(ramTakeUi,summary) && takeBrowser.ram(summary,seed::TakeBrowser::Source::RamSelect)) {
                 feedback=takeBrowserTag;

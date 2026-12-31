@@ -49,6 +49,8 @@ void grammar() {
     const auto crop=seed::RamTakeCommand::parse(" sample ram crop 3 8192 2 ");
     assert(crop.kind==K::Crop && crop.plan.start==3 && crop.plan.end==8192 && crop.plan.fade==2);
     assert(seed::RamTakeCommand::parse("sample ram original").kind==K::Original);
+    assert(seed::RamTakeCommand::parse("sample ram compare").kind==K::Compare);
+    assert(seed::RamTakeCommand::parse("sample ram compare extra").kind==K::Usage);
     const auto gain=seed::RamTakeCommand::parse("sample ram normalize 100");
     assert(gain.kind==K::Normalize && gain.plan.normalize() && gain.plan.percent==100);
     for (auto* line:{"sample ram normalize","sample ram normalize 0","sample ram normalize 101",
@@ -157,9 +159,14 @@ void planWorkflow() {
     auto submit=[&](const char* text){return ui.submit(text,enqueue);};
     auto service=[&]{assert(owner.service(engine,pending,[&](Ack value){ack=value;return true;})==Result::Acked);
                      return ui.collect(ack);};
+    seed::TakeComparison untouched{};
+    untouched.difference.peak=123;
     assert(submit("sample ram crop 0 8 0")==Code::Empty && !sent);
+    assert(submit("sample ram compare")==Code::Empty && ui.compare(untouched)==Code::Empty && untouched.difference.peak==123);
     assert(engine.importTake(original.data(),original.size())==R::Ok);
-    assert(submit("sample ram save")==Code::Queued && service()==Code::Saved && buffer==original);
+    assert(submit("sample ram save")==Code::Queued && ui.compare(untouched)==Code::Busy);
+    assert(service()==Code::Saved && buffer==original);
+    assert(submit("sample ram compare")==Code::ComparePlan && ui.compare(untouched)==Code::ComparePlan && untouched.difference.peak==123);
     constexpr const char* plans[]={
         "sample ram crop 0 8192 0","sample ram crop 0 3 1","sample ram crop 0 2 1",
         "sample ram crop 0 8192 4096","sample ram crop 1 4097 67","sample ram crop 8191 8192 0",
@@ -193,6 +200,45 @@ void planWorkflow() {
         seed::TakeBuffer expected{};
         assert(reference.exportTake(expected.data(),expected.size())==R::Ok);
         assert(seed::summarizeTake(expected,expectedPreview));
+        seed::TakeComparison analysis{};
+        assert(submit("sample ram compare")==Code::Compare && ui.compare(analysis)==Code::Compare && sent==before);
+        seed::TakePreview originalPreview{};
+        assert(seed::summarizeTake(original,originalPreview));
+        assert(analysis.original.peak==originalPreview.peak && analysis.original.nonzero==originalPreview.nonzero);
+        assert(analysis.planned.peak==expectedPreview.peak && analysis.planned.nonzero==expectedPreview.nonzero);
+        for (unsigned i=0;i<seed::TakePreview::bins;++i) {
+            assert(analysis.original.waveform[i].minimum==originalPreview.waveform[i].minimum &&
+                   analysis.original.waveform[i].maximum==originalPreview.waveform[i].maximum);
+            assert(analysis.planned.waveform[i].minimum==expectedPreview.waveform[i].minimum &&
+                   analysis.planned.waveform[i].maximum==expectedPreview.waveform[i].maximum);
+        }
+        // Independent signed PCM decoding and comparison of actual legacy
+        // engine export, not the production A/B accumulator.
+        auto pcm=[](const seed::TakeBuffer& bytes,unsigned i) {
+            const int raw=int(bytes[44+2*i])+256*int(bytes[45+2*i]);
+            return raw>=32768 ? raw-65536 : raw;
+        };
+        unsigned changed=0,peak=0;uint32_t sum=0;
+        for (unsigned i=0;i<seed::Sampler::size;++i) {
+            const int delta=pcm(expected,i)-pcm(original,i);
+            const unsigned magnitude=delta<0?unsigned(-delta):unsigned(delta);
+            changed+=magnitude!=0;
+            if (magnitude>peak) peak=magnitude;
+            sum+=magnitude;
+        }
+        assert(analysis.difference.changed==changed && analysis.difference.peak==peak &&
+               analysis.difference.sumAbs==sum && analysis.difference.mean()==(sum+seed::Sampler::size/2)/seed::Sampler::size);
+        if (!std::strcmp(plan,"sample ram loop 1 2 0")) assert(peak==65535);
+        if (!std::strcmp(plan,"sample ram crop 0 8192 0")) assert(changed==0 && peak==0 && sum==0);
+        seed::TakeBrowser comparisonBrowser;
+        assert(comparisonBrowser.compare(analysis) && comparisonBrowser.count==3 &&
+               comparisonBrowser.source==seed::TakeBrowser::Source::RamCompare);
+        char noDraft[seed::lineCapacity]="keep";
+        for (unsigned page=0;page<3;++page)
+            assert(!comparisonBrowser.loadCommand(page,true,noDraft) && !std::strcmp(noDraft,"keep"));
+        auto invalidAnalysis=analysis;invalidAnalysis.difference.changed=8193;
+        assert(!comparisonBrowser.compare(invalidAnalysis) && comparisonBrowser.difference.changed==changed);
+        assert(buffer==original && engine.exportTake(result.data(),result.size())==R::Ok && result==original);
         assert(preview.peak==expectedPreview.peak && preview.nonzero==expectedPreview.nonzero);
         for (unsigned i=0;i<seed::TakePreview::bins;++i)
             assert(preview.waveform[i].minimum==expectedPreview.waveform[i].minimum &&
@@ -201,6 +247,7 @@ void planWorkflow() {
         assert(submit(command)==Code::Queued && ui.active());
         assert(submit("sample ram original")==Code::Busy && submit(plan)==Code::Busy);
         assert(ui.preview(preview)==Code::Busy);
+        assert(submit("sample ram compare")==Code::Busy && ui.compare(untouched)==Code::Busy && untouched.difference.peak==123);
         assert(ui.collect({pending.epoch+1,pending.kind,R::Ok})==Code::StaleAck && ui.active());
         assert(service()==Code::Loaded && buffer==original);
         assert(engine.exportTake(result.data(),result.size())==R::Ok && result==expected);
@@ -228,7 +275,9 @@ void planWorkflow() {
     assert(submit("sample ram discard")==Code::Discarded && !ui.cropPlanned() && !ui.loopPlanned() && !ui.normalizePlanned());
     assert(submit("sample ram save")==Code::Queued && service()==Code::Saved && !ui.cropPlanned() && !ui.loopPlanned() && !ui.normalizePlanned());
     assert(buffer==original);
-    puts("RAM plans: 22 exact legacy-engine crop/loop/normalize comparisons, virtual preview, immutable source, retry and owner guards");
+    auto malformed=original;malformed[0]^=1;
+    assert(!seed::compareTake(malformed,{},untouched) && untouched.difference.peak==123);
+    puts("RAM plans: 22 exact legacy-engine crop/loop/normalize A/B comparisons, full signed delta, immutable source, retry and owner guards");
 }
 
 void normalizeLimits() {
@@ -763,10 +812,12 @@ void concurrent() {
                 assert(submit(draft)==(loop?Code::LoopPlanned:Code::CropPlanned));
             } else assert(submit(mode==0?"sample ram loop 12 4000 8":"sample ram normalize 80")==
                           (mode==0?Code::LoopPlanned:Code::NormalizePlanned));
-            seed::TakePreview planned{};
-            assert(ui.preview(planned)==Code::View);
+            seed::TakeComparison comparison{};
+            assert(submit("sample ram compare")==Code::Compare && ui.compare(comparison)==Code::Compare);
+            equalEnvelope(comparison.original,originalEnvelope);
             dispatch("sample ram load");
-            inspect(planned);
+            assert(ui.compare(comparison)==Code::Busy);
+            inspect(comparison.planned);
             assert(ui.active() && ack()==Code::Loaded && buffer==expected);
             assert(submit("sample ram original")==Code::Original);
             dispatch("sample ram load");

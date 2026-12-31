@@ -22,7 +22,7 @@ static_assert(std::is_trivially_copyable<QueuedTakeAck>::value,"ACK must be copy
 static_assert(sizeof(QueuedTakeAck)<=16,"ACK must not carry PCM");
 
 struct RamTakeCommand {
-    enum class Kind { Pass, Usage, Save, Load, Status, Cancel, Discard, View, Crop, Loop, Normalize, Original, Select };
+    enum class Kind { Pass, Usage, Save, Load, Status, Cancel, Discard, View, Crop, Loop, Normalize, Original, Select, Compare };
     Kind kind=Kind::Pass;
     Sampler::TakePlan plan{};
     static RamTakeCommand parse(const char* text) {
@@ -74,7 +74,7 @@ struct RamTakeCommand {
         const auto kind=verb.is("save") ? Kind::Save : verb.is("load") ? Kind::Load :
                         verb.is("status") ? Kind::Status : verb.is("cancel") ? Kind::Cancel :
                         verb.is("discard") ? Kind::Discard : verb.is("view") ? Kind::View :
-                        verb.is("original") ? Kind::Original : verb.is("select") ? Kind::Select : Kind::Usage;
+                        verb.is("original") ? Kind::Original : verb.is("select") ? Kind::Select : verb.is("compare") ? Kind::Compare : Kind::Usage;
         return next().size ? RamTakeCommand{Kind::Usage} : RamTakeCommand{kind};
     }
 private:
@@ -94,7 +94,7 @@ public:
         Nothing, CancelPending, CancelTooLate, Cancelled, Loaded,
         LoadedAfterCancel, StopFirst, Incomplete, WrongRate, Invalid, Fault,
         StaleAck, EpochExhausted, Discarded, ReadMissing, ReadUnavailable,
-        ReadInvalid, ReadFailed, StagedQueueFull, View, CropPlanned, LoopPlanned, NormalizePlanned, NormalizeRejected, Original, Select, SelectOriginal
+        ReadInvalid, ReadFailed, StagedQueueFull, View, CropPlanned, LoopPlanned, NormalizePlanned, NormalizeRejected, Original, Select, SelectOriginal, Compare, ComparePlan
     };
     explicit QueuedTakeUi(TakeBuffer& callerBuffer):buffer_(callerBuffer) {}
     QueuedTakeUi(const QueuedTakeUi&)=delete;
@@ -137,6 +137,10 @@ public:
             case K::View:
                 if (active()) return Code::Busy;
                 return snapshot_ ? Code::View : Code::Empty;
+            case K::Compare:
+                if (active()) return Code::Busy;
+                if (!snapshot_) return Code::Empty;
+                return plan_.original() ? Code::ComparePlan : Code::Compare;
             case K::Select:
                 if (active()) return Code::Busy;
                 if (!snapshot_) return Code::Empty;
@@ -184,6 +188,15 @@ public:
         if (active()) return Code::Busy;
         if (!snapshot_) return Code::Empty;
         return summarizeTake(buffer_,summary,plan_) ? Code::View : Code::Invalid;
+    }
+
+    // Read a single current original snapshot and selected plan, no owner
+    // event or load. Output is unchanged on busy/empty/invalid/no plan.
+    Code compare(TakeComparison& comparison) const {
+        if (active()) return Code::Busy;
+        if (!snapshot_) return Code::Empty;
+        if (plan_.original()) return Code::ComparePlan;
+        return compareTake(buffer_,plan_,comparison) ? Code::Compare : Code::Invalid;
     }
 
     // UI-only app-read-only import. The reader must finish and close its
@@ -265,6 +278,8 @@ public:
             case Code::Original: return "Original selected";
             case Code::Select: return "Select original cut";
             case Code::SelectOriginal: return "Select sample ram original first";
+            case Code::Compare: return "RAM A/B comparison";
+            case Code::ComparePlan: return "Select crop/loop/normalize first";
             default: return "RAM take protocol fault";
         }
     }

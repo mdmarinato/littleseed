@@ -1,3 +1,24 @@
+# LittleSeed — checkpoint 36/100
+
+Sequence base: `71d942e`; previous published checkpoint: `ab39543`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `ab395438e8db9aa2d2e4e73499331e50d02ba979` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.
+
+## Completed
+- Compact user-facing native `sample ram compare` (experimental RTOS probe) opens A/B read-only comparison of single current original canonical RAM WAV against its selected immutable crop/loop/normalize plan. Page 1=A waveform, 2=B prospective waveform, 3=DIFF changed-frame count, peak absolute signed PCM-code delta, rounded mean absolute delta, original/planned peak. Exact fixed-bin envelopes and differences derived from same source/plan in one bounded pass after source validation/optional normalize peak pass, using same integer sample mapping as owner import. Delta handles full signed extreme 65,535 and identity zero without overflow. Not loudness, alignment or acoustic quality measurement. No additional PCM storage, engine/owner read, queue event, source mutation, storage or playback.
+- 1/2/3 or existing Fn page navigation; Tab never drafts load from any A/B page, explicit load still applies current selected plan under established ownership/ACK guard. Reject missing snapshot, original-only plan or pending loan, preserve caller metadata on failure. A/B is a source-bound point-in-time metadata comparison, not load authorization; later command replaces display. Stock excludes route/page, physical keys/display not tested. Existing isolated host auditory A/B preserved; no physical playback, media, writer or flash.
+
+## Evidence
+- Actual RAM command/UI/owner test across 22 crop/loop/normalize plans compares both A/B 16-bin envelopes, peak/nonzero and independent raw signed delta count/max/sum/mean against actual legacy engine export (full-scale delta 65,535 and identity zero cases), no event/PCM mutation until separate explicit load, no draft from any page, malformed comparison rejected, empty/original/busy guards. Actual concurrent owner FIFO test uses A/B planned envelope before explicit import and compares ensuing live metadata while RAM loan outstanding (30 comparisons), 530 metadata/1,160 RAM transfers, 300 console, 100 staged SD mock reads. Prior UI/diagnostic/sampler tests retained.
+- `make -j2 test check-sources build/benchmark` passed all groups. `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: exact 104/104 factory PCM hashes/frame counts; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense rehearsal hashes `3e15ecfc`/`343b99f9`, control `d81e2e20`. `git diff --check` passed.
+- ASan/UBSan and ThreadSanitizer actual owner/queue test both exited 0 without reported violations. Host timings only, not physical audio qualification.
+- **Actual combined ESP32-S3 compile-only passed** with pinned CLI/core/libs and both experimental flags: program 1,038,063 / 1,310,720 (79%; +1,388), globals 181,796 / 327,680 (+32 fixed browser metadata), nominal locals 145,884. Separate ignored image SHA256 `6f8e124f0325da287b5d352fe96b602dffe0028deef677488f30f4498d509a13`; A/B DIFF feedback present. No physical runtime claim.
+- **Final stock ESP32-S3 compile-only passed exit 0**: unchanged 974,375 / 1,310,720 program, 164,404 / 327,680 globals, nominal locals 163,276. Ignored stock image 974,528 bytes SHA256 `b0f2d261849e11e8f00302872cba1a200d9d646c6e6917d6dcdebf543d384ba4`, normal build/littleseed.bin restored and byte-compared; combined 1,038,208 bytes separate. A/B feedback absent stock, present combined. No physical playback/media/flash, main/release changes.
+
+## Next checkpoint
+1. Bridge same exact native immutable plan to isolated host auditory D2/D4 A/B entry (reuse actual queue/owner) if useful, or another musical edit workflow without physical audio/SD action.
+2. Actual target audio/heap/display/media qualification remains separate. No hardware/flash or writer.
+
+---
+
 # LittleSeed — checkpoint 35/100
 
 Sequence base: `71d942e`; previous published checkpoint: `56d6c58`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `56d6c58bd0e9dcf564a2f540efe4ae95602e99cc` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.
