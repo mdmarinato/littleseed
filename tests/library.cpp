@@ -802,6 +802,84 @@ void sampleFadeAndInspect() {
     std::puts("Take fade/inspection: exact read-only counters, endpoints, no amplification/overlap, guards and session parity passed.");
 }
 
+
+void sampleCrop() {
+    using Result = Terminal::TakeResult;
+    Terminal engine(Sampler::wavRate);
+    Sampler source;
+    source.record();
+    for (unsigned i = 0; i < Sampler::size; ++i) source.capture(0);
+    uint8_t wav[Sampler::wavSize]{}, out[Sampler::wavSize]{};
+    assert(source.writeTakeWav(wav, sizeof wav));
+    const auto value = [](unsigned i) { return i % 3 == 0 ? -32768 : i % 3 == 1 ? 32767 : int(i); };
+    for (unsigned i = 0; i < Sampler::size; ++i) {
+        const auto bits = uint16_t(value(i));
+        wav[44 + 2*i] = uint8_t(bits);
+        wav[45 + 2*i] = uint8_t(bits >> 8);
+    }
+    assert(engine.submit("sample crop 0 8192") == Reply::StudioArguments);
+    char complete[lineCapacity] = "sample cr";
+    assert(completeCommand(complete) && !std::strcmp(complete, "sample crop "));
+    assert(engine.importTake(wav, sizeof wav) == Result::Ok);
+    const auto before = save(engine);
+    const auto unchanged = [&] {
+        assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, wav, sizeof wav));
+    };
+    for (const auto* bad : {"sample crop", "sample crop 1", "sample crop 0 0", "sample crop 8192 8192",
+                            "sample crop 10 9", "sample crop -1 4", "sample crop 0 8193",
+                            "sample crop 0 3 2", "sample crop 1 2 1", "sample crop 2 10 -1",
+                            "sample crop 2 10 5", "sample crop 2 10 1 junk", "sample crop 2 10 1;stop"}) {
+        assert(engine.submit(bad) == Reply::StudioArguments);
+        unchanged();
+    }
+    assert(engine.submit("sample crop 0 8192") == Reply::Updated);
+    unchanged();
+    struct Case { unsigned start, end, fade; };
+    for (const auto c : {Case{8191,8192,0}, Case{0,1,0}, Case{256,8192,0},
+                         Case{1024,2048,32}, Case{32,34,1}, Case{0,8192,4096},
+                         Case{37,46,4}, Case{2,3,0}}) {
+        assert(engine.importTake(wav, sizeof wav) == Result::Ok);
+        char command[64];
+        std::snprintf(command, sizeof command, "sample crop %u %u %u", c.start, c.end, c.fade);
+        assert(engine.submit(command) == Reply::Updated);
+        assert(engine.exportTake(out, sizeof out) == Result::Ok && !std::memcmp(out, wav, 44));
+        const auto length = c.end - c.start;
+        for (unsigned i = 0; i < Sampler::size; ++i) {
+            int expected = i < length ? value(c.start + i) : 0;
+            if (i < length && c.fade) {
+                const unsigned distance = i < length-1-i ? i : length-1-i;
+                if (distance < c.fade) {
+                    const unsigned denominator = c.fade > 1 ? c.fade-1 : 1;
+                    const int level = int((uint64_t(std::abs(expected))*distance + denominator/2)/denominator);
+                    expected = expected < 0 ? -level : level;
+                }
+            }
+            const unsigned bits = out[44+2*i] | (unsigned(out[45+2*i]) << 8);
+            assert((bits < 32768 ? int(bits) : int(bits)-65536) == expected);
+        }
+    }
+    const auto after = save(engine);
+    assert(before.size == after.size && !std::memcmp(before.bytes, after.bytes, before.size));
+    assert(source.readTakeWav(wav, sizeof wav));
+    assert(!source.cropTake(UINT32_MAX, 1) && !source.cropTake(0, UINT32_MAX) &&
+           !source.cropTake(0, 8192, UINT32_MAX));
+    assert(source.writeTakeWav(out, sizeof out) && !std::memcmp(out, wav, sizeof wav));
+    assert(engine.importTake(wav, sizeof wav) == Result::Ok);
+    assert(engine.submit("kick1 808 house1") == Reply::Started);
+    assert(engine.submit("sample crop 2 100") == Reply::StudioArguments);
+    assert(engine.submit("pause") == Reply::Paused);
+    assert(engine.submit("sample crop 2 100") == Reply::StudioArguments);
+    assert(engine.submit("stop") == Reply::Stopped);
+    unchanged();
+    assert(engine.submit("play") == Reply::Resumed && engine.submit("sample capture") == Reply::Updated);
+    for (unsigned i = 0; i < 100; ++i) engine.sample();
+    assert(engine.submit("stop") == Reply::Stopped);
+    assert(engine.submit("sample crop 2 100") == Reply::StudioArguments && engine.sampler().recording());
+    assert(engine.submit("sample builtin") == Reply::Updated);
+    assert(engine.submit("sample crop 2 100") == Reply::StudioArguments);
+    std::puts("Take crop: interval, optional retained-edge ramps, bounds, extrema, guards and session parity passed.");
+}
+
 void consoleWalkthrough() {
     ConsoleGuide guide;
     assert(!guide.active() && !guide.example());
@@ -885,4 +963,4 @@ void visualMotion() {
     assert(draw().footer.find("Full ") != std::string::npos);
 }
 
-int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); library(); }
+int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); library(); }

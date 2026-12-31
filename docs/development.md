@@ -288,6 +288,8 @@ Further native take edits use the same stopped/idle owner guard. `sample trim` r
 
 `sample fade IN OUT` applies two independent linear edge fades in frames. Each length is 0–8,192; their sum must not exceed 8,192, so they never overlap. A length of zero leaves that edge intact, length one zeros only the endpoint, and longer fades go from exact zero to exact unity (including signed −32,768 at unity). Integer rounding cannot amplify a sample. This is a bounded, explicit, destructive PCM edit only on the completed stopped/idle take; it does not modify playback defaults or guarantee removal of all clicks. Like normalization, repeated fades compound and are not undoable without the original.
 
+`sample crop START END [FADE]` keeps the half-open zero-based interval [START, END), shifts it to frame zero, and fills the rest of the fixed 8,192-frame buffer with digital zeros. Require 0 ≤ START < END ≤ 8,192 and 0 ≤ FADE ≤ floor((END−START)/2); omitted FADE is zero. Optional equal linear ramps are applied to the retained segment boundaries, even if its end is before the padding. A full-range crop without ramps is an exact no-op. Cropping does not change the buffer length, sample-position mapping or saved session. Use a separate slot/file for the edited take because discarded PCM is not recoverable from it. E.g. `capture-wav edit INPUT.wav NEW.wav "sample crop 512 4096 32"`. As with other edits, this is only accepted on a complete stopped/idle native take.
+
 Use the shared host inspector before and after editing:
 
 ```sh

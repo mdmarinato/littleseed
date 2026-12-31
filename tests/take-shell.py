@@ -233,6 +233,28 @@ class TakeShell(unittest.TestCase):
         self.assertEqual((self.bank / "take2.wav").read_bytes(), original)
         self.assertEqual((self.bank / "take1.wav").read_bytes(), original)
 
+    def test_crop_fifo_retains_original_and_exact_segment(self):
+        slot1 = self.bank / "take1.wav"
+        original = fixture(slot1)
+        out = self.shell("sample load 1", "drain", "sample crop 128 4096 8", "sample save 2", "drain", "inspect")
+        self.assertIn("take[2]: saved", out)
+        self.assertIn("first=0 last=0", out)
+        kept = list(struct.unpack("<8192h", original[44:])[128:4096])
+        for i in range(8):
+            for j in (i, len(kept)-1-i):
+                level = (abs(kept[j])*i + 3)//7
+                kept[j] = -level if kept[j] < 0 else level
+        expected = kept + [0]*(FRAMES-len(kept))
+        self.assertEqual((self.bank / "take2.wav").read_bytes(), original[:44] + struct.pack("<8192h", *expected))
+        self.assertEqual(slot1.read_bytes(), original)
+        out = self.shell("sample load 1", "drain", "preset acid", "sample crop 128 4096", "stop", "sample save 3", "drain")
+        self.assertIn("owner: Check channel, step and value", out)
+        self.assertEqual((self.bank / "take3.wav").read_bytes(), original)
+        for scene in ("study D2", "study D4"):
+            a = self.shell("sample load 1", "drain", scene, "drain", "render 22050")
+            b = self.shell("sample load 2", "drain", scene, "drain", "render 22050")
+            self.assertNotEqual(re.findall(r"pcm=(\w+)", a), re.findall(r"pcm=(\w+)", b))
+
     def test_measure_uses_whole_blocks_and_matches_render(self):
         baseline = self.shell("preset acid", "drain", "render 1024")
         measured = self.shell("preset acid", "drain", "measure 1024")

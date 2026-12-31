@@ -118,8 +118,22 @@ public:
     // integer attenuation, so signed extrema never overflow or amplify.
     bool fadeTake(unsigned inFrames, unsigned outFrames) {
         if (!editableTake() || inFrames > size || outFrames > size - inFrames) return false;
-        fadeEdge(inFrames, false);
-        fadeEdge(outFrames, true);
+        fadeEdge(inFrames, false, size);
+        fadeEdge(outFrames, true, size);
+        return true;
+    }
+
+    // Keep exactly [start,end), move it to frame zero and zero-pad the
+    // fixed-length take. Optional symmetric ramps apply at the retained
+    // segment's actual edges, not at the end of the padding.
+    bool cropTake(unsigned start, unsigned end, unsigned fadeFrames = 0) {
+        if (!editableTake() || start >= end || end > size) return false;
+        const unsigned length = end - start;
+        if (fadeFrames > length / 2) return false; // no overlapping ramps
+        if (start) std::memmove(pcm_, pcm_ + start, length * sizeof pcm_[0]);
+        for (unsigned i = length; i < size; ++i) pcm_[i] = 0;
+        fadeEdge(fadeFrames, false, length);
+        fadeEdge(fadeFrames, true, length);
         return true;
     }
 
@@ -186,16 +200,16 @@ private:
     static uint32_t magnitude(int16_t sample) {
         return sample < 0 ? uint32_t(-int32_t(sample)) : uint32_t(sample);
     }
-    void fadeEdge(unsigned frames, bool tail) {
+    void fadeEdge(unsigned frames, bool tail, unsigned length) {
         if (!frames) return;
         if (frames == 1) {
-            pcm_[tail ? size - 1 : 0] = 0;
+            pcm_[tail ? length - 1 : 0] = 0;
             return;
         }
         const uint32_t last = frames - 1;
         // Keep the unity endpoint byte-exact, including -32768.
         for (uint32_t i = 0; i < last; ++i) {
-            auto& sample = pcm_[tail ? size - 1 - i : i];
+            auto& sample = pcm_[tail ? length - 1 - i : i];
             const uint32_t level = (magnitude(sample) * i + last / 2u) / last;
             sample = int16_t(sample < 0 ? -int32_t(level) : int32_t(level));
         }

@@ -117,7 +117,7 @@ bool editCommand(const char* text) {
     while (blank(*text)) ++text;
     const char* end = text;
     while (*end && !blank(*end)) ++end;
-    for (const auto* verb : {"reverse", "rotate", "trim", "normalize", "fade"})
+    for (const auto* verb : {"reverse", "rotate", "trim", "normalize", "fade", "crop"})
         if (size_t(end - text) == std::strlen(verb) && !std::memcmp(text, verb, end - text)) return true;
     return false;
 }

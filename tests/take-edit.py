@@ -109,6 +109,26 @@ class TakeEdit(unittest.TestCase):
         self.assertEqual(int(stats["last"]), 0)
         self.assertEqual(int(stats["peak"]), max(map(abs, expected)))
 
+    def test_crop_retained_edges_and_original_unchanged(self):
+        samples = [-32768 if i % 2 else 32767 for i in range(FRAMES)]
+        original = write_take(self.source, samples)
+        for start, end, ramp in ((0, FRAMES, 0), (8191, 8192, 0), (17, 543, 32), (9, 11, 1), (3, 12, 4)):
+            self.tool("edit", self.source, self.out, f"sample crop {start} {end} {ramp}")
+            kept = samples[start:end]
+            for i in range(ramp):
+                kept[i] = gain(kept[i], i, max(1, ramp-1))
+                j = len(kept)-1-i
+                kept[j] = gain(kept[j], i, max(1, ramp-1))
+            expected = kept + [0]*(FRAMES-len(kept))
+            self.assertEqual(self.out.read_bytes(), original[:44] + struct.pack("<8192h", *expected))
+            self.assertEqual(self.source.read_bytes(), original)
+            self.out.unlink()
+        for bad in ("sample crop 10 10", "sample crop 10 9", "sample crop 0 8193", "sample crop 9 11 2"):
+            self.tool("edit", self.source, self.out, "sample reverse", bad, ok=False)
+            self.assertFalse(self.out.exists())
+            self.assertFalse(self.pending.exists())
+            self.assertEqual(self.source.read_bytes(), original)
+
     def test_failed_pipeline_never_opens_destination(self):
         original = write_take(self.source, [-12345]*FRAMES)
         for bad in ("sample fade 8192 1", "sample fade", "sample builtin", "sample capture",

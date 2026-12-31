@@ -1,3 +1,30 @@
+# LittleSeed — checkpoint 10/100
+
+Sequence base: `71d942e`; previous published checkpoint: `de7ae5f`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `de7ae5f076f03a9ffaac738ef5fbd2594c3a42a1`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.
+
+## Completed
+- Native opt-in `sample crop START END [FADE]` keeps the zero-based half-open PCM interval, moves it to frame zero and zero-pads to 8,192 frames. Valid range 0 ≤ START < END ≤ 8,192; optional symmetric attenuation at the actual retained segment edges, 0 ≤ FADE ≤ floor(length/2), omitted defaults to zero; no overlap, no amplification, exact signed PCM at the unity boundaries. This solves the otherwise ineffective tail fade after a short crop. Full-range/no-fade is an exact no-op. One-frame crop with no ramp is valid.
+- In-place bounded copy/zero-fill, no new PCM buffer, playback flag, storage, allocation or callback I/O. The native parser only permits edits on a completed stopped/idle take, with validation before modification. Help, autocomplete, host slot FIFO and non-overwriting transactional editor all use the real command. Cropping is destructive in memory; original source file remains separate and untouched. The fixed WAV length, session format and sample-position semantics are unchanged.
+
+```sh
+make build/capture-wav build/take-shell
+./build/capture-wav edit build/takes/take1.wav build/chop.wav 'sample crop 512 4096 32'
+./build/capture-wav inspect build/chop.wav
+./build/take-shell build/takes 'sample load 1' drain 'sample crop 512 4096 32' 'sample save 2' drain
+```
+
+## Evidence
+- `make -j2 test check-sources build/benchmark` passed: native exact crop interval/endpoints/extrema/guards/session parity, existing terminal/audio/library/mailbox/controller/slot tests; 5 capture, 12 transaction, 6 edit, 2 render and 15 FIFO shell groups; quick dense sampler rehearsal (repeat fingerprints `3e15ecfc`/`343b99f9`, control second section `d81e2e20`).
+- Host ASan + UBSan library test (disposable run directory, leak detection disabled, abort on undefined behavior) exited 0, including new boundary/invalid/active/paused/incomplete cases and all scenes. Independent Python expected PCM verifies full-range/no-op, single-frame, extreme ramps, odd intervals, zero padding and unchanged originals; bad crop after valid earlier edit creates no destination/stage. Actual FIFO save/reopen and D2/D4 render fingerprints differ only with the edit; active crop rejected with original PCM intact.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: 104/104 factory PCM hashes/frame counts identical. `sha256sum -c build/checkpoint01-state.sha256`: library.bin and factory_data.h exact. `git diff --check` passed.
+- Host-only: no target compile, physical queue/heap/timing, SD/flash, factory/default or main changes. The Arduino CLI is absent here; physical integration remains gated. Crop keeps the fixed PCM length and does not guarantee acoustic click removal.
+
+## Next checkpoint
+1. Read-only waveform region overview to guide selecting crop frames (e.g. fixed min/max/peak bins with explicit frame boundaries) or a reusable UI/FIFO adapter exercised by the host harness before target enablement.
+2. Target slot command integration should use a shared, trivially copyable typed FIFO event for console/session/take tickets, no I/O on audio task, an explicitly gated RAM-only bank, actual target compiler/lock-free atomics/heap qualification and tests. Do not enable physical SD or change pins, auto-format or flash based on host tests.
+
+---
+
 # LittleSeed — checkpoint 09/100
 
 Sequence base: `71d942e`; previous published checkpoint: `bf47619`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `bf47619928d5b5a41f877abf3e1bc4f69a8c5dcd`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.

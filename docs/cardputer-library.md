@@ -107,6 +107,7 @@ Additional host-qualified development take edits (use `stop` first and save the 
 | `sample rotate 128` | Circular shift left by 128 frames; `sample rotate -128` is the exact inverse. Range −8,191 to +8,191 frames. |
 | `sample normalize` | Normalize to 80% of the positive PCM16 peak ceiling (26,214); optional target 1–100, e.g. `sample normalize 65`. Rounded integer gain, per-call boost capped at 16×; silent or excessively quiet takes reject without mutation. |
 | `sample fade 64 128` | Linear fade-in/out in frames (about 2.9/5.8 ms). Edge endpoints are zero, the inner boundary is exactly unity, and overlapping fades reject. Use 0 to leave an edge untouched. |
+| `sample crop 512 4096 32` | Keep frames 512–4095, move them to the beginning, zero-pad to 8,192 frames. Optional symmetric 32-frame ramps at the retained segment edges (not the padding end); omit for an exact cut. Save the original first. |
 
 Trim/rotate preserve every sample value, but automatic trim does not store an undo offset: reload the original or rotate by the inverse of a known shift. Normalization and fading change the volatile PCM irreversibly through rounding; never treat them as automatic undo. Fading cannot amplify a sample or guarantee every click is removed. The percentage is source peak only, not mixed/acoustic level; keep the mixer conservative after boosting. These edits reject active/paused transport, builtin and incomplete capture, and do not alter a file already saved to a slot. These commands are not hardware-qualified or published in a firmware image yet.
 
