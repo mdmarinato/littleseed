@@ -144,6 +144,28 @@ public:
     TakeResult importTake(const uint8_t* bytes, unsigned length);
     TakeResult importTakePlan(const uint8_t* bytes,unsigned length,Sampler::TakePlan crop);
     TakeResult exportTake(uint8_t* bytes, unsigned length) const;
+    struct SampleRoutes {
+        enum class Source : uint8_t { Builtin, Capture, Take };
+        struct Row {
+            uint8_t instrument=0,id=0,osc=0,width=0,oscLocks=0,positionLocks=0;
+            bool melodic() const { return instrument>=Bass+1 && instrument<=Pad+1; }
+            bool matches(const ChannelStatus& ch) const { return instrument==ch.instrument && id==ch.trackId; }
+        };
+        Row rows[mixerChannels]{};
+        Source source=Source::Builtin;
+        bool valid() const {
+            if (source!=Source::Builtin && source!=Source::Capture && source!=Source::Take) return false;
+            unsigned locks=0;
+            for (const auto& r:rows) {
+                if (r.instrument>LayerCount || r.id>mixerChannels || r.osc>7 || r.width>100) return false;
+                if (!r.instrument && (r.id || r.osc || r.width || r.oscLocks || r.positionLocks)) return false;
+                locks+=r.oscLocks+r.positionLocks;
+            }
+            return locks<=StudioData::capacity;
+        }
+    };
+    static_assert(sizeof(SampleRoutes)<=56,"Sample routing metadata only");
+    TakeResult inspectSampleRoutes(SampleRoutes& routes) const;
     TakeResult inspectTake(Sampler::TakeStats& stats) const;
     TakeResult inspectTakeEnvelope(Sampler::TakeEnvelope& envelope) const;
     TakeResult inspectWaveform(Sampler::Waveform& waveform, unsigned start = 0, unsigned end = Sampler::size) const;

@@ -46,14 +46,15 @@ struct LiveTakeAck {
     Terminal::TakeResult result=Terminal::TakeResult::Invalid;
     Sampler::TakeEnvelope envelope{};
     LiveCutInfo cut{};
+    Terminal::SampleRoutes routes{};
     uint32_t serviceMicros=0; // owner inspection only, excludes ACK send
 };
-static_assert(std::is_trivially_copyable<LiveTakeAck>::value && sizeof(LiveTakeAck)<=108,
+static_assert(std::is_trivially_copyable<LiveTakeAck>::value && sizeof(LiveTakeAck)<=164,
               "Live ACK must remain bounded metadata");
 
 class LiveTakeUi {
 public:
-    enum class Code { Pass, Usage, Queued, Pending, Full, Ready, CutReady, Busy, Incomplete, WrongRate, Invalid, Stale, Fault, Exhausted };
+    enum class Code { Pass, Usage, Queued, Pending, Full, Ready, CutReady, RoutesReady, Busy, Incomplete, WrongRate, Invalid, Stale, Fault, Exhausted };
     bool active() const noexcept { return pending_!=0; }
     template<typename Enqueue>
     Code submit(const char* text,Enqueue&& enqueue) noexcept {
@@ -94,7 +95,8 @@ public:
             query={values[0],values[1],values[2]};
             if (!query.valid()) return Code::Usage;
             kind=NativeEvent::Kind::TakeCutInspect;
-        } else if (!command.is("view")) return Code::Usage;
+        } else if (command.is("routes")) kind=NativeEvent::Kind::TakeRouteInspect;
+        else if (!command.is("view")) return Code::Usage;
         if (next().size) return Code::Usage;
         if (active()) return Code::Pending;
         if (next_==UINT32_MAX) return Code::Exhausted;
@@ -106,7 +108,7 @@ public:
         pending_=0; kind_=NativeEvent::Kind::None;
         return Code::Full;
     }
-    Code collect(const LiveTakeAck& ack,Sampler::TakeEnvelope& envelope,LiveCutInfo& cut) noexcept {
+    Code collect(const LiveTakeAck& ack,Sampler::TakeEnvelope& envelope,LiveCutInfo& cut,Terminal::SampleRoutes& routes) noexcept {
         if (!active() || ack.epoch!=pending_ || ack.kind!=kind_) return Code::Stale;
         Code result=Code::Fault;
         switch (ack.result) {
@@ -114,6 +116,9 @@ public:
                 if (kind_==NativeEvent::Kind::TakeCutInspect) {
                     if (!ack.cut.valid(query_)) return Code::Fault;
                     cut=ack.cut; result=Code::CutReady;
+                } else if (kind_==NativeEvent::Kind::TakeRouteInspect) {
+                    if (!ack.routes.valid()) return Code::Fault;
+                    routes=ack.routes; result=Code::RoutesReady;
                 } else {
                     if (!ack.envelope.valid()) return Code::Fault;
                     envelope=ack.envelope; result=Code::Ready;
@@ -128,6 +133,10 @@ public:
         pending_=0; kind_=NativeEvent::Kind::None;
         return result;
     }
+    Code collect(const LiveTakeAck& ack,Sampler::TakeEnvelope& envelope,LiveCutInfo& cut) noexcept {
+        Terminal::SampleRoutes ignored{};
+        return collect(ack,envelope,cut,ignored);
+    }
     Code collect(const LiveTakeAck& ack,Sampler::TakeEnvelope& envelope) noexcept {
         LiveCutInfo ignored{};
         return collect(ack,envelope,ignored);
@@ -135,11 +144,12 @@ public:
     static const char* message(Code code) {
         switch(code) {
             case Code::Pass: return nullptr;
-            case Code::Usage: return "Live view / cut START END RADIUS";
+            case Code::Usage: return "Live view/routes/cut START END RADIUS";
             case Code::Queued: case Code::Pending: return "Waiting for live view";
             case Code::Full: return "Queue full. Retry live view";
             case Code::Ready: return "Live snapshot ready";
             case Code::CutReady: return "Live cut points ready";
+            case Code::RoutesReady: return "Sample routing ready";
             case Code::Busy: return "Stop before live view";
             case Code::Incomplete: return "No completed live take";
             case Code::WrongRate: return "Wrong take sample rate";
@@ -174,6 +184,8 @@ public:
                 ack.result=engine.inspectCutPoints(cuts,query.start,query.end,query.radius);
                 if (ack.result==Terminal::TakeResult::Ok) ack.cut=LiveCutInfo::from(cuts);
             }
+        } else if (event.kind==NativeEvent::Kind::TakeRouteInspect) {
+            ack.result=engine.inspectSampleRoutes(ack.routes);
         } else {
             // One bounded scan on owner between blocks; no heap, I/O or wait.
             ack.result=engine.inspectTakeEnvelope(ack.envelope);

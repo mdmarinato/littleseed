@@ -1,6 +1,7 @@
 #include "../firmware/src/queued_take.h"
 #include "../firmware/src/live_take_view.h"
 #include "../firmware/src/native_take_feedback.h"
+#include "../firmware/src/sample_route_view.h"
 #include "../firmware/src/ram_cut_selection.h"
 #include "../firmware/src/take_diag.h"
 #include "../firmware/src/library.h"
@@ -582,6 +583,122 @@ void liveSequential() {
     puts("Live view/cuts: exact legacy waveform/stats and 4 boundary queries, no PCM transfer, stale/malformed/queue/transport guards");
 }
 
+void sampleRouteWorkflow() {
+    using L=seed::LiveTakeUi::Code;
+    using O=seed::LiveTakeOwner::Result;
+    using Routes=seed::Terminal::SampleRoutes;
+    seed::LiveTakeUi live;
+    seed::LiveTakeOwner owner;
+    seed::Terminal engine(rate),wrong(44100);
+    seed::Player player;
+    Event pending{};
+    seed::LiveTakeAck ack{};
+    seed::Sampler::TakeEnvelope envelope{};
+    seed::LiveCutInfo cut{};
+    Routes routes{};
+    auto enqueue=[&](const Event& e){pending=e;return true;};
+    auto submit=[&](const char* text){return live.submit(text,enqueue);};
+    auto service=[&](const seed::Terminal& target){
+        assert(owner.service(target,pending,[&](seed::LiveTakeAck a){ack=a;return true;})==O::Acked);
+    };
+    auto collect=[&](const seed::LiveTakeAck& a){return live.collect(a,envelope,cut,routes);};
+    assert(submit("sample live routes extra")==L::Usage);
+    assert(submit("sample live routes")==L::Queued && pending.kind==Event::Kind::TakeRouteInspect);
+    service(wrong);assert(collect(ack)==L::WrongRate);
+    assert(submit("sample live routes")==L::Queued);service(engine);
+    assert(collect(ack)==L::RoutesReady && routes.source==Routes::Source::Builtin && routes.valid());
+    seed::SampleRouteView view;
+    assert(view.open(routes));
+    char line[seed::lineCapacity]="unchanged";
+    assert(!view.draft(engine.mixerStatus(),seed::SampleRouteView::Mode::Grain,line) && !std::strcmp(line,"unchanged"));
+    const auto source=fixture();
+    assert(engine.importTake(source.data(),source.size())==R::Ok);
+    assert(player.submit(engine,"study D2")==seed::Reply::PresetStarted);
+    assert(engine.status().running);
+    auto mixer=engine.mixerStatus();
+    unsigned melodic=0,drum=0;
+    for (unsigned i=0;i<seed::mixerChannels;++i) {
+        const auto instrument=mixer.channels[i].instrument;
+        if (!instrument) continue;
+        if (Routes::Row{uint8_t(instrument)}.melodic()) { if (!melodic) melodic=i+1; }
+        else if (!drum) drum=i+1;
+    }
+    assert(melodic);
+    // Explicit real drum fixture even if this particular factory study has
+    // only melodic channels: no sampler oscillator draft for a drum pad.
+    seed::Terminal drums(rate);
+    assert(drums.submit("kick1 808 house1")==seed::Reply::Started);
+    Routes drumRoutes{};
+    assert(drums.inspectSampleRoutes(drumRoutes)==R::Ok);
+    seed::SampleRouteView drumView;
+    assert(drumView.open(drumRoutes));
+    unsigned drumChannel=0;
+    for (unsigned i=0;i<seed::mixerChannels;++i)
+        if (drumRoutes.rows[i].instrument && !drumRoutes.rows[i].melodic()) drumChannel=i+1;
+    assert(drumChannel && drumView.select(drumChannel));
+    assert(!drumView.draft(drums.mixerStatus(),seed::SampleRouteView::Mode::Grain,line));
+    char command[64]{};
+    std::snprintf(command,sizeof command,"patch %u osc 5",melodic);
+    assert(engine.submit(command)==seed::Reply::Updated);
+    std::snprintf(command,sizeof command,"patch %u width 27",melodic);
+    assert(engine.submit(command)==seed::Reply::Updated);
+    std::snprintf(command,sizeof command,"lock %u 1 osc 6",melodic);
+    assert(engine.submit(command)==seed::Reply::Updated);
+    std::snprintf(command,sizeof command,"lock %u 1 width 33",melodic);
+    assert(engine.submit(command)==seed::Reply::Updated);
+    assert(submit("sample live routes")==L::Queued);service(engine);
+    auto bad=ack;bad.routes.rows[melodic-1].width=101;
+    assert(collect(bad)==L::Fault && live.active() && routes.source==Routes::Source::Builtin);
+    bad=ack;bad.kind=Event::Kind::TakeInspect;
+    assert(collect(bad)==L::Stale && live.active());
+    assert(collect(ack)==L::RoutesReady && !live.active() && routes.valid() && routes.source==Routes::Source::Take);
+    const auto r=routes.rows[melodic-1];
+    assert(r.melodic() && r.osc==5 && r.width==27 && r.oscLocks>=1 && r.positionLocks>=1);
+    mixer=engine.mixerStatus();
+    for (unsigned i=0;i<seed::mixerChannels;++i) {
+        assert(routes.rows[i].matches(mixer.channels[i]));
+        if (!routes.rows[i].instrument) continue;
+        const auto& patch=engine.studio().lanes[i].patch;
+        assert(routes.rows[i].osc==patch[seed::Osc] && routes.rows[i].width==patch[seed::Width]);
+        unsigned osc=0,position=0;
+        for (unsigned j=0;j<engine.studio().count;++j) {
+            const auto& lock=engine.studio().locks[j];
+            if (lock.channel!=i+1) continue;
+            osc+=lock.param==seed::Osc; position+=lock.param==seed::Width;
+        }
+        assert(routes.rows[i].oscLocks==osc && routes.rows[i].positionLocks==position);
+    }
+    assert(view.open(routes) && view.select(melodic));
+    if (drum) {
+        assert(view.select(drum) && !view.draft(mixer,seed::SampleRouteView::Mode::Grain,line));
+        assert(view.select(melodic));
+    }
+    auto stale=mixer;stale.channels[melodic-1].trackId^=1;
+    assert(!view.draft(stale,seed::SampleRouteView::Mode::Slice,line) && !std::strcmp(line,"unchanged"));
+    assert(!view.select(0) && !view.select(9));
+    const unsigned count=engine.studio().count;
+    assert(view.draft(mixer,seed::SampleRouteView::Mode::Slice,line));
+    std::snprintf(command,sizeof command,"patch %u osc 7",melodic);
+    assert(!std::strcmp(line,command));
+    assert(engine.studio().lanes[melodic-1].patch[seed::Osc]==5 && engine.studio().count==count);
+    // Separate explicit existing patch command; no transport/sample edit.
+    assert(engine.submit(line)==seed::Reply::Updated);
+    assert(engine.studio().lanes[melodic-1].patch[seed::Osc]==7 &&
+           engine.studio().lanes[melodic-1].patch[seed::Width]==27 && engine.studio().count==count);
+    assert(view.draft(engine.mixerStatus(),seed::SampleRouteView::Mode::Grain,line));
+    std::snprintf(command,sizeof command,"patch %u osc 6",melodic);
+    assert(!std::strcmp(line,command) && engine.submit(line)==seed::Reply::Updated);
+    assert(engine.submit("stop")==seed::Reply::Stopped);
+    seed::TakeBuffer after{};
+    assert(engine.exportTake(after.data(),after.size())==R::Ok && after==source);
+    assert(engine.submit("play")==seed::Reply::Resumed);
+    assert(engine.submit("sample capture")==seed::Reply::Updated);
+    assert(submit("sample live routes")==L::Queued);service(engine);
+    assert(collect(ack)==L::RoutesReady && routes.source==Routes::Source::Capture);
+    assert(engine.submit("stop")==seed::Reply::Stopped);
+    puts("Sample routing: real scene owner metadata, active melodic route drafts, stale identity/empty/drum guards, explicit patch only");
+}
+
 void feedbackArbitration() {
     using F=seed::NativeTakeFeedback;
     using C=F::Channel;
@@ -862,6 +979,14 @@ void concurrent() {
         assert(cut.start==expectedCut.start && cut.end==expectedCut.end && cut.flags==expectedCut.flags &&
                cut.startBefore==expectedCut.startBefore && cut.startAfter==expectedCut.startAfter &&
                cut.endBefore==expectedCut.endBefore && cut.endAfter==expectedCut.endAfter);
+        until([&]{const auto code=liveUi.submit("sample live routes",[&](const Event& e){const auto start=clock();const bool accepted=commands.push(e);liveDiagnostics.attempt(e,accepted,start);return accepted;});
+                  assert(code==L::Queued || code==L::Full);return code==L::Queued;});
+        seed::LiveTakeAck routeAck{};
+        until([&]{return metadata.receive(routeAck);});
+        seed::Terminal::SampleRoutes routes{};
+        assert(liveUi.collect(routeAck,unused,cut,routes)==L::RoutesReady && routes.valid() &&
+               routes.source==seed::Terminal::SampleRoutes::Source::Take);
+        assert(liveDiagnostics.acknowledge(routeAck,true,clock()));
         assert(ui.active() && ack()==Code::Loaded && ui.hasSnapshot() && buffer==file && opened==1);
         seed::TakePreview snapshot{}, independent{};
         assert(ui.preview(snapshot)==Code::View && seed::summarizeTake(file,independent));
@@ -874,20 +999,20 @@ void concurrent() {
     stop.store(true,std::memory_order_release);
     audio.join();
     assert(transfers==rounds*3+reads*2+rounds/10*2 && ordinary==rounds);
-    assert(inspections==rounds+rounds/10+reads*2);
+    assert(inspections==rounds+rounds/10+reads*3);
     assert(liveDiagnostics.queue.sent==inspections && liveDiagnostics.queue.acked==inspections &&
            !liveDiagnostics.queue.pendingEpoch && !liveDiagnostics.queue.stale && !liveDiagnostics.rejected);
     assert(liveDiagnostics.view.completed==rounds+rounds/10+reads &&
            liveDiagnostics.view.ok==liveDiagnostics.view.completed && liveDiagnostics.cut.completed==reads &&
-           liveDiagnostics.cut.ok==reads);
-    std::printf("Host-only live diagnostics: view max %u us, cut max %u us, RTT max %u us.\n",
-                unsigned(liveDiagnostics.view.maxUs),unsigned(liveDiagnostics.cut.maxUs),
+           liveDiagnostics.cut.ok==reads && liveDiagnostics.route.completed==reads && liveDiagnostics.route.ok==reads);
+    std::printf("Host-only live diagnostics: view max %u us, cut max %u us, route max %u us, RTT max %u us.\n",
+                unsigned(liveDiagnostics.view.maxUs),unsigned(liveDiagnostics.cut.maxUs),unsigned(liveDiagnostics.route.maxUs),
                 unsigned(liveDiagnostics.queue.maxRoundtripUs));
-    std::printf("Live metadata: %u concurrent owner waveform/cut snapshots interleaved with RAM loan and console FIFO.\n",inspections);
+    std::printf("Live metadata: %u concurrent owner waveform/cut/route snapshots interleaved with RAM loan and console FIFO.\n",inspections);
     assert(diagnostics.sent==transfers && diagnostics.acked==transfers && !diagnostics.pendingEpoch && !diagnostics.stale);
     std::printf("Queued RAM Take: %u concurrent owner transfers, %u console events, %u staged reads, exact ACK ownership.\n",transfers,ordinary,reads);
     std::printf("Host-only Take diagnostics: owner max %u us, roundtrip max %u us, %u queue-full responses.\n",
                 unsigned(diagnostics.maxOwnerUs),unsigned(diagnostics.maxRoundtripUs),unsigned(diagnostics.full));
 }
 }
-int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); feedbackArbitration(); concurrent(); }
+int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); sampleRouteWorkflow(); feedbackArbitration(); concurrent(); }

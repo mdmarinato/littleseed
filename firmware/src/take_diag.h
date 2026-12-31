@@ -63,19 +63,19 @@ struct LiveInspectDiag {
         }
     };
     TakeQueueDiag queue;
-    Service view,cut;
+    Service view,cut,route;
     uint32_t rejected=0;
     void attempt(const NativeEvent& event,bool accepted,uint32_t now) {
         queue.attemptLive(event,accepted,now);
     }
     bool acknowledge(const LiveTakeAck& ack,bool released,uint32_t now) {
         if (!queue.acknowledgeLive(ack,released,now)) return false;
-        (ack.kind==NativeEvent::Kind::TakeCutInspect ? cut : view).observe(ack);
+        (ack.kind==NativeEvent::Kind::TakeCutInspect ? cut : ack.kind==NativeEvent::Kind::TakeRouteInspect ? route : view).observe(ack);
         if (ack.result!=Terminal::TakeResult::Ok) TakeQueueDiag::bump(rejected);
         return true;
     }
 };
-static_assert(sizeof(LiveInspectDiag)<=96,"Measurement metadata only");
+static_assert(sizeof(LiveInspectDiag)<=112,"Measurement metadata only");
 
 struct TakeHeapSample {
     uint32_t free=0,largest=0,minimum=0;

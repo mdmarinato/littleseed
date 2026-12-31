@@ -2124,6 +2124,36 @@ Terminal::TakeResult Terminal::exportTake(uint8_t* bytes, unsigned length) const
     return sampler_.writeTakeWav(bytes, length) ? TakeResult::Ok : TakeResult::Invalid;
 }
 
+#if defined(SEED_RTOS_TAKE_PROBE) || !defined(ARDUINO)
+Terminal::TakeResult Terminal::inspectSampleRoutes(SampleRoutes& output) const {
+    if (rate_ != Sampler::wavRate) return TakeResult::WrongRate;
+    SampleRoutes routes{};
+    routes.source=sampler_.recording() ? SampleRoutes::Source::Capture :
+                  sampler_.usingTake() ? SampleRoutes::Source::Take : SampleRoutes::Source::Builtin;
+    for (unsigned slot=0;slot<slotCount;++slot) {
+        const auto& track=tracks_[slot];
+        if (!track.channel) continue;
+        const auto& patch=studio_.lanes[track.channel-1].patch;
+        auto& row=routes.rows[track.channel-1];
+        row.instrument=uint8_t(roleFor(slot,track)+1);
+        row.id=uint8_t(track.id);
+        row.osc=patch[Osc];
+        row.width=patch[Width];
+    }
+    for (unsigned i=0;i<studio_.count;++i) {
+        const auto& lock=studio_.locks[i];
+        if (!lock.channel || lock.channel>mixerChannels) continue;
+        auto& row=routes.rows[lock.channel-1];
+        if (!row.instrument) continue;
+        if (lock.param==Osc) ++row.oscLocks;
+        else if (lock.param==Width) ++row.positionLocks;
+    }
+    if (!routes.valid()) return TakeResult::Invalid;
+    output=routes;
+    return TakeResult::Ok;
+}
+#endif
+
 Terminal::TakeResult Terminal::inspectTake(Sampler::TakeStats& stats) const {
     if (rate_ != Sampler::wavRate) return TakeResult::WrongRate;
     if (paused_ || status().running) return TakeResult::Busy;

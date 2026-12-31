@@ -10,6 +10,7 @@
 #include "live_take_view.h"
 #include "ram_cut_selection.h"
 #include "native_take_feedback.h"
+#include "sample_route_view.h"
 #endif
 #ifdef SEED_SD_READ_PROBE
 #include "sd_take_probe.h"
@@ -77,6 +78,9 @@ QueueHandle_t liveTakeResults;
 const char liveViewWaiting[]="Waiting for live inspection";
 const char liveCutTag[]="Live cut points";
 seed::LiveCutInfo liveCutSnapshot;
+seed::SampleRouteView sampleRouteView;
+const char sampleRoutesTag[]="Sample routing";
+bool isSampleRoutes(const char* feedback) { return feedback==sampleRoutesTag; }
 bool isLiveCut(const char* feedback) { return feedback==liveCutTag; }
 #endif
 QueueHandle_t slotResults;
@@ -170,17 +174,21 @@ void play(void*) {
 #endif
                 continue;
             }
-            if (command.isTakeInspect()) {
 #ifdef SEED_RTOS_TAKE_PROBE
+            if (command.isTakeInspect()) {
                 const auto result=liveTakeOwner.serviceTimed(terminal,command,takeMicros,[&](seed::LiveTakeAck ack) noexcept {
                     return xQueueSendToBack(liveTakeResults,&ack,0)==pdTRUE;
                 });
                 if (result==seed::LiveTakeOwner::Result::AckFailed) reply=seed::Reply::QueueFull;
                 else reply=seed::Reply::Empty;
                 ++revision;
-#endif
                 continue;
             }
+#else
+            // Preserve the stock dispatcher exactly: route inspection has
+            // no stock producer, handler or route metadata allocation.
+            if (command.kind==Transfer::TakeInspect || command.kind==Transfer::TakeCutInspect) continue;
+#endif
             if (command.kind == Transfer::Take) continue;
             if (command.isSession()) {
                 const bool success = command.serviceSession(terminal, sessionSlot, player);
@@ -381,7 +389,7 @@ constexpr bool sdDraftEnabled=false;
 #endif
 bool isListing(const char* feedback) {
 #ifdef SEED_RTOS_TAKE_PROBE
-    if (isLiveCut(feedback) || isTakeOutcomes(feedback)) return true;
+    if (isLiveCut(feedback) || isTakeOutcomes(feedback) || isSampleRoutes(feedback)) return true;
 #endif
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
     if (isTakeBrowser(feedback) || isTakeDiag(feedback)) return true;
@@ -460,7 +468,7 @@ unsigned bindingLines(const char* text, int page = -1) {
 
 unsigned pageCount(const ScreenState& state, const char* feedback) {
 #ifdef SEED_RTOS_TAKE_PROBE
-    if (isLiveCut(feedback) || isTakeOutcomes(feedback)) return 1;
+    if (isLiveCut(feedback) || isTakeOutcomes(feedback) || isSampleRoutes(feedback)) return 1;
 #endif
     if (showAudio || showHelp) return 1;
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
@@ -550,7 +558,7 @@ void drawTakeDiag(unsigned page) {
     } else if (page==3) {
         const auto& d=liveInspectDiag;
         const auto& q=d.queue;
-        canvas.setCursor(8,73);canvas.printf("Live V%u C%u Rej%u",unsigned(d.view.completed),unsigned(d.cut.completed),unsigned(d.rejected));
+        canvas.setCursor(8,73);canvas.printf("V%u C%u Route%u Rej%u",unsigned(d.view.completed),unsigned(d.cut.completed),unsigned(d.route.completed),unsigned(d.rejected));
         canvas.setCursor(8,86);
         if (d.view.completed) canvas.printf("View last/max %u/%u us",unsigned(d.view.lastUs),unsigned(d.view.maxUs));
         else canvas.print("View not measured");
@@ -656,6 +664,22 @@ void drawTakeBrowser(unsigned page) {
 
 void drawPage(const ScreenState& state, const char* feedback, unsigned page, unsigned count) {
 #ifdef SEED_RTOS_TAKE_PROBE
+    if (isSampleRoutes(feedback)) {
+        const auto r=sampleRouteView.row();
+        const auto source=sampleRouteView.source();
+        canvas.setTextColor(mint);canvas.setCursor(8,59);
+        canvas.printf("SAMPLE ROUTE  Ch%u",sampleRouteView.channel());
+        canvas.setTextColor(white);canvas.setCursor(8,73);
+        if (r.instrument) canvas.printf("%s%u  %s",seed::instrumentName(r.instrument),unsigned(r.id),r.melodic()?"Melodic":"Drum");
+        else canvas.print("Empty channel");
+        canvas.setCursor(8,86);
+        canvas.printf("Shared source: %s",source==seed::Terminal::SampleRoutes::Source::Take?"Take":source==seed::Terminal::SampleRoutes::Source::Capture?"Capture":"Builtin");
+        canvas.setCursor(8,99);
+        canvas.printf("Osc %u %s  Width %u",unsigned(r.osc),r.osc==6?"Grain":r.osc==7?"Slice":"",unsigned(r.width));
+        canvas.setCursor(8,112);canvas.printf("Osc locks %u  Pos %u",unsigned(r.oscLocks),unsigned(r.positionLocks));
+        canvas.setCursor(8,125);canvas.print(r.melodic()?"Draft only; no sample load":"Melodic channels only");
+        return;
+    }
     if (isTakeOutcomes(feedback)) {
         canvas.setTextColor(mint); canvas.setCursor(8,59); canvas.print("TAKE / SESSION OUTCOMES");
         const FeedbackChannel channels[]={FeedbackChannel::Ram,FeedbackChannel::Live,FeedbackChannel::Session};
@@ -905,6 +929,7 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
 #ifdef SEED_RTOS_TAKE_PROBE
     else if (isLiveCut(padFeedback)) canvas.print("Read-only cut points Bksp Exit");
     else if (isTakeOutcomes(padFeedback)) canvas.print("Last completed result Bksp Exit");
+    else if (isSampleRoutes(padFeedback)) canvas.print("1-8 Ch TabGrain EnterSlice Exit");
 #endif
     else if (isSongPreview(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
     else if (showHelp && guide.card >= 0) canvas.print("Fn+;/. Browse  Tab Copy  Bksp Up");
@@ -1185,13 +1210,18 @@ void loop() {
     if (xQueueReceive(liveTakeResults,&liveAck,0)==pdTRUE) {
         seed::Sampler::TakeEnvelope envelope{};
         seed::LiveCutInfo cut{};
+        seed::Terminal::SampleRoutes routes{};
         const bool wasActive=liveTakeUi.active();
-        const auto code=liveTakeUi.collect(liveAck,envelope,cut);
+        const auto code=liveTakeUi.collect(liveAck,envelope,cut,routes);
         const bool released=wasActive && !liveTakeUi.active();
         liveInspectDiag.acknowledge(liveAck,released,takeMicros());
         const char* message=seed::LiveTakeUi::message(code);
         if (takeFeedback.complete(FeedbackChannel::Live,liveAck.epoch,released,message)) {
-            if (code==seed::LiveTakeUi::Code::CutReady) {
+            if (code==seed::LiveTakeUi::Code::RoutesReady && sampleRouteView.open(routes)) {
+                padFeedback=sampleRoutesTag;
+                tutorial.leave();
+                helpPage=0;
+            } else if (code==seed::LiveTakeUi::Code::CutReady) {
                 liveCutSnapshot=cut;
                 padFeedback=liveCutTag;
                 tutorial.leave();
@@ -1361,6 +1391,25 @@ void loop() {
                 padHeld = true;
             }
 #ifdef SEED_RTOS_TAKE_PROBE
+        } else if (!length && !toggle && !triggerPad && isSampleRoutes(padFeedback) &&
+                   (enter || keys.backspace || keys.tab || keys.up || keys.down ||
+                    (!modifiers && count && typed[0]>='1' && typed[0]<='8'))) {
+            if (keys.backspace && !previousBackspace) {padFeedback=nullptr;closedPage=true;}
+            else if (!modifiers && count && typed[0]>='1' && typed[0]<='8') sampleRouteView.select(unsigned(typed[0]-'0'));
+            else if (keys.up && !previousUp) sampleRouteView.move(false);
+            else if (keys.down && !previousDown) sampleRouteView.move(true);
+            else if (enter || (keys.tab && !previousTab)) {
+                ScreenState latest{};
+                char command[seed::lineCapacity]{};
+                if (xQueuePeek(screenStates,&latest,0)!=pdTRUE) latest=screen;
+                if (sampleRouteView.draft(latest.mixer,keys.tab?seed::SampleRouteView::Mode::Grain:seed::SampleRouteView::Mode::Slice,command)) {
+                    setLine(command);padFeedback=nullptr;closedPage=true;
+                } else {
+                    padFeedback="Route unavailable; refresh";
+                    feedbackSince=millis();
+                    closedPage=true;
+                }
+            }
         } else if (!length && !toggle && !triggerPad && (isLiveCut(padFeedback) || isTakeOutcomes(padFeedback)) &&
                    (enter || keys.backspace || keys.tab)) {
             if (keys.backspace && !previousBackspace) {padFeedback=nullptr; closedPage=true;}
