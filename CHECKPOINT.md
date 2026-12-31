@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 48/100
+
+Actual native sequencer sends local note events on opt-in BLE leader, disconnected-only explicit ble tx notes on/off; fresh local stop/play needed when joining active, follower refuses TX. MDMA non-GM drum channels map kick36 clap39 snare45 closed37 open38 shaker41 percussion40; bass2 lead4 pad5. Actual track pitch/velocity/gate hooks, per-track references, last-ref overlap release, tie/retrigger/mute/stop, no received monitor echo. Bounded stage/queue, conservative same-ms 20-byte packets, overflow disconnect/best-effort source-local All Notes Off; no flash.
+- Actual root composed focused BLE+USB tests/source checks passed: 48 balanced note pairs, 210 clock events /84992 rendered frames, first kick gate2431 samples (explicit50%1215), mute release/no retrigger, local PCM bit-identical; existing reciprocal monitor/follower and USB unaffected. Isolated full native/CLI 104/104 exact scene/factory, 17 preview, dense control and ASan/UBSan pass.
+- Actual final opt-in BLE ESP32-S3 flash1,284,923/1,310,720 (25,797 free), globals172,012, image1,285,072 SHA 01c735fc9ad2c22b6cc67780462d2da9ce0b3883350aae775a00823c3e298684; stock exact footprint974375/164404 bin974528 SHA5051134b170c785b658bbff68d68e646c3d4f94d82244e88460e904780fcc851 (timestamp/digest variation), stock restored. Actual due-time transmission and physical clock/notes still unqualified; next bounded due scheduler, cross-device trace and USB parity.
+
+---
+
 # LittleSeed — checkpoint 47/100
 
 USB reciprocal follower and audible remote note monitor parity, independent from BLE profile, using shared Follower/RemoteNotes and actual Terminal/Player owner. Explicit USB follower/leader/notes options, one source, Start/Continue/Stop, arrival-based USB clock timing (no wire timestamps), fail closed for >2 clocks per audio block or arrival separation below8ms, no free-run/echo. Source-local eight-voice monitor postmix; no voice stealing, immediate release on disconnect/fault, no auto rearm.

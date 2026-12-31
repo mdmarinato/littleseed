@@ -20,6 +20,21 @@ inline unsigned encode(Message m,uint8_t (&packet)[5]) {
     packet[2]=m.status;packet[3]=m.a;packet[4]=m.b;
     return n+3;
 }
+// Default ATT MTU payload (20 bytes), same-timestamp batching only.
+struct Packet {
+    uint8_t bytes[20]{};
+    unsigned size=0;
+    uint16_t timestamp=0;
+    bool append(Message message) {
+        uint8_t encoded[5]{};
+        const unsigned n=encode(message,encoded);
+        const unsigned skip=size?1:0;
+        if(!n || (size && timestamp!=(message.timestamp&8191)) || size+n-skip>sizeof bytes) return false;
+        if(!size) timestamp=message.timestamp&8191;
+        for(unsigned i=skip;i<n;++i) bytes[size++]=encoded[i];
+        return true;
+    }
+};
 struct Batch {static constexpr unsigned capacity=16;Message events[capacity]{};unsigned count=0;};
 // Bounded complete packet decode. Timestamp-low precedes every message.
 // Running status is packet-local and retained across realtime messages.
@@ -127,8 +142,80 @@ private:
     Keys keys_{}; Voice voices_[capacity]{};
     bool audible_=false;unsigned dropped_=0;
 };
+// Explicit MDMA native drum lanes are note%6, NOT GM percussion.
+inline constexpr uint8_t mdmaDrumNotes[]={36,39,45,37,38,41,40};
+inline constexpr uint8_t mdmaMelodicChannels[]={1,3,4}; // zero-based MIDI 2,4,5
+// Local sequencer ownership only. A gate remains per actual track slot;
+// shared destination channel/key releases only on last local reference.
+// Any event overflow is sticky and requires link cleanup, never a lost off.
+template<unsigned TrackCount> class LocalNotes {
+    struct Track {uint32_t left=0;uint8_t channel=0,count=0,notes[3]{};};
+public:
+    static constexpr unsigned capacity=64;
+    bool enabled() const {return enabled_ && !suspended_ && !fault_;}
+    bool fault() const {return fault_;}
+    void set(bool on) {
+        if(enabled_==on) return;
+        enabled_=on;suspended_=fault_=false;count_=0;
+        for(auto& track:tracks_) track={};
+    }
+    void suspend() {releaseAll();suspended_=true;}
+    void resumeCapture() {suspended_=false;}
+    void trigger(unsigned slot,unsigned channel,const uint8_t* notes,unsigned count,unsigned velocity,unsigned frames) {
+        if(!enabled() || slot>=TrackCount || channel>=16 || count>3 || !notes || !velocity || velocity>127 || !frames) return;
+        release(slot);
+        if(fault_) return;
+        auto& track=tracks_[slot];track.channel=uint8_t(channel);track.left=frames;
+        for(unsigned i=0;i<count;++i) {
+            if(notes[i]>127) continue;
+            bool duplicate=false;
+            for(unsigned j=0;j<track.count;++j) duplicate|=track.notes[j]==notes[i];
+            if(duplicate) continue;
+            if(!held(channel,notes[i])) emit(uint8_t(0x90|channel),notes[i],uint8_t(velocity));
+            track.notes[track.count++]=notes[i];
+        }
+    }
+    void extend(unsigned slot,unsigned frames) {
+        if(enabled() && slot<TrackCount && tracks_[slot].count && frames>tracks_[slot].left) tracks_[slot].left=frames;
+    }
+    void release(unsigned slot) {
+        if(!enabled_ || slot>=TrackCount || !tracks_[slot].count) return;
+        const auto old=tracks_[slot];tracks_[slot]={};
+        for(unsigned i=0;i<old.count;++i)
+            if(!held(old.channel,old.notes[i])) emit(uint8_t(0x80|old.channel),old.notes[i],0);
+    }
+    void releaseAll() {for(unsigned i=0;i<TrackCount;++i) release(i);}
+    template<class Eligible> void reconcile(Eligible eligible) {
+        if(!enabled()) return;
+        for(unsigned i=0;i<TrackCount;++i) if(tracks_[i].count && !eligible(i)) release(i);
+    }
+    template<class Eligible> void advance(Eligible eligible) {
+        if(!enabled()) return;
+        for(unsigned i=0;i<TrackCount;++i) if(tracks_[i].count && (!eligible(i) || --tracks_[i].left==0)) release(i);
+    }
+    template<class Emit> bool drain(Emit send) {
+        if(fault_) return false;
+        for(unsigned i=0;i<count_;++i) if(!send(pending_[i])) {fault_=true;return false;}
+        count_=0;return true;
+    }
+private:
+    Track tracks_[TrackCount]{};
+    Message pending_[capacity]{};
+    unsigned count_=0;
+    bool enabled_=false,suspended_=false,fault_=false;
+    bool held(unsigned channel,unsigned note) const {
+        for(const auto& track:tracks_) if(track.count && track.channel==channel)
+            for(unsigned i=0;i<track.count;++i) if(track.notes[i]==note) return true;
+        return false;
+    }
+    void emit(uint8_t status,uint8_t a,uint8_t b) {
+        if(fault_) return;
+        if(count_==capacity) {fault_=true;return;}
+        pending_[count_++]={0,status,a,b};
+    }
+};
 struct ClockState {uint32_t tick=0;bool active=false;bool paused=false;};
-struct ClockEvent {uint32_t milliseconds=0;uint8_t status=0;};
+struct ClockEvent {uint32_t milliseconds=0;uint8_t status=0,a=0,b=0;};
 // Audio owner only. Emits into bounded RAM staging, never calls BLE I/O.
 // A peer joining a nonzero running session waits for a fresh local start.
 class Leader {

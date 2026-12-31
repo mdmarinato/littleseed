@@ -2419,6 +2419,9 @@ Reply Terminal::submitLine(const char* line, const SceneRhythm* rhythm) {
             if (!input.noArguments()) return Reply::Syntax;
             if (!running_ && !drone_.active() && !extraDrone_.active()) return Reply::Stopped;
             paused_ = true;
+#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+            midiNotes_.releaseAll();
+#endif
             return Reply::Paused;
         }
         if (input.word("play")) {
@@ -3060,6 +3063,9 @@ unsigned Terminal::sessionRoot(unsigned reference) const {
 }
 
 void Terminal::trigger(unsigned layer, unsigned step) {
+#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    if(layer>=slotCount) return;
+#endif
     const auto& track = tracks_[layer];
     auto& voice = voices_[layer];
     const Layer role = roleFor(layer, tracks_[layer]);
@@ -3085,6 +3091,9 @@ void Terminal::trigger(unsigned layer, unsigned step) {
             if (match) {
                 const unsigned duration = stepPeriod_ / (bpm_ * 4);
                 voice.gate = voice.age + (hit.gate ? hit.gate * duration / 100 : duration);
+#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+                if(midiNotes_.enabled() && midiNoteEligible(layer)) midiNotes_.extend(layer,voice.gate-voice.age);
+#endif
                 return;
             }
         }
@@ -3113,6 +3122,12 @@ void Terminal::trigger(unsigned layer, unsigned step) {
     voice.gate = hit.gate ? hit.gate * duration / 100 :
                  (voice.values[Sustain] || voice.values[Release]) ? duration : 0;
     voice.level = 1;
+#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    const bool midiSend=midiNotes_.enabled() && midiNoteEligible(layer);
+    const unsigned midiGate=voice.gate?voice.gate:duration;
+    const unsigned midiVelocity=(hit.velocity*127u+50)/100;
+    if(midiSend && role<Bass) midiNotes_.trigger(layer,0,&ble_midi::mdmaDrumNotes[role],1,midiVelocity,midiGate);
+#endif
 #ifdef __wasm__
     auto emit = [&](unsigned note) {
         if (eventCount < 64) events[eventCount++] = {frame, track.channel, role, note, hit.velocity,
@@ -3145,6 +3160,9 @@ void Terminal::trigger(unsigned layer, unsigned step) {
     } else {
         uint8_t notes[3];
         const auto count = pitches(layer, step, notes);
+#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+        if(midiSend) midiNotes_.trigger(layer,ble_midi::mdmaMelodicChannels[role-Bass],notes,count,midiVelocity,midiGate);
+#endif
         for (unsigned i = 0; i < count; ++i) {
 #ifdef __wasm__
             emit(notes[i]);
@@ -3270,6 +3288,9 @@ Reply Terminal::play() {
 }
 
 void Terminal::stop() {
+#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    midiNotes_.suspend();
+#endif
     undo_.slot = slotCount;
     applyQueued();
     haltGesture();
@@ -3315,6 +3336,9 @@ void Terminal::stop() {
     for (auto& sidechain : sidechains_) sidechain.envelope = 0;
     delayFilled_ = delayWrite_ = 0;
     masterPeak_ = sendPeak_ = 0;
+#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    midiNotes_.resumeCapture();
+#endif
 }
 
 float Terminal::noiseSample() {
@@ -3676,6 +3700,9 @@ SEED_HOT float Terminal::sample() {
             }
         }
     }
+#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    if(midiNotes_.enabled()) midiNotes_.advance([&](unsigned slot){return midiNoteEligible(slot);});
+#endif
     return output;
 }
 

@@ -179,5 +179,147 @@ void isolatedNotes() {
     std::puts("BLE remote notes: 8 isolated sine monitors, source-local CC123, no steal, overflow/Nyquist and local PCM parity.");
 }
 
+void localNoteOwnership() {
+    LocalNotes<3> tx;tx.set(true);
+    std::vector<Message> out;
+    auto drain=[&]{assert(tx.drain([&](Message m){out.push_back(m);return true;}));};
+    const uint8_t a[]={60,64,67},b[]={60};
+    tx.trigger(0,3,a,3,100,3);
+    tx.trigger(1,3,b,1,90,5);
+    drain();assert(out.size()==3 && out[0].status==0x93 && out[0].a==60 && out[1].a==64 && out[2].a==67);
+    for(unsigned i=0;i<3;++i) tx.advance([](unsigned){return true;});
+    drain();assert(out.size()==5 && out[3].status==0x83 && out[3].a==64 && out[4].a==67);
+    tx.extend(1,4);
+    for(unsigned i=0;i<3;++i) tx.advance([](unsigned){return true;});
+    drain();assert(out.size()==5);
+    tx.advance([](unsigned){return true;});drain();
+    assert(out.size()==6 && out.back().status==0x83 && out.back().a==60);
+    tx.trigger(2,0,b,1,64,5);tx.reconcile([](unsigned){return false;});drain();
+    assert(out.size()==8 && out[6].status==0x90 && out[7].status==0x80);
+    tx.suspend();tx.trigger(2,0,b,1,64,5);tx.resumeCapture();drain();assert(out.size()==8);
+    // Force more than fixed owner staging; fault is sticky until link reset.
+    for(unsigned i=0;i<40;++i) tx.trigger(0,0,b,1,64,5);
+    assert(tx.fault() && !tx.drain([](Message){return true;}));
+    tx.set(false);tx.set(true);assert(!tx.fault());
+    tx.trigger(0,0,b,1,64,5);assert(!tx.drain([](Message){return false;}) && tx.fault());
+    Packet packet{};
+    const Message messages[]={{8191,start,0,0},{8191,clock,0,0},{8191,0x90,36,127},{8191,0x93,60,90},{8191,0x93,64,90}};
+    for(auto m:messages) assert(packet.append(m));
+    const unsigned size=packet.size;assert(size==17);
+    assert(!packet.append({8191,0x93,67,90}) && packet.size==size);
+    assert(!packet.append({0,clock,0,0}) && packet.size==size);
+    Batch decoded{};assert(decode(packet.bytes,packet.size,decoded) && decoded.count==5);
+    for(unsigned i=0;i<5;++i) assert(decoded.events[i].status==messages[i].status && decoded.events[i].a==messages[i].a && decoded.events[i].b==messages[i].b);
 }
-int main(){packets();leaderBehavior();actualEngine();actualFollower();isolatedNotes();}
+void actualLocalTx() {
+    seed::Terminal engine(22050),control(22050);seed::Player player,other;
+    engine.midiLocalNotesSet(true);
+    Leader leader;leader.setLink(1,engine.midiClockState());
+    assert(player.submit(engine,"study D1")==seed::Reply::PresetStarted && other.submit(control,"study D1")==seed::Reply::PresetStarted);
+    struct Trace {unsigned frame;uint8_t status,a,b;};
+    std::vector<Trace> trace;
+    Keys wire;
+    unsigned ons=0,offs=0,clockCount=0;
+    auto push=[&](unsigned frame,uint8_t status,uint8_t a,uint8_t b) {
+        if(!trace.empty()) assert(frame>=trace.back().frame);
+        trace.push_back({frame,status,a,b});
+        const unsigned kind=status&0xf0,ch=status&15;
+        if(kind==0x90 && b) {assert(!wire.held(ch,a));++ons;}
+        else if(kind==0x80 || (kind==0x90 && !b)) {assert(wire.held(ch,a));++offs;}
+        if(status==clock) ++clockCount;
+        wire.apply({0,status,a,b});
+        return true;
+    };
+    auto observe=[&](ClockState state,unsigned frame,bool restart) {
+        leader.observe(state,frame,restart,[&](ClockEvent e){return push(e.milliseconds,e.status,e.a,e.b);});
+        assert(engine.midiLocalNotesDrain([&](Message m){return push(frame,m.status,m.a,m.b);}));
+    };
+    observe(engine.midiClockState(),0,true);
+    assert(trace.size()>=4 && trace[0].status==start && trace[1].status==clock);
+    bool initialKick=false,initialLead=false;
+    for(const auto& e:trace) {
+        if(e.status==0x90 && e.a==36) {assert(e.frame==0 && e.b>0);initialKick=true;}
+        if(e.status==0x93) {assert(e.frame==0 && e.b>0);initialLead=true;}
+    }
+    assert(initialKick && initialLead);
+    const unsigned kickVelocity=(engine.studio().lanes[0].steps[0].velocity*127u+50)/100;
+    for(const auto& e:trace) if(e.status==0x90 && e.a==36) assert(e.b==kickVelocity);
+    const unsigned bpm=engine.status().bpm;
+    const unsigned gate=22050u*60u/(bpm*4u);
+    unsigned frame=0;
+    for(unsigned block=0;block<300;++block) {
+        int16_t a[256]{},b[256]{};
+        player.prepare(engine);other.prepare(control);
+        player.renderObserved(engine,a,[&](ClockState state,unsigned pos,bool restart){observe(state,frame+pos,restart);});
+        other.render(control,b);
+        assert(!std::memcmp(a,b,sizeof a));frame+=256;
+    }
+    bool kickOff=false;
+    for(const auto& e:trace) if(e.status==0x80 && e.a==36) {assert(e.frame==gate);kickOff=true;break;}
+    assert(kickOff);
+    assert(player.submit(engine,"pause")==seed::Reply::Paused);
+    engine.midiLocalNotesReconcile();observe(engine.midiClockState(),frame,false);
+    assert(wire.count()==0 && ons==offs);
+    assert(player.submit(engine,"play")==seed::Reply::Resumed);
+    observe(engine.midiClockState(),frame,false);
+    for(unsigned block=0;block<32;++block) {
+        int16_t samples[256]{};
+        player.renderObserved(engine,samples,[&](ClockState state,unsigned pos,bool restart){observe(state,frame+pos,restart);});
+        frame+=256;
+    }
+    assert(player.submit(engine,"stop")==seed::Reply::Stopped);
+    engine.midiLocalNotesReconcile();observe(engine.midiClockState(),frame,false);
+    assert(wire.count()==0 && ons==offs && !leader.fault());
+    // External follower never arms LocalNotes, nor do remote sine voices
+    // enter Terminal trigger or this ledger.
+    engine.midiFollowerMode(true);engine.midiLocalNotesSet(true);
+    engine.midiFollowerFirst();
+    assert(engine.midiLocalNotesDrain([](Message){assert(false);return false;}));
+    engine.midiFollowerMode(false);
+    const auto d=mdmaDrumNotes;
+    const unsigned lanes[]={0,3,3,1,2,5,4};
+    for(unsigned i=0;i<7;++i) assert(d[i]%6==lanes[i]);
+    std::printf("BLE native TX: %u note-on/off pairs, %u clocks, %u rendered frames, first kick gate=%u, PCM parity.\n",ons,clockCount,frame,gate);
+}
+
+void actualTxMuteAndGate() {
+    seed::Terminal engine(22050);seed::Player player;
+    engine.midiLocalNotesSet(true);
+    assert(player.submit(engine,"study D1")==seed::Reply::PresetStarted);
+    Keys wire;unsigned kicks=0;
+    auto drain=[&] {assert(engine.midiLocalNotesDrain([&](Message m){
+        if(m.status==0x90 && m.a==36 && m.b) ++kicks;
+        wire.apply(m);return true;
+    }));};
+    drain();assert(kicks==1 && wire.held(0,36));
+    assert(player.submit(engine,"kick1 mute")==seed::Reply::Updated);
+    engine.midiLocalNotesReconcile();drain();
+    assert(!wire.held(0,36)); // immediate release, not local output stealing
+    for(unsigned i=0;i<50;++i) {
+        int16_t samples[256]{};
+        player.renderObserved(engine,samples,[&](ClockState,unsigned,bool){drain();});
+    }
+    assert(kicks==1);
+    assert(player.submit(engine,"stop")==seed::Reply::Stopped);drain();assert(!wire.count());
+    assert(player.submit(engine,"kick1 unmute")==seed::Reply::Updated);
+    assert(player.submit(engine,"hit 1 1 gate 50")==seed::Reply::Updated);
+    assert(player.submit(engine,"play")==seed::Reply::Resumed);
+    drain();assert(wire.held(0,36) && kicks==2);
+    const unsigned expected=(22050u*60u/(engine.status().bpm*4u))*50u/100u;
+    unsigned released=0,frame=0;
+    while(frame<expected+256) {
+        int16_t samples[256]{};
+        player.renderObserved(engine,samples,[&](ClockState,unsigned pos,bool){
+            assert(engine.midiLocalNotesDrain([&](Message m){
+                if(m.status==0x80 && m.a==36 && !released) released=frame+pos;
+                wire.apply(m);return true;
+            }));
+        });frame+=256;
+    }
+    assert(released==expected && !wire.held(0,36));
+    assert(player.submit(engine,"stop")==seed::Reply::Stopped);drain();assert(!wire.count());
+    std::printf("BLE native TX: actual mute release and no retriggers, explicit 50%% kick gate=%u frames.\n",released);
+}
+
+}
+int main(){packets();leaderBehavior();actualEngine();actualFollower();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();}

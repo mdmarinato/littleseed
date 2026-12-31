@@ -138,6 +138,9 @@ public:
     void midiFollowerResume();
     void midiFollowerTempo(unsigned bpm) {if(bpm>=40 && bpm<=240) bpm_=bpm;}
     bool midiFollowing() const {return midiFollowing_;}
+    void midiLocalNotesSet(bool enabled) {midiNotes_.set(enabled && !midiFollowing_);}
+    void midiLocalNotesReconcile() {midiNotes_.reconcile([&](unsigned slot){return midiNoteEligible(slot);});}
+    template<class Emit> bool midiLocalNotesDrain(Emit emit) {return midiNotes_.drain(emit);}
 #endif
     unsigned untilBar() const {
 #if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
@@ -447,6 +450,14 @@ private:
 #if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
     bool midiFollowing_=false,midiFollowerActive_=false;
     uint8_t midiSubphase_=0;
+    ble_midi::LocalNotes<slotCount> midiNotes_;
+    bool midiNoteEligible(unsigned slot) const {
+        if(slot>=slotCount) return false;
+        const auto& t=tracks_[slot];
+        return !midiFollowing_ && running_ && !paused_ && !stopped_ &&
+               t.enabled && t.transport==Active && t.channel && channels_[t.channel-1].level>0 &&
+               performance_[slot].target>0 && (!soloMask_ || t.synth.solo);
+    }
 #endif
     StudioData studio_;
     ChannelDSP dsp_[mixerChannels]{};
