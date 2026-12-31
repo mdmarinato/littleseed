@@ -287,6 +287,7 @@ void play(void*) {
         if (!emulated && usbMidi.ownerLeading()) {
             player.renderObserved(terminal,block,[&](seed::ble_midi::ClockState state,unsigned frame,bool restart) {
                 usbMidi.observe(state,frame,restart);
+                usbMidi.collectLocal(terminal,frame);
             });
         } else
 #endif

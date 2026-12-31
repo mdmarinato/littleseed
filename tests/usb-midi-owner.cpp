@@ -129,7 +129,7 @@ void controllerEntry() {
     const auto render=[&] {
         int16_t block[256]{};player.prepare(engine);
         if(controller.ownerLeading())
-            player.renderObserved(engine,block,[&](ClockState state,unsigned frame,bool restart){controller.observe(state,frame,restart);});
+            player.renderObserved(engine,block,[&](ClockState state,unsigned frame,bool restart){controller.observe(state,frame,restart);controller.collectLocal(engine,frame);});
         else player.render(engine,block);
         controller.mixRemote(block);controller.ownerFinish(256,true,engine,player);
     };
@@ -289,5 +289,178 @@ void audibleMonitor() {
     assert(!std::memcmp(a,b,sizeof a) && outgoing.size()==before);
     std::puts("USB audible monitor: local sequencer PCM exact, independent voice, immediate source release, no echo.");
 }
+void sentLedgerAndWindow() {
+    SentNotes sent;
+    for(unsigned i=0;i<SentNotes::capacity;++i) {
+        const Message m{0x91,uint8_t(i),100};
+        assert(sent.permits(m));sent.committed(m);
+    }
+    assert(sent.count()==SentNotes::capacity && sent.permits({0x91,0,100}));
+    assert(!sent.permits({0x91,90,100})); // never write an untrackable Note On
+    sent.committed({0x91,0,0});assert(!sent.held(1,0) && sent.count()==31);
+    assert(sent.permits({0x92,90,100}));sent.committed({0x92,90,100});
+    Message release{};unsigned released=0;
+    while(sent.nextRelease(release)) {
+        assert(release.status==0x81 || release.status==0x82);
+        sent.committed(release);++released;
+    }
+    assert(released==32 && !sent.count());
+    SendWindow window;
+    assert(window.permits(1,{0xFA,0,0}) && window.permits(1,{0xF8,0,0}));
+    assert(window.permits(2,{0x90,60,100}) && window.permits(3,{0x80,60,0}));
+    assert(!window.permits(4,{0xF8,0,0}));
 }
-int main() {actualEngine();model();controllerEntry();actualUsbFollower();audibleMonitor();std::puts("USB reciprocal owner and real UI/audio queue contract: pass.");}
+
+void actualUsbOutgoingNotes() {
+    Terminal engine(22050),control(22050);Player player,other;Owner owner(22050);
+    constexpr uint32_t anchor=100;
+    const Link link{1,ClockRole::Local,false,true};
+    owner.beginBlock(link,engine,player,anchor);
+    assert(player.submit(engine,"study D1")==Reply::PresetStarted);
+    assert(other.submit(control,"study D1")==Reply::PresetStarted);
+    owner.observe(engine.midiClockState(),0,true);owner.collectAfterCommand(engine);
+    std::vector<TimedOutput> events; SentNotes wire;
+    unsigned ons=0,offs=0,clocks=0;
+    auto emit=[&](TimedOutput event) {
+        if(!events.empty()) assert(int32_t(event.due-events.back().due)>=0);
+        events.push_back(event);
+        const auto m=event.message;const unsigned kind=m.status>>4,channel=m.status&15;
+        if(kind==9 && m.data2) {
+            assert((channel==0 || channel==1 || channel==3 || channel==4) && !wire.held(channel,m.data1));
+            ++ons;
+        } else if(kind==8 || (kind==9 && !m.data2)) {assert(wire.held(channel,m.data1));++offs;}
+        else if(m.status==0xF8) ++clocks;
+        assert(wire.permits(m));wire.committed(m);return true;
+    };
+    unsigned frames=0,bpm=engine.status().bpm;
+    for(unsigned i=0;i<300;++i) {
+        if(i) owner.beginBlock(link,engine,player,anchor+frames/22);
+        int16_t a[256]{},b[256]{};
+        player.prepare(engine);other.prepare(control);
+        player.renderObserved(engine,a,[&](ClockState state,unsigned frame,bool restart) {
+            owner.observe(state,frame,restart);owner.collectLocal(engine,frame);
+        });
+        other.render(control,b);assert(!std::memcmp(a,b,sizeof a));frames+=256;
+        assert(owner.finishBlock(256,true,engine,player,emit));
+    }
+    assert(ons>0 && clocks>100 && events[0].message.status==0xFA && events[1].message.status==0xF8);
+    const uint32_t initialDue=anchor+Owner::leadMilliseconds;
+    bool kick=false,kickOff=false,lead=false;
+    for(const auto& event:events) {
+        const auto m=event.message;
+        if(!kick && m.status==0x90 && m.data1==36) {assert(event.due==initialDue && m.data2==(engine.studio().lanes[0].steps[0].velocity*127u+50)/100);kick=true;}
+        if(!lead && m.status==0x93) {assert(event.due==initialDue);lead=true;}
+        if(!kickOff && m.status==0x80 && m.data1==36) {
+            assert(event.due==initialDue+(22050u*60u/(bpm*4u))*1000u/22050u);kickOff=true;
+        }
+    }
+    assert(kick && kickOff && lead);
+    owner.beginBlock(link,engine,player,anchor+frames/22);
+    assert(player.submit(engine,"stop")==Reply::Stopped);
+    owner.observe(engine.midiClockState(),0,false);owner.collectAfterCommand(engine);
+    assert(owner.finishBlock(256,true,engine,player,emit));
+    assert(!wire.count() && ons==44 && ons==offs && clocks==190);
+    std::printf("USB native TX: %u balanced note pairs, %u clocks, %u exact PCM frames.\n",ons,clocks,frames);
+}
+
+void controllerOutgoingAndRelease() {
+    Controller controller(22050);Terminal engine(22050);Player player;
+    assert(controller.begin());controller.service(0);
+    const unsigned before=outgoing.size();
+    const auto local=[&](const char* text){controller.ownerLocal(engine,player,player.submit(engine,text));};
+    const auto begin=[&](uint32_t now){controller.ownerBegin(engine,player,now);};
+    const auto render=[&] {
+        int16_t block[256]{};player.prepare(engine);
+        if(controller.ownerLeading()) player.renderObserved(engine,block,[&](ClockState state,unsigned frame,bool restart) {
+            controller.observe(state,frame,restart);controller.collectLocal(engine,frame);
+        });else player.render(engine,block);
+        controller.mixRemote(block);controller.ownerFinish(256,true,engine,player);
+    };
+    assert(!std::strcmp(controller.command("usb tx notes on"),"USB local notes TX on"));
+    assert(!std::strcmp(controller.command("usb arm follower"),"TX notes require leader (off first)"));
+    assert(player.submit(engine,"study D1")==Reply::PresetStarted); // active when armed
+    assert(!std::strcmp(controller.command("usb arm leader"),"USB leader: stop/play"));
+    begin(100);render();controller.service(124);
+    assert(std::strstr(controller.command("usb status"),"TXwait") && outgoing.size()==before);
+    begin(125);local("stop");local("play");render();
+    controller.service(136);
+    assert(outgoing.size()>before+2 && outgoing[before].status==0xFA && outgoing[before+1].status==0xF8);
+    SentNotes accepted;
+    for(unsigned i=before;i<outgoing.size();++i) {
+        auto p=outgoing[i];accepted.committed({p.status,p.data1,p.data2});
+    }
+    assert(accepted.count() && std::strstr(controller.command("usb status"),"TXon"));
+    incoming.push_back({9,0x9f,99,100});
+    controller.service(137);begin(137); // incoming note may populate RX, never TX
+    for(unsigned i=before;i<outgoing.size();++i) assert(outgoing[i].status!=0x9f);
+    const unsigned releaseStart=outgoing.size();
+    writable=false;
+    assert(!std::strcmp(controller.command("usb off"),"USB releasing notes"));
+    begin(138);assert(!controller.ownerActive());
+    assert(outgoing.size()==releaseStart);
+    writable=true;
+    for(unsigned ms=140;ms<220 && std::strstr(controller.command("usb status"),"releasing");ms+=2)
+        controller.service(ms);
+    assert(std::strstr(controller.command("usb status"),"off"));
+    for(unsigned i=releaseStart;i<outgoing.size();++i) {
+        const auto p=outgoing[i];if(p.status==0xFC) continue;
+        assert(p.status>>4==8 && accepted.held(p.status&15,p.data1));
+        accepted.committed({p.status,p.data1,p.data2});
+    }
+    assert(!accepted.count() && outgoing.back().status==0xFC);
+    controller.service(221);local("stop");
+    assert(!std::strcmp(controller.command("usb arm leader"),"USB leader: stop/play"));
+    begin(300);local("play");render();controller.service(324);
+    const auto beforeFailure=outgoing.size();
+    assert(outgoing.back().status>>4==9);
+    writable=false;
+    assert(!std::strcmp(controller.command("usb off"),"USB releasing notes"));
+    assert(!std::strcmp(controller.command("usb arm monitor"),"USB releasing notes"));
+    controller.service(424);
+    assert(outgoing.size()==beforeFailure && !device().armed());
+    assert(std::strstr(controller.command("usb status"),"peer release unconfirmed"));
+    writable=true;begin(425);
+    assert(!controller.ownerActive());
+    std::puts("USB transmitted-note ledger: opt-in, no RX echo, targeted release after backpressure, unconfirmed safety deadline.");
+}
+
+void denseUsbService() {
+    // Fake RTOS queue injection deliberately tests the UI endpoint budget,
+    // not a claim that a factory pattern has this exact simultaneous group.
+    Controller controller(22050);
+    assert(controller.begin());
+    controller.service(90);
+    assert(!std::strcmp(controller.command("usb tx notes on"),"USB local notes TX on"));
+    assert(!std::strcmp(controller.command("usb arm leader"),"USB leader: stop/play"));
+    QueueHandle_t queue=nullptr;
+    for(auto i=fakeQueues.rbegin();i!=fakeQueues.rend();++i)
+        if ((*i)->capacity==Controller::txCapacity && (*i)->size==sizeof(TimedOutput)) {queue=i->get();break;}
+    assert(queue);
+    const auto epoch=device().epoch();
+    const auto before=outgoing.size();
+    for(unsigned i=0;i<12;++i) {
+        TimedOutput event{epoch,100+i/6,{0x93,uint8_t(50+i),100}};
+        assert(xQueueSendToBack(queue,&event,0)==pdTRUE);
+    }
+    controller.service(101);
+    assert(outgoing.size()==before+Controller::sendBudget);
+    controller.service(103);
+    assert(outgoing.size()==before+12);
+    assert(!std::strcmp(controller.command("usb off"),"USB releasing notes"));
+    assert(outgoing.size()==before+12+Controller::sendBudget && device().armed());
+    controller.service(105);
+    assert(outgoing.size()==before+24 && !device().armed());
+    SentNotes expected;
+    for(unsigned i=before;i<before+12;++i) {
+        auto p=outgoing[i];expected.committed({p.status,p.data1,p.data2});
+    }
+    for(unsigned i=before+12;i<before+24;++i) {
+        auto p=outgoing[i];assert(p.status==0x83 && expected.held(3,p.data1));
+        expected.committed({p.status,p.data1,p.data2});
+    }
+    assert(!expected.count()); // no Stop without accepted Start
+    std::puts("USB dense endpoint: 12 note ons across distinct due times, 8-packet service/cleanup budget, exact scoped offs.");
+}
+
+}
+int main() {actualEngine();model();controllerEntry();actualUsbFollower();audibleMonitor();sentLedgerAndWindow();actualUsbOutgoingNotes();controllerOutgoingAndRelease();denseUsbService();std::puts("USB reciprocal owner and real UI/audio queue contract: pass.");}

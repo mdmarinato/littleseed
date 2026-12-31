@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 49/100
+
+Independent USB native outgoing note profile consumes exact shared LocalNotes tracker and MDMA map. Explicit leader-only usb tx notes on/off, fresh stop/play, actual frame and clock-before-note due scheduling, bounded 96 stage/queue, eight USB packets/pass. UI successful-write key ledger targeted source release over at most100ms, no generic CC123, unconfirmed status on disconnect/backpressure deadline, no false success/echo. Ordinary notes allow distinct due times without weakening strict clock-bunch fault.
+- Actual root focused USB+BLE/source tests pass: 44 balanced USB note pairs/190 clocks/76800 identical PCM, exact kick velocity/gate; fake endpoint 12 note ons across distinct due times, eight-packet budget and exact scoped offs, no Stop without accepted Start; backpressure recovery and unconfirmed deadline. Isolated full host/104 scenes/take/dense sampler, ASan/UBSan and source checks passed.
+- Actual USB opt-in ESP32-S3 target flash1,050,483/1,310,720, globals199,204/327,680, bin1,050,624 SHA eb8cd37d497fc8c9480c0f95e11582c4db4b34eaba605fc9ad12546d3aaa39e2; stock974375/164404, bin974528 only metadata/checksum changed (70 bytes). No combined probes, hardware enumeration/pair, RF, flash or physical note/clock timing. Next comparable shared due scheduler diagnostics.
+
+---
+
 # LittleSeed — checkpoint 48/100
 
 Actual native sequencer sends local note events on opt-in BLE leader, disconnected-only explicit ble tx notes on/off; fresh local stop/play needed when joining active, follower refuses TX. MDMA non-GM drum channels map kick36 clap39 snare45 closed37 open38 shaker41 percussion40; bass2 lead4 pad5. Actual track pitch/velocity/gate hooks, per-track references, last-ref overlap release, tie/retrigger/mute/stop, no received monitor echo. Bounded stage/queue, conservative same-ms 20-byte packets, overflow disconnect/best-effort source-local All Notes Off; no flash.

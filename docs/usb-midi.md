@@ -70,16 +70,18 @@ clock leaders. On the Cardputer, enter one command at a time:
 | --- | --- |
 | `usb status` | Reports mount/off/fault or role, held RX keys, monitor voices, dropped notes and follower BPM/phase. |
 | `usb notes on` / `usb notes off` | Select opt-in local audible RX monitor before arming. Default is off. |
+| `usb tx notes on` / `usb tx notes off` | Select opt-in outgoing local sequencer notes before arming. TX notes default off and require the leader role. |
 | `usb arm monitor` | Receive note events without any MIDI clock or transport output. |
 | `usb arm leader` | LittleSeed is the single local MIDI clock leader. Stop and play from a fresh local start if already running. |
 | `usb arm follower` | Stop LittleSeed's free-running clock and wait for remote FA (Start) + first F8. Do not start a second leader. |
-| `usb off` | Releases the RX ledger and voices, disarms the link, drops stale output and attempts one Stop only after a transmitted Start/Continue on a still-mounted leader. Reports unconfirmed peer stop if the write is not accepted. |
+| `usb off` | Immediately disarms the audio owner and drops stale output. Attempts targeted note-offs for accepted outgoing notes and a Stop only after accepted Start/Continue. Reports pending or unconfirmed peer release if needed. |
 
 Enumeration alone never arms a role or sends a MIDI message. Audio rendering
 uses the existing real Player/Terminal observation API and shared BLE leader
 logic to produce FA + first F8, 24 PPQN F8, FC pause/stop and FB resume.
-The producer stages up to 16 events per block and inserts them in a fixed
-32-entry transmit queue after the speaker accepts the block. No USB I/O or
+The producer stages up to 96 events per block and inserts them in a fixed
+96-entry transmit queue after the speaker accepts the block. The UI attempts
+at most eight outgoing packets per service pass. No USB I/O or
 blocking queue operation happens in the audio task. UI polls up to eight
 incoming packets per pass into a 16-entry RX queue; the audio owner consumes
 at most 16, each tagged to the connection epoch and UI arrival time. Note-on,
@@ -87,8 +89,35 @@ note-off (including velocity-zero) and CC123 update only a source-local key
 ledger and, if explicitly enabled, up to eight independent sine monitor voices.
 The monitor is mixed after regular Player rendering, never steals sequencer
 voices, and rejects excess or above-Nyquist notes. This is a listening monitor,
-not external control of LittleSeed's track synths. Outgoing notes, CC mapping,
-MIDI song position and packet echo remain unsupported.
+not external control of LittleSeed's track synths. CC mapping, MIDI song
+position and packet echo remain unsupported.
+
+### Native sequencer note output to MDMA
+
+Before arming, enter `usb tx notes on`, then `usb arm leader`. If the
+sequencer was already active, TX reports `wait`; use explicit Stop and Play.
+The setting must be off before arming a follower or monitor. The same bounded
+LocalNotes tracker used by the BLE profile captures actual native trigger
+pitches and velocity/gate events, holds chords by reference and reconciles
+mute/revoice/pause/stop. It does not inspect or retransmit received MIDI.
+
+The mapping is MDMA-specific, not General MIDI: one-based channel 1 drums
+(Kick=36, Clap=39, Snare=45, ClosedHat=37, OpenHat=38, Shaker=41,
+Percussion=40), channel 2 bass, channel 4 lead, channel 5 pad. Native velocity
+and gate duration follow the actual sequencer. Clock/transport precedes note
+events at the same rendered frame. The host router must use the correct
+MDMA input, with no MIDI echo and no other clock leader.
+
+The USB UI keeps a separate bounded ledger of note keys whose endpoint write
+was accepted; this differs from the engine's intention if a queue/write fails.
+Off or a fault disables the owner immediately, then attempts only targeted
+note-off messages for those keys, with at most eight attempts per pass and a
+100 ms cleanup deadline. It never sends broad CC123 to an arbitrary host.
+The USB transport stays armed during this bounded cleanup only; no queued
+music escapes. If unplugged or blocked, the peer release may be unconfirmed.
+Use the receiver's local panic before reconnecting when this is reported.
+An accepted USB endpoint write is not proof that a remote instrument played
+or released the note.
 
 The shared follower interprets FA followed by first F8 as first downbeat;
 subsequent six F8 advance one sixteenth. It holds on FC, resumes on FB + F8,
@@ -104,9 +133,10 @@ profiles remain mutually exclusive.
 
 In leader mode, USB clock packets carry no timestamp. The UI sends only when a due time,
 derived from the rendered sample timeline and a 24 ms estimated lead,
-arrives. It rejects stale events (more than 50 ms late) or different due
-times accumulating within a service pass rather than burst-replaying missed
-clocks. The initial render-to-speaker offset, host USB buffering, display/UI
+arrives. It rejects stale events (more than 50 ms late), distinct overdue
+realtime due times in one service pass, or F8 sends closer than 8 ms rather
+than burst-replaying missed clocks. Ordinary note packets may have distinct
+due times within the bounded service budget, preserving due order. The initial render-to-speaker offset, host USB buffering, display/UI
 blocking, and wall time versus actual sample clock drift are unqualified.
 If a write, queue, speaker acceptance or timing fault is detected, the whole
 epoch disarms; a new local arm is required. Measure actual MIDI clock jitter,
@@ -126,7 +156,12 @@ The reciprocal owner also verified 120 actual externally timed clock
 positions at 125 BPM without free-run during extra renders, pause/continue,
 500 ms timeout, stale/batched input rejection and no echo. Explicit audible
 monitor mixing changed only the post-render buffer and disconnect restored
-byte-identical local PCM. Neither test establishes actual USB enumeration, descriptors on the wire,
+byte-identical local PCM. The outbound owner exercise verified 44 balanced
+real note-on/off pairs and 190 clocks in 76,800 byte-identical PCM frames,
+initial kick velocity and gate timing, no RX echo, and targeted cleanup
+after simulated write backpressure or an unconfirmed-release deadline. A
+separate fake endpoint test injected 12 queued notes over two due times and
+verified the eight-packet service/cleanup budget and exact scoped releases. Neither test establishes actual USB enumeration, descriptors on the wire,
 FreeRTOS interleaving, latency, CDC console usability, heap use or real audio
 stability.
 
@@ -186,3 +221,22 @@ second separate clock or note implementation. The host tests exercise
 controller commands, fake USB input/output, actual sequencer rendering and
 bounded queue/fault handling. No USB host or instrument was connected during
 qualification, and no firmware was flashed.
+
+## Outgoing native-note qualification
+
+After composing the shared LocalNotes tracker from the BLE-note checkpoint,
+the separately built USB profile linked it and the USB-specific sent-key
+ledger under the pinned toolchain:
+
+| Build | Program flash (bytes) | Reported global RAM (bytes) | Application image (bytes) |
+| --- | ---: | ---: | ---: |
+| Stock, both MIDI probes disabled | 974,375 | 164,404 | 974,528 |
+| USB reciprocal + local-note TX | 1,050,483 | 199,204 | 1,050,624 |
+
+The stock footprint matches the preceding stock build; binary differences are
+limited to embedded ELF digest, build time and image checksum/hash. The
+compiled stock ELF contains no USB MIDI or LocalNotes tracker symbols.
+The focused actual-engine/fake-endpoint tests, source checks and focused
+ASan/UBSan run passed. Queue allocation consumes additional runtime RAM beyond
+the compiler's static estimate. No physical USB MIDI host, FM-1, audio timing,
+hardware heap margin or receiver note-release delivery has been qualified.

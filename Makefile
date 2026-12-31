@@ -178,5 +178,5 @@ build/usb-midi-test: tests/usb-midi.cpp firmware/src/usb_midi_transport.h
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG tests/usb-midi.cpp $(LDFLAGS) -o $@
 
-build/usb-midi-owner-test: tests/usb-midi-owner.cpp tests/usb-midi-fake/freertos/queue.h tests/usb-midi-fake/freertos/FreeRTOS.h firmware/src/usb_midi_owner.h firmware/src/usb_midi_controller.h firmware/src/usb_midi_transport.h firmware/src/ble_midi.h firmware/src/library.h build/factory_data.h $(CORE)
+build/usb-midi-owner-test: tests/usb-midi-owner.cpp tests/usb-midi-fake/freertos/queue.h tests/usb-midi-fake/freertos/FreeRTOS.h firmware/src/usb_midi_owner.h firmware/src/usb_midi_controller.h firmware/src/usb_midi_sent.h firmware/src/usb_midi_transport.h firmware/src/ble_midi.h firmware/src/library.h build/factory_data.h $(CORE)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSEED_USB_MIDI_PROBE -Itests/usb-midi-fake -Ibuild -UNDEBUG tests/usb-midi-owner.cpp $(ENGINE) $(LDFLAGS) -o $@
