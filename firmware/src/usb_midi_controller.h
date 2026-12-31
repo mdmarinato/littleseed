@@ -60,8 +60,9 @@ public:
                 if (role_==ClockRole::Local)
                     std::snprintf(feedback_,sizeof feedback_,"USB leader TX%s L%s %s keys %u v%u sent %u",
                         snapshot.txArmed?"on":transmit_?"wait":"off",lanes,monitor,snapshot.keys,snapshot.voices,sentNotes_.count());
-                else std::snprintf(feedback_,sizeof feedback_,"USB %s%c %s; keys %u v%u d%u %u BPM",
-                    role,role_==ClockRole::Remote?phase:' ',monitor,snapshot.keys,snapshot.voices,snapshot.dropped,snapshot.bpm);
+                else {char bpm[4];ble_midi::formatFollowerBpm(snapshot.bpm,bpm);
+                    std::snprintf(feedback_,sizeof feedback_,"USB %s%c %s; keys %u v%u d%u %s BPM",
+                        role,role_==ClockRole::Remote?phase:' ',monitor,snapshot.keys,snapshot.voices,snapshot.dropped,bpm);}
             } else if (peerConflict_!=PeerClockConflict::None) {
                 std::snprintf(feedback_,sizeof feedback_,"USB fault clock conflict %s; %s",conflictName(peerConflict_),
                     unconfirmed_?"peer release unconfirmed":"explicit rearm");

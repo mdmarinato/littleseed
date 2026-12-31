@@ -76,7 +76,8 @@ public:
             const char phases[]="IARPC";
             const char phase=status.phase<sizeof phases-1?phases[status.phase]:'?';
             const char monitor=status.epoch!=epoch_?'?':status.monitor?'+':'-';
-            if(roleFollower_) std::snprintf(feedback_,sizeof feedback_,"Follow%c M%c K%u V%u D%u %u BPM",phase,monitor,status.keys,status.voices,status.dropped,status.bpm);
+            if(roleFollower_) {char bpm[4];ble_midi::formatFollowerBpm(status.bpm,bpm);
+                std::snprintf(feedback_,sizeof feedback_,"Follow%c M%c K%u V%u D%u %s BPM",phase,monitor,status.keys,status.voices,status.dropped,bpm);}
             else std::snprintf(feedback_,sizeof feedback_,"Lead TX%s L%s M%c K%u V%u D%u",status.txArmed?"on":transmit_?"wait":"off",lanes,monitor,status.keys,status.voices,status.dropped);
             return feedback_;
         }

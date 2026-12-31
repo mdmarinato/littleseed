@@ -220,6 +220,7 @@ void actualUsbFollower() {
     incomingAt(0xF8,10);assert(render()==0 && !engine.status().running);
     incomingAt(0xFA,11);assert(render()==0 && !engine.status().running);
     incomingAt(0xF8,20);assert(render()==0 && engine.status().hits==1);
+    assert(std::strstr(controller.command("usb status"),"-- BPM"));
     for(unsigned i=1;i<=120;++i) {
         incomingAt(0xF8,20+i*20);
         for(unsigned j=0;j<5;++j) assert(render()==i);

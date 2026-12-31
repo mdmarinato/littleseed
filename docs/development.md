@@ -1158,3 +1158,24 @@ Use `slot cancel` to cancel before grant (or dismiss an already closing read-onl
 This is a software stopped-transport reservation, not certification of physical audio silence at the speaker (already accepted DMA/speaker buffers may drain), NVS/cache-stall behavior, power-loss recovery, real-time physical latency, BLE/USB coexistence, or arbitrary cue playback. No NVS operation occurs in the owner/render path; no flash.
 
 Compile-only evidence for this isolated probe (Arduino CLI/core/libraries as pinned above): 976,623 program / 164,476 globals, +2,248 flash bytes and +72 static RAM bytes against stock 974,375 / 164,404; app 976,768 bytes, SHA256 `5ee27a28cc84bd53f977da83dd739e655462babee10c1532bccb9f2c83ff6445`. Fresh stock link retained exact footprint; stock SHA256 `602614b139a6f0eff2ff78e0bc31af84e93749f2b23cb1166624ff59b3a13bc2`, slot-info strings and symbols absent. The stopped reservation plus deferred Stop presentation added 1,288 program bytes and 8 global bytes over the previous foreground-safe inspection probe. The synthetic 7,150-byte dense record also inspects as 137 BPM, eight sequencer tracks, no sample reference, source hash `eba2d5f1`, without changing the stopped metadata owner's 136 BPM mix. Full host/factory 104 PCM and state hashes, 36 take-shell tests and ASan/UBSan library suite passed. These are compile/host observations, not physical validation of flash timing, heap availability, or the UI on hardware.
+
+### Follower cadence qualification (BLE and USB)
+
+A dropped F8 remains a dropped source pulse; the follower never reconstructs
+it or advances beyond accepted clocks. The estimated BPM is explicitly
+unknown (`-- BPM` in BLE/USB status) after an interval outside 8–70 ms
+or a more-than-1.5× discontinuity between consecutive plausible gaps.
+It reacquires after 24 consecutive clean intervals. Local audio timing
+uses the prior provisional tempo until a qualified estimate; the native
+follower's phase remains driven only by accepted F8. A legitimate queued
+tempo change also invalidates the estimate temporarily, rather than
+inventing intermediate tempo or clocks.
+
+Host actual Terminal/Player→Leader→native BLE/USB packet codec→Follower
+replay at 140 BPM reproduced a single omitted original F8 (430 source,
+429 accepted) producing 24 incorrect BPM observations on each profile.
+The new guard yields zero wrong observations, reports unknown, reacquires
+140, and reacquires a subsequent real queued 40 BPM change. Clean native
+40/240 BPM source traces consumed 129/769 pulses each without echo or
+phase invention. These are host cases, not measured physical timing or
+proof that every missing packet can be inferred from a gap.

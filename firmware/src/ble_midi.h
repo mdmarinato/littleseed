@@ -558,6 +558,12 @@ private:
     uint32_t epoch_=0;ClockState last_{};
     bool synced_=false,waiting_=false,fault_=false;
 };
+// Display only; zero is an unqualified estimate, never a playable tempo.
+inline void formatFollowerBpm(unsigned bpm,char (&out)[4]) {
+    if(bpm<40||bpm>240){out[0]='-';out[1]='-';out[2]=0;return;}
+    unsigned i=0;if(bpm>=100)out[i++]=char('0'+bpm/100);
+    out[i++]=char('0'+bpm/10%10);out[i++]=char('0'+bpm%10);out[i]=0;
+}
 // Audio-owner-only follower. FA arms a fresh start, first F8 triggers
 // the first downbeat; every subsequent six F8 advance one sixteenth.
 // FC holds phase, FB arms resume; idle/timeout F8 cannot restart.
@@ -598,16 +604,27 @@ public:
         if(haveStamp_ && previousWire_==senderTimestamp) {
             const uint32_t interval=senderTimestamp?(unsigned(m.timestamp)-stamp_)&8191:now-previousArrival;
             // 40..240 BPM with tolerance for integer ms timestamps.
-            if(interval>=8 && interval<=70) {
+            const bool plausible=interval>=8 && interval<=70;
+            const bool discontinuity=plausible && previousInterval_ &&
+                (interval>previousInterval_+previousInterval_/2u ||
+                 previousInterval_>interval+interval/2u);
+            if(plausible && !discontinuity) {
                 elapsed_+=interval;
                 if(++intervals_==24) {
                     const unsigned measured=(60000+elapsed_/2)/elapsed_;
                     if(measured>=40 && measured<=240) {bpm_=measured;engine.midiFollowerTempo(bpm_);}
+                    else bpm_=0;
                     intervals_=elapsed_=0;
                 }
-            } else intervals_=elapsed_=0;
+            } else {
+                // The pulse was accepted above; only the estimate is
+                // invalidated. A doubled interval can be a missing pulse,
+                // not a new tempo. Never infer a replacement pulse.
+                intervals_=elapsed_=bpm_=0;
+            }
+            previousInterval_=plausible?uint8_t(interval):0;
         }
-        else intervals_=elapsed_=0;
+        else {intervals_=elapsed_=bpm_=0;previousInterval_=0;}
         stamp_=senderTimestamp?m.timestamp:0;haveStamp_=true;previousWire_=senderTimestamp;
     }
     template<class Engine> bool timeout(uint32_t now,Engine& engine) {
@@ -621,6 +638,7 @@ private:
     uint32_t last_=0;
     unsigned stamp_=0,elapsed_=0,intervals_=0,bpm_=0;
     bool haveStamp_=false,previousWire_=true;
-    void resetEstimate(){stamp_=elapsed_=intervals_=bpm_=0;haveStamp_=false;previousWire_=true;}
+    uint8_t previousInterval_=0;
+    void resetEstimate(){stamp_=elapsed_=intervals_=bpm_=0;previousInterval_=0;haveStamp_=false;previousWire_=true;}
 };
 } // namespace seed::ble_midi

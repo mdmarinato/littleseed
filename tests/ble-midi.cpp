@@ -1,5 +1,6 @@
 #include "../firmware/src/ble_midi.h"
 #include "../firmware/src/library.h"
+#include "../firmware/src/usb_midi_transport.h"
 #include <algorithm>
 #include <initializer_list>
 #include <cassert>
@@ -1066,4 +1067,53 @@ void actualLiveMonitorClock() {
 }
 
 }
-int main(){packets();leaderBehavior();actualEngine();actualFollower();followerRxMatrix();packetIdentityLimits();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();timingStressMatrix();rxDiagnostics();peerRoster();txLaneAllowlist();leaderCollision();collisionIsolation();liveMonitorOwnership();actualLiveMonitorClock();}
+
+static void followerCadence() {
+    char label[4];formatFollowerBpm(0,label);assert(!std::strcmp(label,"--"));
+    formatFollowerBpm(40,label);assert(!std::strcmp(label,"40"));
+    formatFollowerBpm(240,label);assert(!std::strcmp(label,"240"));
+    for(bool wire:{true,false}) for(unsigned initial:{140u,40u,240u}) {
+        seed::Terminal source(22050),sink(22050);seed::Player sourcePlayer,sinkPlayer;
+        Follower follower;Leader leader;leader.setLink(1,source.midiClockState());
+        assert(sinkPlayer.submit(sink,"study D1")==seed::Reply::PresetStarted);
+        follower.connect(sink);
+        char command[90];std::snprintf(command,sizeof command,"tempo %u; kick1 808 techno4; bass1 303 house1",initial);
+        assert(sourcePlayer.submit(source,command)==seed::Reply::Started);
+        constexpr uint32_t anchor=0xfffffef0u;
+        unsigned clocks=0,accepted=0,wrong=0,changed=0;bool unknown=false,recovered=false,slow=false;
+        auto observe=[&](ClockState state,unsigned frame,bool restart){
+            const uint32_t now=anchor+uint64_t(frame)*1000u/22050u;
+            leader.observe(state,now,restart,[&](ClockEvent e){
+                if(e.status==clock && ++clocks==101 && initial==140)return true; // one original pulse omitted
+                Message m{uint16_t(now&8191u),e.status,e.a,e.b};
+                if(wire){Packet packet;assert(packet.append(m));Batch b{};assert(decode(packet.bytes,packet.size,b)&&b.count==1);m=b.events[0];}
+                else{seed::usb_midi::Packet p{};seed::usb_midi::Message d{};assert(seed::usb_midi::encode({m.status,m.a,m.b},p)&&seed::usb_midi::decode(p,d));m={0,d.status,d.data1,d.data2};}
+                follower.receive(m,now,sink,wire);
+                if(m.status==clock){
+                    ++accepted;assert(sink.midiClockState().tick==accepted-1);
+                    unsigned estimate=follower.estimatedBpm();
+                    if(initial==140&&clocks>101&&!changed){
+                        if(!estimate)unknown=true;
+                        if(unknown&&estimate==140)recovered=true;
+                        if(estimate&&estimate!=140)++wrong;
+                    }
+                    if(changed&&estimate==40)slow=true;
+                }
+                return true;
+            });
+        };
+        observe(source.midiClockState(),0,false);
+        for(unsigned frame=0;frame<22050u*(initial==140?14u:8u);frame++){
+            if(initial==140&&frame==22050u*5)sourcePlayer.submit(source,"tempo 40");
+            int16_t pcm[1]{};sourcePlayer.prepare(source);
+            sourcePlayer.renderObserved(source,pcm,[&](ClockState state,unsigned pos,bool restart){observe(state,frame+pos,restart);});
+            if(initial==140&&!changed&&source.status().bpm==40)changed=frame;
+            if((frame&1u)==0){int16_t remote[1]{};sinkPlayer.render(sink,remote);}
+        }
+        assert(!leader.fault());
+        if(initial==140)assert(changed&&slow&&clocks==accepted+1&&!wrong&&unknown&&recovered);
+        else assert(clocks==accepted&&follower.estimatedBpm()+1>=initial&&follower.estimatedBpm()<=initial+1);
+        printf("Cadence %s %u BPM: %u source/%u accepted pulses, wrong=%u unknown=%u recovered=%u slow=%u estimate=%u\n",wire?"BLE":"USB",initial,clocks,accepted,wrong,unknown,recovered,slow,follower.estimatedBpm());
+    }
+}
+int main(){packets();leaderBehavior();actualEngine();actualFollower();followerCadence();followerRxMatrix();packetIdentityLimits();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();timingStressMatrix();rxDiagnostics();peerRoster();txLaneAllowlist();leaderCollision();collisionIsolation();liveMonitorOwnership();actualLiveMonitorClock();}

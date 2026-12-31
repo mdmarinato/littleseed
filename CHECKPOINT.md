@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 102/100 (consolidation correction)
+
+Actual LS100 Terminal/Player→Leader→Follower native BLE sender timestamps and USB arrival path: omitted one original 140 BPM F8, 430 source/429 accepted pulses, 24 incorrect BPM observations and no unknown. Shared Follower now qualifies relative continuous cadence as well as plausible absolute gaps, clears measured BPM on discontinuity/invalid and reacquires after clean quarter, while accepted pulse phase/ticks unchanged and no synthesized clocks. UI diagnostics show `-- BPM` until measured, valid-only tempo callback prevents zero entering engine scheduling. Actual queued140→40 transition and clean40/240 native codecs/phase pass.
+- Root composed real BLE and USB-owner tests EXIT0 with both freshness and cadence changes: drop430/429 accepted/no false estimate, phase, remeasure, clean lower/upper, USB UI unknown/125 BPM; prior actual saturated-backlog test still passes. Isolated exact host BLE/USB owner pass; stock compile-only974375/164404 and 974528B, only observed app hash/build-time/checksum region changes vs exact100 stock, partition/bootloader identical. Separate BLE/USB target links ongoing, no physical timing claim. Exact historical100 draft host/WASM/Chrome/CodeQL pass, firmware CI provenance failed (local config correction pending); all five candidate100 compile-only profiles pass separately. No remote move until tested consolidation corrections, no merge or official release.
+
+---
+
 # LittleSeed — checkpoint 101/100 (consolidation correction)
 
 Actual exact100 USB fake/owner reproduced stale single24-F8 backlog split into three saturated 12ms-separated polls falsely triggering competing-clock fault at536ms (local sequencer PCM retained). Controller now treats F8 cadence provisionally and commits evidence only when endpoint was drained before and remains fully drained after poll; any saturated or final short backlog drain clears candidate. Immediate valid FA/FB and FC behavior, overflow/fault priority, clean genuinely spread F8 collision, accepted source ownership and no invented clock remain unchanged.
