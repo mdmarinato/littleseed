@@ -4,6 +4,10 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <array>
+#include <tuple>
+#include <algorithm>
+#include <vector>
 
 namespace {
 using namespace seed;
@@ -183,8 +187,234 @@ void actualDraft() {
         }
     }
 }
+
+// Independent grid/PCM reference: do not call Snap::probeFrame,
+// SampleRouteView::anchor, Snap::crossing or the owner cutpoint selector.
+constexpr unsigned countFrames=8192;
+unsigned referenceAnchor(unsigned osc,unsigned width) {
+    return (osc==6?7039u:7168u)*width/100u;
+}
+unsigned referenceProbe(unsigned osc,unsigned width) {
+    return referenceAnchor(osc,width)+(osc==6?640u:0u);
+}
+int16_t referenceRead(const TakeBuffer& bytes,unsigned frame) {
+    assert(frame<countFrames);
+    const int raw=int(bytes[44+2*frame])+256*int(bytes[45+2*frame]);
+    return int16_t(raw>=32768?raw-65536:raw);
+}
+struct Expected {
+    bool found=false;
+    unsigned width=0,anchor=0,probe=0,level=0,distance=0;
+    int16_t before=0,after=0;
+};
+Expected reference(const TakeBuffer& bytes,unsigned osc,unsigned requested) {
+    Expected best{};
+    for(unsigned w=0;w<=100;++w){
+        const auto delta=unsigned(std::abs(int(w)-int(requested)));
+        if(delta>4)continue;
+        const unsigned probe=referenceProbe(osc,w);
+        assert(probe<countFrames);
+        const int16_t before=probe?referenceRead(bytes,probe-1):0,after=referenceRead(bytes,probe);
+        const unsigned level=unsigned(std::abs(int(after)));
+        const bool realCrossing=probe==0?after==0:
+            (before==0 || after==0 || ((before<0)!=(after<0)));
+        if(!realCrossing || level>512)continue;
+        if(!best.found || std::make_tuple(level,delta,w)<std::make_tuple(best.level,best.distance,best.width))
+            best={true,w,referenceAnchor(osc,w),probe,level,delta,before,after};
+    }
+    return best;
+}
+struct Totals {unsigned queries=0,found=0,none=0,zero=0,edge=0,refused=0,stale=0;};
+void denseCase(const char* label,const TakeBuffer& input,Sampler::TakePlan plan,Totals& totals,bool expectNone=false) {
+    unsigned scenarioFound=0;
+    for(unsigned osc:{6u,7u}){
+        Terminal engine(rate),control(rate);
+        Player player,controlPlayer;
+        assert(engine.importTakePlan(input.data(),input.size(),plan)==Terminal::TakeResult::Ok);
+        assert(control.importTakePlan(input.data(),input.size(),plan)==Terminal::TakeResult::Ok);
+        auto scene=osc==6?"study D1":"study D3";
+        assert(player.submit(engine,scene)==Reply::PresetStarted);
+        assert(controlPlayer.submit(control,scene)==Reply::PresetStarted);
+        assert(player.submit(engine,"stop")==Reply::Stopped);
+        assert(controlPlayer.submit(control,"stop")==Reply::Stopped);
+        // Real owner snapshot includes a protected existing width lock.
+        assert(player.submit(engine,"lock 5 4 width 20")==Reply::Updated);
+        assert(controlPlayer.submit(control,"lock 5 4 width 20")==Reply::Updated);
+        TakeBuffer ownerSource{};
+        assert(engine.exportTake(ownerSource.data(),ownerSource.size())==Terminal::TakeResult::Ok);
+        unsigned char studio[sizeof(StudioData)]{};
+        std::memcpy(studio,&engine.studio(),sizeof studio);
+        const auto status=engine.status();
+        uint32_t sourceRevision=33,revision=100;
+        NativeQueue<4> fifo;
+        auto enqueue=[&](const NativeEvent& event){return fifo.push(event);};
+        LiveTakeUi liveUi;LiveTakeOwner liveOwner;
+        assert(liveUi.submit("sample live routes",enqueue)==LiveTakeUi::Code::Queued);
+        NativeEvent query{};LiveTakeAck routeAck{};
+        assert(fifo.pop(query));
+        assert(liveOwner.serviceTimed(engine,query,[]{return uint32_t(0);},
+            [&](LiveTakeAck ack){routeAck=ack;return true;},sourceRevision)==LiveTakeOwner::Result::Acked);
+        Sampler::TakeEnvelope envelope{};LiveCutInfo cut{};Terminal::SampleRoutes routes{};
+        assert(liveUi.collect(routeAck,envelope,cut,routes)==LiveTakeUi::Code::RoutesReady);
+        assert(routeAck.ownerSourceRevision==sourceRevision);
+        const auto mixer=engine.mixerStatus();
+        for(unsigned w=0;w<=100;++w){
+            const Expected expected=reference(ownerSource,osc,w);
+            SampleRouteView view;
+            assert(view.open(routes) && view.select(5) && view.beginPosition() && view.row().osc==osc);
+            assert(view.setDraftPosition(w) && view.stagePosition());
+            UI ui;
+            assert(ui.request(view,mixer,true,true,revision,sourceRevision,enqueue));
+            assert(fifo.pop(query));
+            auto ack=Snap::inspect(engine,query,revision++,sourceRevision,rate);
+            assert(ack.completedRevision==revision && ack.sourceRevision==sourceRevision && ack.osc==osc && ack.requestedWidth==w);
+            ++totals.queries;
+            if(expected.found){
+                ++scenarioFound;++totals.found;totals.zero+=expected.level==0;
+                totals.edge+=expected.width==0 || expected.width==100;
+                assert(ack.result==Snap::Result::Found && ack.width==expected.width &&
+                    ack.anchor==expected.anchor && ack.probe==expected.probe &&
+                    ack.before==expected.before && ack.after==expected.after);
+                // Actual oscillator output at its initial cursor must equal
+                // the actual retained source sample, not an inferred crossing.
+                float cursor=0;
+                const float first=engine.sampler().play(osc==6,ack.width,cursor,
+                                                        130.81278f/float(rate),rate);
+                assert(first==float(expected.after)/32768.0f);
+            } else {
+                ++totals.none;assert(ack.result==Snap::Result::NoCrossing);
+            }
+            ui.collect(ack,view,revision,sourceRevision);
+            assert(ui.state()==(expected.found?UI::State::Found:UI::State::NoCrossing));
+            assert(view.position()==(expected.found?expected.width:w) && view.stagedCount()==1);
+            // Every successful snap remains a local draft adjustment; the
+            // original staged width is still exactly the staged user value.
+            assert(view.beginReview());
+            unsigned step=99,width=255;
+            assert(view.reviewEntry(0,step,width) && step==0 && width==w);
+            assert(view.editReviewEntry(0) && view.position()==w);
+
+            if(w%17==0){
+                // Actual owner refuses stale source/command revision and
+                // malformed typed query, irrespective of PCM content.
+                assert(Snap::event({sourceRevision,uint8_t(osc),uint8_t(w),0},revision,query));
+                assert(Snap::inspect(engine,query,revision+1,sourceRevision,rate).result==Snap::Result::Refused);
+                assert(Snap::inspect(engine,query,revision,sourceRevision+1,rate).result==Snap::Result::Refused);
+                query.line[255]=1;
+                assert(Snap::inspect(engine,query,revision,sourceRevision,rate).result==Snap::Result::Refused);
+                totals.refused+=3;
+                // Later owner revision rejects even an otherwise valid ACK;
+                // a dismissed UI intent may not apply the old width.
+                assert(ui.request(view,mixer,true,true,revision,sourceRevision,enqueue));
+                assert(fifo.pop(query));
+                ack=Snap::inspect(engine,query,revision++,sourceRevision,rate);
+                ui.collect(ack,view,revision+1,sourceRevision);
+                assert(ui.state()==UI::State::Refused && view.position()==w);
+                assert(ui.request(view,mixer,true,true,revision,sourceRevision,enqueue));
+                assert(fifo.pop(query));
+                ack=Snap::inspect(engine,query,revision++,sourceRevision,rate);
+                ui.dismiss();ui.collect(ack,view,revision,sourceRevision);
+                assert(ui.state()==UI::State::Idle && view.position()==w);
+                totals.stale+=2;
+                if(expected.found){
+                    assert(ui.request(view,mixer,true,true,revision,sourceRevision,enqueue));
+                    assert(fifo.pop(query));
+                    ack=Snap::inspect(engine,query,revision++,sourceRevision,rate);
+                    ack.after=513; // cannot claim near-zero retained sample
+                    ui.collect(ack,view,revision,sourceRevision);
+                    assert(ui.state()==UI::State::Refused && view.position()==w);
+                    ++totals.stale;
+                }
+                while(view.step()<4)view.nudgeStep(true);
+                assert(view.stepBlocked() && !ui.request(view,mixer,true,true,revision,sourceRevision,enqueue) && fifo.empty());
+                ++totals.refused;
+            }
+        }
+        assert(!std::memcmp(studio,&engine.studio(),sizeof studio));
+        verifySource(engine,ownerSource);
+        const auto after=engine.status();
+        assert(after.stopped==status.stopped && after.running==status.running && after.paused==status.paused &&
+               after.queued==status.queued && after.bar==status.bar && after.beat==status.beat && after.hits==status.hits);
+        assert(player.submit(engine,"play")==Reply::Resumed);
+        assert(controlPlayer.submit(control,"play")==Reply::Resumed);
+        for(unsigned i=0;i<8;++i){
+            int16_t a[256]{},b[256]{};
+            player.render(engine,a);controlPlayer.render(control,b);assert(!std::memcmp(a,b,sizeof a));
+        }
+    }
+    if(expectNone)assert(scenarioFound==0);
+    std::printf("%s: 202 grid requests, %u qualifying, source/staged and resumed PCM exact\n",label,scenarioFound);
+}
+TakeBuffer waveform(unsigned kind) {
+    auto wav=constant();
+    for(unsigned i=0;i<countFrames;++i) {
+        int16_t value=0;
+        switch(kind){
+        case 0:value=32767;break;
+        case 1:value=-32768;break;
+        case 2:value=0;break;
+        case 3:value=1;break;
+        case 4:value=-1;break;
+        case 5:value=(i&1)?32767:-32768;break;
+        case 6:value=(i&1)?512:-512;break;
+        case 7:value=(i&1)?513:-513;break;
+        case 8:value=(i&1)?1:-1;break;
+        default:value=int16_t(int((i*157u+i*i*13u)%65521u)-32760);break;
+        }
+        write(wav,i,value);
+    }
+    return wav;
+}
+TakeBuffer offGridOnly() {
+    auto wav=waveform(0);std::array<bool,countFrames> grid{};
+    for(unsigned osc:{6u,7u})for(unsigned w=0;w<=100;++w)grid[referenceProbe(osc,w)]=true;
+    unsigned crossings=0;
+    for(unsigned frame=3;frame+1<countFrames;frame+=37) {
+        if(grid[frame-1] || grid[frame] || grid[frame+1])continue;
+        write(wav,frame-1,-20);write(wav,frame,0);++crossings;
+    }
+    assert(crossings>100);return wav;
+}
+TakeBuffer gridFixture(unsigned osc) {
+    auto wav=constant();
+    const int16_t levels[]={0,1,511,512,513,32767};
+    for(unsigned w=0;w<=100;++w) {
+        const unsigned frame=referenceProbe(osc,w);
+        const int16_t level=levels[w%6];
+        const int16_t after=(w&1)?level:int16_t(-level);
+        if(frame)write(wav,frame-1,(w%7==0)?after:(after<0?2000:-2000));
+        write(wav,frame,after);
+    }
+    return wav;
+}
+void reliabilityMatrix() {
+    Totals totals{};
+    const char* names[]={"constant/+32767","constant/-32768","silent","constant/+1","constant/-1",
+        "alternating/extremes","alternating/512","alternating/513","alternating/1","deterministic/dense"};
+    for(unsigned kind=0;kind<10;++kind)
+        denseCase(names[kind],waveform(kind),{},totals,kind==0||kind==1||kind==3||kind==4||kind==5||kind==7);
+    denseCase("off-grid only",offGridOnly(),{},totals,true);
+    denseCase("dense Slice grid",gridFixture(7),{},totals);
+    denseCase("dense Grain grid",gridFixture(6),{},totals);
+    const auto varied=waveform(9);
+    using Plan=Sampler::TakePlan;
+    for(unsigned len:{1u,31u,1025u}) {
+        char label[40]{};
+        std::snprintf(label,sizeof label,"logical crop/%u",len);
+        denseCase(label,varied,{uint16_t(countFrames-len),uint16_t(countFrames),0,Plan::Mode::Crop,0},totals);
+    }
+    for(unsigned len:{3u,129u,1025u}) {
+        char label[40]{};
+        std::snprintf(label,sizeof label,"logical loop/%u",len);
+        denseCase(label,varied,{uint16_t(countFrames-len),uint16_t(countFrames),uint16_t(len>3?7:0),Plan::Mode::Loop,0},totals);
+    }
+    assert(totals.queries==19u*202u && totals.found+totals.none==totals.queries);
+    assert(totals.found && totals.none && totals.zero && totals.edge && totals.refused && totals.stale);
+    std::printf("Snap reliability matrix PASS: %u requests, %u found (%u zero, %u edge), %u none, %u refused owner/locked, %u stale/dismissed/corrupt ACKs; independent source reference and resumed PCM exact.\n",
+        totals.queries,totals.found,totals.zero,totals.edge,totals.none,totals.refused,totals.stale);
+}
 }
 int main(){
-    matrix();actualDraft();
+    matrix();actualDraft();reliabilityMatrix();
     std::puts("Anchor snap: exact representable Slice/Grain first-audible crossings, threshold/ties/edges/no-crossing guards, actual read-only owner and draft-only ACK, source and resumed PCM parity.");
 }

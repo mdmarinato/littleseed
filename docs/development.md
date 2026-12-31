@@ -784,7 +784,16 @@ uses exact synthetic crossings at representable Slice and Grain-head
 frames, unrepresentable nearby crossings, loud sign-changes, tie and
 edge cases, stale/corrupt ACKs, actual read-only owner metadata, draft-only
 updates, exact source export and resumed PCM parity. No board timing or
-speaker playback qualification is implied.
+speaker playback qualification is implied. The extended host reliability
+matrix enumerates all 101 requested widths on both oscillator grids over
+19 synthetic source/plan scenarios (constant, silent, alternating
+extremes, ±threshold, dense grid, off-grid-only crossings and odd
+crop/loop plans). Its independent PCM-byte reference evaluates each
+representable candidate inside ±4, and compares the actual native
+oscillator's first output sample to the retained source value. Every
+request checks the original staged pair, source and Studio/transport
+invariants; malformed/stale/dismissed ACKs and locked owner queries cannot
+apply. Continued playback matches a separate control engine.
 
 ### Atomic native position-map draft
 

@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 87/100
+
+Host-only snap reliability matrix on actual read-only owner metadata and independent decoded PCM reference:19 synthetic source/plan cases×101 requested widths×2 exact osc grids=3838 queries;1515 found (1006 exact zero,26 edge),2323 valid none,912 owner/locked refusals,545 stale/dismissed/corrupt ACK checks. Grain first audible and Slice exact integer anchors, ±4 representable candidate ranking, strict512 threshold, off-grid/constant/silent/extreme/odd crop-loop and boundaries. Actual sampler initial output exact retained value, staged map/source/Studio/transport unchanged per request, 2048 resumed PCM per scenario identical control. No policy or target changes.
+- Root composed full make test check-sources EXIT0 including actual snap and 6060 audition matrix, all trace/SMF/set/WAV/cue,104 library and dense PCM. Isolated normal + ASan/UBSan/float-cast-overflow same counts, no reproduced OOB/NaN bug. Additional root fresh composed LS86 SD+RTOS target exact footprint1,050,303/182,028 bin1,050,448 SHA02108b33f8323764626b8b62cad22ca6f41d9073b67538bab8ec83181caa5b53; separate stock974375/164404 bin974528 SHAeeb7f8be3596b98502cf59e144afbb059b8c44c684c065e62e03448f96658d3f, artifacts separate/stock restored. No physical or flash. Next independent stop/late-ACK UI ownership review and safe set feasibility.
+
+---
+
 # LittleSeed — checkpoint 86/100
 
 Host-only set export-cues NEW.json from immutable admitted set, shared exact timeline derivation with set MIDI, versioned bounded8,192B/at most eight segments/<=60s. Exact half-open render frame ranges, duration, BPM/tempo_us, 960PPQN ticks and independently rounded milliseconds, generic source references/byte and PCM diagnostics checksums, no paths/notes/raw audio/private data. Same full isolated rehearsal hash before verified non-replace writer, silent set cues valid even if empty-note MIDI refuses. No physical clock alignment claims; local frame timebase/manual alignment. Corrected old docs only explicit WAV/MIDI/cue exports write files.
