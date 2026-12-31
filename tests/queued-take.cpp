@@ -437,7 +437,10 @@ void liveSequential() {
         assert(owner.service(t,pending,[&](seed::LiveTakeAck value){ack=value;return true;})==O::Acked);
         return view.collect(ack,actual);
     };
-    for (auto* text:{"sample live","sample live view extra","sample live wrong"})
+    for (auto* text:{"sample live","sample live view extra","sample live wrong",
+                     "sample live cut","sample live cut 0 8192","sample live cut 1 1 64",
+                     "sample live cut 0 8193 64","sample live cut 0 8192 513",
+                     "sample live cut -1 2 0","sample live cut 0 2 0 extra","sample live cut 999999999 8192 0"})
         assert(submit(text)==L::Usage);
     for (auto* text:{"sample ram view","sample liveview","stop"}) assert(submit(text)==L::Pass);
     assert(view.submit("sample live view",[](const Event&){return false;})==L::Full && !view.active());
@@ -478,8 +481,42 @@ void liveSequential() {
     assert(!browser.loadCommand(0,true,line) && !std::strcmp(line,"unchanged"));
     seed::TakeBuffer exported{};
     assert(engine.exportTake(exported.data(),exported.size())==R::Ok && exported==source);
+    seed::LiveCutInfo cut{};
+    cut.start=999;
+    for (const auto& query:{seed::LiveCutQuery{0,8192,0},{100,200,8},{104,105,512},{2000,3200,64}}) {
+        char text[64]{};
+        std::snprintf(text,sizeof text,"sample live cut %u %u %u",unsigned(query.start),unsigned(query.end),unsigned(query.radius));
+        assert(submit(text)==L::Queued && pending.kind==Event::Kind::TakeCutInspect);
+        assert(submit("sample live view")==L::Pending);
+        assert(owner.service(engine,pending,[&](seed::LiveTakeAck value){ack=value;return true;})==O::Acked);
+        const unsigned old=cut.start;
+        auto wrongAck=ack;wrongAck.kind=Event::Kind::TakeInspect;
+        assert(view.collect(wrongAck,actual,cut)==L::Stale && view.active() && cut.start==old);
+        wrongAck=ack;wrongAck.cut.query.radius^=1;
+        assert(view.collect(wrongAck,actual,cut)==L::Fault && view.active() && cut.start==old);
+        wrongAck=ack;wrongAck.cut.flags=4;
+        assert(view.collect(wrongAck,actual,cut)==L::Fault && view.active() && cut.start==old);
+        wrongAck=ack;wrongAck.cut.start=wrongAck.cut.end;
+        assert(view.collect(wrongAck,actual,cut)==L::Fault && view.active());
+        assert(view.collect(ack,actual,cut)==L::CutReady && !view.active() && cut.valid(query));
+        seed::Sampler::CutPoints expected{};
+        assert(engine.inspectCutPoints(expected,query.start,query.end,query.radius)==R::Ok);
+        const auto legacy=seed::LiveCutInfo::from(expected);
+        assert(cut.start==legacy.start && cut.end==legacy.end && cut.flags==legacy.flags &&
+               cut.startBefore==legacy.startBefore && cut.startAfter==legacy.startAfter &&
+               cut.endBefore==legacy.endBefore && cut.endAfter==legacy.endAfter);
+        assert(engine.exportTake(exported.data(),exported.size())==R::Ok && exported==source);
+    }
+    assert(submit("sample live cut 0 8 0")==L::Queued);
+    seed::LiveCutQuery bad{2,1,0};
+    std::memcpy(pending.line,&bad,sizeof bad);
+    assert(owner.service(engine,pending,[&](seed::LiveTakeAck value){ack=value;return true;})==O::Acked);
+    const auto previousCut=cut.start;
+    assert(view.collect(ack,actual,cut)==L::Invalid && cut.start==previousCut);
+    assert(submit("sample live cut 0 8 0")==L::Queued && service(wrong)==L::WrongRate);
     assert(engine.submit("kick1 808 house1")==seed::Reply::Started);
     assert(submit("sample live view")==L::Queued && service(engine)==L::Busy);
+    assert(submit("sample live cut 0 8192 64")==L::Queued && service(engine)==L::Busy);
     assert(engine.submit("pause")==seed::Reply::Paused);
     assert(submit("sample live view")==L::Queued && service(engine)==L::Busy);
     assert(engine.submit("stop")==seed::Reply::Stopped);
@@ -488,10 +525,11 @@ void liveSequential() {
     assert(engine.submit("sample capture")==seed::Reply::Updated);
     assert(engine.submit("stop")==seed::Reply::Stopped);
     assert(submit("sample live view")==L::Queued && service(engine)==L::Incomplete);
+    assert(submit("sample live cut 0 8192 64")==L::Queued && service(engine)==L::Incomplete);
     assert(submit("sample live view")==L::Queued);
     assert(owner.service(engine,pending,[](seed::LiveTakeAck){return false;})==O::AckFailed && view.active());
     assert(submit("sample live view")==L::Pending); // fail closed, no second ticket
-    puts("Live view: exact legacy stats/32-bin aggregate, no PCM transfer, stale/malformed/queue/transport guards");
+    puts("Live view/cuts: exact legacy waveform/stats and 4 boundary queries, no PCM transfer, stale/malformed/queue/transport guards");
 }
 
 // Host-only SPSC ACK mock: release publishes completed result/buffer,
@@ -652,6 +690,20 @@ void concurrent() {
         seed::TakePreview expectedFile{};
         assert(seed::summarizeTake(file,expectedFile));
         inspect(expectedFile);
+        using L=seed::LiveTakeUi::Code;
+        until([&]{const auto code=liveUi.submit("sample live cut 63 2048 64",[&](const Event& e){return commands.push(e);});
+                  assert(code==L::Queued || code==L::Full);return code==L::Queued;});
+        seed::LiveTakeAck cutAck{};
+        until([&]{return metadata.receive(cutAck);});
+        seed::LiveCutInfo cut{};
+        seed::Sampler::TakeEnvelope unused{};
+        assert(liveUi.collect(cutAck,unused,cut)==L::CutReady);
+        seed::Sampler::CutPoints expectedCuts{};
+        assert(seed::Sampler::inspectWavCutPoints(file.data(),file.size(),expectedCuts,63,2048,64));
+        const auto expectedCut=seed::LiveCutInfo::from(expectedCuts);
+        assert(cut.start==expectedCut.start && cut.end==expectedCut.end && cut.flags==expectedCut.flags &&
+               cut.startBefore==expectedCut.startBefore && cut.startAfter==expectedCut.startAfter &&
+               cut.endBefore==expectedCut.endBefore && cut.endAfter==expectedCut.endAfter);
         assert(ui.active() && ack()==Code::Loaded && ui.hasSnapshot() && buffer==file && opened==1);
         seed::TakePreview snapshot{}, independent{};
         assert(ui.preview(snapshot)==Code::View && seed::summarizeTake(file,independent));
@@ -664,8 +716,8 @@ void concurrent() {
     stop.store(true,std::memory_order_release);
     audio.join();
     assert(transfers==rounds*3+reads*2+rounds/10*2 && ordinary==rounds);
-    assert(inspections==rounds+rounds/10+reads);
-    std::printf("Live metadata: %u concurrent owner snapshots interleaved with RAM loan and console FIFO.\n",inspections);
+    assert(inspections==rounds+rounds/10+reads*2);
+    std::printf("Live metadata: %u concurrent owner waveform/cut snapshots interleaved with RAM loan and console FIFO.\n",inspections);
     assert(diagnostics.sent==transfers && diagnostics.acked==transfers && !diagnostics.pendingEpoch && !diagnostics.stale);
     std::printf("Queued RAM Take: %u concurrent owner transfers, %u console events, %u staged reads, exact ACK ownership.\n",transfers,ordinary,reads);
     std::printf("Host-only Take diagnostics: owner max %u us, roundtrip max %u us, %u queue-full responses.\n",

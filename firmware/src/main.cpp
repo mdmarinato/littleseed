@@ -68,7 +68,10 @@ QueueHandle_t ramTakeResults;
 seed::LiveTakeUi liveTakeUi;
 seed::LiveTakeOwner liveTakeOwner;
 QueueHandle_t liveTakeResults;
-const char liveViewWaiting[]="Waiting for live view";
+const char liveViewWaiting[]="Waiting for live inspection";
+const char liveCutTag[]="Live cut points";
+seed::LiveCutInfo liveCutSnapshot;
+bool isLiveCut(const char* feedback) { return feedback==liveCutTag; }
 #endif
 QueueHandle_t slotResults;
 Transfer pending = Transfer::None;
@@ -367,6 +370,9 @@ constexpr bool sdDraftEnabled=false;
 #endif
 #endif
 bool isListing(const char* feedback) {
+#ifdef SEED_RTOS_TAKE_PROBE
+    if (isLiveCut(feedback)) return true;
+#endif
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
     if (isTakeBrowser(feedback) || isTakeDiag(feedback)) return true;
 #endif
@@ -443,6 +449,9 @@ unsigned bindingLines(const char* text, int page = -1) {
 }
 
 unsigned pageCount(const ScreenState& state, const char* feedback) {
+#ifdef SEED_RTOS_TAKE_PROBE
+    if (isLiveCut(feedback)) return 1;
+#endif
     if (showAudio || showHelp) return 1;
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
     if (isTakeBrowser(feedback)) return takeBrowser.count;
@@ -592,6 +601,20 @@ void drawTakeBrowser(unsigned page) {
 #endif
 
 void drawPage(const ScreenState& state, const char* feedback, unsigned page, unsigned count) {
+#ifdef SEED_RTOS_TAKE_PROBE
+    if (isLiveCut(feedback)) {
+        const auto& cut=liveCutSnapshot;
+        canvas.setTextColor(mint);canvas.setCursor(8,59);
+        canvas.printf("LIVE CUT  radius %u",unsigned(cut.query.radius));
+        canvas.setTextColor(white);canvas.setCursor(8,73);
+        canvas.printf("Start %u > %u %s",unsigned(cut.query.start),unsigned(cut.start),cut.flags&1?"Z":"-");
+        canvas.setCursor(8,86);canvas.printf("PCM %d / %d",int(cut.startBefore),int(cut.startAfter));
+        canvas.setCursor(8,99);canvas.printf("End   %u > %u %s",unsigned(cut.query.end),unsigned(cut.end),cut.flags&2?"Z":"-");
+        canvas.setCursor(8,112);canvas.printf("PCM %d / %d",int(cut.endBefore),int(cut.endAfter));
+        canvas.setCursor(8,125);canvas.print("Z=cross   No edit applied");
+        return;
+    }
+#endif
     canvas.setTextColor(mint);
     canvas.setCursor(8, 59);
     if (showHelp) { drawHelp(); return; }
@@ -811,6 +834,9 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
     else if (isTakeBrowser(padFeedback)) canvas.print(takeBrowser.source==seed::TakeBrowser::Source::RamSelect ? "1/2/3 Zoom EnterCut TabLoop" : takeBrowser.source==seed::TakeBrowser::Source::Live ? "Snapshot only   Bksp Exit" : "1-4 Fn+;/.  Tab draft  Bksp Exit");
     else if (isTakeDiag(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
+#endif
+#ifdef SEED_RTOS_TAKE_PROBE
+    else if (isLiveCut(padFeedback)) canvas.print("Read-only cut points Bksp Exit");
 #endif
     else if (isSongPreview(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
     else if (showHelp && guide.card >= 0) canvas.print("Fn+;/. Browse  Tab Copy  Bksp Up");
@@ -1053,14 +1079,26 @@ void loop() {
     static ScreenState screen{{130, 1, 1, 40, 40, false, false, false, 0}, seed::Reply::Empty, 0, {}, {}, {}};
 
 #ifdef SEED_RTOS_TAKE_PROBE
+    bool livePresented=false;
+    auto preserveLiveFeedback=[&] {
+        return livePresented || padFeedback==liveViewWaiting || isLiveCut(padFeedback) ||
+            (isTakeBrowser(padFeedback) && takeBrowser.source==seed::TakeBrowser::Source::Live);
+    };
     seed::LiveTakeAck liveAck{};
     if (xQueueReceive(liveTakeResults,&liveAck,0)==pdTRUE) {
         seed::Sampler::TakeEnvelope envelope{};
-        const auto code=liveTakeUi.collect(liveAck,envelope);
+        seed::LiveCutInfo cut{};
+        const auto code=liveTakeUi.collect(liveAck,envelope,cut);
         // A later UI command can dismiss the waiting page; never reopen
         // an old inspection over a newer console/browser action.
         if (padFeedback==liveViewWaiting) {
-            if (code==seed::LiveTakeUi::Code::Ready && takeBrowser.live(envelope)) {
+            livePresented=true;
+            if (code==seed::LiveTakeUi::Code::CutReady) {
+                liveCutSnapshot=cut;
+                padFeedback=liveCutTag;
+                tutorial.leave();
+                helpPage=0;
+            } else if (code==seed::LiveTakeUi::Code::Ready && takeBrowser.live(envelope)) {
                 padFeedback=takeBrowserTag;
                 tutorial.leave();
                 helpPage=0;
@@ -1073,7 +1111,7 @@ void loop() {
     if (xQueueReceive(ramTakeResults,&ramAck,0)==pdTRUE) {
         const auto code=ramTakeUi.collect(ramAck);
         takeDiag.queue.acknowledge(ramAck,!ramTakeUi.active(),takeMicros());
-        padFeedback=seed::QueuedTakeUi::message(code);
+        if (!preserveLiveFeedback()) padFeedback=seed::QueuedTakeUi::message(code);
         queueBusy=false;
         feedbackSince=millis();
         redraw=true;
@@ -1081,7 +1119,11 @@ void loop() {
 #endif
     bool result;
     if (xQueueReceive(slotResults, &result, 0) == pdTRUE) {
-        padFeedback = finishSlot(result);
+        const char* finished=finishSlot(result);
+#ifdef SEED_RTOS_TAKE_PROBE
+        if (!preserveLiveFeedback())
+#endif
+        padFeedback=finished;
         queueBusy = false;
         feedbackSince = millis();
         redraw = true;
@@ -1196,6 +1238,11 @@ void loop() {
                 feedbackSince = millis();
                 padHeld = true;
             }
+#ifdef SEED_RTOS_TAKE_PROBE
+        } else if (!length && !toggle && !triggerPad && isLiveCut(padFeedback) &&
+                   (enter || keys.backspace || keys.tab)) {
+            if (keys.backspace && !previousBackspace) {padFeedback=nullptr; closedPage=true;}
+#endif
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
         } else if (!length && !toggle && !triggerPad && isTakeBrowser(padFeedback) &&
                    (enter || keys.backspace || keys.tab || keys.up || keys.down ||

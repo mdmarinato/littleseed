@@ -1,3 +1,24 @@
+# LittleSeed — checkpoint 33/100
+
+Sequence base: `71d942e`; previous published checkpoint: `e1e3921`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `e1e3921e9f1ef122490d1c5929f4ad9676a47b88` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.
+
+## Completed
+- Experimental `sample live cut START END RADIUS` is a precision read-only query of actual owner take, half-open 0≤start<end≤8192, radius 0..512. Distinct typed TakeCutInspect event in existing FIFO, small by-value request, one-flight epoch/kind shared with live waveform command. Owner validates bounds then actual legacy native-rate/stopped/unpaused/completed-take cutpoint function: true zero/sign changes only, smallest retained-side magnitude/nearest/smaller index, never across midpoint, fallback requested. Bounded at most 1,025 candidates per boundary, no PCM loan/copy, allocation, waiting, storage or mutation. Same one-entry metadata ACK queue now carries bounded cut info as well as envelope; UI validates echoed query, midpoint/distance/fallback, endpoint/crossing consistency, epoch/kind before acceptance. No extra queue or proportional memory.
+- LIVE CUT page displays requested→snapped exact frame indices, signed PCM immediately before/after, crossing flags and radius; read-only Enter/Tab do not draft live edits, avoiding stale source reliance. Backspace exits. Newer waiting/live result stays visible when earlier separate RAM/session ACKs arrive; actual ACK collection/diagnostics/session finishing still occur. Later explicit action can supersede live display; stale query cannot reopen it. Stock excludes route/page, no hardware/SD/flash/writer.
+
+## Evidence
+- Real owner test executes four exact boundary queries against independent existing legacy inspection (full no-radius, short range, narrow midpoint with max radius, normal radius), validates all signed adjacent codes/flags/range, no PCM mutation, malformed command/query/mode-kind/echo/flags/frame rejection, wrong-rate/running/incomplete guards. Concurrent actual engine FIFO test adds 100 cut queries after staged SD mock import before RAM ACK; compares directly against original canonical WAV cutpoint accessor, 530 waveform/cut snapshots total alongside 1,160 RAM transfers, 300 console, 100 staged reads. No loan release from metadata ACK. Prior selector/crop/loop/normalize and session tests remain.
+- `make -j2 test check-sources build/benchmark` passed all groups. `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: exact 104/104 factory PCM hashes/frame counts; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense rehearsal hashes `3e15ecfc`/`343b99f9`, control `d81e2e20`. `git diff --check` passed.
+- ASan/UBSan and ThreadSanitizer actual owner/queue tests both exited 0, no violations reported. Host scheduling/timing only, not hardware qualification.
+- **Actual combined ESP32-S3 compile-only passed** with pinned CLI/core/libs and both experimental flags: program 1,035,055 / 1,310,720 (78%; +2,024), globals 181,652 / 327,680 (+32 metadata), nominal locals 146,028. Ignored combined artifact SHA256 `1163d11dace833a0efd15a58962652559258de7bbba8d02ce3722c4990a3109b`; LIVE CUT feedback present. ACK queue setup allocation not fully represented by static globals; no device runtime qualification.
+- **Final stock ESP32-S3 compile-only passed exit 0**: unchanged 974,375 / 1,310,720 program, 164,404 / 327,680 globals, nominal locals 163,276. Ignored stock image 974,528 bytes SHA256 `027fe76108f4388c28e54cb4c9f55b3eb36237293a9ec8d08143fcc3db9afe9f`, normal build/littleseed.bin restored and byte-compared; combined 1,035,200 bytes separately labeled. LIVE CUT feedback absent stock, present combined. No physical media/flash, main/release changes.
+
+## Next checkpoint
+1. Consider native read-only audio/step metrics or safer source-bound audition/preview workflow, respecting owner and source immutability, or keyboard/display host-state testing.
+2. Physical audio/heap/display/media qualification remains separate; no device/flash or writer.
+
+---
+
 # LittleSeed — checkpoint 32/100
 
 Sequence base: `71d942e`; previous published checkpoint: `7783d8e`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `7783d8e8b91a4edff0090678f8b40a0fafdf1138` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.
