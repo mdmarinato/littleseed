@@ -214,6 +214,80 @@ private:
         pending_[count_++]={0,status,a,b};
     }
 };
+// One continuous generated-audio timeline per leader link. Integer
+// remainder preserves fractional milliseconds across 256-sample blocks,
+// even if the speaker queues several blocks faster than real time.
+class RenderTimeline {
+public:
+    static constexpr int32_t maxSkewMs=100;
+    static constexpr unsigned lookaheadMs=24;
+    void reset(uint32_t wall) {due_=wall+lookaheadMs;remainder_=0;}
+    uint32_t stamp(unsigned frame,unsigned rate) const {return due_+(remainder_+frame*1000u)/rate;}
+    void advance(unsigned frames,unsigned rate) {
+        const unsigned total=remainder_+frames*1000u;due_+=total/rate;remainder_=total%rate;
+    }
+    bool aligned(uint32_t wall) const {
+        const auto skew=int32_t(due_-wall);
+        return skew>=-maxSkewMs && skew<=maxSkewMs;
+    }
+private:
+    uint32_t due_=0;unsigned remainder_=0;
+};
+// UI-side due scheduler; all counters describe observed queue servicing,
+// not acoustic playback or physical BLE delivery. No future sends, and
+// after one realtime due group per poll, a distinct already-due realtime
+// group fails closed. Ordinary note groups remain bounded and due-only.
+class DuePolicy {
+public:
+    enum class Decision {Wait,Send,Fault};
+    static constexpr uint32_t maxLateMs=20,minClockSpacingMs=8;
+    struct Stats {
+        uint32_t packets=0,events=0,groups=0,waits=0,stale=0,bunched=0,reversed=0,writeFaults=0,linkFaults=0;
+        unsigned depth=0,depthMax=0,late=0,lateMax=0;
+    } stats;
+    void reset(){*this=DuePolicy{};}
+    void begin(uint32_t now,unsigned depth) {
+        now_=now;inPoll_=false;stats.depth=depth;
+        if(depth>stats.depthMax) stats.depthMax=depth;
+    }
+    Decision check(uint32_t due,uint8_t status,uint32_t wall,bool startInPacket=false) {
+        if(haveLast_ && int32_t(due-last_)<0) {inc(stats.reversed);return Decision::Fault;}
+        if(int32_t(now_-due)<0) {inc(stats.waits);return Decision::Wait;}
+        const auto age=int32_t(wall-due);
+        if(age<0) {inc(stats.waits);return Decision::Wait;}
+        stats.late=unsigned(age);
+        if(stats.late>stats.lateMax) stats.lateMax=stats.late;
+        if(unsigned(age)>maxLateMs) {inc(stats.stale);return Decision::Fault;}
+        const bool realtime=status==clock || status==start || status==resume || status==stop;
+        if(realtime && inPoll_ && due!=pollDue_) {inc(stats.bunched);return Decision::Fault;}
+        if(status==clock && !startInPacket && haveClock_ &&
+           (due==lastClockDue_ || int32_t(wall-lastClockWall_)<int32_t(minClockSpacingMs))) {
+            inc(stats.bunched);return Decision::Fault;
+        }
+        return Decision::Send;
+    }
+    bool sent(uint32_t due,unsigned events,bool realtime,bool hasClock,bool hasStart,uint32_t wall) {
+        if(!haveLast_ || due!=last_) inc(stats.groups);
+        haveLast_=true;last_=due;
+        if(realtime) {inPoll_=true;pollDue_=due;}
+        if(hasStart) haveClock_=false;
+        if(hasClock) {haveClock_=true;lastClockDue_=due;lastClockWall_=wall;}
+        inc(stats.packets);
+        if(UINT32_MAX-stats.events<events) stats.events=UINT32_MAX;else stats.events+=events;
+        const auto age=int32_t(wall-due);
+        if(age>=0) {
+            stats.late=unsigned(age);if(stats.late>stats.lateMax) stats.lateMax=stats.late;
+            if(stats.late>maxLateMs) {inc(stats.stale);return false;}
+        }
+        return true;
+    }
+    void writeFault(){inc(stats.writeFaults);}
+    void linkFault(){inc(stats.linkFaults);}
+private:
+    uint32_t now_=0,last_=0,pollDue_=0,lastClockDue_=0,lastClockWall_=0;
+    bool haveLast_=false,inPoll_=false,haveClock_=false;
+    static void inc(uint32_t& n){if(n!=UINT32_MAX) ++n;}
+};
 struct ClockState {uint32_t tick=0;bool active=false;bool paused=false;};
 struct ClockEvent {uint32_t milliseconds=0;uint8_t status=0,a=0,b=0;};
 // Audio owner only. Emits into bounded RAM staging, never calls BLE I/O.

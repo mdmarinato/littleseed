@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 50/100
+
+BLE cumulative rational frame→ms RenderTimeline across one leader link, 24ms nominal lookahead, wrap-safe, ±100ms skew fault; no block reanchor or backward timestamps. Holds future due events; stale/slow write >20ms, distinct overdue realtime due groups in one pass or attempted F8 spacing <8ms fail closed, bounded ordinary note groups. Explicit ble diag/ble diag fault gives observed depth/peak, last/max late, event/packet/group and future/stale/bunch/reverse/write/link faults. Local accepted writes not proof RF timing.
+- Actual root composed BLE+USB focused/source checks passed: BLE due scheduler actual 240BPM 286 exact clocks and347 events, 2ms modeled UI depth5/96, max late1ms, wrap and identical PCM; prior native balanced48 pairs and USB44 pairs same. Isolated full native/104 exact/factory and ASan/UBSan passed. Initial parallel compile host rehearsal one transient late; post-build six sections all late0/over_goal0, exact PCM. Physical timing not established.
+- Actual final BLE target1,286,167/1,310,720 (24,553 free), globals172,076, image1,286,320 SHA a56f4e8d5153191a8aac63960fdadb3b90b045b038329c1cedd184c4a803711d; stock footprint974375/164404 bin974528 SHA e214e6658e80ece14dbeb086bee1948544058c4e2ca7b27ca58d57eb958ff5f0, stock restored. No partition or combined profile, physical operation/flash. Next USB shared timing parity and RX diagnostics.
+
+---
+
 # LittleSeed — checkpoint 49/100
 
 Independent USB native outgoing note profile consumes exact shared LocalNotes tracker and MDMA map. Explicit leader-only usb tx notes on/off, fresh stop/play, actual frame and clock-before-note due scheduling, bounded 96 stage/queue, eight USB packets/pass. UI successful-write key ledger targeted source release over at most100ms, no generic CC123, unconfirmed status on disconnect/backpressure deadline, no false success/echo. Ordinary notes allow distinct due times without weakening strict clock-bunch fault.

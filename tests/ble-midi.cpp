@@ -321,5 +321,116 @@ void actualTxMuteAndGate() {
     std::printf("BLE native TX: actual mute release and no retriggers, explicit 50%% kick gate=%u frames.\n",released);
 }
 
+void duePolicy() {
+    using D=DuePolicy::Decision;
+    RenderTimeline timeline;const uint32_t anchor=0xfffffff0u;timeline.reset(anchor);
+    assert(timeline.stamp(0,22050)==anchor+24 && timeline.aligned(anchor));
+    assert(!timeline.aligned(anchor-101) && !timeline.aligned(anchor+125));
+    unsigned frames=0;
+    for(unsigned i=0;i<1000;++i) {
+        assert(timeline.stamp(0,22050)==anchor+24+uint64_t(frames)*1000/22050);
+        assert(timeline.stamp(256,22050)==anchor+24+uint64_t(frames+256)*1000/22050);
+        timeline.advance(256,22050);frames+=256;
+    }
+    DuePolicy policy;policy.begin(100,3);
+    assert(policy.check(101,clock,100)==D::Wait && policy.stats.waits==1);
+    // Wrap-safe future and due.
+    policy.reset();policy.begin(0xfffffffeu,4);
+    assert(policy.check(2,clock,0xfffffffeu)==D::Wait);
+    policy.begin(2,4);assert(policy.check(2,start,2)==D::Send && policy.check(2,clock,2,true)==D::Send);
+    assert(policy.sent(2,2,true,true,true,2));
+    // Ordinary distinct due groups may be close; realtime groups cannot
+    // burst together after an overdue poll.
+    policy.begin(5,5);assert(policy.check(3,0x90,5)==D::Send);
+    assert(policy.sent(3,1,false,false,false,5));
+    assert(policy.check(4,0x80,5)==D::Send && policy.sent(4,1,false,false,false,5));
+    policy.begin(14,2);assert(policy.check(12,clock,14)==D::Send && policy.sent(12,1,true,true,false,14));
+    assert(policy.check(13,clock,14)==D::Fault && policy.stats.bunched==1);
+    policy.reset();policy.begin(30,1);
+    assert(policy.check(9,0x80,30)==D::Fault && policy.stats.stale==1);
+    policy.reset();policy.begin(30,1);assert(policy.check(30,0x90,30)==D::Send);
+    assert(!policy.sent(30,1,false,false,false,51) && policy.stats.stale==1 && policy.stats.events==1);
+    policy.reset();policy.begin(10,1);assert(policy.check(10,clock,10)==D::Send);
+    assert(policy.sent(10,1,true,true,false,10));
+    policy.begin(17,1);assert(policy.check(16,clock,17)==D::Fault && policy.stats.bunched==1);
+    assert(policy.check(9,0x90,17)==D::Fault && policy.stats.reversed==1);
+    // A valid fresh Start resets spacing, so its initial F8 is legal.
+    policy.reset();policy.begin(20,2);assert(policy.check(20,clock,20)==D::Send && policy.sent(20,1,true,true,false,20));
+    policy.begin(21,2);assert(policy.check(21,start,21)==D::Send && policy.check(21,clock,21,true)==D::Send);
+    assert(policy.sent(21,2,true,true,true,21));
+    assert(policy.stats.depthMax==2 && policy.stats.groups==2 && policy.stats.packets==2 && policy.stats.events==3);
+    // FA can be the final event in a full packet. It resets prior F8
+    // spacing even when its matching initial F8 is in the next packet.
+    policy.begin(22,2);assert(policy.check(22,start,22)==D::Send && policy.sent(22,1,true,false,true,22));
+    assert(policy.check(22,clock,22)==D::Send && policy.sent(22,1,true,true,false,22));
 }
-int main(){packets();leaderBehavior();actualEngine();actualFollower();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();}
+void highTempoDueTrace() {
+    seed::Terminal engine(22050),control(22050);seed::Player player,other;
+    engine.midiLocalNotesSet(true);
+    Leader leader;leader.setLink(1,engine.midiClockState());
+    assert(player.submit(engine,"tempo 240; kick1 808 techno4; bass1 303 house1")==seed::Reply::Started);
+    assert(other.submit(control,"tempo 240; kick1 808 techno4; bass1 303 house1")==seed::Reply::Started);
+    RenderTimeline timeline;const uint32_t anchor=0xffffff00u;timeline.reset(anchor);
+    std::vector<ClockEvent> trace;unsigned clockCount=0,frames=0;
+    auto record=[&](ClockEvent event) {
+        if(!trace.empty()) assert(int32_t(event.milliseconds-trace.back().milliseconds)>=0);
+        trace.push_back(event);
+        return true;
+    };
+    auto observe=[&](ClockState state,unsigned frame,bool restart) {
+        const uint32_t due=timeline.stamp(frame,22050);
+        leader.observe(state,due,restart,[&](ClockEvent event){
+            if(event.status==clock) {
+                const unsigned expected=(clockCount*22050u*60u+240u*24u-1)/(240u*24u);
+                assert(frames+frame==expected);
+                assert(event.milliseconds==uint32_t(anchor+24+uint64_t(expected)*1000/22050));
+                ++clockCount;
+            }
+            return record(event);
+        });
+        assert(engine.midiLocalNotesDrain([&](Message m){return record({due,m.status,m.a,m.b});}));
+    };
+    observe(engine.midiClockState(),0,false);
+    for(unsigned block=0;block<256;++block) {
+        int16_t a[256]{},b[256]{};
+        player.renderObserved(engine,a,observe);other.render(control,b);assert(!std::memcmp(a,b,sizeof a));
+        timeline.advance(256,22050);frames+=256;
+    }
+    assert(clockCount==frames*240u*24u/(22050u*60u)+1 && !leader.fault());
+    // Model bounded playback lookahead and a 2ms UI poll. Actual generated
+    // event list is fed ahead of time; policy must only send when due,
+    // with monotonic wrapped stamps and no two distinct realtime groups.
+    DuePolicy policy;unsigned produced=0,sent=0;
+    const unsigned end=uint32_t(trace.back().milliseconds-anchor)+4;
+    for(unsigned elapsed=0;elapsed<=end;elapsed+=2) {
+        const uint32_t wall=anchor+elapsed;
+        while(produced<trace.size() && int32_t(trace[produced].milliseconds-(wall+24))<=0) ++produced;
+        assert(produced-sent<=96);
+        policy.begin(wall,produced-sent);
+        for(unsigned budget=0;sent<produced && budget<32;) {
+            const auto first=trace[sent];
+            const auto d=policy.check(first.milliseconds,first.status,wall);
+            if(d==DuePolicy::Decision::Wait) break;
+            assert(d==DuePolicy::Decision::Send && int32_t(wall-first.milliseconds)>=0);
+            Packet packet{};
+            bool hasStart=false,hasClock=false,realtime=false;unsigned events=0;
+            while(sent<produced && budget<32 && trace[sent].milliseconds==first.milliseconds) {
+                const auto m=trace[sent];
+                if(!packet.append({uint16_t(m.milliseconds&8191),m.status,m.a,m.b})) break;
+                assert(policy.check(m.milliseconds,m.status,wall,hasStart)==DuePolicy::Decision::Send);
+                if(m.status==start) {hasStart=true;hasClock=false;}
+                else if(m.status==clock) hasClock=true;
+                realtime|=hasStart||hasClock||m.status==resume||m.status==stop;
+                ++sent;++budget;++events;
+            }
+            assert(events && policy.sent(first.milliseconds,events,realtime,hasClock,hasStart,wall));
+        }
+    }
+    assert(sent==trace.size() && policy.stats.events==trace.size() && policy.stats.depthMax<=96 &&
+           policy.stats.lateMax<=1 && !policy.stats.bunched && !policy.stats.stale && !policy.stats.reversed);
+    std::printf("BLE due scheduler: %u exact 240 BPM clocks, %zu actual events, observed modeled depth %u/96, max due lateness %u ms, wrap and PCM parity.\n",
+                clockCount,trace.size(),policy.stats.depthMax,policy.stats.lateMax);
+}
+
+}
+int main(){packets();leaderBehavior();actualEngine();actualFollower();isolatedNotes();localNoteOwnership();actualLocalTx();actualTxMuteAndGate();duePolicy();highTempoDueTrace();}

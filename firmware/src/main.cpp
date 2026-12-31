@@ -274,12 +274,12 @@ void play(void*) {
         player.prepare(terminal);
 #ifdef SEED_BLE_MIDI_PROBE
         if(!emulated && bleMidi.ownerActive()) {
-            const uint32_t ms=millis();
             player.renderObserved(terminal,block,[&](seed::ble_midi::ClockState state,unsigned frame,bool restart) {
-                const uint32_t timestamp=ms+frame*1000u/sampleRate;
+                const uint32_t timestamp=bleMidi.ownerTimestamp(frame);
                 bleMidi.observe(state,timestamp,restart);
                 bleMidi.collectLocal(terminal,timestamp);
             });
+            bleMidi.ownerAdvance(blockSize);
             bleMidi.ownerFlush(terminal);
         } else
 #endif

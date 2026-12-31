@@ -46,6 +46,18 @@ public:
             else std::snprintf(feedback_,sizeof feedback_,"Lead TX%s K%u V%u D%u",status.txArmed?"on":transmit_?"wait":"off",status.keys,status.voices,status.dropped);
             return feedback_;
         }
+        if(!std::strcmp(text,"ble diag")) {
+            const auto& d=due_.stats;
+            std::snprintf(feedback_,sizeof feedback_,"Q%u/%u L%u/%u G%lu P%lu E%lu",d.depth,d.depthMax,d.late,d.lateMax,
+                          (unsigned long)d.groups,(unsigned long)d.packets,(unsigned long)d.events);
+            return feedback_;
+        }
+        if(!std::strcmp(text,"ble diag fault")) {
+            const auto& d=due_.stats;
+            std::snprintf(feedback_,sizeof feedback_,"W%lu S%lu B%lu R%lu T%lu F%lu",(unsigned long)d.waits,(unsigned long)d.stale,
+                          (unsigned long)d.bunched,(unsigned long)d.reversed,(unsigned long)d.writeFaults,(unsigned long)d.linkFaults);
+            return feedback_;
+        }
         if(!std::strcmp(text,"ble disconnect")) {disconnect();return "BLE disconnected";}
         if(epoch_) return "BLE: disconnect first";
         if(!std::strcmp(text,"ble leader")) {roleFollower_=false;return "BLE leader selected";}
@@ -62,24 +74,37 @@ public:
         if(!available()) return;
         if(!epoch_) {Tx stale{};for(unsigned i=0;i<96 && xQueueReceive(tx_,&stale,0)==pdTRUE;++i) {}return;}
         Link bad{};xQueuePeek(fault_,&bad,0);
-        if(bad.epoch==epoch_ || !client_ || !client_->isConnected() || !characteristic_) {disconnect();return;}
+        if(bad.epoch==epoch_ || !client_ || !client_->isConnected() || !characteristic_) {due_.linkFault();disconnect();return;}
+        // A single poll time for backlog detection. Never send future
+        // events early; one simultaneous realtime group may span ATT
+        // packets. Nearby note-only groups remain due-only and bounded.
+        due_.begin(millis(),uxQueueMessagesWaiting(tx_));
         Tx event{};
-        for(unsigned count=0;count<32 && xQueueReceive(tx_,&event,0)==pdTRUE;) {
-            ++count;
-            if(event.epoch!=epoch_ || roleFollower_) continue;
-            if(int32_t(uint32_t(millis())-event.event.milliseconds)>100) {disconnect();return;}
-            // Conservative 20-byte ATT payload. Batch only simultaneous
-            // generated events; preserve timestamp order, never catch up late.
+        for(unsigned count=0;count<32 && xQueuePeek(tx_,&event,0)==pdTRUE;) {
+            if(event.epoch!=epoch_ || roleFollower_) {xQueueReceive(tx_,&event,0);++count;continue;}
+            const auto decision=due_.check(event.event.milliseconds,event.event.status,millis());
+            if(decision==ble_midi::DuePolicy::Decision::Wait) return;
+            if(decision==ble_midi::DuePolicy::Decision::Fault) {disconnect();return;}
+            if(xQueueReceive(tx_,&event,0)!=pdTRUE) {due_.linkFault();disconnect();return;}
+            ++count;unsigned events=1;
+            bool hasStart=event.event.status==ble_midi::start,hasClock=event.event.status==ble_midi::clock,
+                 realtime=hasStart || hasClock || event.event.status==ble_midi::resume || event.event.status==ble_midi::stop;
             ble_midi::Packet packet{};
-            if(!packet.append(message(event.event))) {disconnect();return;}
+            if(!packet.append(message(event.event))) {due_.writeFault();disconnect();return;}
             Tx next{};
             while(count<32 && xQueuePeek(tx_,&next,0)==pdTRUE && next.epoch==epoch_ &&
                   next.event.milliseconds==event.event.milliseconds) {
                 if(!packet.append(message(next.event))) break;
-                if(xQueueReceive(tx_,&next,0)!=pdTRUE) {disconnect();return;}
-                ++count;
+                const auto nextDecision=due_.check(next.event.milliseconds,next.event.status,millis(),hasStart);
+                if(nextDecision!=ble_midi::DuePolicy::Decision::Send) {disconnect();return;}
+                if(xQueueReceive(tx_,&next,0)!=pdTRUE) {due_.linkFault();disconnect();return;}
+                if(next.event.status==ble_midi::start) {hasStart=true;hasClock=false;}
+                else if(next.event.status==ble_midi::clock) hasClock=true;
+                realtime|=hasStart || hasClock || next.event.status==ble_midi::resume || next.event.status==ble_midi::stop;
+                ++count;++events;
             }
-            if(!characteristic_->writeValue(packet.bytes,packet.size,false)) {disconnect();return;}
+            if(!characteristic_->writeValue(packet.bytes,packet.size,false)) {due_.writeFault();disconnect();return;}
+            if(!due_.sent(event.event.milliseconds,events,realtime,hasClock,hasStart,millis())) {disconnect();return;}
         }
     }
     // Owner boundary only. Link role cannot change within one epoch.
@@ -91,6 +116,7 @@ public:
             if(ownerFollower_) {follower_.disconnect(engine);player.clear();}
             engine.midiLocalNotesSet(false);
             ownerEpoch_=next;ownerFollower_=next && current.follower;
+            timeline_.reset(ms);
             ownerAudible_=next && current.audible;
             ownerTransmit_=next && !current.follower && current.transmit;
             const auto state=engine.midiClockState();
@@ -101,6 +127,7 @@ public:
             if(ownerFollower_) {follower_.connect(engine);player.clear();}
         }
         stagedCount_=0;
+        if(ownerActive() && !timeline_.aligned(ms)) {ownerFail(engine);return;}
         if(ownerFollower_ && follower_.timeout(ms,engine)) {notes_.reset(ownerAudible_);changed=true;}
         Rx packet{};
         for(unsigned count=0;count<8 && xQueueReceive(rx_,&packet,0)==pdTRUE;++count) {
@@ -117,11 +144,14 @@ public:
             changed=true;
         }
         if(changed || notes_.voices()!=publishedVoiceCount_) publishStatus();
-        observe(engine.midiClockState(),ms,false);
-        collectLocal(engine,ms);
+        const uint32_t due=ownerTimestamp(0);
+        observe(engine.midiClockState(),due,false);
+        collectLocal(engine,due);
     }
     bool ownerActive() const {return ownerEpoch_!=0 && !ownerFollower_;}
     bool ownerFollowing() const {return ownerFollower_;}
+    uint32_t ownerTimestamp(unsigned frame) const {return timeline_.stamp(frame,22050);}
+    void ownerAdvance(unsigned frames) {if(ownerActive()) timeline_.advance(frames,22050);}
     void ownerLocal(Terminal& engine,Player& player,Reply reply,uint32_t ms) {
         if(ownerFollower_) {
             if(reply==Reply::PresetStarted || reply==Reply::Paused || reply==Reply::Resumed ||
@@ -130,8 +160,9 @@ public:
             }
         } else {
             const auto state=engine.midiClockState();
-            observe(state,ms,reply==Reply::PresetStarted);
-            engine.midiLocalNotesReconcile();collectLocal(engine,ms);
+            const auto due=ownerActive()?ownerTimestamp(0):ms;
+            observe(state,due,reply==Reply::PresetStarted);
+            engine.midiLocalNotesReconcile();collectLocal(engine,due);
             if(ownerTransmit_ && !ownerTxArmed_ && !state.active && !state.paused) {
                 ownerTxArmed_=true;engine.midiLocalNotesSet(true);publishStatus();
             }
@@ -176,6 +207,8 @@ private:
     ble_midi::RemoteNotes notes_;
     ble_midi::Leader leader_;
     ble_midi::Follower follower_;
+    ble_midi::RenderTimeline timeline_;
+    ble_midi::DuePolicy due_;
     ClockEvent staged_[96]{};
     unsigned stagedCount_=0,publishedVoiceCount_=0;
     char feedback_[64]{};
@@ -265,7 +298,7 @@ private:
         uint8_t enabled[2]{1,0};
         if(!ccc->writeValue(enabled,2,true) || !client_->isConnected()) {disconnect();return "BLE subscribe failed";}
         if(++nextEpoch_==0) ++nextEpoch_;
-        epoch_=nextEpoch_;Link current{epoch_,roleFollower_,audible_,transmit_};xQueueOverwrite(link_,&current);
+        epoch_=nextEpoch_;due_.reset();Link current{epoch_,roleFollower_,audible_,transmit_};xQueueOverwrite(link_,&current);
         return roleFollower_?"BLE follower: wait Start":"BLE leader: stop/play";
     }
 };
