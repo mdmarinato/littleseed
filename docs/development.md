@@ -1028,6 +1028,49 @@ For visual sidecars or a video editor, use the documented sample-rate timebase: 
 
 The host consistency test decodes each emitted WAV and SMF independently, checks cue source checksum/size against the plan and other exports, exact segment frame/PCM hash and tempo/tick markers, deterministic JSON across slot overwrite, silent/max-duration sets and failed publication without a partial final JSON.
 
+### Native saved-mix cue feasibility: record size and bounded arena (host audit)
+
+```sh
+make build/session-budget
+build/session-budget
+```
+
+This is a sizing/proof tool, not a device command. It loads all 104 actual generated factory records and re-saves via the existing Session codec; measures synthetic dense mixes assembled through accepted native console commands; and exercises a host-only packed two-record arena with a disposable validator engine. No user NVS, audio files, SD, target firmware, partition or driver is accessed.
+
+| Actual host record | Bytes |
+|---|---:|
+| Factory record median / p95 / min–max (104, upper median) | 858 / 923 / 633–953 |
+| Re-saved factory distribution | identical, total 86,863 |
+| Empty / Acid / House / Dusk | 515 / 663 / 735 / 648 |
+| Eight tracks, 512 edited steps, 128 locks | 3,875 |
+| Plus 20 saved drone slots | 4,337 |
+| Plus all 12 bindings of 237 command bytes each | 7,150 |
+
+These are actual generated/saved synthetic bytes, not a claim about a user's existing records or mathematical maximum. Capacity is 12,288 data bytes per Session plus 4-byte length. The pinned target partition CSV has a shared NVS partition of only 0x5000 (20,480 raw bytes, before pages/entries/other namespaces). Four of the measured heavy records would already need 28,600 bytes of raw payload, so four arbitrary large records are not guaranteed to fit; actual NVS free pages and write recovery need an authorized target check.
+
+#### Static layout and conditional headroom
+
+Existing actual ESP32-S3 ELF/DWARF artifacts (stock/independent BLE, USB profiles; pinned ESP32 core3.3.10) show Session buffer 12,292 bytes, Terminal 111,648 stock /112,256 with native MIDI capture, Hotkeys 6,672 bytes, triple render buffers 1,536 bytes, NativeEvent 264 bytes, ScreenState 872 bytes, AudioStats 216 bytes. Two task stack requests are 16,384 bytes each. Common queue payloads alone are 8×264 commands + 1 bool +872 screen +216 audio stats =3,201 bytes, excluding RTOS structures/heap overhead. BLE queue payloads add 1,996 bytes (8×76 RX,96×12 TX,12 link,8 fault,28 status,176 reports,12 monitor); USB queues add 1,872 bytes (16×20 RX,8×20 ignored,96×12 TX,12 link,8 fault,28 owner status,180 report,12 monitor). SDK/speaker/DMA/BT/USB heaps, task controls, stack peaks, allocator fragmentation and other dynamic memory are not accounted for.
+
+Latest independent compile-only profile sizes recorded in this branch (root composed LS82 pinned links; separate SD+RTOS snap profile) give these **nominal arithmetic** estimates, not measured heap:
+
+| Profile (never combined with others) | Linked globals / 327,680 | Nominal remainder | After 2 extra full Sessions (+24,584) | After modeled packed arena (+8,220) |
+|---|---:|---:|---:|---:|
+| Stock | 164,404 | 163,276 | 138,692 | 155,056 |
+| BLE | 172,460 | 155,220 | 130,636 | 147,000 |
+| USB | 199,572 | 128,108 | 103,524 | 119,888 |
+| SD+RTOS | 182,028 | 145,652 | 121,068 | 137,432 |
+
+The generic compile profile leaves the PSRAM menu disabled (no BOARD_HAS_PSRAM define); although the UI asks M5GFX to use PSRAM, the pinned M5GFX SpriteBuffer allocator falls back to DMA/internal memory on failure. Its default RGB565 240×135 sprite is approximately 64,802 allocated payload bytes (before alignment/allocator overhead). Illustratively subtracting both requested stacks, common queue payload, profile BLE/USB payload and that sprite from the nominal packed remainder would leave only about 44,233 bytes BLE and 17,245 USB, **before** all remaining framework/audio/controller/allocator costs. These numbers are conditional subtraction examples, not evidence that such contiguous space is available. In particular a second Terminal of ~112 KiB is not an acceptable design for this feature. BLE also has only 18,653 bytes of spare application flash in the linked profile; no extra firmware was built for this audit.
+
+#### Design proof and non-admission decision
+
+The host-only packed pair retains **one** 8,192-byte array plus two bounded record descriptors and state (actual object 8,220 bytes, no heap/pointer inside it). It does not allocate a second draft or expose a partial pair. Explicit clear is required before replanning an admitted pair. In the audit, one 7,150-byte heavy mix plus largest factory record (953) fits at 8,103 bytes (89 spare); the heavy mix plus 4,337-byte mix is refused (11,487 combined). Corrupt second source, invalid source sizes and source mutation after admission leave no partial ready pair; an admitted snapshot is unaffected by later mutations to its source records. A saved sampler patch/lock is rejected because Session does not preserve volatile PCM, while an explicitly identified immutable factory source can use the builtin sampler in the fresh host engine. Native Session loading currently preserves a captured RAM take across scenes, so a device implementation would need an explicitly bound source or reject uncertain sampler references, not silently assume the host builtin.
+
+The existing Session load/play and Player rendering proof compares packed sources with independent direct Session loads frame-for-frame across two bar boundaries. This uses an isolated validator Terminal on the **host only**. The native implementation does not yet have a public side-effect-free validation/metadata API: Session::validate is private and reads current Terminal fields while traversing a record, then applyValidated resets voices/settings. Do not call it from UI concurrently or use a second scratch Terminal on target.
+
+A possible first native experiment is stopped-only, read-only metadata preflight with the already allocated shared sessionSlot and existing one-flight UI→owner loan/ACK: UI performs bounded NVS read before loan, owner validates full Session and returns small metadata without applying; merely checking the record checksum is insufficient. A metadata-only slot reference is not an immutable playback plan after the buffer is reused; re-read/revalidate at a separately explicit load or retain bytes. For a future two-record plan the single arena would be additional static memory, UI stages only while unloaned, owner validates each complete bounded snapshot, ready epoch is published only after both accepted, explicit clear/replan waits for owner ACK. Playback would use retained validated bytes with no NVS read, heap allocation or copied scratch engine in render. Source identity and lifetime must be checked, follower/transport roles guarded, and hotkey restoration policy specified separately. No native code is proposed as release-ready: measure free/minimum internal heap, largest block, both stack high-water marks and validation/apply time under the intended separate profile, with sprite/speaker/radio active, before adding an arena or claiming cue transitions. Keep current host set rehearsal as the safe workflow meanwhile.
+
 ### Clean committed-tree integration preflight (host only)
 
 Run `tools/consolidation-preflight.sh BASELINE_COMMIT CANDIDATE_COMMIT`
