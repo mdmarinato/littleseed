@@ -45,8 +45,9 @@ does not send anything; a caller must intentionally call `sendLocal` and hold
 the current armed epoch. Writes return the backend success/failure without
 retry. Clock role is explicitly none, local leader or remote leader; local
 clock cannot echo received clock. BLE and USB must have a single shared clock
-owner when integrated, never two independent leaders. The USB probe rejects
-a simultaneous BLE probe definition until that shared owner is available.
+owner, never two independent leaders. The USB and BLE profiles now share the
+same Leader/Follower and RemoteNotes model, but remain separate mutually
+exclusive firmware builds.
 
 On link change or explicit disarm the epoch advances and the transport will not
 rearm itself. The owner must drain pending packets and explicitly arm again.
@@ -54,21 +55,25 @@ A bounded drain is not proof that no newly arriving packet exists. Polling
 observes USB mount and suspend state; a complete unplug/replug between polls
 may not be detectable, and the USB stack's runtime behavior needs physical
 qualification. No MIDI note or control changes are synthesized by disarming; the
-audio owner clears only its source-local RX key ledger on an epoch change. It
-never forwards RX as local TX. Do not connect a DAW feedback/Thru route.
+audio owner clears its source-local RX key ledger and monitor voices on an
+epoch change. A follower also stops the externally timed sequencer and
+requires explicit local play after disconnect. It never forwards RX as local TX. Do not connect a DAW feedback/Thru route.
 
 ## Explicit local roles
 
 Mount on a USB MIDI host that exposes separate input and output and route
-LittleSeed's output to MDMA's input. Disable MIDI Thru/feedback and other
+LittleSeed's output to MDMA's input for leader mode, or route MDMA output to
+LittleSeed input for follower mode. Disable MIDI Thru/feedback and other
 clock leaders. On the Cardputer, enter one command at a time:
 
 | Command | Effect |
 | --- | --- |
-| `usb status` | Reports mount/off/fault or explicit role and source-local held RX key count. |
-| `usb arm monitor` | Inspect received note events without sending MIDI or modifying audio. |
+| `usb status` | Reports mount/off/fault or role, held RX keys, monitor voices, dropped notes and follower BPM/phase. |
+| `usb notes on` / `usb notes off` | Select opt-in local audible RX monitor before arming. Default is off. |
+| `usb arm monitor` | Receive note events without any MIDI clock or transport output. |
 | `usb arm leader` | LittleSeed is the single local MIDI clock leader. Stop and play from a fresh local start if already running. |
-| `usb off` | Releases the RX ledger, disarms the link, drops stale output and attempts one Stop only after a transmitted Start/Continue on a still-mounted leader. Reports unconfirmed peer stop if the write is not accepted. |
+| `usb arm follower` | Stop LittleSeed's free-running clock and wait for remote FA (Start) + first F8. Do not start a second leader. |
+| `usb off` | Releases the RX ledger and voices, disarms the link, drops stale output and attempts one Stop only after a transmitted Start/Continue on a still-mounted leader. Reports unconfirmed peer stop if the write is not accepted. |
 
 Enumeration alone never arms a role or sends a MIDI message. Audio rendering
 uses the existing real Player/Terminal observation API and shared BLE leader
@@ -77,14 +82,27 @@ The producer stages up to 16 events per block and inserts them in a fixed
 32-entry transmit queue after the speaker accepts the block. No USB I/O or
 blocking queue operation happens in the audio task. UI polls up to eight
 incoming packets per pass into a 16-entry RX queue; the audio owner consumes
-at most 16, each tagged to the connection epoch. Note-on, note-off (including
-velocity-zero) and CC123 update only a source-local key ledger. No audible
-RX, CC control mapping, incoming-clock follower, outgoing notes or MIDI echo
-are implemented by this stage. A future shared owner can add these features
-without stealing sequencer voices. USB and BLE probe profiles remain mutually
-exclusive.
+at most 16, each tagged to the connection epoch and UI arrival time. Note-on,
+note-off (including velocity-zero) and CC123 update only a source-local key
+ledger and, if explicitly enabled, up to eight independent sine monitor voices.
+The monitor is mixed after regular Player rendering, never steals sequencer
+voices, and rejects excess or above-Nyquist notes. This is a listening monitor,
+not external control of LittleSeed's track synths. Outgoing notes, CC mapping,
+MIDI song position and packet echo remain unsupported.
 
-USB clock packets carry no timestamp. The UI sends only when a due time,
+The shared follower interprets FA followed by first F8 as first downbeat;
+subsequent six F8 advance one sixteenth. It holds on FC, resumes on FB + F8,
+and resets to idle after 500 ms of missing clock. F8 by itself cannot restart
+after stop/loss. Local transport/scene reset stops the follower until fresh
+remote Start, and chain commands are unavailable while following. The regular
+internal tempo never advances phase while externally timed. For USB, the
+follower estimates BPM from arrival times; these are not sender timestamps.
+It rejects F8 arrivals closer than 8 ms, more than two F8 queued per audio
+block, or transport arriving more than 50 ms late (other RX >100 ms). This
+fails closed rather than replaying a timing backlog. USB and BLE probe
+profiles remain mutually exclusive.
+
+In leader mode, USB clock packets carry no timestamp. The UI sends only when a due time,
 derived from the rendered sample timeline and a 24 ms estimated lead,
 arrives. It rejects stale events (more than 50 ms late) or different due
 times accumulating within a service pass rather than burst-replaying missed
@@ -104,7 +122,11 @@ Player rendering with an unobserved PCM comparison. It verified 190 real
 sequencer clock boundaries at 136 BPM across 76,800 byte-identical PCM frames,
 pause/resume/stop, stale epoch and monitor isolation, queue overflow, rejected
 speaker block, due-time staleness and unplug/reconnect without auto-rearm.
-Neither test establishes actual USB enumeration, descriptors on the wire,
+The reciprocal owner also verified 120 actual externally timed clock
+positions at 125 BPM without free-run during extra renders, pause/continue,
+500 ms timeout, stale/batched input rejection and no echo. Explicit audible
+monitor mixing changed only the post-render buffer and disconnect restored
+byte-identical local PCM. Neither test establishes actual USB enumeration, descriptors on the wire,
 FreeRTOS interleaving, latency, CDC console usability, heap use or real audio
 stability.
 
@@ -146,3 +168,21 @@ image remains unchanged apart from build metadata and digest/checksum. The
 focused transport and owner tests, source checks and owner ASan/UBSan run
 (leak detection unavailable) passed. No physical host was connected, no
 firmware was flashed, and no runtime timing/heap qualification is implied.
+
+## Reciprocal follower and audible-monitor qualification
+
+After composing the shared BLE follower/monitor engine, the separately linked
+USB profile was compiled using the same pinned toolchain:
+
+| Build | Program flash (bytes) | Reported global RAM (bytes) | Application image (bytes) |
+| --- | ---: | ---: | ---: |
+| Stock, both MIDI probes disabled | 974,375 | 164,404 | 974,528 |
+| USB leader/follower + optional monitor | 1,046,615 | 197,548 | 1,046,768 |
+
+The stock image differs from the preceding stock build only in the 32-byte
+embedded ELF digest and trailing image checksum/hash; all other bytes match.
+The probe links the shared follower engine and RemoteNotes monitor, not a
+second separate clock or note implementation. The host tests exercise
+controller commands, fake USB input/output, actual sequencer rendering and
+bounded queue/fault handling. No USB host or instrument was connected during
+qualification, and no firmware was flashed.

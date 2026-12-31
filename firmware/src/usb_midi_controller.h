@@ -3,6 +3,7 @@
 #ifdef SEED_USB_MIDI_PROBE
 #include "usb_midi_device.h"
 #include "usb_midi_owner.h"
+#include "library.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <cstdio>
@@ -18,7 +19,7 @@ public:
     bool begin() {
         link_=xQueueCreate(1,sizeof(Link));
         fault_=xQueueCreate(1,sizeof(uint32_t));
-        rx_=xQueueCreate(rxCapacity,sizeof(Input));
+        rx_=xQueueCreate(rxCapacity,sizeof(TimedInput));
         tx_=xQueueCreate(txCapacity,sizeof(TimedOutput));
         status_=xQueueCreate(1,sizeof(OwnerStatus));
         if (!available()) return false;
@@ -33,36 +34,57 @@ public:
         if (!available()) return "USB MIDI unavailable";
         if (!std::strcmp(text,"usb status")) {
             OwnerStatus snapshot{};xQueuePeek(status_,&snapshot,0);
-            if (epoch_) std::snprintf(feedback_,sizeof feedback_,"USB %s; Rx keys %u",
-                role_==ClockRole::Local?"leader":"monitor",snapshot.epoch==epoch_?snapshot.keys:0);
-            else std::snprintf(feedback_,sizeof feedback_,"USB %s; %s",
-                device().ready()?"ready":"unmounted",faulted_?"fault, rearm":"off");
+            if (epoch_) {
+                if (snapshot.epoch!=epoch_) snapshot={};
+                const char phases[]="IARPC";
+                const char phase=snapshot.phase<sizeof phases-1?phases[snapshot.phase]:'?';
+                const char* role=role_==ClockRole::Local?"leader":role_==ClockRole::Remote?"follower":"monitor";
+                std::snprintf(feedback_,sizeof feedback_,"USB %s%c; keys %u v%u d%u %u BPM",
+                    role,role_==ClockRole::Remote?phase:' ',snapshot.keys,snapshot.voices,snapshot.dropped,snapshot.bpm);
+            } else std::snprintf(feedback_,sizeof feedback_,"USB %s; %s notes %s",
+                device().ready()?"ready":"unmounted",faulted_?"fault, rearm":"off",audible_?"on":"off");
             return feedback_;
         }
         if (!std::strcmp(text,"usb off")) return off(false)?"USB MIDI off":"USB off; peer stop unconfirmed";
+        if (epoch_) return "USB: off first";
+        if (!std::strcmp(text,"usb notes on")) {audible_=true;return "USB notes monitor on";}
+        if (!std::strcmp(text,"usb notes off")) {audible_=false;return "USB notes monitor off";}
         ClockRole role{};
         if (!std::strcmp(text,"usb arm leader")) role=ClockRole::Local;
+        else if (!std::strcmp(text,"usb arm follower")) role=ClockRole::Remote;
         else if (!std::strcmp(text,"usb arm monitor")) role=ClockRole::None;
-        else return "usb arm leader / monitor / off";
-        if (epoch_) return "USB: off first";
+        else return "usb arm leader/follower/monitor";
         // Require a host MIDI mount and bounded drain before local opt-in.
         const uint32_t candidate=device().epoch();
         if (!device().arm(candidate,role)) return "USB MIDI not ready";
         role_=role;epoch_=candidate;faulted_=false;runningSent_=false;
-        Link next{epoch_,role_};xQueueOverwrite(link_,&next);
-        return role==ClockRole::Local?"USB leader: stop/play":"USB MIDI monitoring";
+        clockSeen_=false;clockArrival_=0;
+        Link next{epoch_,role_,audible_};xQueueOverwrite(link_,&next);
+        return role==ClockRole::Local?"USB leader: stop/play":
+            role==ClockRole::Remote?"USB follower: await Start":"USB MIDI monitoring";
     }
 
     void service(uint32_t now) {
         if (!available()) return;
         uint32_t fault{};xQueuePeek(fault_,&fault,0);
         if (epoch_ && fault==epoch_) {off(true);return;}
-        bool overflow=false;
+        bool faulted=false;
         device().poll([&](Input event) {
-            if (!overflow && event.epoch==epoch_ &&
-                xQueueSendToBack(rx_,&event,0)!=pdTRUE) overflow=true;
+            if (faulted || event.epoch!=epoch_) return;
+            if (role_==ClockRole::Remote) {
+                const auto status=event.message.status;
+                if (status==0xFA || status==0xFB || status==0xFC) clockSeen_=false;
+                if (status==0xF8) {
+                    // No packet timestamps in USB MIDI 1.0. Do not advance
+                    // a sequencer in a burst when UI/host has batched clocks.
+                    if (clockSeen_ && now-clockArrival_<8) {faulted=true;return;}
+                    clockArrival_=now;clockSeen_=true;
+                }
+            }
+            const TimedInput rx{event,now};
+            if (xQueueSendToBack(rx_,&rx,0)!=pdTRUE) faulted=true;
         });
-        if (epoch_ && (!device().armed() || device().epoch()!=epoch_ || overflow)) {
+        if (epoch_ && (!device().armed() || device().epoch()!=epoch_ || faulted)) {
             off(true);return;
         }
         if (!epoch_) {
@@ -90,23 +112,39 @@ public:
     }
 
     // Audio owner API. Bounds mirror UI, queue failures invalidate epoch.
-    void ownerBegin(ble_midi::ClockState state,uint32_t now) {
+    void ownerBegin(Terminal& engine,Player& player,uint32_t now) {
         Link link{};uint32_t fault=0;
         xQueuePeek(link_,&link,0);xQueuePeek(fault_,&fault,0);
         if (link.epoch==fault) link={};
-        owner_.beginBlock(link,state,now);
-        Input input{};
-        for (unsigned i=0;i<rxCapacity && xQueueReceive(rx_,&input,0)==pdTRUE;++i)
-            owner_.receive(input);
+        owner_.beginBlock(link,engine,player,now);
+        TimedInput input{};unsigned clocks=0;
+        for (unsigned i=0;i<rxCapacity && xQueueReceive(rx_,&input,0)==pdTRUE;++i) {
+            // At most two F8 can fall within one 256-frame, 22.05 kHz
+            // audio block at 240 BPM. A larger backlog is not recoverable
+            // sample timing and must not be burst-applied.
+            if (owner_.following() && input.input.epoch==owner_.connectionEpoch() &&
+                input.input.message.status==0xF8 && ++clocks>2) owner_.reject(engine,player);
+            owner_.receive(input,engine,player,now);
+        }
         publish();
     }
     bool ownerActive() const {return owner_.active();}
     bool ownerLeading() const {return owner_.leading();}
+    bool ownerFollowing() const {return owner_.following();}
+    void ownerLocal(Terminal& engine,Player& player,Reply reply) {
+        if (ownerFollowing()) {
+            if (reply==Reply::PresetStarted || reply==Reply::Paused || reply==Reply::Resumed ||
+                reply==Reply::Stopped || reply==Reply::SessionReset) {
+                owner_.localStop(engine,player);publish();
+            }
+        } else observe(engine.midiClockState(),0,reply==Reply::PresetStarted);
+    }
+    template<unsigned N> void mixRemote(int16_t (&block)[N]) {owner_.mixRemote(block);}
     void observe(ble_midi::ClockState state,unsigned frame,bool restart) {
         owner_.observe(state,frame,restart);
     }
-    void ownerFinish(unsigned frames,bool accepted) {
-        if (!owner_.finishBlock(frames,accepted,[&](TimedOutput out) {
+    void ownerFinish(unsigned frames,bool accepted,Terminal& engine,Player& player) {
+        if (!owner_.finishBlock(frames,accepted,engine,player,[&](TimedOutput out) {
             return xQueueSendToBack(tx_,&out,0)==pdTRUE;
         }) && owner_.connectionEpoch()) {
             const uint32_t epoch=owner_.connectionEpoch();
@@ -120,7 +158,8 @@ private:
     Owner owner_;
     uint32_t epoch_=0;
     ClockRole role_=ClockRole::None;
-    bool faulted_=false,runningSent_=false;
+    bool faulted_=false,runningSent_=false,audible_=false,clockSeen_=false;
+    uint32_t clockArrival_=0;
     char feedback_[64]{};
 
     void publish() {

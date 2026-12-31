@@ -3566,7 +3566,7 @@ SEED_KERNEL float Terminal::layerSample(unsigned layer) {
     return finish(sample);
 }
 
-#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
 void Terminal::midiFollowerMode(bool enabled) {
     if(enabled==midiFollowing_) return;
     midiFollowing_=enabled;midiFollowerReset();
@@ -3599,7 +3599,7 @@ void Terminal::midiFollowerTick() {
 
 SEED_HOT float Terminal::sample() {
     side_ = 0;
-#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
     if(midiFollowing_ && !midiFollowerActive_) return 0;
 #endif
     if (paused_ || stopped_) return 0;
@@ -3620,7 +3620,7 @@ SEED_HOT float Terminal::sample() {
         const float silence[slotCount]{};
         return mix(silence, audibleDrone);
     }
-#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
     if (!midiFollowing_ && stepPhase_ >= stepPeriod_) {
 #else
     if (stepPhase_ >= stepPeriod_) {
@@ -3637,7 +3637,7 @@ SEED_HOT float Terminal::sample() {
         for (unsigned slot = 0; slot < slotCount; ++slot) schedule(slot, true);
     }
     const unsigned stepPhase = stepPhase_;
-#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
     if(!midiFollowing_) stepPhase_ += bpm_ * 4;
 #else
     stepPhase_ += bpm_ * 4;

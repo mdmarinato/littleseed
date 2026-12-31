@@ -140,7 +140,7 @@ public:
     bool midiFollowing() const {return midiFollowing_;}
 #endif
     unsigned untilBar() const {
-#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
         if(midiFollowing_) return 0; // chain bar prediction is internal-clock only
 #endif
         if (paused_ || stopped_ || !running_) return 0;
@@ -444,7 +444,7 @@ private:
     TrackTransport extraDroneTransport_ = Active;
     unsigned bpm_ = 130, stepPhase_ = 0, step_ = 0, hits_ = 0;
     bool running_ = false, queueAtBar_ = false, paused_ = false, stopped_ = false, softClip_ = false;
-#if defined(SEED_BLE_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+#if defined(SEED_BLE_MIDI_PROBE) || defined(SEED_USB_MIDI_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
     bool midiFollowing_=false,midiFollowerActive_=false;
     uint8_t midiSubphase_=0;
 #endif

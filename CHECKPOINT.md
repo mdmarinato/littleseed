@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 47/100
+
+USB reciprocal follower and audible remote note monitor parity, independent from BLE profile, using shared Follower/RemoteNotes and actual Terminal/Player owner. Explicit USB follower/leader/notes options, one source, Start/Continue/Stop, arrival-based USB clock timing (no wire timestamps), fail closed for >2 clocks per audio block or arrival separation below8ms, no free-run/echo. Source-local eight-voice monitor postmix; no voice stealing, immediate release on disconnect/fault, no auto rearm.
+- Root focused actual USB leader190 exact samples clock/76800 PCM, follower120 actual ticks/125 BPM, FC/FB/timeout/loss and monitor PCM isolation passed; same BLE focus tests passed. Isolated full make test/source checks and ASan/UBSan passed, stock exact footprint/only metadata difference. One host scheduler late block under shared load, no physical timing claim.
+- Actual USB-only ESP32-S3 flash1,046,615/1,310,720, globals197,548/327,680, app1,046,768 SHA b000e40a6f7bb82934f10271d533236a068a62eaaf32a570f0731e5412f552bd. Stock974375/164404 bin974528. No hardware cable, enumeration, physical USB jitter or combined BLE/USB proof. Next local outgoing musical note parity with shared tracker.
+
+---
+
 # LittleSeed — checkpoint 46/100
 
 Experimental BLE reciprocal follower and audible remote-note monitor. Disconnected-only ble follower/leader and separate explicit ble notes on/off. Follower FA arms, first F8 starts actual first step, then six pulses per step; FC holds, FB arms resume, 500ms loss/clock silence clears ownership, F8 alone never restarts. No follower TX even disconnect, no free-run. Separate 8 low-level sine monitor voices, channel-scoped note identities, duplicate idempotence, CC123/zero-off source release, bounded overflow/drop and Nyquist guard; no native track voice theft or incoming echo. Local PCM unchanged before/after monitor.

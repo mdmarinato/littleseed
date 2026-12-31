@@ -176,7 +176,7 @@ void play(void*) {
         if(!emulated && bleMidi.available()) bleMidi.ownerBegin(terminal,player,millis());
 #endif
 #ifdef SEED_USB_MIDI_PROBE
-        if (!emulated && usbMidi.available()) usbMidi.ownerBegin(terminal.midiClockState(),millis());
+        if (!emulated && usbMidi.available()) usbMidi.ownerBegin(terminal,player,millis());
 #endif
         while (xQueueReceive(commands, &command, 0) == pdTRUE) {
             // Stock has no physical take producer. The experimental RAM
@@ -214,6 +214,10 @@ void play(void*) {
                 if(success && command.kind==Transfer::Load && !emulated && bleMidi.available())
                     bleMidi.ownerLocal(terminal,player,seed::Reply::SessionReset,millis());
 #endif
+#ifdef SEED_USB_MIDI_PROBE
+                if(success && command.kind==Transfer::Load && !emulated && usbMidi.available())
+                    usbMidi.ownerLocal(terminal,player,seed::Reply::SessionReset);
+#endif
                 xQueueOverwrite(slotResults, &success);
                 reply = seed::Reply::Empty;
                 ++revision;
@@ -229,12 +233,16 @@ void play(void*) {
             if(!emulated && bleMidi.ownerFollowing() && !std::strncmp(command.line,"chain ",6)) reply=seed::Reply::StudioArguments;
             else
 #endif
+#ifdef SEED_USB_MIDI_PROBE
+            if(!emulated && usbMidi.ownerFollowing() && !std::strncmp(command.line,"chain ",6)) reply=seed::Reply::StudioArguments;
+            else
+#endif
             reply = player.submit(terminal,command.line);
 #ifdef SEED_BLE_MIDI_PROBE
             if(!emulated && bleMidi.available()) bleMidi.ownerLocal(terminal,player,reply,millis());
 #endif
 #ifdef SEED_USB_MIDI_PROBE
-            if (!emulated && usbMidi.available()) usbMidi.observe(terminal.midiClockState(),0,reply==seed::Reply::PresetStarted);
+            if (!emulated && usbMidi.available()) usbMidi.ownerLocal(terminal,player,reply);
 #endif
             if (reply == seed::Reply::Grooves) {
                 recipes = terminal.grooveList();
@@ -284,6 +292,9 @@ void play(void*) {
 #ifdef SEED_BLE_MIDI_PROBE
         if(!emulated && bleMidi.available()) bleMidi.mixRemote(block);
 #endif
+#ifdef SEED_USB_MIDI_PROBE
+        if(!emulated && usbMidi.available()) usbMidi.mixRemote(block);
+#endif
         const uint32_t renderMicros = micros() - renderStart;
         if (reply == seed::Reply::Grooves && (oldScene != player.current || (pendingRecipes && !terminal.status().queued))) {
             recipes = terminal.grooveList();
@@ -313,7 +324,7 @@ void play(void*) {
             if (accepted) slot = (slot + 1) % 3;
         }
 #ifdef SEED_USB_MIDI_PROBE
-        if (!emulated && usbMidi.available()) usbMidi.ownerFinish(blockSize,accepted);
+        if (!emulated && usbMidi.available()) usbMidi.ownerFinish(blockSize,accepted,terminal,player);
 #endif
         // The fastest live view draws at 20 Hz. Sample at ~29 Hz on the
         // board, but always publish commands and transport changes immediately.
