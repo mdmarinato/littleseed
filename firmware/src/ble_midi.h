@@ -382,7 +382,7 @@ public:
     void reset(){*this=RxDiagnostics{};}
     void depth(unsigned n){stats.depth.observe(n);}
     void packet(unsigned bytes,unsigned age) {inc(stats.packets);add(stats.bytes,bytes);stats.age.observe(age);}
-    void message(Message m,uint32_t arrived,bool acceptedClock,unsigned dropped=0) {
+    void message(Message m,uint32_t arrived,bool acceptedClock,unsigned dropped=0,bool senderTimestamp=true) {
         inc(stats.messages);add(stats.drops,dropped);
         if(m.status==start || m.status==resume || m.status==stop) {
             if(m.status==start) inc(stats.starts);
@@ -393,15 +393,19 @@ public:
         if(m.status==clock) {
             inc(stats.clocks);inc(acceptedClock?stats.accepted:stats.ignored);
             if(haveClock_) {
-                const unsigned wire=(unsigned(m.timestamp)-stamp_)&8191;
                 const uint32_t arrival=arrived-arrival_;
-                const bool goodWire=wire!=0 && wire<=100;
                 const bool goodArrival=arrival<=1000;
-                if(goodWire) stats.wire.observe(wire);else inc(stats.wireGaps);
                 if(goodArrival) stats.arrival.observe(arrival);else inc(stats.arrivalGaps);
-                if(goodWire && goodArrival) stats.deviation.observe(arrival>=wire?arrival-wire:wire-arrival);
+                // USB-MIDI event packets do not carry a sender timestamp.
+                // Never substitute observation arrival for a missing wire interval.
+                if(senderTimestamp && haveWire_) {
+                    const unsigned wire=(unsigned(m.timestamp)-stamp_)&8191;
+                    const bool goodWire=wire!=0 && wire<=100;
+                    if(goodWire) stats.wire.observe(wire);else inc(stats.wireGaps);
+                    if(goodWire && goodArrival) stats.deviation.observe(arrival>=wire?arrival-wire:wire-arrival);
+                }
             }
-            stamp_=m.timestamp;arrival_=arrived;haveClock_=true;return;
+            stamp_=senderTimestamp?m.timestamp:0;arrival_=arrived;haveClock_=true;haveWire_=senderTimestamp;return;
         }
         const unsigned kind=m.status&0xf0;
         if(kind==0x90 && m.b) inc(stats.noteOn);
@@ -420,10 +424,10 @@ public:
         segment();
     }
 private:
-    uint32_t arrival_=0;unsigned stamp_=0;bool haveClock_=false;
+    uint32_t arrival_=0;unsigned stamp_=0;bool haveClock_=false,haveWire_=false;
     static void inc(uint32_t& n){if(n!=UINT32_MAX) ++n;}
     static void add(uint32_t& n,unsigned value){if(UINT32_MAX-n<value)n=UINT32_MAX;else n+=value;}
-    void segment(){haveClock_=false;}
+    void segment(){haveClock_=haveWire_=false;}
 };
 struct ClockState {uint32_t tick=0;bool active=false;bool paused=false;};
 struct ClockEvent {uint32_t milliseconds=0;uint8_t status=0,a=0,b=0;};
@@ -486,7 +490,7 @@ public:
     template<class Engine> void localStop(Engine& engine) {
         engine.midiFollowerReset();state_=State::Idle;resetEstimate();
     }
-    template<class Engine> void receive(Message m,uint32_t now,Engine& engine) {
+    template<class Engine> void receive(Message m,uint32_t now,Engine& engine,bool senderTimestamp=true) {
         if(m.status==start) {
             engine.midiFollowerReset();state_=State::Armed;last_=now;resetEstimate();return;
         }
@@ -505,9 +509,9 @@ public:
         else if(state_==State::Resume) {engine.midiFollowerResume();engine.midiFollowerTick();state_=State::Running;}
         else if(state_==State::Running) engine.midiFollowerTick();
         else return;
-        last_=now;
-        if(haveStamp_) {
-            const unsigned interval=(unsigned(m.timestamp)-stamp_)&8191;
+        const uint32_t previousArrival=last_;last_=now;
+        if(haveStamp_ && previousWire_==senderTimestamp) {
+            const uint32_t interval=senderTimestamp?(unsigned(m.timestamp)-stamp_)&8191:now-previousArrival;
             // 40..240 BPM with tolerance for integer ms timestamps.
             if(interval>=8 && interval<=70) {
                 elapsed_+=interval;
@@ -518,7 +522,8 @@ public:
                 }
             } else intervals_=elapsed_=0;
         }
-        stamp_=m.timestamp;haveStamp_=true;
+        else intervals_=elapsed_=0;
+        stamp_=senderTimestamp?m.timestamp:0;haveStamp_=true;previousWire_=senderTimestamp;
     }
     template<class Engine> bool timeout(uint32_t now,Engine& engine) {
         if((state_==State::Running || state_==State::Armed || state_==State::Resume) && now-last_>=500) {
@@ -530,7 +535,7 @@ private:
     State state_=State::Idle;
     uint32_t last_=0;
     unsigned stamp_=0,elapsed_=0,intervals_=0,bpm_=0;
-    bool haveStamp_=false;
-    void resetEstimate(){stamp_=elapsed_=intervals_=bpm_=0;haveStamp_=false;}
+    bool haveStamp_=false,previousWire_=true;
+    void resetEstimate(){stamp_=elapsed_=intervals_=bpm_=0;haveStamp_=false;previousWire_=true;}
 };
 } // namespace seed::ble_midi

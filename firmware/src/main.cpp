@@ -176,7 +176,7 @@ void play(void*) {
         if(!emulated && bleMidi.available()) bleMidi.ownerBegin(terminal,player,millis());
 #endif
 #ifdef SEED_USB_MIDI_PROBE
-        if (!emulated && usbMidi.available()) usbMidi.ownerBegin(terminal,player,millis());
+        if (!emulated && usbMidi.available()) usbMidi.ownerBegin(terminal,player,millis(),[]{return uint32_t(millis());});
 #endif
         while (xQueueReceive(commands, &command, 0) == pdTRUE) {
             // Stock has no physical take producer. The experimental RAM

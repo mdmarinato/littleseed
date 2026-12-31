@@ -65,7 +65,7 @@ int main() {
     fake.incoming={{9,0x90,62,127},{0xF,0xFA,0,0},{0xF,0xF8,0,0},
                    {0x15,0xF6,0,0},{0xB,0xB0,1,50}};
     const auto routed=poll();
-    assert(routed.received==5 && routed.delivered==4 && routed.discarded==1);
+    assert(routed.received==5 && routed.delivered==4 && routed.discarded==1 && routed.rejected==1);
     assert(received[0].source==Source::Usb && received[0].epoch==epoch);
     assert(received[0].message.data1==62 && received[1].message.status==0xFA);
     assert(fake.writes==0); // no implicit echo or transport response
@@ -86,9 +86,13 @@ int main() {
     assert(!transport.arm(epoch,ClockRole::Local));
     const auto epoch2=transport.epoch();
     assert(epoch2!=epoch && transport.arm(epoch2,ClockRole::Local));
-    fake.incoming={{0xF,0xF8,0,0},{0xF,0xFC,0,0},{0xE,0xE0,0,64}};
-    const auto localClock=poll();
-    assert(localClock.delivered==1 && localClock.discarded==2);
+    fake.incoming={{0xF,0xF8,0,0},{0xF,0xFC,0,0},{0xE,0xE0,0,64},{0x15,0xF6,0,0}};
+    std::vector<Input> ignored;
+    const auto localClock=transport.poll([&](Input input){received.push_back(input);},
+        [&](Input input){ignored.push_back(input);});
+    assert(localClock.delivered==1 && localClock.discarded==3 && localClock.rejected==1);
+    assert(ignored.size()==2 && ignored[0].message.status==0xF8 && ignored[1].message.status==0xFC &&
+           ignored[0].epoch==epoch2);
     assert(transport.sendLocal(epoch2,{0xFA,0,0}));
     assert(transport.sendLocal(epoch2,{0xF8,0,0}));
     transport.disarm();

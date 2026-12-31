@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 56/100
+
+USB RX diagnostics share source-owned RxDiagnostics/Follower while explicitly senderTimestamp=false (USB has no wire timestamp). Actual observed arrival intervals/dequeue age, accepted/ignored clock, packet validation rejects, stale/overflow/loss/timeouts, note/panic and source-local releases; wire/deviation/gap counters stay zero. Separate bounded eight-entry diagnostics-only queue for valid role-filtered transport cannot starve real16-entry musical RX, telemetry drops counted Dx not link fault; epoch-tagged first observed faults. No invented wire-time metrics, new render work or echo.
+- Root composed actual USB/transport/BLE/source tests pass: arrival wrap/125 BPM, invalid raw packets, observed age, accepted/ignored F8, stale/overflow, diagnostics flood isolation, exact source release on panic, previous clock/note/PCM parity. Isolated full native and source tests pass; target USB1,053,863/1,310,720 flash, globals199,508, bin1,054,016 SHA824bd6c2bb155caf943788560b8267d20ab8e7c5ac5202b546fd2f716b61f2c8. Stock bin byte-identical974528, no RX/scheduler/USB symbols. Separate BLE build recheck ongoing; actual physical USB timing not proven.
+- No combined flags/partition/hardware/flash; next consistent session diagnostics and source role controls.
+
+---
+
 # LittleSeed — checkpoint 55/100
 
 Native BLE pairing UX without browser: explicit ble scan refreshes bounded first8 distinct MDMA service names, advisory cached RSSI sorted among retained entries (unknown RSSI? shown), duplicate count/truncation explicit; ble peer N cached detail only, ble peer active exact name or count. Fresh full exact case-sensitive unique service discovery required for connect, independent of cache/RSSI; duplicate/not-found refuse, no auto. ble help pairing/role/notes/diag/rx/faults before radio init. No physical scan performed.

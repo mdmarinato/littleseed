@@ -72,6 +72,12 @@ clock leaders. On the Cardputer, enter one command at a time:
 | `usb diag` | Sampled TX queue depth (Q current/max), due lateness (L latest/max ms), distinct due groups (G), accepted USB event packets (P), accepted events (E). |
 | `usb diag fault` | Due waits (W), stale timing (S), bunched realtime (B), reversed timeline (R), write faults (T), link faults (F). |
 | `usb diag release` | Cleanup note-off attempts (A), accepted releases (R), failed release attempts (F), unresolved notes (U), unconfirmed Stop (S). |
+| `usb diag rx` | Observed valid USB event packets/messages (P/M), sampled aggregate RX queue depth (Q current/max), UI-to-owner dequeue age (A latest/max ms). |
+| `usb diag rx clock` | Observed F8 count, accepted/ignored clocks (A/I), and FA/FB/FC transport counts. |
+| `usb diag rx jitter` | USB has no sender wire timestamps. Displays observed UI arrival spacing A min–max ms and sample count N only. |
+| `usb diag rx notes` | Source-local Note On, Note Off, CC123, and monitor capacity/Nyquist drops. |
+| `usb diag rx fault` | Invalid/unsupported packet rejects, musical RX overflow (Ov), stale owner input (Old), arrival gaps (GapA), other observed link faults (F), diagnostics-only drops (Dx). |
+| `usb diag rx state` | Follower timeouts (Tout), link endings/losses (Loss), local follower stops (Loc), source-local panics (P) and cleared keys/voices (K/V). |
 | `usb notes on` / `usb notes off` | Select opt-in local audible RX monitor before arming. Default is off. |
 | `usb tx notes on` / `usb tx notes off` | Select opt-in outgoing local sequencer notes before arming. TX notes default off and require the leader role. |
 | `usb arm monitor` | Receive note events without any MIDI clock or transport output. |
@@ -86,8 +92,12 @@ The producer stages up to 96 events per block and inserts them in a fixed
 96-entry transmit queue after the speaker accepts the block. The UI attempts
 at most eight outgoing packets per service pass. No USB I/O or
 blocking queue operation happens in the audio task. UI polls up to eight
-incoming packets per pass into a 16-entry RX queue; the audio owner consumes
-at most 16, each tagged to the connection epoch and UI arrival time. Note-on,
+incoming packets per pass into a 16-entry musical RX queue; the audio owner
+consumes at most 16, each tagged to the connection epoch and observed UI
+poll time. Valid clock/transport filtered by an exclusive local/monitor role
+uses a separate eight-entry diagnostic-only queue. Those events cannot mutate
+the engine or crowd out musical RX. If the telemetry queue fills, Dx counts
+missing observations, which never disarm the musical route. Note-on,
 note-off (including velocity-zero) and CC123 update only a source-local key
 ledger and, if explicitly enabled, up to eight independent sine monitor voices.
 The monitor is mixed after regular Player rendering, never steals sequencer
@@ -128,7 +138,9 @@ and resets to idle after 500 ms of missing clock. F8 by itself cannot restart
 after stop/loss. Local transport/scene reset stops the follower until fresh
 remote Start, and chain commands are unavailable while following. The regular
 internal tempo never advances phase while externally timed. For USB, the
-follower estimates BPM from arrival times; these are not sender timestamps.
+follower estimates BPM from the directly observed 32-bit UI arrival times
+(wrap-safe), rather than synthesizing sender timestamps. The shared receive
+diagnostics explicitly disable wire interval/deviation/gap counters for USB.
 It rejects F8 arrivals closer than 8 ms, more than two F8 queued per audio
 block, or transport arriving more than 50 ms late (other RX >100 ms). This
 fails closed rather than replaying a timing backlog. USB and BLE probe
@@ -150,7 +162,20 @@ If a write, queue, speaker acceptance or timing fault is detected, the whole
 epoch disarms; a new local arm is required. The due and release counters
 remain visible after disarm and reset on a new arm. They count observed
 host/driver acceptance and sampled queue state, not receiver delivery,
-acoustic playback latency or actual hardware timing quality. Measure actual MIDI clock jitter,
+acoustic playback latency or actual hardware timing quality.
+
+The receive snapshot is produced by the audio owner and transferred to the
+UI through a one-entry report queue, not read concurrently from engine state.
+Q includes the musical and diagnostic-only RX queue depths. A is time from
+the observed UI poll to the owner's dequeue, not sender-to-instrument
+latency. Multiple USB packets may be queued by an external host before one
+poll; equal observed arrival times indicate batching, not zero wire jitter.
+No wire interval, deviation or sender jitter can be recovered from those
+USB MIDI 1.0 packets. Reject counts noncanonical/unsupported packets
+discarded before the owner; it is not a count of malformed packets that
+caused link loss. Fault reason is the first observed cause in an epoch on
+a best-effort basis across UI/audio tasks. Reports remain visible after
+disarm and reset for a new epoch. Measure actual MIDI clock jitter,
 audio synchronization and sustained render headroom on the involved hardware
 before using this profile for live performance.
 
@@ -181,7 +206,10 @@ modeled due lateness. Reversed due times, late/bunched realtime, a simulated
 slow accepted write and its targeted cleanup were each checked. This is
 deterministic modeled scheduling, not physical jitter measurement. Neither test establishes actual USB enumeration, descriptors on the wire,
 FreeRTOS interleaving, latency, CDC console usability, heap use or real audio
-stability.
+stability. Receiver tests additionally check sender-timestamp absence and
+32-bit arrival wrap, accepted versus ignored clock, owner dequeue ages,
+invalid packet rejects, real RX overflow, diagnostic-only flood isolation,
+and source-local note drop/panic counts without MIDI echo.
 
 ## Transport-only qualification on ESP32-S3 toolchain
 
@@ -276,3 +304,25 @@ and PCM parity. Target cross-compilation succeeded with the pinned SDK.
 The fixed queues and compiler memory estimates are not a measurement of
 physical Cardputer heap or scheduling headroom; no firmware upload or
 physical MIDI test occurred.
+
+## Receive diagnostics qualification
+
+The USB-only profile adds the shared receive observation model in explicit
+no-sender-timestamp mode. The pinned toolchain linked these application
+images with separate build flags:
+
+| Build | Program flash (bytes) | Reported global RAM (bytes) | Application image (bytes) |
+| --- | ---: | ---: | ---: |
+| Stock, both MIDI probes disabled | 974,375 | 164,404 | 974,528 |
+| USB with receive diagnostics | 1,053,863 | 199,508 | 1,054,016 |
+
+The stock image is byte for byte identical to the previous stock build and
+contains no USB MIDI/RxDiagnostics symbols. Focused tests verified the
+32-bit USB observation-time wrap and tempo estimate without fabricated wire
+metrics, role-filtered clock observation without musical mutation,
+owner dequeue ages, raw rejects, actual queue overflow, isolated diagnostic
+queue flood, source-local notes and panic statistics, and all preceding
+clock/note/PCM tests. The native host suite and source checks passed.
+Neither USB enumeration nor actual packet jitter, memory headroom or
+physical note release has been measured; this checkpoint does not flash
+either instrument.

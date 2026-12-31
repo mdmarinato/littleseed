@@ -50,7 +50,7 @@ struct Input {
 };
 
 struct Poll {
-    unsigned received=0, delivered=0, discarded=0;
+    unsigned received=0, delivered=0, discarded=0, rejected=0;
     bool linkChanged=false;
 };
 
@@ -80,6 +80,11 @@ public:
     }
 
     template<class Receive> Poll poll(Receive&& receive) {
+        return poll(receive,[](Input){});
+    }
+    // Role-filtered valid clocks may be observed only for diagnostics.
+    // Invalid/unsupported packets stay discarded, with a separate count.
+    template<class Receive,class Ignored> Poll poll(Receive&& receive,Ignored&& ignored) {
         Poll result{};
         result.linkChanged=refresh();
         if (!ready_) return result;
@@ -91,10 +96,11 @@ public:
             }
             ++result.received;
             Message message{};
-            if (!armed_ || !decode(packet,message) ||
-                (clock(message.status) && role_!=ClockRole::Remote)) {
-                ++result.discarded;
-                continue;
+            if (!armed_) {++result.discarded;continue;}
+            if (!decode(packet,message)) {++result.discarded;++result.rejected;continue;}
+            if (clock(message.status) && role_!=ClockRole::Remote) {
+                ignored(Input{Source::Usb,epoch_,message});
+                ++result.discarded;continue;
             }
             // The owner receives the tagged source/epoch, not a reflexive TX.
             receive(Input{Source::Usb,epoch_,message});

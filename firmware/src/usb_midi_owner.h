@@ -5,7 +5,9 @@
 
 namespace seed::usb_midi {
 struct Link { uint32_t epoch=0; ClockRole role=ClockRole::None; bool audible=false, transmit=false; };
-struct TimedInput { Input input{}; uint32_t arrived=0; };
+using RxFault=ble_midi::RxFault;
+struct FaultInfo {uint32_t epoch=0;RxFault reason=RxFault::None;};
+struct TimedInput { Input input{}; uint32_t arrived=0;bool ignored=false; };
 struct TimedOutput { uint32_t epoch=0, due=0; Message message{}; };
 struct OwnerStatus {
     uint32_t epoch=0;
@@ -22,14 +24,16 @@ public:
     explicit Owner(unsigned sampleRate) : sampleRate_(sampleRate) {}
 
     template<class Engine,class Player>
-    void beginBlock(Link link, Engine& engine, Player& player, uint32_t now) {
+    void beginBlock(Link link, Engine& engine, Player& player, uint32_t now,RxFault previousFault=RxFault::Loss) {
         if (link.epoch!=link_.epoch || link.role!=link_.role || link.audible!=link_.audible || link.transmit!=link_.transmit) {
+            if (active()) {rxStats_.lost(previousFault);rxStats_.panic(notes_.keys(),notes_.voices());}
             if (following()) {follower_.disconnect(engine);player.clear();}
             engine.midiLocalNotesSet(false);
             link_=link;
+            if (link_.epoch) {rxStats_.reset();receiveEpoch_=link_.epoch;}
             notes_.reset(link_.epoch && link_.audible);
             timeline_.reset(now);
-            fault_=false;
+            fault_=false;faultReason_=RxFault::None;
             const auto state=engine.midiClockState();
             txArmed_=leading() && link_.transmit && !state.active && !state.paused;
             engine.midiLocalNotesSet(txArmed_);
@@ -38,7 +42,9 @@ public:
         }
         stagedCount_=0;
         if (leading() && !timeline_.aligned(now)) {fail(engine,player);return;}
-        if (following() && follower_.timeout(now,engine)) notes_.reset(link_.audible);
+        if (following() && follower_.timeout(now,engine)) {
+            rxStats_.timeout();rxStats_.panic(notes_.keys(),notes_.voices());notes_.reset(link_.audible);
+        }
         observe(engine.midiClockState(),0,false);
         collectLocal(engine,0);
     }
@@ -48,20 +54,30 @@ public:
         const auto input=received.input;
         if (!active() || input.source!=Source::Usb || input.epoch!=link_.epoch ||
             !valid(input.message)) return;
-        const int32_t maxDelay=(following() && clock(input.message.status))?50:100;
-        if (int32_t(now-received.arrived)>maxDelay) {fail(engine,player);return;}
+        const int32_t age=int32_t(now-received.arrived);
+        rxStats_.packet(4,age>0?unsigned(age):0); // one four-byte USB event packet
         const auto m=input.message;
-        // USB MIDI 1.0 has no native timestamp. Mark arrival on the UI task
-        // in the same rolling ms format consumed by the BLE follower model.
-        const ble_midi::Message message{uint16_t(received.arrived&8191),m.status,m.data1,m.data2};
+        const ble_midi::Message message{0,m.status,m.data1,m.data2}; // no USB sender timestamp
+        if (received.ignored) {
+            rxStats_.message(message,received.arrived,false,0,false);
+            return; // role-filtered clocks are diagnostics only
+        }
+        const int32_t maxDelay=(following() && clock(m.status))?50:100;
+        if (age>maxDelay) {fail(engine,player,RxFault::Stale);return;}
+        const unsigned previousDropped=notes_.dropped();
         notes_.apply(message,sampleRate_);
-        if (following()) follower_.receive(message,received.arrived,engine);
+        const auto prior=follower_.state();
+        using State=ble_midi::Follower::State;
+        const bool accepted=following() && (prior==State::Armed || prior==State::Running || prior==State::Resume);
+        if (following()) follower_.receive(message,received.arrived,engine,false);
+        rxStats_.message(message,received.arrived,accepted,notes_.dropped()-previousDropped,false);
     }
 
     template<class Engine,class Player>
     void localStop(Engine& engine,Player& player) {
         if (!following()) return;
-        follower_.localStop(engine);player.clear();notes_.reset(link_.audible);
+        follower_.localStop(engine);player.clear();
+        rxStats_.localStop();rxStats_.panic(notes_.keys(),notes_.voices());notes_.reset(link_.audible);
     }
 
     template<class Engine>
@@ -86,7 +102,7 @@ public:
     }
 
     template<class Engine,class Player>
-    void reject(Engine& engine,Player& player) {if (active()) fail(engine,player);}
+    void reject(Engine& engine,Player& player,RxFault reason=RxFault::Other) {if (active()) fail(engine,player,reason);}
 
     template<unsigned N> void mixRemote(int16_t (&block)[N]) {
         if (active()) notes_.mix(block,sampleRate_);
@@ -121,6 +137,10 @@ public:
     bool leading() const {return active() && link_.role==ClockRole::Local;}
     bool following() const {return active() && link_.role==ClockRole::Remote;}
     bool fault() const {return fault_;}
+    RxFault faultReason() const {return faultReason_;}
+    void receiveDepth(unsigned depth) {if (active()) rxStats_.depth(depth);}
+    const ble_midi::RxDiagnostics::Stats& receiveStats() const {return rxStats_.stats;}
+    uint32_t receiveEpoch() const {return receiveEpoch_;}
     uint32_t connectionEpoch() const {return link_.epoch;}
     OwnerStatus status() const {
         return {active()?link_.epoch:0,notes_.keys(),notes_.voices(),notes_.dropped(),
@@ -135,6 +155,9 @@ private:
     ble_midi::RemoteNotes notes_;
     ble_midi::Leader leader_;
     ble_midi::Follower follower_;
+    ble_midi::RxDiagnostics rxStats_;
+    uint32_t receiveEpoch_=0;
+    RxFault faultReason_=RxFault::None;
     TimedOutput staged_[stageCapacity]{};
     unsigned stagedCount_=0;
     bool fault_=false,txArmed_=false;
@@ -145,16 +168,18 @@ private:
         staged_[stagedCount_++]={link_.epoch,due,message};
         return true;
     }
-    void clearFault() {
+    void clearFault(RxFault reason=RxFault::Other) {
+        if (fault_) return;
+        rxStats_.lost(reason);rxStats_.panic(notes_.keys(),notes_.voices());faultReason_=reason;
         notes_.reset(false);txArmed_=false;
         stagedCount_=0;
         fault_=true;
         leader_.setLink(0,{});
     }
     template<class Engine,class Player>
-    void fail(Engine& engine,Player& player) {
+    void fail(Engine& engine,Player& player,RxFault reason=RxFault::Other) {
         if (following()) {follower_.disconnect(engine);player.clear();}
-        engine.midiLocalNotesSet(false);clearFault();
+        engine.midiLocalNotesSet(false);clearFault(reason);
     }
 };
 

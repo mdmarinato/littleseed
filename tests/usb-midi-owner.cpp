@@ -225,6 +225,9 @@ void actualUsbFollower() {
         for(unsigned j=0;j<5;++j) assert(render()==i);
     }
     assert(engine.status().bpm==125 && std::strstr(controller.command("usb status"),"125 BPM"));
+    assert(!std::strcmp(controller.command("usb diag rx clock"),"F8122 A121 I1 FA1 FB0 FC0"));
+    assert(!std::strcmp(controller.command("usb diag rx jitter"),"USB no wire A20-20 N120"));
+    assert(std::strstr(controller.command("usb diag rx"),"P123 M123"));
     incomingAt(0xFC,2421);assert(render()==120 && !engine.midiClockState().active);
     incomingAt(0xF8,2440);assert(render()==120);
     incomingAt(0xFB,2441);assert(render()==120);
@@ -234,6 +237,7 @@ void actualUsbFollower() {
     incomingAt(0xFA,2999);incomingAt(0xF8,3000);assert(engine.midiClockState().active);
     controller.ownerLocal(engine,player,player.submit(engine,"stop"));
     incomingAt(0xF8,3020);assert(!engine.midiClockState().active && render()==0);
+    assert(std::strstr(controller.command("usb diag rx state"),"Tout1 Loss0 Loc1"));
     // Two clock packets in one USB poll imply unknowable arrival spacing; fail closed.
     incoming.push_back({0xF,0xF8,0,0});incoming.push_back({0xF,0xF8,0,0});
     controller.service(3040);controller.ownerBegin(engine,player,3040);
@@ -260,6 +264,8 @@ void actualUsbFollower() {
     controller.ownerBegin(engine,player,3252); // clock/transport arrival too old
     controller.ownerFinish(256,true,engine,player);controller.service(3253);
     assert(!engine.midiFollowing() && !controller.ownerActive() && outgoing.size()==before);
+    assert(std::strstr(controller.command("usb diag rx fault"),"Old1"));
+    assert(std::strstr(controller.command("usb diag rx state"),"Loss1"));
     std::puts("USB follower: 120 real ticks, start/continue/stop/timeout/loss, no local drift or USB echo.");
 }
 
@@ -566,5 +572,78 @@ void highTempoActualUsbDue() {
                 clocks,events,depthMax,lateMax);
 }
 
+void receiverDiagnostics() {
+    ble_midi::RxDiagnostics shared;
+    shared.message({8189,0xF8,0,0},0xfffffff0u,true,0,false);
+    shared.message({100,0xF8,0,0},4u,true,0,false);
+    shared.message({200,0xF8,0,0},4u,false,0,false);
+    assert(shared.stats.wire.count==0 && shared.stats.wireGaps==0 && shared.stats.deviation.count==0);
+    assert(shared.stats.arrival.count==2 && shared.stats.arrival.min==0 && shared.stats.arrival.max==20);
+    assert(shared.stats.accepted==2 && shared.stats.ignored==1);
+    Terminal followerEngine(22050);Player followerPlayer;ble_midi::Follower follower;
+    assert(followerPlayer.submit(followerEngine,"study D1")==Reply::PresetStarted);
+    follower.connect(followerEngine);
+    constexpr uint32_t anchor=0xfffffff0u;
+    follower.receive({0,0xFA,0,0},anchor,followerEngine,false);
+    for(unsigned i=0;i<=24;++i) follower.receive({0,0xF8,0,0},anchor+1+i*20u,followerEngine,false);
+    assert(follower.estimatedBpm()==125 && followerEngine.status().bpm==125 && followerEngine.midiClockState().tick==24);
+    follower.disconnect(followerEngine);
+
+    Controller controller(22050);Terminal engine(22050);Player player;
+    assert(controller.begin());controller.service(0);
+    const auto before=outgoing.size();
+    assert(!std::strcmp(controller.command("usb notes on"),"USB notes monitor on"));
+    assert(!std::strcmp(controller.command("usb arm monitor"),"USB MIDI monitoring"));
+    controller.ownerBegin(engine,player,1);
+    incoming={{0xF,0xF8,0,0},{9,0x90,60,100},{0x19,0x90,65,100},{0x5,0xF6,0,0}};
+    controller.service(100);controller.ownerBegin(engine,player,100,[]{return 105u;});
+    incoming={{0xF,0xF8,0,0},{9,0x91,67,100},{8,0x80,60,0},{0xB,0xB1,123,0}};
+    controller.service(120);controller.ownerBegin(engine,player,120,[]{return 129u;});
+    assert(!std::strcmp(controller.command("usb diag rx clock"),"F82 A0 I2 FA0 FB0 FC0"));
+    assert(!std::strcmp(controller.command("usb diag rx jitter"),"USB no wire A20-20 N1"));
+    assert(!std::strcmp(controller.command("usb diag rx notes"),"On2 Off1 CC1 Drop0"));
+    assert(!std::strcmp(controller.command("usb diag rx"),"P6 M6 Q4/4 A9/9"));
+    assert(std::strstr(controller.command("usb diag rx fault"),"Reject2 Ov0 Old0"));
+    int16_t silence[256]{};
+    controller.mixRemote(silence); // release envelopes from prior CC123/off
+    for(unsigned i=0;i<9;++i) incoming.push_back({9,0x90,uint8_t(60+i),100});
+    controller.service(130);controller.service(132);
+    controller.ownerBegin(engine,player,135);
+    assert(!std::strcmp(controller.command("usb diag rx notes"),"On11 Off1 CC1 Drop1"));
+    assert(std::strstr(controller.command("usb status"),"keys 9 v8 d1"));
+    assert(!std::strcmp(controller.command("usb off"),"USB MIDI off"));
+    controller.ownerBegin(engine,player,136);
+    assert(!std::strcmp(controller.command("usb diag rx state"),"Tout0 Loss1 Loc0 P1 K9 V8"));
+    assert(outgoing.size()==before);
+    controller.service(137);
+    assert(!std::strcmp(controller.command("usb arm monitor"),"USB MIDI monitoring"));
+    // Until the audio owner publishes the new epoch, do not show old stats.
+    assert(!std::strcmp(controller.command("usb diag rx clock"),"F80 A0 I0 FA0 FB0 FC0"));
+    controller.ownerBegin(engine,player,138);
+    for(unsigned i=0;i<24;++i) incoming.push_back({9,0x90,uint8_t(i),100});
+    controller.service(140);controller.service(142);controller.service(144);
+    controller.ownerBegin(engine,player,144);
+    assert(std::strstr(controller.command("usb diag rx fault"),"Reject0 Ov1 Old0"));
+    assert(std::strstr(controller.command("usb diag rx state"),"Loss1"));
+    assert(!controller.ownerActive() && outgoing.size()==before);
+    controller.service(145);
+    assert(!std::strcmp(controller.command("usb arm monitor"),"USB MIDI monitoring"));
+    controller.ownerBegin(engine,player,146);
+    // Diagnostics-only clock flood may lose telemetry but must not fill the
+    // musical queue, trigger a link fault, or steal a note from the monitor.
+    for(unsigned i=0;i<16;++i) incoming.push_back({0xF,0xF8,0,0});
+    controller.service(150);controller.service(152);
+    incoming.push_back({9,0x90,70,100});controller.service(154);
+    controller.ownerBegin(engine,player,155);
+    assert(controller.ownerActive() && std::strstr(controller.command("usb status"),"keys 1"));
+    assert(!std::strcmp(controller.command("usb diag rx clock"),"F88 A0 I8 FA0 FB0 FC0"));
+    assert(std::strstr(controller.command("usb diag rx fault"),"Ov0 Old0") &&
+           std::strstr(controller.command("usb diag rx fault"),"Dx8"));
+    assert(!std::strcmp(controller.command("usb off"),"USB MIDI off"));
+    controller.ownerBegin(engine,player,156);
+    assert(outgoing.size()==before);
+    std::puts("USB RX diagnostics: no wire/deviation, wrap/arrival estimate, ignored F8, owner ages, reject/overflow, scoped notes/panic, no echo.");
 }
-int main() {actualEngine();model();controllerEntry();actualUsbFollower();audibleMonitor();sentLedger();actualUsbOutgoingNotes();controllerOutgoingAndRelease();denseUsbService();sharedUsbDueFaults();highTempoActualUsbDue();std::puts("USB reciprocal owner and real UI/audio queue contract: pass.");}
+
+}
+int main() {actualEngine();model();controllerEntry();actualUsbFollower();audibleMonitor();sentLedger();actualUsbOutgoingNotes();controllerOutgoingAndRelease();denseUsbService();sharedUsbDueFaults();highTempoActualUsbDue();receiverDiagnostics();std::puts("USB reciprocal owner and real UI/audio queue contract: pass.");}

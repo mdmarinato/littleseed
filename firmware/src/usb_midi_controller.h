@@ -16,22 +16,24 @@ namespace seed::usb_midi {
 class Controller {
 public:
     explicit Controller(unsigned sampleRate) : owner_(sampleRate) {}
-    static constexpr unsigned rxCapacity=16, txCapacity=96;
+    static constexpr unsigned rxCapacity=16, ignoredCapacity=8, txCapacity=96;
     static constexpr unsigned sendBudget=8;
     static constexpr uint32_t releaseDeadline=100;
     bool begin() {
         link_=xQueueCreate(1,sizeof(Link));
-        fault_=xQueueCreate(1,sizeof(uint32_t));
+        fault_=xQueueCreate(1,sizeof(FaultInfo));
         rx_=xQueueCreate(rxCapacity,sizeof(TimedInput));
+        ignored_=xQueueCreate(ignoredCapacity,sizeof(TimedInput));
         tx_=xQueueCreate(txCapacity,sizeof(TimedOutput));
         status_=xQueueCreate(1,sizeof(OwnerStatus));
+        rxReport_=xQueueCreate(1,sizeof(RxSnapshot));
         if (!available()) return false;
-        Link idle{};uint32_t zero=0;OwnerStatus snapshot{};
+        Link idle{};FaultInfo zero{};OwnerStatus snapshot{};
         xQueueOverwrite(link_,&idle);xQueueOverwrite(fault_,&zero);
-        xQueueOverwrite(status_,&snapshot);
+        xQueueOverwrite(status_,&snapshot);publishRx();
         return true;
     }
-    bool available() const {return link_ && fault_ && rx_ && tx_ && status_;}
+    bool available() const {return link_ && fault_ && rx_ && ignored_ && tx_ && status_ && rxReport_;}
     const char* command(const char* text) {
         if (std::strncmp(text,"usb ",4)) return nullptr;
         if (!available()) return "USB MIDI unavailable";
@@ -72,6 +74,7 @@ public:
                           releaseStats_.released,releaseStats_.failed,releaseStats_.unresolved,releaseStats_.stopFailed);
             return feedback_;
         }
+        if(!std::strncmp(text,"usb diag rx",11) && (!text[11] || text[11]==' ')) return rxDiagnostic(text+11);
         if (!std::strcmp(text,"usb off")) {
             const auto state=off(false);
             return state==Close::Done?"USB MIDI off":state==Close::Pending?"USB releasing notes":
@@ -94,7 +97,7 @@ public:
         if (!device().arm(candidate,role)) return "USB MIDI not ready";
         role_=role;epoch_=candidate;faulted_=false;runningSent_=false;
         unconfirmed_=unconfirmedNotes_=false;sentNotes_.clear();
-        clockSeen_=false;clockArrival_=0;due_.reset();releaseStats_={};
+        clockSeen_=false;clockArrival_=0;due_.reset();releaseStats_={};rejectedPackets_=diagnosticDrops_=0;
         Link next{epoch_,role_,audible_,transmit_};xQueueOverwrite(link_,&next);
         return role==ClockRole::Local?"USB leader: stop/play":
             role==ClockRole::Remote?"USB follower: await Start":"USB MIDI monitoring";
@@ -105,26 +108,36 @@ public:
         if (!available()) return;
         serviceNow_=now;
         if (closing_) {cleanup();return;}
-        uint32_t fault{};xQueuePeek(fault_,&fault,0);
-        if (epoch_ && fault==epoch_) {due_.linkFault();off(true);return;}
-        bool faulted=false;
-        device().poll([&](Input event) {
-            if (faulted || event.epoch!=epoch_) return;
-            if (role_==ClockRole::Remote) {
+        FaultInfo fault{};xQueuePeek(fault_,&fault,0);
+        if (epoch_ && fault.epoch==epoch_) {due_.linkFault();off(true,fault.reason);return;}
+        RxFault rxFault=RxFault::None;
+        const auto queueInput=[&](Input event,bool ignored) {
+            if (rxFault!=RxFault::None || event.epoch!=epoch_) return;
+            if (!ignored && role_==ClockRole::Remote) {
                 const auto status=event.message.status;
                 if (status==0xFA || status==0xFB || status==0xFC) clockSeen_=false;
                 if (status==0xF8) {
                     // No packet timestamps in USB MIDI 1.0. Do not advance
                     // a sequencer in a burst when UI/host has batched clocks.
-                    if (clockSeen_ && now-clockArrival_<8) {faulted=true;return;}
+                    if (clockSeen_ && now-clockArrival_<8) {rxFault=RxFault::Other;return;}
                     clockArrival_=now;clockSeen_=true;
                 }
             }
-            const TimedInput rx{event,now};
-            if (xQueueSendToBack(rx_,&rx,0)!=pdTRUE) faulted=true;
-        });
-        if (epoch_ && (!device().armed() || device().epoch()!=epoch_ || faulted)) {
-            due_.linkFault();off(true);return;
+            const TimedInput rx{event,now,ignored};
+            if (ignored) {
+                // Do not let telemetry-only clock traffic starve real notes
+                // or follower events. Missed diagnostics are counted, not fatal.
+                if(xQueueSendToBack(ignored_,&rx,0)!=pdTRUE && diagnosticDrops_!=UINT32_MAX) ++diagnosticDrops_;
+            } else if (xQueueSendToBack(rx_,&rx,0)!=pdTRUE) rxFault=RxFault::Overflow;
+        };
+        const auto polled=device().poll([&](Input event){queueInput(event,false);},
+                                        [&](Input ignored){queueInput(ignored,true);});
+        if (epoch_) {
+            if(UINT32_MAX-rejectedPackets_<polled.rejected) rejectedPackets_=UINT32_MAX;
+            else rejectedPackets_+=polled.rejected;
+        }
+        if (epoch_ && (!device().armed() || device().epoch()!=epoch_ || rxFault!=RxFault::None)) {
+            due_.linkFault();off(true,rxFault==RxFault::None?RxFault::Loss:rxFault);return;
         }
         if (!epoch_) {
             TimedOutput stale{};
@@ -156,10 +169,15 @@ public:
 
     // Audio owner API. Bounds mirror UI, queue failures invalidate epoch.
     void ownerBegin(Terminal& engine,Player& player,uint32_t now) {
-        Link link{};uint32_t fault=0;
+        ownerBegin(engine,player,now,[now]{return now;}); // deterministic host clock
+    }
+    template<class Wall> void ownerBegin(Terminal& engine,Player& player,uint32_t now,Wall wall) {
+        Link link{};FaultInfo fault{};
         xQueuePeek(link_,&link,0);xQueuePeek(fault_,&fault,0);
-        if (link.epoch==fault) link={};
-        owner_.beginBlock(link,engine,player,now);
+        const RxFault previousFault=fault.epoch && fault.epoch==owner_.connectionEpoch()?fault.reason:RxFault::Loss;
+        if (link.epoch==fault.epoch) link={};
+        owner_.beginBlock(link,engine,player,now,previousFault);
+        owner_.receiveDepth(uxQueueMessagesWaiting(rx_)+uxQueueMessagesWaiting(ignored_));
         TimedInput input{};unsigned clocks=0;
         for (unsigned i=0;i<rxCapacity && xQueueReceive(rx_,&input,0)==pdTRUE;++i) {
             // At most two F8 can fall within one 256-frame, 22.05 kHz
@@ -167,9 +185,11 @@ public:
             // sample timing and must not be burst-applied.
             if (owner_.following() && input.input.epoch==owner_.connectionEpoch() &&
                 input.input.message.status==0xF8 && ++clocks>2) owner_.reject(engine,player);
-            owner_.receive(input,engine,player,now);
+            owner_.receive(input,engine,player,wall());
         }
-        publish();
+        for (unsigned i=0;i<ignoredCapacity && xQueueReceive(ignored_,&input,0)==pdTRUE;++i)
+            owner_.receive(input,engine,player,wall());
+        publish();publishRx();
     }
     bool ownerActive() const {return owner_.active();}
     bool ownerLeading() const {return owner_.leading();}
@@ -178,7 +198,7 @@ public:
         if (ownerFollowing()) {
             if (reply==Reply::PresetStarted || reply==Reply::Paused || reply==Reply::Resumed ||
                 reply==Reply::Stopped || reply==Reply::SessionReset) {
-                owner_.localStop(engine,player);publish();
+                owner_.localStop(engine,player);publish();publishRx();
             }
         } else {
             observe(engine.midiClockState(),0,reply==Reply::PresetStarted);
@@ -194,19 +214,19 @@ public:
         if (!owner_.finishBlock(frames,accepted,engine,player,[&](TimedOutput out) {
             return xQueueSendToBack(tx_,&out,0)==pdTRUE;
         }) && owner_.connectionEpoch()) {
-            const uint32_t epoch=owner_.connectionEpoch();
-            xQueueOverwrite(fault_,&epoch);
-            publish();
+            signalFault(owner_.connectionEpoch(),owner_.faultReason());
+            publish();publishRx();
         }
     }
 
 private:
-    QueueHandle_t link_{},fault_{},rx_{},tx_{},status_{};
+    QueueHandle_t link_{},fault_{},rx_{},ignored_{},tx_{},status_{},rxReport_{};
     Owner owner_;
+    struct RxSnapshot {uint32_t epoch=0;ble_midi::RxDiagnostics::Stats stats{};};
     SentNotes sentNotes_;
     ble_midi::DuePolicy due_;
     struct ReleaseStats {unsigned attempted=0,released=0,failed=0,unresolved=0,stopFailed=0;} releaseStats_;
-    uint32_t epoch_=0,serviceNow_=0,closingSince_=0;
+    uint32_t epoch_=0,serviceNow_=0,closingSince_=0,rejectedPackets_=0,diagnosticDrops_=0;
     ClockRole role_=ClockRole::None;
     bool faulted_=false,runningSent_=false,audible_=false,transmit_=false,clockSeen_=false;
     bool closing_=false,closingFault_=false,unconfirmed_=false,unconfirmedNotes_=false;
@@ -218,12 +238,39 @@ private:
         const auto snapshot=owner_.status();
         xQueueOverwrite(status_,&snapshot);
     }
-    Close off(bool faulted) {
+    void publishRx() {const RxSnapshot snapshot{owner_.receiveEpoch(),owner_.receiveStats()};xQueueOverwrite(rxReport_,&snapshot);}
+    void signalFault(uint32_t epoch,RxFault reason) {
+        if (!epoch) return;
+        FaultInfo prior{};xQueuePeek(fault_,&prior,0);
+        if (prior.epoch==epoch) return;
+        FaultInfo next{epoch,reason};xQueueOverwrite(fault_,&next);
+    }
+    const char* rxDiagnostic(const char* suffix) {
+        RxSnapshot snapshot{};xQueuePeek(rxReport_,&snapshot,0);
+        if (epoch_ && snapshot.epoch!=epoch_) snapshot={};
+        const auto& d=snapshot.stats;
+        if(!*suffix) std::snprintf(feedback_,sizeof feedback_,"P%lu M%lu Q%u/%u A%u/%u",(unsigned long)d.packets,(unsigned long)d.messages,
+            unsigned(d.depth.last),unsigned(d.depth.max),unsigned(d.age.last),unsigned(d.age.max));
+        else if(!std::strcmp(suffix," clock")) std::snprintf(feedback_,sizeof feedback_,"F8%lu A%lu I%lu FA%lu FB%lu FC%lu",
+            (unsigned long)d.clocks,(unsigned long)d.accepted,(unsigned long)d.ignored,(unsigned long)d.starts,(unsigned long)d.continues,(unsigned long)d.stops);
+        else if(!std::strcmp(suffix," jitter")) std::snprintf(feedback_,sizeof feedback_,"USB no wire A%u-%u N%lu",
+            unsigned(d.arrival.min),unsigned(d.arrival.max),(unsigned long)d.arrival.count);
+        else if(!std::strcmp(suffix," notes")) std::snprintf(feedback_,sizeof feedback_,"On%lu Off%lu CC%lu Drop%lu",
+            (unsigned long)d.noteOn,(unsigned long)d.noteOff,(unsigned long)d.cc123,(unsigned long)d.drops);
+        else if(!std::strcmp(suffix," fault")) std::snprintf(feedback_,sizeof feedback_,"Reject%lu Ov%lu Old%lu GapA%lu F%lu Dx%lu",
+            (unsigned long)rejectedPackets_,(unsigned long)d.overflow,(unsigned long)d.stale,(unsigned long)d.arrivalGaps,(unsigned long)d.otherFaults,(unsigned long)diagnosticDrops_);
+        else if(!std::strcmp(suffix," state")) std::snprintf(feedback_,sizeof feedback_,"Tout%lu Loss%lu Loc%lu P%lu K%lu V%lu",
+            (unsigned long)d.timeouts,(unsigned long)d.losses,(unsigned long)d.localStops,(unsigned long)d.panics,(unsigned long)d.clearedKeys,(unsigned long)d.clearedVoices);
+        else return "usb diag rx clock/jitter/notes";
+        return feedback_;
+    }
+    Close off(bool faulted,RxFault reason=RxFault::Other) {
         if (closing_) return Close::Pending;
         if (!epoch_) return unconfirmed_?Close::Unconfirmed:Close::Done; // retain previous fault status
         // Disable the producer and RX owner first. USB stays armed solely for
         // targeted cleanup of already accepted notes; no queued music escapes.
         closingFault_=faulted;closing_=true;closingSince_=serviceNow_;
+        signalFault(epoch_,faulted?reason:RxFault::Loss);
         Link idle{};xQueueOverwrite(link_,&idle);
         return cleanup();
     }
