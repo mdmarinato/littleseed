@@ -109,6 +109,81 @@ class Preview(unittest.TestCase):
         self.assertFalse(self.out.exists())
         self.assertFalse(self.stage.exists())
 
+    def comparison(self, mode, *edits, target=None, ok=True, **kwargs):
+        path = target or self.out
+        result = subprocess.run([TOOL, self.src, path, mode, "--ab", *edits], capture_output=True, text=True, **kwargs)
+        self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
+        self.assertEqual(self.src.read_bytes(),self.original)
+        if not ok:
+            return result
+        self.assertFalse(Path(str(path)+".ls-preview-pending").exists())
+        gap = RATE//4
+        self.assertIn(f"original=[0,{FRAMES}) silence=[{FRAMES},{FRAMES+gap}) edited=[{FRAMES+gap},{2*FRAMES+gap})", result.stdout)
+        with wave.open(str(path),"rb") as file:
+            self.assertEqual((file.getnchannels(),file.getsampwidth(),file.getframerate(),file.getnframes()),
+                             (1,2,RATE,2*FRAMES+gap))
+            a = file.readframes(FRAMES)
+            self.assertEqual(file.readframes(gap),bytes(gap*2))
+            b = file.readframes(FRAMES)
+            self.assertEqual(file.readframes(1),b"")
+        return a,b
+
+    def test_ab_exact_independent_sections_and_noop(self):
+        edits = ("sample loop 512 4096 64", "sample reverse")
+        saved = self.root/"edited-take.wav"
+        subprocess.run([BIN/"capture-wav","edit",self.src,saved,*edits],check=True,capture_output=True)
+        for mode, scene in (("grain","study D2"),("slice","study D4")):
+            a,b = self.comparison(mode,*edits,target=self.root/f"{mode}-ab.wav")
+            self.assertEqual(a,self.preview(mode,target=self.root/f"{mode}-original.wav"))
+            self.assertEqual(b,self.preview(mode,*edits,target=self.root/f"{mode}-edited.wav"))
+            persisted = self.root/f"{mode}-persisted-ab-check.wav"
+            subprocess.run([TOOL,saved,persisted,mode],check=True,capture_output=True)
+            with wave.open(str(persisted),"rb") as file:
+                self.assertEqual(file.readframes(FRAMES),b)
+            self.assertEqual(pcm_hash(a),self.shell_hash(scene))
+            self.assertEqual(pcm_hash(b),self.shell_hash(scene,*edits))
+            self.assertNotEqual(a,b)
+            repeat = self.comparison(mode,*edits,target=self.root/f"{mode}-repeat.wav")
+            self.assertEqual(repeat,(a,b))
+            noop = self.comparison(mode,"sample loop 0 8192",target=self.root/f"{mode}-noop.wav")
+            self.assertEqual(noop[0],noop[1])
+            self.assertEqual(noop[0],a)
+            rejected = subprocess.run([BIN/"capture-wav","inspect",self.root/f"{mode}-ab.wav"],capture_output=True)
+            self.assertNotEqual(rejected.returncode,0)
+            self.assertFalse(rejected.stdout)
+
+    def test_ab_failures_preserve_original_and_destination(self):
+        for edits in ((), ("sample reverse","sample crop 9 3"), ("sample builtin",), ("sample loop 0 8 2;stop",), ("--ab",)):
+            self.comparison("grain",*edits,ok=False)
+            self.assertFalse(self.out.exists())
+            self.assertFalse(self.stage.exists())
+        self.comparison("grain","sample reverse",target=self.src,ok=False)
+        self.out.write_bytes(b"keep")
+        self.comparison("slice","sample reverse",ok=False)
+        self.assertEqual(self.out.read_bytes(),b"keep")
+        self.out.unlink()
+        self.stage.mkdir()
+        sentinel = self.stage/"notes"
+        sentinel.write_bytes(b"keep")
+        self.comparison("slice","sample reverse",ok=False)
+        self.assertEqual(sentinel.read_bytes(),b"keep")
+        self.assertFalse(self.out.exists())
+
+    @unittest.skipIf(resource is None or not hasattr(resource,"RLIMIT_FSIZE"),"POSIX file limit unavailable")
+    def test_ab_failed_second_half_never_published(self):
+        def limit():
+            signal.signal(signal.SIGXFSZ,signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE,(100000,100000))
+        self.comparison("grain","sample reverse",ok=False,preexec_fn=limit)
+        self.assertFalse(self.out.exists())
+        pending = self.stage/"preview.wav"
+        data = pending.read_bytes()
+        self.assertGreater(len(data),44+2*(FRAMES+RATE//4))
+        self.assertLess(len(data),44+2*(2*FRAMES+RATE//4))
+        self.comparison("slice","sample reverse",ok=False)
+        self.assertEqual(pending.read_bytes(),data)
+        self.assertFalse(self.out.exists())
+
     def test_rejected_edits_and_paths_never_open_output(self):
         for args in (("bad-mode",), ("grain", "sample reverse", "sample crop 4 2"),
                      ("grain", "sample reverse", "preset acid"), ("slice", "sample builtin"),

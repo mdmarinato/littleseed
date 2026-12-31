@@ -415,3 +415,15 @@ make build/take-preview build/capture-wav
 ./build/capture-wav edit INPUT.wav LOOP-TAKE.wav 'sample loop 512 4096 32'
 ```
 The 2-second preview is for listening (not a canonical take). The canonical edit retains exactly 8,192 PCM frames; both tools preserve existing destination/source files. Physical device timing remains unqualified.
+
+
+### Matched A/B audition (host)
+
+```sh
+make build/take-preview
+./build/take-preview INPUT.wav COMPARE.wav grain --ab 'sample loop 512 4096 32' 'sample normalize 80'
+```
+
+The opt-in `--ab` flag follows the grain/slice mode and requires at least one valid take edit. It writes a single regular listening WAV: original 44,100 frames (2 seconds), exactly 5,512 frames of digital silence (~250 ms), then edited 44,100 frames (2 seconds). At 22,050 Hz, total 93,712 frames (~4.25 seconds). Frame offsets are printed for precise comparisons: A=[0,44100), gap=[44100,49612), B=[49612,93712). Both sections come from independently fresh Terminal/Player instances and the same validated canonical source snapshot, using the same study/transport. No re-read of the input, level matching, automatic fades, effect tail from A, or DSP/preset changes between sections other than requested sample edits. A/B is an honest raw comparison: normalization may sound louder; the boundary to silence is not crossfaded. The default two-second single-preview mode is unchanged.
+
+No source mutation, no output opened before every edit and both renders succeed. The same exclusive, byte-verified no-replace staging applies to the larger A/B output; a failed write even in the second section cannot publish a partial comparison. Use a new filename (not a canonical take or device slot) for each comparison; `capture-wav edit` remains the path to save an approved edited canonical take.

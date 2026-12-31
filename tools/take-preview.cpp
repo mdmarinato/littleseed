@@ -9,15 +9,19 @@
 namespace {
 constexpr unsigned rate = seed::Sampler::wavRate;
 constexpr unsigned frames = 2 * rate;
+constexpr unsigned gap = rate / 4; // exact integer frames, about 250 ms
+constexpr unsigned editedStart = frames + gap;
+constexpr unsigned comparisonFrames = editedStart + frames;
 using Preview = std::array<uint8_t, 44 + 2 * frames>;
+using Comparison = std::array<uint8_t, 44 + 2 * comparisonFrames>;
 
-void little(Preview& wav, unsigned offset, uint32_t value, unsigned size) {
+template<size_t N>
+void little(std::array<uint8_t, N>& wav, unsigned offset, uint32_t value, unsigned size) {
     for (unsigned i = 0; i < size; ++i) wav[offset + i] = uint8_t(value >> (8 * i));
 }
 
-bool render(seed::Terminal& engine, const char* scene, Preview& wav) {
-    seed::Player player;
-    if (player.submit(engine, scene) != seed::Reply::PresetStarted) return false;
+template<size_t N>
+void header(std::array<uint8_t, N>& wav) {
     std::memcpy(wav.data(), "RIFF", 4);
     little(wav, 4, wav.size()-8, 4);
     std::memcpy(wav.data()+8, "WAVEfmt ", 8);
@@ -29,10 +33,17 @@ bool render(seed::Terminal& engine, const char* scene, Preview& wav) {
     little(wav, 32, 2, 2);
     little(wav, 34, 16, 2);
     std::memcpy(wav.data()+36, "data", 4);
-    little(wav, 40, frames*2, 4);
+    little(wav, 40, wav.size()-44, 4);
+}
+
+template<size_t N>
+bool render(seed::Terminal& engine, const char* scene, std::array<uint8_t, N>& wav, unsigned offset = 0) {
+    if (offset > (N-44)/2 || frames > (N-44)/2-offset) return false;
+    seed::Player player;
+    if (player.submit(engine, scene) != seed::Reply::PresetStarted) return false;
     unsigned pos = 0;
     const auto append = [&](int16_t sample) {
-        little(wav, 44 + 2*pos++, static_cast<uint16_t>(sample), 2);
+        little(wav, 44 + 2*(offset + pos++), static_cast<uint16_t>(sample), 2);
     };
     int16_t block[256]{};
     while (frames-pos >= 256) {
@@ -53,7 +64,8 @@ bool render(seed::Terminal& engine, const char* scene, Preview& wav) {
 // so no recovery marker or automatic retry is needed. Stage and verify all
 // bytes before a same-directory hard link; never overwrite existing output
 // or stage, and leave a failed stage for explicit inspection.
-bool publish(const take_store::fs::path& target, const Preview& rendered) {
+template<size_t N>
+bool publish(const take_store::fs::path& target, const std::array<uint8_t, N>& rendered) {
     namespace fs = take_store::fs;
     using namespace take_store;
     if (target.filename().empty() || !pathAbsent(target)) {
@@ -68,7 +80,7 @@ bool publish(const take_store::fs::path& target, const Preview& rendered) {
         return false;
     }
     const auto file = stage / "preview.wav";
-    Preview verified{};
+    std::array<uint8_t, N> verified{};
     if (!writeExclusive(file, rendered) || !readExact(file, verified) || verified != rendered || !syncDirectory(stage)) {
         std::fprintf(stderr, "Preview incomplete. No final was published. Inspect %s.\n", stage.string().c_str());
         return false;
@@ -87,8 +99,18 @@ bool publish(const take_store::fs::path& target, const Preview& rendered) {
 }
 
 int usage() {
-    std::fputs("Usage: take-preview INPUT.wav NEW.wav grain|slice ['sample crop START END FADE' ...]\n", stderr);
+    std::fputs("Usage: take-preview INPUT.wav NEW.wav grain|slice ['sample crop START END FADE' ...]\n"
+               "       take-preview INPUT.wav NEW.wav grain|slice --ab 'sample crop START END FADE' [...]\n", stderr);
     return 1;
+}
+bool applyEdits(seed::Terminal& engine, int first, int argc, char** argv) {
+    for (int i = first; i < argc; ++i) {
+        if (!take_edits::allowed(argv[i]) || engine.submit(argv[i]) != seed::Reply::Updated) {
+            std::fprintf(stderr, "Preview edit %d rejected. Output was not opened.\n", i-first+1);
+            return false;
+        }
+    }
+    return true;
 }
 } // namespace
 
@@ -97,6 +119,8 @@ int main(int argc, char** argv) {
     const char* scene = !std::strcmp(argv[3], "grain") ? "study D2" :
                         !std::strcmp(argv[3], "slice") ? "study D4" : nullptr;
     if (!scene) return usage();
+    const bool ab = argc >= 5 && !std::strcmp(argv[4], "--ab");
+    if (ab && argc < 6) return usage();
     seed::Terminal engine(rate);
     seed::TakeMailbox::Buffer bytes{};
     take_transfer::FileStorage source(argv[1]);
@@ -105,13 +129,24 @@ int main(int argc, char** argv) {
         std::fputs("Invalid canonical input. Output was not opened.\n", stderr);
         return 1;
     }
-    for (int i = 4; i < argc; ++i) {
-        if (!take_edits::allowed(argv[i]) || engine.submit(argv[i]) != seed::Reply::Updated) {
-            std::fprintf(stderr, "Preview edit %d rejected. Output was not opened.\n", i-3);
-            return 1;
-        }
+    if (ab) {
+        // Load one canonical snapshot only. A fresh independent engine
+        // starts from identical source bytes, not an already-rendered
+        // state or a re-read of a possibly changed file.
+        seed::Terminal edited(rate);
+        if (edited.importTake(bytes.data(), bytes.size()) != seed::Terminal::TakeResult::Ok ||
+            !applyEdits(edited, 5, argc, argv)) return 1;
+        Comparison rendered{}; // exact digital silence between the sections
+        header(rendered);
+        if (!render(engine, scene, rendered) || !render(edited, scene, rendered, editedStart) ||
+            !publish(argv[2], rendered)) return 1;
+        std::printf("Preview A/B: %s (%s), original=[0,%u) silence=[%u,%u) edited=[%u,%u), rate=%u. Original unchanged.\n",
+                    argv[3], scene, frames, frames, editedStart, editedStart, comparisonFrames, rate);
+        return 0;
     }
+    if (!applyEdits(engine, 4, argc, argv)) return 1;
     Preview rendered{};
+    header(rendered);
     if (!render(engine, scene, rendered) || !publish(argv[2], rendered)) return 1;
     std::printf("Preview: %s (%s), %u frames at %u Hz. Original unchanged.\n", argv[3], scene, frames, rate);
     return 0;

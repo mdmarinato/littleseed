@@ -1,3 +1,30 @@
+# LittleSeed — checkpoint 15/100
+
+Sequence base: `71d942e`; previous published checkpoint: `e48bac7`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `e48bac748f22932e630730d30ed4876144ccd908`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.
+
+## Completed
+- Host opt-in `take-preview INPUT.wav COMPARE.wav grain|slice --ab 'sample ...' [...]` outputs a single listening WAV containing original 44,100 frames (2 s), precisely 5,512 zero PCM frames (~250 ms), edited 44,100 frames (2 s). Total 93,712 frames mono PCM16 at 22,050 Hz; prints A=[0,44100), gap=[44100,49612), B=[49612,93712).
+- Independent fresh Terminal/Player instances start from the same canonical input snapshot read once through the existing controller. The edit engine imports those exact bytes; only explicit existing native edits are accepted. Every edit is validated before either section renders; no source/session/preset mutation or accidental transport/effect-tail carryover. The sections deliberately use the same real D2/D4 engine and raw level/time, without automatic loudness matching or fades. Default two-second single preview behavior remains byte-exact.
+- The existing exclusive staging/read-back/atomic no-replace publish path now handles both preview sizes via a typed array template. No partial A/B file is published even if output writing fails inside the second half. Source, existing destination and stage are preserved; no automatic cleanup/recovery. A/B WAV is listening output, not a canonical slot take.
+
+```sh
+make build/take-preview
+./build/take-preview INPUT.wav COMPARE.wav grain --ab 'sample loop 512 4096 32' 'sample normalize 80'
+```
+
+## Evidence
+- `make -j2 test check-sources build/benchmark` passed native terminal/audio/library/mailbox/controller/slot, 5 capture, 12 transaction, 10 edit, 2 render, 20 FIFO shell and 10 preview groups, including three new A/B groups.
+- Both A/B PCM sections are byte-exact with the separate single-preview outputs and match actual Player FIFO render hashes. B also matches preview of the same persisted canonical edit. Independent synthetic fixture coverage: deterministic repeats for grain and slice, exact gap zeros and frame offsets, actual before/after difference, full-range no-op edit A==B (same starting state). Noncanonical output rejects canonical inspect. Missing/no-op flag misuse, forbidden or later failed edits, same-file/existing/stage conflicts leave source intact with no unintended destination. Actual POSIX RLIMIT_FSIZE 100,000-byte write cuts inside B, leaves incomplete stage and no final; repeated request preserves that stage.
+- Host ASan/UBSan build of take-preview (leak detection disabled, abort on UB) successfully rendered both grain A/B with crop-loop/reverse and slice A/B with full-length fade (exit 0, no reported violations).
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: 104/104 PCM hashes/frame counts identical; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense quick rehearsal hashes remain `3e15ecfc`/`343b99f9`, control `d81e2e20`. `git diff --check` passed.
+- Host-only; no engine/target source edits, physical UI/SD/flash/timing, release/default or main changes. A/B silence is an exact section marker, not an acoustic click or level guarantee.
+
+## Next checkpoint
+1. Strengthen the shared typed FIFO with concurrent UI/owner stress (mixed console/session/take tags, ACK ownership, queue full, stale cancel/retry) or a caller-owned waveform snapshot ticket, host only until target compiler/atomics/heap/latency and pin/mount validation.
+2. Optionally add a waveform-guided multi-chop workflow that previews variants while preserving original, fixed PCM/session and 104-scene parity. No physical SD/auto-format/flash.
+
+---
+
 # LittleSeed — checkpoint 14/100
 
 Sequence base: `71d942e`; previous published checkpoint: `faa4ab5`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `faa4ab57b1dff02ac639b998408571254fcee16a`, `origin/main` unchanged at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.
