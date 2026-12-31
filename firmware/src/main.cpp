@@ -8,6 +8,7 @@
 #ifdef SEED_RTOS_TAKE_PROBE
 #include "queued_take.h"
 #include "live_take_view.h"
+#include "ram_cut_selection.h"
 #endif
 #ifdef SEED_SD_READ_PROBE
 #include "sd_take_probe.h"
@@ -62,6 +63,7 @@ seed::TakeHeapSample takeHeap() {
 seed::TakeBuffer ramTakeBuffer{};
 seed::QueuedTakeUi ramTakeUi(ramTakeBuffer);
 seed::QueuedTakeOwner ramTakeOwner(ramTakeBuffer);
+seed::RamCutSelection ramCutSelection;
 QueueHandle_t ramTakeResults;
 seed::LiveTakeUi liveTakeUi;
 seed::LiveTakeOwner liveTakeOwner;
@@ -528,13 +530,20 @@ void drawTakeDiag(unsigned page) {
 void drawTakeBrowser(unsigned page) {
     const auto& row=takeBrowser.rows[page];
     const bool sd=takeBrowser.source==seed::TakeBrowser::Source::Sd;
-    canvas.printf("%s %u/%u  %s",sd?"SD":takeBrowser.source==seed::TakeBrowser::Source::RamCrop?"CUT":takeBrowser.source==seed::TakeBrowser::Source::RamLoop?"LOOP":takeBrowser.source==seed::TakeBrowser::Source::RamNormalize?"GAIN":takeBrowser.source==seed::TakeBrowser::Source::Live?"LIVE":"RAM",page+1,takeBrowser.count,seed::TakeBrowser::label(row.result));
+    canvas.printf("%s %u/%u  %s",sd?"SD":takeBrowser.source==seed::TakeBrowser::Source::RamCrop?"CUT":takeBrowser.source==seed::TakeBrowser::Source::RamLoop?"LOOP":takeBrowser.source==seed::TakeBrowser::Source::RamNormalize?"GAIN":takeBrowser.source==seed::TakeBrowser::Source::Live?"LIVE":takeBrowser.source==seed::TakeBrowser::Source::RamSelect?"SEL":"RAM",page+1,takeBrowser.count,seed::TakeBrowser::label(row.result));
     canvas.setCursor(8,73);
     canvas.setTextColor(white);
     if (row.result!=seed::TakeStorage::Result::Ok) {
         canvas.print("No waveform for this slot");
         return;
     }
+#ifdef SEED_RTOS_TAKE_PROBE
+    if (takeBrowser.source==seed::TakeBrowser::Source::RamSelect) {
+        const auto& cut=ramCutSelection.cuts();
+        canvas.printf("%u%s - %u%s  (Z=cross)",cut.start.frame,cut.start.crossing?"Z":"",
+                      cut.end.frame,cut.end.crossing?"Z":"");
+    } else
+#endif
     canvas.printf("Peak %u%%   Nonzero %u",unsigned(row.peak)*100/32768,unsigned(row.nonzero));
     // Fixed full-scale signed envelope, not a sample trace; one column per
     // 512 source frames, including exact silent bins.
@@ -545,6 +554,13 @@ void drawTakeBrowser(unsigned page) {
         const int bottom=109-int(bin.minimum)*16/32768;
         canvas.drawFastVLine(14+14*i,top,bottom-top+1,mint);
     }
+#ifdef SEED_RTOS_TAKE_PROBE
+    if (takeBrowser.source==seed::TakeBrowser::Source::RamSelect) {
+        const auto& cut=ramCutSelection.cuts();
+        canvas.drawFastVLine(8+int(cut.start.frame*224/seed::Sampler::size),91,36,0xffe0);
+        canvas.drawFastVLine(8+int(cut.end.frame*224/seed::Sampler::size),91,36,0x07ff);
+    }
+#endif
 }
 #endif
 
@@ -766,7 +782,7 @@ void draw(const ScreenState& state, bool busy, const char* padFeedback, unsigned
     if (busy) canvas.print("Not applied: Queue busy");
     else if (padFeedback && !isListing(padFeedback)) canvas.print(padFeedback);
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
-    else if (isTakeBrowser(padFeedback)) canvas.print(takeBrowser.source==seed::TakeBrowser::Source::Live ? "Snapshot only   Bksp Exit" : "1-4 Fn+;/.  Tab draft  Bksp Exit");
+    else if (isTakeBrowser(padFeedback)) canvas.print(takeBrowser.source==seed::TakeBrowser::Source::RamSelect ? "L/R Start U/D End Enter Draft" : takeBrowser.source==seed::TakeBrowser::Source::Live ? "Snapshot only   Bksp Exit" : "1-4 Fn+;/.  Tab draft  Bksp Exit");
     else if (isTakeDiag(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
 #endif
     else if (isSongPreview(padFeedback)) canvas.print("Fn+;/. Page  Bksp Exit");
@@ -917,7 +933,13 @@ void submitLine(const char* text, bool& busy, const char*& feedback) {
         using Code=seed::LiveTakeUi::Code;
         feedback=(liveCode==Code::Queued || liveCode==Code::Pending) ? liveViewWaiting : seed::LiveTakeUi::message(liveCode);
     } else if (ramCode!=seed::QueuedTakeUi::Code::Pass) {
-        if (ramCode==seed::QueuedTakeUi::Code::View) {
+        if (ramCode==seed::QueuedTakeUi::Code::Select) {
+            seed::TakePreview summary{};
+            if (ramCutSelection.open(ramTakeUi,summary) && takeBrowser.ram(summary,seed::TakeBrowser::Source::RamSelect)) {
+                feedback=takeBrowserTag;
+                tutorial.leave();
+            } else feedback="RAM selection unavailable";
+        } else if (ramCode==seed::QueuedTakeUi::Code::View) {
             seed::TakePreview summary;
             const auto result=ramTakeUi.preview(summary);
             if (result==seed::QueuedTakeUi::Code::View && takeBrowser.ram(summary,ramTakeUi.previewSource())) {
@@ -1150,12 +1172,29 @@ void loop() {
 #if defined(SEED_SD_READ_PROBE) || defined(SEED_RTOS_TAKE_PROBE)
         } else if (!length && !toggle && !triggerPad && isTakeBrowser(padFeedback) &&
                    (enter || keys.backspace || keys.tab || keys.up || keys.down ||
-                    (!modifiers && count && typed[0]>='1' && typed[0]<='4'))) {
+                    keys.left || keys.right || (!modifiers && count && typed[0]>='1' && typed[0]<='4'))) {
             const unsigned pages=takeBrowser.count;
             if (keys.backspace && !previousBackspace) {
                 padFeedback=nullptr;
                 closedPage=true;
-            } else if (keys.tab && !previousTab) {
+            }
+#ifdef SEED_RTOS_TAKE_PROBE
+            else if (takeBrowser.source==seed::TakeBrowser::Source::RamSelect) {
+                using Move=seed::RamCutSelection::Move;
+                bool valid=ramCutSelection.current(ramTakeUi);
+                if (valid && keys.left && !previousLeft) valid=ramCutSelection.move(ramTakeUi,Move::StartLeft);
+                else if (valid && keys.right && !previousRight) valid=ramCutSelection.move(ramTakeUi,Move::StartRight);
+                else if (valid && keys.up && !previousUp) valid=ramCutSelection.move(ramTakeUi,Move::EndRight);
+                else if (valid && keys.down && !previousDown) valid=ramCutSelection.move(ramTakeUi,Move::EndLeft);
+                else if (valid && enter && !previousEnter) {
+                    char command[seed::lineCapacity]{};
+                    valid=ramCutSelection.draft(ramTakeUi,command);
+                    if (valid) { setLine(command); padFeedback=nullptr; closedPage=true; }
+                }
+                if (!valid) { padFeedback="RAM selection expired"; feedbackSince=millis(); closedPage=true; }
+            }
+#endif
+            else if (keys.tab && !previousTab) {
                 char command[seed::lineCapacity]{};
                 if (takeBrowser.loadCommand(helpPage%pages,sdDraftEnabled,command)) {
                     setLine(command); // draft only: separate Enter submits

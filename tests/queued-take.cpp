@@ -1,5 +1,6 @@
 #include "../firmware/src/queued_take.h"
 #include "../firmware/src/live_take_view.h"
+#include "../firmware/src/ram_cut_selection.h"
 #include "../firmware/src/take_diag.h"
 #include "../firmware/src/library.h"
 #include <atomic>
@@ -285,6 +286,85 @@ void normalizeLimits() {
     puts("RAM gain: silence, over-cap 16x, exact 16x, attenuation, corrupt plan, unchanged SD mock");
 }
 
+void ramCutSelection() {
+    using Select=seed::RamCutSelection;
+    using Move=Select::Move;
+    seed::TakeBuffer buffer{},source=fixture(),result{};
+    auto set=[&](unsigned i,int16_t v) {source[44+2*i]=uint8_t(uint16_t(v)); source[45+2*i]=uint8_t(uint16_t(v)>>8);};
+    for (unsigned i=0;i<seed::Sampler::size;++i) set(i,100);
+    set(512,0); set(513,-5); set(1535,0); set(1536,-5); set(2000,-32768);
+    UI ui(buffer);Owner owner(buffer);
+    seed::Terminal engine(rate),reference(rate);
+    Select selection;
+    Event pending{};Ack ack{};
+    unsigned sent=0;
+    auto enqueue=[&](const Event& e){pending=e;++sent;return true;};
+    auto submit=[&](const char* text){return ui.submit(text,enqueue);};
+    auto service=[&]{assert(owner.service(engine,pending,[&](Ack value){ack=value;return true;})==Result::Acked);
+                     return ui.collect(ack);};
+    seed::TakePreview preview{};
+    assert(submit("sample ram select")==Code::Empty && !selection.open(ui,preview) && !sent);
+    assert(seed::RamTakeCommand::parse("sample ram select extra").kind==seed::RamTakeCommand::Kind::Usage);
+    assert(engine.importTake(source.data(),source.size())==R::Ok);
+    assert(submit("sample ram save")==Code::Queued && !selection.open(ui,preview));
+    assert(service()==Code::Saved && buffer==source);
+    assert(submit("sample ram select")==Code::Select && selection.open(ui,preview) && sent==1);
+    assert(selection.current(ui) && selection.startBin()==0 && selection.endBin()==Select::bins);
+    seed::TakeBrowser browser;
+    assert(browser.ram(preview,seed::TakeBrowser::Source::RamSelect));
+    char line[seed::lineCapacity]="unchanged";
+    assert(!browser.loadCommand(0,true,line) && !std::strcmp(line,"unchanged"));
+    assert(selection.move(ui,Move::StartLeft) && selection.startBin()==0);
+    assert(selection.move(ui,Move::StartRight) && selection.startBin()==1);
+    for (unsigned i=Select::bins;i>3;--i) assert(selection.move(ui,Move::EndLeft));
+    assert(selection.endBin()==3 && selection.cuts().start.frame==512 && selection.cuts().start.crossing);
+    assert(selection.cuts().end.frame==1536 && selection.cuts().end.crossing);
+    seed::Sampler::CutPoints legacy{};
+    assert(engine.inspectCutPoints(legacy,512,1536,64)==R::Ok);
+    const auto& cut=selection.cuts();
+    assert(cut.start.frame==legacy.start.frame && cut.end.frame==legacy.end.frame &&
+           cut.start.after==legacy.start.after && cut.end.before==legacy.end.before);
+    assert(selection.draft(ui,line) && !std::strcmp(line,"sample ram crop 512 1536 8"));
+    assert(sent==1 && buffer==source && ui.status()==Code::Saved);
+    assert(engine.exportTake(result.data(),result.size())==R::Ok && result==source);
+    // Enter drafts only; explicit submission creates a virtual crop, another
+    // explicit load mutates the actual engine, never the source WAV.
+    assert(submit(line)==Code::CropPlanned && sent==1 && !selection.current(ui));
+    assert(submit("sample ram select")==Code::SelectOriginal && !selection.open(ui,preview));
+    assert(submit("sample ram load")==Code::Queued && service()==Code::Loaded);
+    assert(reference.importTake(source.data(),source.size())==R::Ok);
+    assert(reference.submit("sample crop 512 1536 8")==seed::Reply::Updated);
+    seed::TakeBuffer expected{};
+    assert(reference.exportTake(expected.data(),expected.size())==R::Ok);
+    assert(engine.exportTake(result.data(),result.size())==R::Ok && result==expected && buffer==source);
+    assert(submit("sample ram original")==Code::Original && selection.open(ui,preview));
+    assert(ui.submit("sample ram load",[](const Event&){return false;})==Code::QueueFull);
+    assert(!selection.current(ui) && !selection.draft(ui,line)); // even rejected transfer invalidates older selection
+    assert(selection.open(ui,preview));
+    for (unsigned i=0;i<20;++i) assert(selection.move(ui,Move::StartRight));
+    assert(selection.startBin()==Select::bins-1 && selection.endBin()==Select::bins);
+    assert(selection.move(ui,Move::EndLeft) && selection.endBin()==Select::bins);
+    assert(submit("sample ram load")==Code::Queued && !selection.current(ui) && !selection.move(ui,Move::EndRight));
+    assert(service()==Code::Loaded);
+    assert(submit("sample ram discard")==Code::Discarded && !selection.current(ui));
+    assert(submit("sample ram save")==Code::Queued && service()==Code::Saved && !selection.current(ui));
+    // Direct exact WAV accessor: no crossing fallback, full radius tie/range,
+    // malformed canonical input and invalid boundary leave output unchanged.
+    seed::Sampler::CutPoints wax{};
+    for (const auto& range: {std::array<unsigned,3>{0,8192,64},{512,1536,64},{104,105,512},{7000,7500,0},{1999,2001,512}}) {
+        assert(seed::Sampler::inspectWavCutPoints(source.data(),source.size(),wax,range[0],range[1],range[2]));
+        assert(engine.inspectCutPoints(legacy,range[0],range[1],range[2])==R::Ok);
+        assert(wax.start.frame==legacy.start.frame && wax.end.frame==legacy.end.frame &&
+               wax.start.crossing==legacy.start.crossing && wax.end.crossing==legacy.end.crossing &&
+               wax.start.frame<wax.end.frame);
+    }
+    const auto prior=wax.start.frame;
+    assert(!seed::Sampler::inspectWavCutPoints(source.data(),source.size(),wax,1,1,64) && wax.start.frame==prior);
+    source[0]^=1;
+    assert(!seed::Sampler::inspectWavCutPoints(source.data(),source.size(),wax,0,8192,64) && wax.start.frame==prior);
+    puts("RAM visual selection: precise crossings, bounded bins, draft-only, immutable source, stale ticket and owner guards");
+}
+
 void equalEnvelope(const seed::Sampler::TakeEnvelope& a,const seed::Sampler::TakeEnvelope& b) {
     assert(a.peak==b.peak && a.nonzero==b.nonzero);
     for (unsigned i=0;i<seed::Sampler::TakeEnvelope::bins;++i) {
@@ -476,8 +556,16 @@ void concurrent() {
         assert(buffer==expected);
         if (i%10==0) {
             const unsigned mode=(i/10)%3;
-            assert(submit(mode==0?"sample ram loop 12 4000 8":mode==1?"sample ram crop 12 4000 8":"sample ram normalize 80")==
-                   (mode==0?Code::LoopPlanned:mode==1?Code::CropPlanned:Code::NormalizePlanned));
+            if (mode==1) {
+                seed::RamCutSelection selection;
+                seed::TakePreview summary{};
+                assert(submit("sample ram select")==Code::Select && selection.open(ui,summary));
+                assert(selection.move(ui,seed::RamCutSelection::Move::StartRight));
+                assert(selection.move(ui,seed::RamCutSelection::Move::EndLeft));
+                char draft[seed::lineCapacity]{};
+                assert(selection.draft(ui,draft) && submit(draft)==Code::CropPlanned);
+            } else assert(submit(mode==0?"sample ram loop 12 4000 8":"sample ram normalize 80")==
+                          (mode==0?Code::LoopPlanned:Code::NormalizePlanned));
             seed::TakePreview planned{};
             assert(ui.preview(planned)==Code::View);
             dispatch("sample ram load");
@@ -531,4 +619,4 @@ void concurrent() {
                 unsigned(diagnostics.maxOwnerUs),unsigned(diagnostics.maxRoundtripUs),unsigned(diagnostics.full));
 }
 }
-int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); liveSequential(); concurrent(); }
+int main() { grammar(); sequential(); planWorkflow(); normalizeLimits(); ramCutSelection(); liveSequential(); concurrent(); }

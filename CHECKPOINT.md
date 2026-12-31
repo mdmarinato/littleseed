@@ -1,3 +1,24 @@
+# LittleSeed — checkpoint 31/100
+
+Sequence base: `71d942e`; previous published checkpoint: `e054354`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `e054354e2e89c43cbdb36c7efd1f2558430e073c` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.
+
+## Completed
+- Experimental `sample ram select` opens SEL on original idle RAM WAV, with original waveform, yellow/cyan exact-frame markers and numbers (Z for genuine crossing). Left/right move requested start by 512-frame bins; up/down expand/contract end; ordered region at least one bin. Each boundary searches ±64 frames for smallest retained-endpoint magnitude, then nearest, then smaller frame, never crosses region midpoint; no crossing preserves requested boundary. Shared actual read-only legacy cutpoint algorithm now accepts a canonical WAV accessor directly, no intermediate sampler or PCM clone. Same original WAV only, not cropped/gain/loop virtual output. No owner event, sample mutation or SD I/O on movement.
+- Enter in SEL drafts `sample ram crop START END 8` (bounded symmetric fade), no submission yet, no automatic load. Enter separately selects virtual plan; explicit RAM load then applies it to engine under prior owner queue/ACK rules. Tab cannot draft load from selection; Backspace exits. Other plan selected prompts original first. Original-view ticket bound to idle immutable snapshot; any RAM queue attempt (even full), loan, discard/new source invalidates older selection; non-original plan disables it. No stale selection reused silently. Existing browser/stock behavior, RAM source and SD remain preserved; hardware/UI keys/display not tested physically.
+
+## Evidence
+- Native real owner fixture with known exact crossings 512 and 1536 proves ordered 512-bin controls, exact snapped coordinates, draft-only and no event until explicit selection/load, no mutation until load, PCM result identical to independent legacy crop. Direct canonical WAV crossing accessor matches owner for full-range/fallback, narrow interval/radius max/zero radius/signed extrema; invalid range/header leave caller metadata unchanged. Selection token stale on full queue/owner loan/discard/new snapshot, plan-selected guard, bound clamping. Concurrent engine queue run retains 430 live inspections and 1,160 RAM transfers/300 console/100 staged reads, ten actual visual selector drafts through owner crop.
+- `make -j2 test check-sources build/benchmark` passed all current and prior native/CLI groups. `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: exact 104/104 factory PCM hashes/frame counts; `sha256sum -c build/checkpoint01-state.sha256`: library.bin/factory_data.h exact. Dense rehearsal hashes `3e15ecfc`/`343b99f9`, control `d81e2e20`; `git diff --check` passed.
+- ASan/UBSan and ThreadSanitizer actual queue/owner test both exited 0, no reported violations. Timing is host-only, not hardware qualification.
+- **Actual combined ESP32-S3 compile-only passed** with pinned CLI/core/libs and both experimental flags: 1,031,763 / 1,310,720 program (78%; +1,632), globals 181,476 / 327,680 (+48 bounded selection metadata), nominal locals 146,204. Separate ignored image SHA256 `27d088b7e8ab3d185c426095ba85722f1c897dfed85261857cdf695aa0aad2f6`; selector feedback present. No device timing or display/keys qualification.
+- **Final stock ESP32-S3 compile-only passed exit 0**: 974,383 / 1,310,720 program (+4 vs checkpoint30; not binary identical), 164,404 / 327,680 globals unchanged, nominal locals 163,276. Ignored stock image 974,528 bytes SHA256 `fe454df9a398c52eaf8f8408db2a987876622e8bb586301b088b067e3128608b`, restored as normal build/littleseed.bin and byte-compared; combined 1,031,904 bytes separately labeled. SEL feedback absent stock, present combined. No physical media/flash, main/release changes.
+
+## Next checkpoint
+1. Improve exact fine-step/zoom frame selection or add loop-plan drafting from SEL, preserve original and one-flight ownership; alternatively add live cutpoint owner query (metadata only).
+2. Physical timing/display/SD/media qualification remains separate. No hardware/flash or writer.
+
+---
+
 # LittleSeed — checkpoint 30/100
 
 Sequence base: `71d942e`; previous published checkpoint: `9cf1df8`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `9cf1df87ceb483f6a06bc140c67fa8bb76a8a610` and `origin/main` unchanged at `71d942e`; HEAD/FETCH_HEAD aligned. Publication remains separate.

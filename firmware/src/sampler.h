@@ -367,15 +367,24 @@ public:
         unsigned radius = 0;
     };
     static_assert(sizeof(CutPoints) <= 40, "Cut suggestions must not own PCM storage");
-    bool inspectCutPoints(CutPoints& points, unsigned start, unsigned end, unsigned radius = 64) const {
-        if (!editableTake() || start >= end || end > size || radius > CutPoints::maxRadius) return false;
-        const unsigned middle = start + (end-start-1)/2;
-        CutPoints result;
-        result.radius = radius;
-        result.start = suggestCut(start, radius, 0, middle, true);
-        result.end = suggestCut(end, radius, middle+1, size, false);
-        points = result;
+    template<typename Read>
+    static bool suggestCutPoints(CutPoints& points,unsigned start,unsigned end,unsigned radius,Read&& read) {
+        if (start>=end || end>size || radius>CutPoints::maxRadius) return false;
+        const unsigned middle=start+(end-start-1)/2;
+        CutPoints result{};
+        result.radius=radius;
+        result.start=suggestCut(start,radius,0,middle,true,read);
+        result.end=suggestCut(end,radius,middle+1,size,false,read);
+        points=result;
         return true;
+    }
+    bool inspectCutPoints(CutPoints& points, unsigned start, unsigned end, unsigned radius = 64) const {
+        return editableTake() && suggestCutPoints(points,start,end,radius,[&](unsigned i){return pcm_[i];});
+    }
+    static bool inspectWavCutPoints(const uint8_t* bytes,unsigned length,CutPoints& points,
+                                   unsigned start,unsigned end,unsigned radius=64) {
+        return canonicalTakeWav(bytes,length) && suggestCutPoints(points,start,end,radius,
+            [&](unsigned i){return takeWavFrame(bytes,i);});
     }
 
     // The first head fades out while the second fades in. Restart a head
@@ -410,7 +419,8 @@ private:
     static uint32_t magnitude(int16_t sample) {
         return sample < 0 ? uint32_t(-int32_t(sample)) : uint32_t(sample);
     }
-    CutPoint suggestCut(unsigned requested, unsigned radius, unsigned minimum, unsigned maximum, bool start) const {
+    template<typename Read>
+    static CutPoint suggestCut(unsigned requested,unsigned radius,unsigned minimum,unsigned maximum,bool start,Read&& read) {
         const unsigned low = requested > radius ? requested-radius : 0;
         const unsigned from = low > minimum ? low : minimum;
         const unsigned high = requested+radius;
@@ -419,8 +429,8 @@ private:
             CutPoint point;
             point.requested = requested;
             point.frame = frame;
-            point.before = frame ? pcm_[frame-1] : 0;
-            point.after = frame < size ? pcm_[frame] : 0;
+            point.before = frame ? read(frame-1) : 0;
+            point.after = frame < size ? read(frame) : 0;
             // Outside-buffer silence is for display only: an outer edge
             // is a crossing only when its real endpoint is exactly zero.
             point.crossing = frame == 0 ? point.after == 0 :

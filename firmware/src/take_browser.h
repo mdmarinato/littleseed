@@ -26,7 +26,7 @@ inline bool summarizeTake(const TakeBuffer& bytes,TakePreview& summary,Sampler::
 
 class TakeBrowser {
 public:
-    enum class Source { None, Sd, Ram, RamCrop, RamLoop, RamNormalize, Live };
+    enum class Source { None, Sd, Ram, RamCrop, RamLoop, RamNormalize, Live, RamSelect };
     Source source=Source::None;
     unsigned count=0;
     TakePreview rows[TakeSlotBank::count]{};
@@ -46,7 +46,7 @@ public:
         *this=result;
     }
     bool ram(const TakePreview& summary,Source source=Source::Ram) {
-        if (summary.result!=TakeStorage::Result::Ok || (source!=Source::Ram && source!=Source::RamCrop && source!=Source::RamLoop && source!=Source::RamNormalize)) return false;
+        if (summary.result!=TakeStorage::Result::Ok || (source!=Source::Ram && source!=Source::RamCrop && source!=Source::RamLoop && source!=Source::RamNormalize && source!=Source::RamSelect)) return false;
         TakeBrowser result{};
         result.source=source;
         result.count=1;

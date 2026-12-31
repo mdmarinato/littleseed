@@ -22,7 +22,7 @@ static_assert(std::is_trivially_copyable<QueuedTakeAck>::value,"ACK must be copy
 static_assert(sizeof(QueuedTakeAck)<=16,"ACK must not carry PCM");
 
 struct RamTakeCommand {
-    enum class Kind { Pass, Usage, Save, Load, Status, Cancel, Discard, View, Crop, Loop, Normalize, Original };
+    enum class Kind { Pass, Usage, Save, Load, Status, Cancel, Discard, View, Crop, Loop, Normalize, Original, Select };
     Kind kind=Kind::Pass;
     Sampler::TakePlan plan{};
     static RamTakeCommand parse(const char* text) {
@@ -74,7 +74,7 @@ struct RamTakeCommand {
         const auto kind=verb.is("save") ? Kind::Save : verb.is("load") ? Kind::Load :
                         verb.is("status") ? Kind::Status : verb.is("cancel") ? Kind::Cancel :
                         verb.is("discard") ? Kind::Discard : verb.is("view") ? Kind::View :
-                        verb.is("original") ? Kind::Original : Kind::Usage;
+                        verb.is("original") ? Kind::Original : verb.is("select") ? Kind::Select : Kind::Usage;
         return next().size ? RamTakeCommand{Kind::Usage} : RamTakeCommand{kind};
     }
 private:
@@ -94,7 +94,7 @@ public:
         Nothing, CancelPending, CancelTooLate, Cancelled, Loaded,
         LoadedAfterCancel, StopFirst, Incomplete, WrongRate, Invalid, Fault,
         StaleAck, EpochExhausted, Discarded, ReadMissing, ReadUnavailable,
-        ReadInvalid, ReadFailed, StagedQueueFull, View, CropPlanned, LoopPlanned, NormalizePlanned, NormalizeRejected, Original
+        ReadInvalid, ReadFailed, StagedQueueFull, View, CropPlanned, LoopPlanned, NormalizePlanned, NormalizeRejected, Original, Select, SelectOriginal
     };
     explicit QueuedTakeUi(TakeBuffer& callerBuffer):buffer_(callerBuffer) {}
     QueuedTakeUi(const QueuedTakeUi&)=delete;
@@ -105,6 +105,14 @@ public:
     bool hasSnapshot() const noexcept { return snapshot_; }
     bool cropPlanned() const noexcept { return !plan_.original() && !plan_.loop() && !plan_.normalize(); }
     bool loopPlanned() const noexcept { return plan_.loop(); }
+    // Stable while the same original snapshot is idle. Any queue attempt
+    // consumes a ticket, conservatively invalidating an earlier selector.
+    uint32_t originalViewToken() const noexcept {
+        return !active() && snapshot_ && plan_.original() ? nextEpoch_ : 0;
+    }
+    bool suggestOriginalCuts(Sampler::CutPoints& cuts,unsigned start,unsigned end,unsigned radius) const {
+        return originalViewToken() && Sampler::inspectWavCutPoints(buffer_.data(),buffer_.size(),cuts,start,end,radius);
+    }
     bool normalizePlanned() const noexcept { return plan_.normalize(); }
     TakeBrowser::Source previewSource() const noexcept {
         return normalizePlanned() ? TakeBrowser::Source::RamNormalize :
@@ -126,6 +134,10 @@ public:
             case K::View:
                 if (active()) return Code::Busy;
                 return snapshot_ ? Code::View : Code::Empty;
+            case K::Select:
+                if (active()) return Code::Busy;
+                if (!snapshot_) return Code::Empty;
+                return plan_.original() ? Code::Select : Code::SelectOriginal;
             case K::Normalize: {
                 if (active()) return Code::Busy;
                 if (!snapshot_) return Code::Empty;
@@ -216,7 +228,7 @@ public:
     static const char* message(Code code) {
         switch (code) {
             case Code::Pass: return nullptr;
-            case Code::Usage: return "RAM save/load/view/crop/loop/normalize/original";
+            case Code::Usage: return "RAM save/load/view/select/crop/loop/gain";
             case Code::Empty: return "RAM take empty";
             case Code::Saved: return "RAM take saved";
             case Code::Busy: return "RAM take busy";
@@ -248,6 +260,8 @@ public:
             case Code::NormalizePlanned: return "Gain planned. View or load";
             case Code::NormalizeRejected: return "Silent or gain exceeds 16x";
             case Code::Original: return "Original selected";
+            case Code::Select: return "Select original cut";
+            case Code::SelectOriginal: return "Select sample ram original first";
             default: return "RAM take protocol fault";
         }
     }
