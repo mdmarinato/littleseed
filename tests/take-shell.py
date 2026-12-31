@@ -579,6 +579,159 @@ class TakeShell(unittest.TestCase):
         self.assertIn("slot-info: drain reservation first",guarded)
         self.assertEqual(guarded.count("slot-info: slot=1"),2)
 
+    @staticmethod
+    def mix_rehash(data):
+        value=2166136261
+        for byte in data:
+            value=((value^byte)*16777619)&0xffffffff
+        return bytes(data)+struct.pack("<I",value)
+
+    def test_mix_files_exact_cross_process_v2_v1_and_daw_exports(self):
+        original=self.root/"original mix.lsm"
+        output=self.root/"copy.lsm"
+        wav1,mid1,cues1=(self.root/f"before.{s}" for s in ("wav","mid","json"))
+        wav2,mid2,cues2=(self.root/f"after.{s}" for s in ("wav","mid","json"))
+        setup=("tempo 137; kick1 808 house1","stop","save 1","drain")
+        first=self.set_export(*setup,f"mix export 1 {original}","set plan mix1:1","set rehearse",
+                              f"set export {wav1}",f"set export-midi {mid1}",f"set export-cues {cues1}")
+        raw=original.read_bytes()
+        self.assertEqual(raw[:4],b"LSD\x02")
+        self.assertEqual(raw,self.mix_rehash(raw[:-4]))
+        self.assertIn(f"mix-file: exported slot=1 bytes={len(raw)} version=2 bpm=137 tracks=1 sample_ref=0",first)
+        source=re.search(r"mix-file: exported .*source=(\w+)",first).group(1)
+        second=self.set_export("stop","drain",f"mix import 1 {original}","slot info 1","drain",
+                               f"mix export 1 {output}","set plan mix1:1","set rehearse",
+                               f"set export {wav2}",f"set export-midi {mid2}",f"set export-cues {cues2}")
+        self.assertRegex(second,rf"mix-file: imported slot=1 bytes={len(raw)} version=2 .*source={source}")
+        self.assertRegex(second,rf"slot-info: slot=1 .*source={source}")
+        self.assertEqual(output.read_bytes(),raw)
+        self.assertEqual(original.read_bytes(),raw)
+        for before,after in ((wav1,wav2),(mid1,mid2),(cues1,cues2)):
+            self.assertEqual(before.read_bytes(),after.read_bytes())
+
+        # Synthetic v1-compatible equivalent: default studio v2 tail is
+        # bus(7)+8 lanes*(20 base params+8 zero bitmaps)+lock-count(1).
+        # This mirrors the existing Session v1 regression; no external file.
+        v1=self.root/"legacy.lsm"
+        v1copy=self.root/"legacy-copy.lsm"
+        legacy=bytearray(raw[:-4-(7+8*(20+8)+1)])
+        legacy[3]=1
+        v1.write_bytes(self.mix_rehash(legacy))
+        legacywav,legacymid=self.root/"legacy.wav",self.root/"legacy.mid"
+        out=self.set_export("stop","drain",f"mix import 1 {v1}","slot info 1","drain",
+                            f"mix export 1 {v1copy}","set plan mix1:1",
+                            f"set export {legacywav}",f"set export-midi {legacymid}")
+        self.assertIn(f"mix-file: imported slot=1 bytes={v1.stat().st_size} version=1 bpm=137 tracks=1",out)
+        self.assertEqual(v1.read_bytes(),v1copy.read_bytes())
+        self.assertEqual(wav1.read_bytes(),legacywav.read_bytes())
+        self.assertEqual(mid1.read_bytes(),legacymid.read_bytes())
+
+    def test_mix_files_failure_keeps_slots_plans_and_live_mix(self):
+        original=self.root/"source.lsm"
+        setup=("tempo 137; kick1 808 house1","stop","save 1","drain")
+        self.set_export(*setup,f"mix export 1 {original}")
+        raw=original.read_bytes()
+        invalids=[]
+        # Valid checksum is insufficient: reject invalid range and version.
+        invalid=bytearray(raw[:-4]);invalid[3]=3
+        invalids.append(self.mix_rehash(invalid))
+        invalid=bytearray(raw[:-4]);pos=4
+        for _ in range(12): pos+=4+invalid[pos+3]
+        invalid[pos]=0 # BPM outside 40..240
+        invalids.append(self.mix_rehash(invalid))
+        invalids += [raw[:-1],raw[:-1]+bytes([raw[-1]^1]),raw+b"x",b"x"*12289,b""]
+        files=[]
+        for i,data in enumerate(invalids):
+            path=self.root/f"invalid{i}.lsm"
+            path.write_bytes(data);files.append(path)
+        symlink=self.root/"symlink.lsm"
+        try:
+            symlink.symlink_to(original);files.append(symlink)
+        except (OSError,NotImplementedError):
+            pass
+        # A FIFO may replace an untrusted path; never block reading it.
+        import os
+        fifo=self.root/"pipe.lsm"
+        if hasattr(os,"mkfifo"):
+            os.mkfifo(fifo);files.append(fifo)
+        copy=self.root/"copy.lsm"
+        commands=[*setup,"set plan mix1:1","set show",f"mix import 1 {original}",
+                  *(f"mix import 2 {path}" for path in files),"set show",
+                  f"mix import 2 {original}",f"mix export 2 {copy}",
+                  "play","drain","render 4096"]
+        result=subprocess.run([TOOL,"--ram",*commands],cwd=self.root,capture_output=True,text=True,timeout=20)
+        self.assertNotEqual(result.returncode,0,result.stdout+result.stderr)
+        out=result.stdout
+        self.assertIn("RAM slot occupied",out)
+        self.assertEqual(out.count("invalid, unavailable or oversized record"),len(files))
+        self.assertEqual(out.count("mix-file: imported slot=2"),1)
+        self.assertEqual(copy.read_bytes(),raw)
+        plans=re.findall(r"set\[1\]: mix1 .*source=\w+",out)
+        self.assertEqual(len(plans),2);self.assertEqual(plans[0],plans[1])
+        control=self.set_export(*setup,"play","drain","render 4096")
+        self.assertEqual(re.findall(r"render: \d+ frames pcm=(\w+)",out),
+                         re.findall(r"render: \d+ frames pcm=(\w+)",control))
+        self.set_export("preset acid","drain",f"mix import 1 {original}",ok=False)
+        self.set_export("stop",f"mix import 1 {original}","drain",ok=False)
+        self.assertIn("available only in --ram",self.shell(f"mix import 1 {original}",ok=False))
+        self.assertEqual(original.read_bytes(),raw)
+        existing=self.root/"existing.lsm";existing.write_bytes(b"untouched")
+        self.set_export(*setup,f"mix export 1 {existing}",ok=False)
+        self.assertEqual(existing.read_bytes(),b"untouched")
+        if symlink.is_symlink():
+            self.set_export(*setup,f"mix export 1 {symlink}",ok=False)
+            self.assertTrue(symlink.is_symlink());self.assertEqual(original.read_bytes(),raw)
+        pending=self.root/"pending.lsm"
+        stage=Path(str(pending)+".ls-mix-pending");stage.mkdir()
+        sentinel=stage/"keep";sentinel.write_bytes(b"untouched")
+        self.set_export(*setup,f"mix export 1 {pending}",ok=False)
+        self.assertFalse(pending.exists());self.assertEqual(sentinel.read_bytes(),b"untouched")
+        sample=self.root/"sample-ref.lsm";samplecopy=self.root/"sample-ref-copy.lsm"
+        out=self.set_export("preset acid","stop","patch 1 osc 6","save 1","drain",f"mix export 1 {sample}")
+        self.assertRegex(out,r"mix-file: exported .*sample_ref=1")
+        out=self.set_export("stop","drain",f"mix import 1 {sample}",f"mix export 1 {samplecopy}",
+                            "set plan mix1:1",ok=False)
+        self.assertRegex(out,r"mix-file: imported .*sample_ref=1")
+        self.assertIn("PCM not in session",out)
+        self.assertEqual(sample.read_bytes(),samplecopy.read_bytes())
+
+    def test_mix_files_publish_race_and_short_write(self):
+        setups=[("tempo 137; kick1 808 house1","stop","save 1","drain"),
+                ("tempo 124; kick1 909 house1","stop","save 1","drain")]
+        candidates=[]
+        for i,setup in enumerate(setups):
+            path=self.root/f"candidate{i}.lsm"
+            self.set_export(*setup,f"mix export 1 {path}")
+            candidates.append(path.read_bytes())
+        self.assertNotEqual(candidates[0],candidates[1])
+        target=self.root/"race.lsm"
+        processes=[subprocess.Popen([TOOL,"--ram",*setup,f"mix export 1 {target}"],
+                                    cwd=self.root,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+                   for setup in setups]
+        for p in processes:p.communicate(timeout=20)
+        self.assertEqual(sorted(p.returncode for p in processes),[0,1])
+        winner=next(i for i,p in enumerate(processes) if p.returncode==0)
+        self.assertEqual(target.read_bytes(),candidates[winner])
+        self.assertFalse(Path(str(target)+".ls-mix-pending").exists())
+        try:
+            import resource,signal
+            limit=resource.RLIMIT_FSIZE;sig=signal.SIGXFSZ
+        except (ImportError,AttributeError):
+            self.skipTest("file-size fault injection unavailable")
+        def short_write():
+            signal.signal(sig,signal.SIG_IGN)
+            resource.setrlimit(limit,(64,64))
+        failed=self.root/"short.lsm"
+        result=subprocess.run([TOOL,"--ram",*setups[0],f"mix export 1 {failed}"],
+                              cwd=self.root,capture_output=True,text=True,preexec_fn=short_write)
+        self.assertNotEqual(result.returncode,0)
+        self.assertFalse(failed.exists());self.assertIn("No final was published",result.stderr)
+        partial=Path(str(failed)+".ls-mix-pending")/"mix.lsm"
+        self.assertTrue(partial.is_file());self.assertLessEqual(partial.stat().st_size,64)
+        old=partial.read_bytes()
+        self.set_export(*setups[0],f"mix export 1 {failed}",ok=False)
+        self.assertFalse(failed.exists());self.assertEqual(partial.read_bytes(),old)
+
     def test_ram_mixed_fifo_full_cancel_and_conflict(self):
         out = self.ram(*self.captured(), "stop", "drain", "clear", "clear", "clear", "save 1",
                        "sample save 2", "save 2", "tick", "sample retry", "drain",

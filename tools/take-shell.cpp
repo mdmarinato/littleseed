@@ -5,6 +5,7 @@
 #include "take-transfer.h"
 #include "take-inspect.h"
 #include "set-rehearsal.h"
+#include "mix-file.h"
 #include "set-midi.h"
 #include "set-cues.h"
 #include "take-audition.h"
@@ -122,6 +123,7 @@ public:
         }
         if (!std::strncmp(line, "render ", 7)) { render(line + 7, false); return; }
         if (!std::strncmp(line, "measure ", 8)) { render(line + 8, true); return; }
+        if (requestMixFile(line)) return;
         if (requestSet(line)) return;
         if (requestSessionInfo(line)) return;
         if (ram_ && requestSession(line)) return;
@@ -158,6 +160,44 @@ public:
 
 private:
     bool push(const Event& event) noexcept { return fifo_.push(event); }
+    bool requestMixFile(const char* line) {
+        const bool importing=!std::strcmp(line,"mix import") || !std::strncmp(line,"mix import ",11);
+        const bool exporting=!std::strcmp(line,"mix export") || !std::strncmp(line,"mix export ",11);
+        if(!importing && !exporting) return false;
+        if(!ram_) {std::puts("mix-file: available only in --ram");inputError_=true;return true;}
+        if(std::strlen(line)<14 || line[11]<'1' || line[11]>'4' || line[12]!=' ') {
+            std::puts("mix-file: use mix import/export 1-4 PATH.lsm");inputError_=true;return true;
+        }
+        if(!fifo_.empty() || slots_.active() || sessionPending_) {
+            std::puts("mix-file: drain FIFO and finish take/session operation first");inputError_=true;return true;
+        }
+        const auto status=engine_.status();
+        if(status.running || status.paused || !status.stopped) {
+            std::puts("mix-file: stop first");inputError_=true;return true;
+        }
+        const fs::path path(line+13);
+        if(path.extension()!=".lsm") {
+            std::puts("mix-file: choose an explicit .lsm file");inputError_=true;return true;
+        }
+        const unsigned index=unsigned(line[11]-'1');
+        auto& slot=mixSlots_[index];
+        seed::Session::Info info{};
+        if(importing) {
+            if(slot.size) {std::puts("mix-file: RAM slot occupied; choose empty slot");inputError_=true;return true;}
+            if(!mix_file::readRecord(path,slot,info)) {
+                std::puts("mix-file: invalid, unavailable or oversized record");inputError_=true;return true;
+            }
+        } else {
+            if(!slot.size) {std::puts("mix-file: missing RAM slot");inputError_=true;return true;}
+            if(!mix_file::publish(path,slot,info)) {
+                std::puts("mix-file: export failed; no replacement");inputError_=true;return true;
+            }
+        }
+        std::printf("mix-file: %s slot=%u bytes=%u version=%u bpm=%u tracks=%u sample_ref=%u source=%08x\n",
+                    importing?"imported":"exported",index+1,unsigned(info.bytes),unsigned(info.version),
+                    unsigned(info.bpm),unsigned(info.tracks),unsigned(info.sampleReference),unsigned(info.sourceHash));
+        return true;
+    }
     bool requestSet(const char* line) {
         if (std::strncmp(line, "set", 3) || (line[3] && line[3] != ' ')) return false;
         if (!ram_) { std::puts("set: available only in --ram"); inputError_=true; return true; }
@@ -493,6 +533,7 @@ int main(int argc, char** argv) {
                    "Host UI scheduling: tick, drain, poll, inspect, waveform [START END], cutpoints START END [RADIUS], render/measure FRAMES.\n"
                    "Take commands: sample save/load 1-4, sample status/retry/cancel.\n"
                    "In --ram: save/load 1-4 also rehearse volatile mix sessions; slot info 1-4 grants stopped reservation; slot cancel dismisses.\n"
+                   "Mix files (stopped --ram): mix export N NEW.lsm; mix import N EXISTING.lsm (empty RAM slot only).\n"
                    "Set: set plan mix1:1 studyA7:2 ..., set show, set rehearse, set export NEW.wav, set export-midi NEW.mid, set export-cues NEW.json, set clear.\n", stderr);
         return 1;
     }

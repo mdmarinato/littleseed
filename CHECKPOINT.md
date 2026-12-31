@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 96/100
+
+Host-only stopped `take-shell --ram` editable mix transfer: explicit `mix export N NEW.lsm` and `mix import N EXISTING.lsm` empty RAM slot preserve exact existing v1/v2 Session bytes and full structural/checksum validation, source hash and sample reference metadata; no implicit load/migration/hotkey/apply/plan mutation. Opened regular file handle bounded before read, final symlink/reparse/FIFO/trunc/extra/oversize/checksum refusal, exact EOF/close; race-safe existing no-replace writer; ancestor paths are user-selected resolution, not sandbox guarantee. No native firmware changes or physical file transfer claim.
+- Actual separate real CLI processes v2 551B source43d20005, WAV/MIDI/cue/exported Session bytes equal, 38628 frames PCM117d552d, WAV77300B MIDI73B/8 notes/3840ticks JSON525B. v1 fixture raw retained/no migration, WAV/MIDI equal. Sample-ref preserved and set admission refuses when source unsupported; competing distinct writers one winner, child64B cap failed write leaves final absent. Root composed targeted take-shell39/check-sources EXIT0; isolated full39 host/104 exact PCM/factory/library and focused ASan/UBSan pass. Windows final-handle reparse/disk checks source-only, no actual Windows runtime. Existing protected music not fetched; original synthetic/project fixtures only.
+
+---
+
 # LittleSeed — checkpoint 95/100
 
 Release tag/source/application version binding. Exact checked-out native diagnostics literal supplies one numeric source version, actual regular non-symlink bounded application must contain matching set of NUL-terminated diagnostic labels (no fixed offset, absence/mixed/wrong/unterminated labels rejected). Firmware CI checks actual compiled label before artifact checksums; release checks exact vX.Y.Z tag against source and image. Prevents old stock binary packaged under a new version even if all digests valid; not independent code/runtime or physical provenance.

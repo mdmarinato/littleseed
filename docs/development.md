@@ -987,6 +987,24 @@ Admission copies each bounded Session byte stream and validates/starts it on a s
 
 Host tests compare saved mixes and factory segments against independent native renders, including fractional 137 BPM durations, all-factory chain boundaries, corrupted/truncated sources, overwrite-after-plan and failed draft admission, FIFO gating, sample-reference refusal, and unchanged live PCM. This supports performance preflight, not a new device set format, NVS slot type, physical timing claim or firmware behavior. No changes to target sources/stock session format.
 
+**Editable host mix files across processes.** Volatile `--ram` slots otherwise disappear when the shell exits. Save an individual acknowledged slot as its exact existing Session record, then import it into an empty RAM slot in a later shell invocation:
+
+```sh
+build/take-shell --ram \
+  'tempo 137; kick1 808 house1' stop 'save 1' drain \
+  'mix export 1 my-mix.lsm'
+
+build/take-shell --ram stop drain \
+  'mix import 1 my-mix.lsm' 'slot info 1' drain \
+  'set plan mix1:1' 'set rehearse' 'set export-midi my-mix.mid'
+```
+
+Both commands are host-only, require explicit stopped transport, drained FIFO and no pending take/session loan, and use a lowercase `.lsm` path (quote the complete command if the path contains spaces). The file is exactly the existing raw Session byte stream, 8–12,288 bytes before full validation, not a new format or a native-device extraction tool. The real Session decoder validates v1/v2 magic, fields, ranges, checksum and exact length on a separate stopped scratch engine. Import reads a bounded regular file from one opened handle, rejecting a final symlink/reparse point, directory, FIFO, oversize or trailing bytes; the Linux host paths are exercised by tests, the Windows handle implementation has not been run on Windows. Ancestor directories resolve as selected by the user; this is not a sandbox or hostile-directory security guarantee. No source is modified. Failed import leaves the destination slot empty, and occupied slots are refused. Import does **not** load the live mix, restore live hotkeys, start transport, replace an already admitted set draft or convert the stored version; the original raw bytes can be exported again exactly. Use a separate ordinary `load N` or `set plan` only when intended.
+
+Export uses the existing verified host publisher with an exclusive `NEW.lsm.ls-mix-pending/mix.lsm` stage, byte-exact readback and atomic no-replace hard link. It refuses existing destinations/stages and requires an existing parent on a hard-link-capable filesystem. A competing export never replaces another, and incomplete writes never publish partial final files; retain failed stages for explicit inspection. Not a power-cut/FAT/SD qualification. The printed version, BPM, tracks, sample-reference flag and diagnostic source hash match `slot info` and the set manifest. Mix files can contain user arrangement and binding text; retain/share them deliberately. They do not contain volatile sample PCM, gesture takes or playback tails. Sample-reference records are preserved exactly, but immutable set planning still refuses them rather than substituting another sample.
+
+Host evidence: a synthetic 137 BPM v2 mix (551 bytes, source `43d20005`) round-tripped in separate processes with identical raw bytes, 38,628 PCM frames/hash `117d552d`, WAV 77,300 bytes, MIDI 73 bytes/8 note events/3,840 ticks, and 525-byte cue JSON. Every output was byte-identical. A synthetic default-studio-equivalent v1 record also round-tripped byte-for-byte without migration and produced identical WAV/MIDI. Tests exercise invalid checksum, range and version, truncated/oversized/extra-byte/empty records, symlink/FIFO, occupied slot/immutable plan/live PCM preservation, sample-reference refusal, stage/destination conflict, concurrent export and short-write injection. No hardware, NVS/SD extraction, radio or firmware change.
+
 To take the admitted draft into a DAW as one continuous local audio file, add an explicit export:
 
 ```sh
@@ -996,7 +1014,7 @@ build/take-shell --ram \
   'set plan mix1:1 mix2:1' 'set rehearse' 'set export native-set.wav'
 ```
 
-The destination must be a new lowercase `.wav` path with an existing parent directory. Quote the whole `set export PATH` console argument if the path contains spaces. Only explicit set export commands (WAV, MIDI, cues) write files. The WAV export renders the same admitted snapshots and sample boundaries as rehearsal into exactly-sized preallocated RAM, then writes 22,050 Hz mono signed 16-bit PCM (44-byte header; maximum 2,646,044 bytes for 60 seconds). Printed segment starts/ends and PCM checksums are the same manifest as rehearsal, plus total WAV bytes. No audio device is opened; a later slot overwrite or other live engine edits cannot alter this draft's PCM.
+The destination must be a new lowercase `.wav` path with an existing parent directory. Quote the whole `set export PATH` console argument if the path contains spaces. Among set operations, only explicit set exports (WAV, MIDI, cues) write files. The WAV export renders the same admitted snapshots and sample boundaries as rehearsal into exactly-sized preallocated RAM, then writes 22,050 Hz mono signed 16-bit PCM (44-byte header; maximum 2,646,044 bytes for 60 seconds). Printed segment starts/ends and PCM checksums are the same manifest as rehearsal, plus total WAV bytes. No audio device is opened; a later slot overwrite or other live engine edits cannot alter this draft's PCM.
 
 Publication reuses the existing host audition writer: exclusive same-directory `NEW.wav.ls-set-pending/set.wav`, sync and exact read-back of all bytes before atomic no-replace hard link; existing destination, symlink, staging directory or invalid parent are refused. Competing exporters cannot replace each other. A short write or failed publication leaves **no partial final WAV**, and may leave a stage for explicit inspection. A completed final file with a sync/cleanup problem is reported separately. Do not automatically remove an existing stage or treat it as a valid final audio file. Hard-link filesystem support is required; no power-cut/FAT/SD hardware durability claim. This is a disposable host export, not persistent take storage or a new firmware feature.
 

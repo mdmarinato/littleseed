@@ -116,7 +116,7 @@ build/native-fifo-test: tests/native-fifo.cpp firmware/src/native_fifo.h firmwar
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild -pthread -UNDEBUG tests/native-fifo.cpp $(ENGINE) $(LDFLAGS) -o $@
 
-build/take-shell: tools/take-shell.cpp tools/set-rehearsal.h tools/set-midi.h tools/set-cues.h tools/set-timing.h tools/smf.h tools/take-audition.h firmware/src/native_fifo.h tools/take-inspect.h tools/take-transfer.h tools/take-store.h firmware/src/take_slots.h firmware/src/take_controller.h firmware/src/take_mailbox.h firmware/src/library.h firmware/src/audio_stats.h build/factory_data.h $(CORE)
+build/take-shell: tools/take-shell.cpp tools/mix-file.h tools/set-rehearsal.h tools/set-midi.h tools/set-cues.h tools/set-timing.h tools/smf.h tools/take-audition.h firmware/src/native_fifo.h tools/take-inspect.h tools/take-transfer.h tools/take-store.h firmware/src/take_slots.h firmware/src/take_controller.h firmware/src/take_mailbox.h firmware/src/library.h firmware/src/audio_stats.h build/factory_data.h $(CORE)
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -Ibuild tools/take-shell.cpp $(ENGINE) $(LDFLAGS) -o $@
 
