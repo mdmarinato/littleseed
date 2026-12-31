@@ -1,0 +1,31 @@
+xtensa: update libhal for esp32s3
+
+Built from:
+  https://github.com/foss-xtensa/xtensa-hal (commit b014610)
+
+With toolchain:
+  xtensa-esp32s3-elf-gcc (crosstool-NG esp-2021r1) 8.4.0
+
+Commands:
+
+  ./configure --host=xtensa-esp32s3-elf CC=xtensa-esp32s3-elf-gcc \
+    CFLAGS="-mlongcalls -I$IDF_PATH/components/xtensa/esp32s3/include"
+
+  make
+
+  xtensa-esp32s3-elf-strip --strip-debug src/hal/libhal.a
+
+In the generated src/hal/Makefile only, replace the gawk word class \w+ with [[:alnum:]_]+ for mawk. This makes the split object rules work on the local host. No C or assembler source was changed.
+# xtensa-esp32s3-elf-gcc8_4_0-esp-2021r1-linux-amd64.tar.gz: 86699731 bytes
+36e3a1bc48d9866d1ad9a7fc7d12381604b85fb311b7780a847d63ac8444dd04 *xtensa-esp32s3-elf-gcc8_4_0-esp-2021r1-linux-amd64.tar.gz
+
+4823e6c657199a6726f3163f15e1222edb85a8a33eeaafd2aad0cc06150cc4ec  src/hal/libhal.a
+4823e6c657199a6726f3163f15e1222edb85a8a33eeaafd2aad0cc06150cc4ec  esp32/tools/esp32s3-libs/3.3.10/lib/libxt_hal.a
+1465b557129b15f8a6a1935cbb4ca9c04db5ae486fc6507c80df691bf35c46f8  ref-interrupts--intlevel.o
+1465b557129b15f8a6a1935cbb4ca9c04db5ae486fc6507c80df691bf35c46f8  built-interrupts--intlevel.o
+ae14686cc3024cb81f12538f387a68df15e03c96d32a26d8da73480a81b2c42b  ref-state_asm--restore_extra_nw.o
+ae14686cc3024cb81f12538f387a68df15e03c96d32a26d8da73480a81b2c42b  built-state_asm--restore_extra_nw.o
+bfe92fda3a952f717d70ca68cd04fcf54df34ea7f5f3ad5af11f43b59eb01d67  ref-state_asm--save_extra_nw.o
+bfe92fda3a952f717d70ca68cd04fcf54df34ea7f5f3ad5af11f43b59eb01d67  built-state_asm--save_extra_nw.o
+98cc0063a286f8c55742b1851027e617c9cc881da44e18e0891266d9c0c31bcc  ref-windowspill_asm.o
+98cc0063a286f8c55742b1851027e617c9cc881da44e18e0891266d9c0c31bcc  built-windowspill_asm.o
