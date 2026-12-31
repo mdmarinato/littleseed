@@ -108,6 +108,7 @@ public:
         if (!std::strncmp(line, "render ", 7)) { render(line + 7, false); return; }
         if (!std::strncmp(line, "measure ", 8)) { render(line + 8, true); return; }
         if (requestSet(line)) return;
+        if (requestSessionInfo(line)) return;
         if (ram_ && requestSession(line)) return;
         const auto reply = slots_.submit(line, [&](Slots::Ticket ticket) noexcept {
             return push(Event::take(ticket.epoch));
@@ -236,6 +237,24 @@ private:
 
     // RAM rehearsal of the real session owner exchange. The UI prepares or
     // copies bytes before enqueue, writes the RAM slot only after owner ACK.
+    bool requestSessionInfo(const char* line) {
+        if(std::strcmp(line,"slot info") && std::strncmp(line,"slot info ",10)) return false;
+        if(!ram_) {std::puts("slot-info: available only in --ram");inputError_=true;return true;}
+        if(std::strlen(line)!=11 || line[10]<'1' || line[10]>'4') {
+            std::puts("slot-info: use slot info 1-4");inputError_=true;return true;
+        }
+        const auto status=engine_.status();
+        if(sessionPending_ || !fifo_.empty() || slots_.active() || status.running || status.paused || !status.stopped) {
+            std::puts("slot-info: drain FIFO and stop first");inputError_=true;return true;
+        }
+        const unsigned slot=unsigned(line[10]-'1');
+        if(!mixSlots_[slot].size) {std::puts("slot-info: missing");inputError_=true;return true;}
+        session_=mixSlots_[slot];
+        if(!push(Event::session(Event::Kind::SessionInspect))) {
+            std::puts("slot-info: queue-full");inputError_=true;return true;
+        }
+        sessionIndex_=slot;sessionPending_=true;std::puts("slot-info: checking");return true;
+    }
     bool requestSession(const char* line) {
         const bool save = !std::strncmp(line, "save ", 5);
         if (!save && std::strncmp(line, "load ", 5)) return false;
@@ -283,6 +302,18 @@ private:
         if (fifo_.pop(event)) {
             if (event.kind == Event::Kind::Take) {
                 std::printf("owner: %s\n", slots_.service(engine_, {event.epoch}) ? "take" : "stale");
+            } else if(event.kind==Event::Kind::SessionInspect) {
+                seed::Session::Info info{};
+                const auto result=event.serviceSessionInfo(engine_,session_,info);
+                sessionPending_=false;
+                if(result!=seed::Session::InfoResult::Ok) {
+                    std::puts(result==seed::Session::InfoResult::RequireStop?"slot-info: stop first":"slot-info: invalid");
+                    inputError_=true;
+                } else {
+                    std::printf("slot-info: slot=%u bytes=%u version=%u bpm=%u tracks=%u sample_ref=%u source=%08x\n",
+                                sessionIndex_+1,unsigned(info.bytes),unsigned(info.version),unsigned(info.bpm),
+                                unsigned(info.tracks),unsigned(info.sampleReference),unsigned(info.sourceHash));
+                }
             } else if (event.isSession()) {
                 const bool success = event.serviceSession(engine_, session_, player_);
                 finishSession(event, success);
@@ -421,7 +452,7 @@ int main(int argc, char** argv) {
         std::fputs("Usage: take-shell EXISTING_TAKE_DIRECTORY|--ram 'console command' ...\n"
                    "Host UI scheduling: tick, drain, poll, inspect, waveform [START END], cutpoints START END [RADIUS], render/measure FRAMES.\n"
                    "Take commands: sample save/load 1-4, sample status/retry/cancel.\n"
-                   "In --ram: save/load 1-4 also rehearse volatile mix sessions.\n"
+                   "In --ram: save/load 1-4 also rehearse volatile mix sessions; slot info 1-4 validates stopped.\n"
                    "Set: set plan mix1:1 studyA7:2 ..., set show, set rehearse, set export NEW.wav, set export-midi NEW.mid, set export-cues NEW.json, set clear.\n", stderr);
         return 1;
     }

@@ -228,6 +228,123 @@ void boundedSmfWriter() {
     assert(!overflow.finish(smf::maxNotes,rejected) && rejected.empty());
     std::puts("Native SMF: note-event cap, tempo-boundary ledger and realtime rejection fail closed.");
 }
+
+void savedSlotInfo() {
+    using R=Session::InfoResult;
+    auto digest=[](const uint8_t* data,unsigned size) {
+        uint32_t hash=2166136261u;
+        for(unsigned i=0;i<size;++i) hash=(hash^data[i])*16777619u;
+        return hash;
+    };
+    auto rehash=[&](Session& record) {
+        const auto sum=digest(record.bytes,record.size-4);
+        for(unsigned i=0;i<4;++i) record.bytes[record.size-4+i]=uint8_t(sum>>(i*8));
+    };
+    Terminal source(rate),live(rate),control(rate);
+    assert(source.submit("tempo 137; kick1 808 house1")==Reply::Started);
+    assert(source.submit("stop")==Reply::Stopped);
+    Hotkeys keys;
+    Session record;
+    record.packKeys(keys);
+    const unsigned bpmOffset=record.size;
+    assert(record.save(source));
+    assert(live.submit("preset acid")==Reply::PresetStarted && control.submit("preset acid")==Reply::PresetStarted);
+    Session::Info info{};
+    info.bytes=99;info.sourceHash=0x12345678;
+    const auto inspect=NativeEvent::session(NativeEvent::Kind::SessionInspect);
+    assert(inspect.serviceSessionInfo(live,record,info)==R::RequireStop && info.bytes==99 && info.sourceHash==0x12345678);
+    assert(live.submit("pause")==Reply::Paused);
+    assert(inspect.serviceSessionInfo(live,record,info)==R::RequireStop && info.bytes==99);
+    assert(live.submit("stop")==Reply::Stopped && control.submit("stop")==Reply::Stopped);
+    const auto before=save(live);
+    assert(inspect.serviceSessionInfo(live,record,info)==R::Ok);
+    assert(info.bytes==record.size && info.version==2 && info.bpm==137 && info.tracks==1 &&
+           !info.sampleReference && info.sourceHash==digest(record.bytes,record.size));
+    const auto savedInfo=info;
+    auto unchanged=[&] {
+        const auto now=save(live);
+        assert(before.size==now.size && !std::memcmp(before.bytes,now.bytes,before.size));
+        assert(live.status().stopped && live.status().bpm==136);
+    };
+    unchanged();
+    // UI saw stopped/empty after owner popped Play, before owner applied it.
+    // Rehearse the actual typed FIFO and Player path, not a second validator.
+    NativeQueue<2> fifo;
+    NativeEvent play{},event{};
+    Player player;
+    SessionInfoForeground foreground;
+    bool uiBusy=false;
+    const char* feedback="Checking slot...";
+    assert(NativeEvent::console(play,"play") && fifo.push(play) && fifo.pop(event));
+    assert(fifo.empty() && live.status().stopped);
+    assert(fifo.push(inspect));
+    foreground.admit();
+    assert(player.submit(live,event.line)==Reply::Resumed && live.status().running);
+    assert(fifo.pop(event) && event.serviceSessionInfo(live,record,info)==R::RequireStop);
+    // Foreground refusal is visible when no newer intent intervenes.
+    assert(foreground.complete("Stop before slot info",uiBusy,feedback));
+    assert(!uiBusy && !std::strcmp(feedback,"Stop before slot info"));
+    assert(player.submit(live,"stop")==Reply::Stopped);
+    unchanged();
+
+    // Owner ACK is ready, but UI loop already missed the receive and the
+    // next deliberate Stop is rejected by a full queue. Still release the
+    // inspect loan on ACK; do not clear the newer busy/status.
+    assert(fifo.push(inspect));
+    foreground.admit();
+    assert(fifo.pop(event) && event.serviceSessionInfo(live,record,info)==R::Ok);
+    assert(fifo.push(play) && fifo.push(play));
+    foreground.dismiss();
+    NativeEvent stop{};
+    assert(NativeEvent::console(stop,"stop") && !fifo.push(stop));
+    uiBusy=true;feedback="Newer Stop busy";
+    assert(!foreground.complete("Slot ready",uiBusy,feedback));
+    assert(uiBusy && !std::strcmp(feedback,"Newer Stop busy"));
+    assert(!foreground.complete("Unexpected ACK",uiBusy,feedback));
+    assert(uiBusy && !std::strcmp(feedback,"Newer Stop busy"));
+    while(fifo.pop(event)) {}
+    // A fresh inspect may use the returned loan and display its own ACK.
+    assert(fifo.push(inspect));foreground.admit();
+    assert(fifo.pop(event) && event.serviceSessionInfo(live,record,info)==R::Ok);
+    assert(foreground.complete("Fresh slot ready",uiBusy,feedback));
+    assert(!uiBusy && !std::strcmp(feedback,"Fresh slot ready"));
+    unchanged();
+    // Wrong owner event, checksum, truncated, structurally invalid record
+    // with recomputed checksum all leave output and actual mix unchanged.
+    assert(NativeEvent::session(NativeEvent::Kind::Load).serviceSessionInfo(live,record,info)==R::Invalid);
+    Session bad=record;bad.bytes[bad.size-1]^=1;
+    assert(inspect.serviceSessionInfo(live,bad,info)==R::Invalid);
+    bad=record;bad.size=7;
+    assert(inspect.serviceSessionInfo(live,bad,info)==R::Invalid);
+    bad=record;bad.bytes[bpmOffset]=0;rehash(bad);
+    assert(inspect.serviceSessionInfo(live,bad,info)==R::Invalid);
+    assert(info.sourceHash==savedInfo.sourceHash && info.bpm==savedInfo.bpm && info.bytes==savedInfo.bytes);
+    unchanged();
+    // Reconstruct a minimal v1-compatible saved record from a v2 fixture
+    // with no optional studio edits; same bindings/settings, no v2 tail.
+    assert(source.studio().count==0);
+    for(const auto& lane:source.studio().lanes) for(const auto& step:lane.steps) assert(!step.edited());
+    Session v1=record;
+    constexpr unsigned v2Tail=BusCount+mixerChannels*(Tune+8)+1;
+    assert(v1.size>v2Tail+4);v1.size-=v2Tail;v1.bytes[3]=1;rehash(v1);
+    assert(inspect.serviceSessionInfo(live,v1,info)==R::Ok && info.version==1 && info.bpm==137 &&
+           info.tracks==1 && !info.sampleReference);
+    unchanged();
+    assert(source.submit("patch 1 osc 6")==Reply::Updated);
+    const auto sample=save(source);
+    assert(inspect.serviceSessionInfo(live,sample,info)==R::Ok && info.sampleReference);
+    assert(source.submit("patch 1 osc 0")==Reply::Updated && source.submit("lock 1 1 osc 7")==Reply::Updated);
+    const auto lock=save(source);
+    assert(inspect.serviceSessionInfo(live,lock,info)==R::Ok && info.sampleReference);
+    assert(source.submit("preset empty")==Reply::SessionReset);
+    assert(source.submit("stop")==Reply::Stopped);
+    const auto empty=save(source);
+    assert(inspect.serviceSessionInfo(live,empty,info)==R::Ok && !info.tracks && !info.sampleReference);
+    unchanged();
+    assert(live.submit("play")==Reply::Resumed && control.submit("play")==Reply::Resumed);
+    for(unsigned i=0;i<8192;++i) assert(live.sample()==control.sample());
+    std::puts("Saved slot info: full v1/v2 validation, source/sample metadata, stopped gate and unchanged mix bytes/8192 PCM samples.");
+}
 void transport() {
     Terminal t(rate);
     Player player;
@@ -1289,4 +1406,4 @@ void visualMotion() {
     assert(draw().footer.find("Full ") != std::string::npos);
 }
 
-int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); immutableSetRehearsal(); boundedSmfWriter(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); nativeFifoEvent(); sampleLoop(); sampleCutPoints(); library(); }
+int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); savedSlotInfo(); immutableSetRehearsal(); boundedSmfWriter(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); nativeFifoEvent(); sampleLoop(); sampleCutPoints(); library(); }

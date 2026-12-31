@@ -546,6 +546,25 @@ class TakeShell(unittest.TestCase):
         self.assertEqual(partial.read_bytes(),before)
         self.assertFalse(target.exists())
 
+    def test_slot_info_is_read_only_owner_ack_and_set_metadata(self):
+        setup=("tempo 137; kick1 808 house1","stop","save 1","drain","preset house","stop","drain")
+        out=self.ram(*setup,"slot info 1","drain","set plan mix1:1","set show","play","drain","render 4096",
+                     "stop","drain","slot info 1","drain")
+        reports=re.findall(r"slot-info: slot=1 bytes=(\d+) version=(\d+) bpm=(\d+) tracks=(\d+) sample_ref=(\d+) source=(\w+)",out)
+        self.assertEqual(len(reports),2)
+        self.assertEqual(reports[0],reports[1])
+        self.assertEqual(reports[0][1:5],("2","137","1","0"))
+        plan=re.search(r"set\[1\]: mix1 bars=1 bpm=137 start=0 end=\d+ bytes=(\d+) source=(\w+)",out)
+        self.assertEqual((reports[0][0],reports[0][5]),plan.groups())
+        baseline=self.ram(*setup,"play","drain","render 4096")
+        self.assertEqual(re.findall(r"render: \d+ frames pcm=(\w+)",out),re.findall(r"render: \d+ frames pcm=(\w+)",baseline))
+        denied=self.ram("preset acid","drain","slot info 1","stop","drain","slot info 1",
+                        "patch 1 osc 6","save 2","slot info 2","drain","slot info 2","drain",ok=False)
+        self.assertIn("slot-info: drain FIFO and stop first",denied)
+        self.assertIn("slot-info: missing",denied)
+        self.assertRegex(denied,r"slot-info: slot=2 bytes=\d+ version=2 bpm=136 tracks=\d+ sample_ref=1")
+        self.assertIn("available only in --ram",self.shell("slot info 1",ok=False))
+
     def test_ram_mixed_fifo_full_cancel_and_conflict(self):
         out = self.ram(*self.captured(), "stop", "drain", "clear", "clear", "clear", "save 1",
                        "sample save 2", "save 2", "tick", "sample retry", "drain",

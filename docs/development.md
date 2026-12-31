@@ -1090,3 +1090,29 @@ the candidate's native/source suite and compares factory bytes and all
 devices, downloads dependencies, flashes, or publishes. Timing is host
 only; stock/opt-in target links, real browser/hosted CI and physical
 audio/storage/MIDI qualification are separate gates.
+
+### Standalone stopped-only saved-slot metadata probe
+
+An isolated `SEED_SESSION_INSPECT_PROBE` build exposes a small read-only native command `slot info 1` through `slot info 4`. This is **not** set playback, not a new slot format, and is deliberately not combined with BLE/USB/SD/RTOS probes. The stock build has neither the new command nor its renderer-side metadata fields. Compile-only example with the pinned toolchain:
+
+```sh
+./tools/build-arduino.sh --build-property 'compiler.cpp.extra_flags=-DSEED_SESSION_INSPECT_PROBE'
+```
+
+Explicitly stop first, then request `slot info N`. The UI checks the latest stopped screen snapshot and empty command queue, reads the existing mix record from NVS on the UI task into the **existing** Session slot, and passes ownership through the existing typed command FIFO and one-flight slot ACK. The actual audio owner independently refuses unless stopped (not running or paused), uses the same Session decoder/ranges/checksum as a normal load but never calls apply, changes hotkeys, clears Player, starts transport or writes NVS. Results are only compact metadata, no additional Session buffer, engine, queue, audio allocation or persistent set. An empty, oversized or unreadable slot fails before queueing; a malformed record fails full validation, not just its checksum.
+
+Display example: `M1 551B v2 137BPM T1 layout-ok`. The fields are slot, actual bounded record bytes, format version, stored BPM, count of enabled sequencer tracks, and a conservative layout indicator. `sample-ref` means at least one base grain/slice oscillator (including a dormant patch) or oscillator step lock refers to sample playback whose volatile PCM is not in the record. `no-clock` means no enabled sequencer track. `layout-ok` merely means the validated record has a sequencer track and no such sample reference; it is **not** immutable cue admission, actual playback readiness, a memory reservation, or permission to load. The owner metadata also contains the full-record FNV-style 32-bit diagnostic checksum, identical to the host set source checksum; the compact device display omits that hash.
+
+The host RAM-slot harness rehearses the same bounded service without any NVS/device I/O:
+
+```sh
+make build/take-shell
+build/take-shell --ram 'tempo 137; kick1 808 house1' stop 'save 1' drain \
+  'slot info 1' drain 'set plan mix1:1' 'set show'
+```
+
+Host output includes the source checksum and flags. Tests inspect actual v2 records and a structurally equivalent checksum-correct v1 synthetic fixture, detect both base and locked sample references, refuse running/paused/malformed/truncated/range-invalid records (even when a new checksum is supplied), and show unchanged live serialized mix and 8,192 PCM samples. The FIFO/ACK rehearsal verifies source hash against admitted set metadata without loading the slot or consuming any of the live engine's samples. A deterministic NativeQueue/Player test models Play already dequeued with the UI still seeing stopped/empty, checks actual owner RequireStop, and verifies a delayed inspection ACK cannot clear a newer rejected Stop's busy/message while a fresh inspection can complete normally.
+
+The UI snapshot/empty-queue check is conservative, not a transport reservation: a previously dequeued Play could start playback before the UI NVS read; the actual owner then refuses the inspection. No Flash/NVS read occurs in the audio owner/render path, and actual owner validation still refuses non-stopped state; this does not establish NVS/cache-stall behavior under real concurrent hardware timing. A newer deliberate keyboard/UART command or Stop dismisses inspection feedback, not the buffer loan: a delayed ACK still releases the slot but cannot clear newer busy/status. A stricter native reservation would require an explicit owner lease/ACK before any UI read and command gating for the duration. Do not treat this small standalone probe as a physical playback/latency, NVS recovery, BLE/USB coexistence, or arbitrary cue playback qualification. No flash.
+
+Compile-only evidence for this isolated probe (Arduino CLI/core/libraries as pinned above): 975,335 program / 164,468 globals, +960 flash bytes and +64 static RAM bytes against stock 974,375 / 164,404; app 975,488 bytes, SHA256 `2e272bb9b987cf6c75be7975c054f424f04443feecb2006ee2ff2b75dbc487d5`. Fresh stock link retained exact footprint; stock SHA256 `05b4407551c23f7ee5127dee85a254a90bc55cc7c8e3b719405bc0cae70873b0`, slot-info strings and symbols absent. Foreground arbitration added only 64 program bytes relative to the original inspection probe, without increasing global RAM. The synthetic 7,150-byte dense record also inspects as 137 BPM, eight sequencer tracks, no sample reference, source hash `eba2d5f1`, without changing the stopped metadata owner's 136 BPM mix. Full host/factory 104 PCM and state hashes, 35 take-shell tests and ASan/UBSan library suite passed. These are compile/host observations, not physical validation of flash timing, heap availability, or the UI on hardware.

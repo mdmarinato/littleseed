@@ -11,6 +11,9 @@ struct Session::Cursor {
     unsigned pos = 0;
     bool ok = true;
     unsigned version = 2;
+#if defined(SEED_SESSION_INSPECT_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    Info* info=nullptr;
+#endif
 
     Cursor(Session& slot, bool write, bool commit, unsigned start = 0)
         : bytes(slot.bytes), size(slot.size), output(slot.bytes), writing(write), apply(commit), pos(start) {}
@@ -84,7 +87,12 @@ bool Session::restoreKeys(Hotkeys& keys) {
 void Session::settings(Cursor& c, Terminal& t) {
     constexpr unsigned patterns = sizeof numberedPatterns / sizeof *numberedPatterns;
     const auto last = Terminal::FirstNumbered + patterns - 1;
+#if defined(SEED_SESSION_INSPECT_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    const auto bpm=c.field(t.bpm_,240,40);
+    if(c.info) c.info->bpm=uint8_t(bpm);
+#else
     c.field(t.bpm_, 240, 40);
+#endif
     c.field(t.softClip_, 1);
     c.percent(t.masterLevel_);
     c.percent(t.sendLevel_);
@@ -132,6 +140,9 @@ void Session::settings(Cursor& c, Terminal& t) {
         }
         auto& track = t.tracks_[i];
         if (!c.field(track.enabled, 1)) continue;
+#if defined(SEED_SESSION_INSPECT_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+        if(c.info) ++c.info->tracks;
+#endif
         const unsigned channel = c.field(track.channel, mixerChannels, 1);
         if (used & (1u << channel)) c.ok = false;
         used |= 1u << channel;
@@ -197,7 +208,14 @@ void Session::settings(Cursor& c, Terminal& t) {
     auto& data = t.studio_;
     for (unsigned i = 0; i < BusCount; ++i) c.field(data.bus[i], busMax(i));
     for (auto& lane : data.lanes) {
+#if defined(SEED_SESSION_INSPECT_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+        for(unsigned p=0;p<Tune;++p) {
+            const auto value=c.field(lane.patch[p],paramMax(p));
+            if(c.info && p==Osc && value>=6) c.info->sampleReference=true;
+        }
+#else
         for (unsigned p = 0; p < Tune; ++p) c.field(lane.patch[p], paramMax(p));
+#endif
         // A bitmap keeps unedited patterns small enough for the board's NVS.
         for (unsigned base = 0; base < 64; base += 8) {
             unsigned mask = 0;
@@ -221,7 +239,12 @@ void Session::settings(Cursor& c, Terminal& t) {
         c.field(lock.channel, mixerChannels, 1);
         c.field(lock.step, 63);
         const unsigned p = c.field(lock.param, ParamCount - 1);
+#if defined(SEED_SESSION_INSPECT_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+        const auto value=c.field(lock.value,paramMax(p));
+        if(c.info && p==Osc && value>=6) c.info->sampleReference=true;
+#else
         c.field(lock.value, paramMax(p));
+#endif
     }
 }
 
@@ -244,15 +267,44 @@ bool Session::loadBytes(Terminal& t, const uint8_t* bytes, unsigned size) {
     return true;
 }
 
-bool Session::validate(Terminal& t, const uint8_t* bytes, unsigned size) {
+bool Session::validate(Terminal& t, const uint8_t* bytes, unsigned size
+#if defined(SEED_SESSION_INSPECT_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+                       ,Info* info
+#endif
+) {
     if (!bytes || size < 8 || size > capacity) return false;
     Cursor check{bytes, size, false};
+#if defined(SEED_SESSION_INSPECT_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    check.info=info;
+#endif
     bindings(check, nullptr);
     settings(check, t);
+#if defined(SEED_SESSION_INSPECT_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+    const auto sum=checksum(bytes,size-4);
+    if(check.number(0,0xffffffffu)!=sum || !check.ok || check.pos!=size) return false;
+    if(info) {
+        info->version=uint8_t(check.version);info->bytes=uint16_t(size);
+        uint32_t digest=sum;
+        for(unsigned i=size-4;i<size;++i) digest=(digest^bytes[i])*16777619u;
+        info->sourceHash=digest;
+    }
+#else
     if (check.number(0, 0xffffffffu) != checksum(bytes, size - 4) || !check.ok || check.pos != size) return false;
+#endif
 
     return true;
 }
+
+#if defined(SEED_SESSION_INSPECT_PROBE) || !defined(ARDUINO) && !defined(__wasm__)
+Session::InfoResult Session::inspectStopped(Terminal& t,const uint8_t* bytes,unsigned size,Info& output) {
+    const auto status=t.status();
+    if(status.running || status.paused || !status.stopped) return InfoResult::RequireStop;
+    Info candidate{};
+    if(!validate(t,bytes,size,&candidate)) return InfoResult::Invalid;
+    output=candidate;
+    return InfoResult::Ok;
+}
+#endif
 
 // Only an immutable, validated factory scene can defer this pass.
 void Session::applyValidated(Terminal& t, const uint8_t* bytes, unsigned size) {

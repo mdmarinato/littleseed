@@ -1,3 +1,11 @@
+# LittleSeed — checkpoint 91/100
+
+Standalone experimental SEED_SESSION_INSPECT_PROBE: stopped-only `slot info 1–4` reads NVS slot using existing one-flight Session buffer, owner revalidates actual stopped state, full v1/v2 structural+checksum validation without apply, reports bytes/version/BPM/enabled tracks/sample-reference/hash metadata. Host take-shell actual FIFO/ACK path shares parser, 551B/137BPM and dense7150B source exact; sample patch/lock references flagged, corrupt/truncated/invalid BPM refused, 8192 live PCM samples and session/hotkeys unchanged. Layout-ok is not set admission; asynchronous UI stopped screen/empty FIFO is NOT reserved stopped state; real Play may start before UI NVS read, owner recheck refuses rather than apply.
+- Independent review caught stale inspect foreground ACK overriding newer command/busy. Fixed explicit UI intent admit/dismiss on new deliberate key/UART/Stop; always finish one-flight loan but stale/unexpected ACK cannot change foreground feedback. Actual NativeQueue+Player scenario stale screen→Play/RequireStop, full FIFO Stop/late ACK, fresh retry. Root composed initial full test check-sources + final focused library/check-sources EXIT0 incl104 scenes; isolated final full host35 shell, 104 exact PCM/factory bytes and ASan/UBSan EXIT0.
+- Actual separate probe975335/1,310,720 program (+960 vs stock), globals164468 (+64), bin975488 SHA2e272bb9b987cf6c75be7975c054f424f04443feecb2006ee2ff2b75dbc487d5; stock974375/164404 bin974528 SHA05b4407551c23f7ee5127dee85a254a90bc55cc7c8e3b719405bc0cae70873b0 restored. Probe mutually exclusive BLE/USB/SD/RTOS, no added session/render/queue allocation or physical flash/NVS timing claims.
+
+---
+
 # LittleSeed — checkpoint 90/100
 
 Reproducible local WebAssembly qualification without weakening required browser gate. Fresh isolated LS88 setup initially failed because npm default home cache unavailable; actual fixed repo-ignored cache default (overridable) made pinned Zig0.15.2 + exact npm lock install pass. New check-wasm builds actual offline simulator, exports Night Garden and runs ten real WebAssembly engine tests independently. check-simulator still runs those plus actual browser test, explicitly fails on unusable configured Chromium binary; full make check unchanged gate.

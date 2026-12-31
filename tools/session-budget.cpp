@@ -240,6 +240,14 @@ void syntheticRecords() {
     const auto heavy=snapshot(engine,keys);
     std::printf("dense-hotkeys: bytes=%u bindings=%u command_bytes_each=%zu remaining_record_capacity=%u\n",
                 heavy.size,binds,macro.size(),Session::capacity-heavy.size);
+    Terminal metadataOwner(rate);
+    command(metadataOwner,"preset acid");command(metadataOwner,"stop");
+    Session::Info info{};
+    require(Session::inspectStopped(metadataOwner,heavy.bytes,heavy.size,info)==Session::InfoResult::Ok &&
+            info.bytes==heavy.size && info.bpm==137 && info.tracks==8 && !info.sampleReference &&
+            metadataOwner.status().stopped && metadataOwner.status().bpm==136,"dense read-only slot inspection");
+    std::printf("dense-inspection: bytes=%u bpm=%u tracks=%u sample_ref=%u source=%08x\n",
+                unsigned(info.bytes),unsigned(info.bpm),unsigned(info.tracks),unsigned(info.sampleReference),unsigned(info.sourceHash));
     // This uses the existing host set design, NOT an extra engine on target.
     // Two retained snapshots are immutable even after slot bytes are changed;
     // corrupt or truncated candidates cannot replace the last admitted draft.

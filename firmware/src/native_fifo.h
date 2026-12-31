@@ -13,7 +13,11 @@ namespace seed {
 // Fixed-size, byte-copyable event for one native UI → audio-owner FIFO.
 // No PCM or session bytes, dynamic pointer or storage operation in the event.
 struct NativeEvent {
-    enum class Kind : uint32_t { None, Save, Load, Take, TakeImport, TakeExport, TakeInspect, TakeCutInspect, TakeRouteInspect, TakeAudition, TakeAuditionCancel, TakeAnchorSnap };
+    enum class Kind : uint32_t { None, Save, Load, Take, TakeImport, TakeExport, TakeInspect, TakeCutInspect, TakeRouteInspect, TakeAudition, TakeAuditionCancel, TakeAnchorSnap
+#if defined(SEED_SESSION_INSPECT_PROBE) || !defined(ARDUINO)
+        ,SessionInspect
+#endif
+    };
     Kind kind = Kind::None;
     uint32_t epoch = 0;
     char line[lineCapacity]{};
@@ -40,6 +44,12 @@ struct NativeEvent {
         return event;
     }
     bool isSession() const noexcept { return kind == Kind::Save || kind == Kind::Load; }
+#if defined(SEED_SESSION_INSPECT_PROBE) || !defined(ARDUINO)
+    Session::InfoResult serviceSessionInfo(Terminal& terminal,const Session& session,Session::Info& info) const {
+        if(kind!=Kind::SessionInspect) return Session::InfoResult::Invalid;
+        return Session::inspectStopped(terminal,session.bytes,session.size,info);
+    }
+#endif
     bool isTakeInspect() const noexcept { return kind == Kind::TakeInspect || kind == Kind::TakeCutInspect || kind == Kind::TakeRouteInspect; }
     bool isQueuedTake() const noexcept { return kind == Kind::TakeImport || kind == Kind::TakeExport; }
 
@@ -55,6 +65,25 @@ struct NativeEvent {
 };
 static_assert(std::is_trivially_copyable<NativeEvent>::value, "Native FIFO must copy events by value");
 static_assert(sizeof(NativeEvent) <= lineCapacity + 8, "Native FIFO must not carry PCM or session payload");
+
+#if defined(SEED_SESSION_INSPECT_PROBE) || !defined(ARDUINO)
+// UI-task-only foreground intent. The one-flight session loan is released
+// independently of presentation: an older inspection ACK must never clear
+// a newer command's busy indicator or replace its feedback.
+class SessionInfoForeground {
+public:
+    void admit() noexcept { foreground_=true; }
+    void dismiss() noexcept { foreground_=false; }
+    bool complete(const char* finished,bool& busy,const char*& feedback) noexcept {
+        const bool present=foreground_;
+        dismiss();
+        if(present) {feedback=finished;busy=false;}
+        return present;
+    }
+private:
+    bool foreground_=false;
+};
+#endif
 
 // Portable SPSC rehearsal adapter. Exactly Capacity usable events; one
 // extra ring slot distinguishes full from empty. One producer owns push,
