@@ -76,6 +76,69 @@ class TakeShell(unittest.TestCase):
         self.assertEqual(pcm[0], pcm[1])
         self.assertEqual(out.count("session: loaded"), 2)
 
+    def test_native_set_rehearsal_exact_saved_and_factory_segments(self):
+        out = self.ram("tempo 137; kick1 808 house1", "stop", "save 1", "drain",
+                       "preset house", "stop", "save 2", "drain",
+                       "set plan mix1:4 studyA7:1 mix2:1", "set show", "set rehearse",
+                       "load 1", "play", "drain", "render 154511",
+                       "study A7", "drain", "render 37800",
+                       "load 2", "play", "drain", "render 42678")
+        sections = re.findall(r"set\[(\d+)\]: (\w+) bars=(\d+) bpm=(\d+) start=(\d+) end=(\d+) bytes=(\d+) source=(\w+)(?: pcm=(\w+))?", out)
+        self.assertEqual(len(sections), 6)
+        self.assertEqual([row[:8] for row in sections[:3]], [row[:8] for row in sections[3:]])
+        self.assertEqual([(r[1], int(r[3]), int(r[4]), int(r[5])) for r in sections[3:]],
+                         [("mix1", 137, 0, 154511), ("studyA7", 140, 154511, 192311),
+                          ("mix2", 124, 192311, 234989)])
+        direct = re.findall(r"render: \d+ frames pcm=(\w+)", out)
+        self.assertEqual([r[8] for r in sections[3:]], direct)
+        self.assertEqual(len(set(direct)), 3)
+        self.assertRegex(out, r"set: 3 entries 234989 frames pcm=[0-9a-f]{8}")
+        chain = self.ram("set plan studyA7:4 studyA8:4", "set rehearse",
+                         "chain study A7 A8", "drain", "render 151200", "render 151200")
+        planned = re.findall(r"set\[\d+\]: .* pcm=(\w+)", chain)
+        rendered = re.findall(r"render: \d+ frames pcm=(\w+)", chain)
+        self.assertEqual(planned, rendered)
+        self.assertEqual(len(planned), 2)
+
+    def test_native_set_snapshot_and_live_state_preserved(self):
+        setup = ("tempo 120; kick1 808 house1", "stop", "save 1", "drain",
+                 "preset acid", "drain", "render 4096")
+        no_set = self.ram(*setup, "render 4096")
+        with_set = self.ram(*setup, "set plan mix1:1 studyA7:1", "set show", "set rehearse",
+                            "render 4096",
+                            "preset house", "stop", "save 1", "drain",
+                            "set rehearse", "set plan mix1:1 studyA7:1", "set rehearse")
+        self.assertEqual(re.findall(r"render: \d+ frames pcm=(\w+)", no_set),
+                         re.findall(r"render: \d+ frames pcm=(\w+)", with_set))
+        totals = re.findall(r"set: 2 entries \d+ frames pcm=(\w+)", with_set)
+        self.assertEqual(len(totals), 3)
+        self.assertEqual(totals[0], totals[1])  # later slot overwrite cannot change admitted bytes
+        self.assertNotEqual(totals[1], totals[2])  # explicit replan takes new bytes
+        self.assertIn("set: cleared", self.ram("set plan studyA7:1", "set clear"))
+
+    def test_native_set_rejection_is_atomic_and_bounded(self):
+        out = self.ram("set plan studyA7:1", "set rehearse",
+                       "set plan studyA8:1 mix1:1", "set rehearse",
+                       "set plan studyA1:5", "set plan genreH5:1", "set plan crossA1:1x",
+                       "set plan " + "studyA7:1 " * 9,
+                       "tempo 40; kick1 808 house1", "stop", "save 1", "drain",
+                       "set plan mix1:4 mix1:4 mix1:4", "set rehearse",
+                       "preset empty", "save 2", "drain", "set plan mix2:1",
+                       "preset acid", "stop", "patch 1 osc 6", "save 3", "drain", "set plan mix3:1",
+                       "preset acid", "stop", "lock 1 1 osc 7", "save 4", "drain", "set plan mix4:1",
+                       "set rehearse", ok=False)
+        self.assertIn("set: missing mix slot", out)
+        self.assertIn("set: set exceeds 60 seconds", out)
+        self.assertIn("set: source has no sequencer clock", out)
+        self.assertEqual(out.count("set: saved mix has sample reference; PCM not in session"), 2)
+        totals = re.findall(r"set: 1 entries 37800 frames pcm=(\w+)", out)
+        self.assertEqual(len(totals), 4)
+        self.assertEqual(len(set(totals)), 1)
+        self.assertIn("drain FIFO", self.ram("preset acid", "save 1", "set plan mix1:1", "drain", ok=False))
+        self.assertIn("available only in --ram", self.shell("set plan studyA7:1", ok=False))
+        # Factory sample studies are explicit builtin sources on scratch, not unknown saved takes.
+        self.assertIn("set: 2 entries 75409 frames pcm=", self.ram("set plan studyD2:1 studyD4:1", "set rehearse"))
+
     def test_ram_mixed_fifo_full_cancel_and_conflict(self):
         out = self.ram(*self.captured(), "stop", "drain", "clear", "clear", "clear", "save 1",
                        "sample save 2", "save 2", "tick", "sample retry", "drain",

@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 79/100
+
+Host-only take-shell --ram immutable set plan/rehearsal combines up to eight validated saved mixes and explicit factory scenes, 1–4 bars per segment, <=60s bounded. Copies actual validated Session snapshot bytes before admission, rejects saved sampler oscillator/locks with nonpersisted PCM, factory builtin explicit; atomic rejection preserves last plan, subsequent slot overwrite cannot mutate admitted snapshot. Isolated Player renders exact bar transitions and digest/tempo/frame ranges/per-segment and total PCM hashes; no live mix/take/storage/NVS/render I/O or target code change.
+- Root actual composed24 take-shell tests, check-sources, real library104 and all52 mono A/B differ pass. Isolated full104 exact scene/state/factory and ASan/UBSan valid/overwrite/invalid tests pass. Actual mix1 137BPM×4 bars154511 frames PCM5e2cda5b, studyA7 140BPM37800 PCM42de74c0, mix2 124BPM42678 PCM9ba28d80, total234989 PCM67452337 identical independent renders; existing native chain A7/A8 exact per-segment hashes and total302400 frames PCM09a24deb. No firmware/physical/flash/external music change. Next optional host WAV export verification.
+
+---
+
 # LittleSeed — checkpoint 78/100
 
 Native stopped sample audition A/B via existing exact owner route: lowercase a previews current displayed draft width, b previews actual known original owner ACK base width at base or unlocked inherited step. Blocked steps explicitly refuse B because effective stored oscillator/width unavailable; never guess. Matching UI side/actual width/status, same source/ticket/cancel, no automatic alternation, no source/map mutation or second DSP path.

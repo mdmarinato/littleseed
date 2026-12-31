@@ -4,6 +4,7 @@
 #include "../firmware/src/audio_stats.h"
 #include "take-transfer.h"
 #include "take-inspect.h"
+#include "set-rehearsal.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -103,6 +104,7 @@ public:
         }
         if (!std::strncmp(line, "render ", 7)) { render(line + 7, false); return; }
         if (!std::strncmp(line, "measure ", 8)) { render(line + 8, true); return; }
+        if (requestSet(line)) return;
         if (ram_ && requestSession(line)) return;
         const auto reply = slots_.submit(line, [&](Slots::Ticket ticket) noexcept {
             return push(Event::take(ticket.epoch));
@@ -137,6 +139,40 @@ public:
 
 private:
     bool push(const Event& event) noexcept { return fifo_.push(event); }
+    bool requestSet(const char* line) {
+        if (std::strncmp(line, "set", 3) || (line[3] && line[3] != ' ')) return false;
+        if (!ram_) { std::puts("set: available only in --ram"); inputError_=true; return true; }
+        if (!fifo_.empty() || slots_.active() || sessionPending_) {
+            std::puts("set: drain FIFO and finish take/session operation first"); inputError_=true; return true;
+        }
+        if (!std::strncmp(line,"set plan ",9)) {
+            const auto result=setPlan_.prepare(line+9,mixSlots_);
+            std::printf("set: %s\n",set_rehearsal::message(result));
+            if(result!=set_rehearsal::Result::Ok) inputError_=true;
+            return true;
+        }
+        if (!std::strcmp(line,"set show") || !std::strcmp(line,"set rehearse")) {
+            if(!setPlan_.count()) {std::puts("set: no admitted plan");inputError_=true;return true;}
+            const bool rehearse=!std::strcmp(line,"set rehearse");
+            set_rehearsal::Render result{};
+            if(rehearse && !setPlan_.rehearse(result)) {std::puts("set: boundary rehearsal failed");inputError_=true;return true;}
+            unsigned frame=0;
+            for(unsigned i=0;i<setPlan_.count();++i) {
+                const auto& e=setPlan_.entry(i);
+                std::printf("set[%u]: %s bars=%u bpm=%u start=%u end=%u bytes=%u source=%08x",
+                            i+1,e.source,e.bars,e.bpm,frame,frame+e.frames,e.snapshot.size,unsigned(e.digest));
+                if(rehearse) std::printf(" pcm=%08x",unsigned(result.section[i]));
+                std::putchar('\n');frame+=e.frames;
+            }
+            std::printf("set: %u entries %u frames",setPlan_.count(),setPlan_.frames());
+            if(rehearse) std::printf(" pcm=%08x",unsigned(result.pcm));
+            std::putchar('\n');return true;
+        }
+        if(!std::strcmp(line,"set clear")) {setPlan_={};std::puts("set: cleared");return true;}
+        std::puts(set_rehearsal::message(set_rehearsal::Result::Usage));inputError_=true;return true;
+    }
+
+
     // RAM rehearsal of the real session owner exchange. The UI prepares or
     // copies bytes before enqueue, writes the RAM slot only after owner ACK.
     bool requestSession(const char* line) {
@@ -313,6 +349,7 @@ private:
     unsigned sessionIndex_ = 0;
     seed::Session session_{};
     std::array<seed::Session, 4> mixSlots_{};
+    set_rehearsal::Plan setPlan_{};
     seed::Hotkeys hotkeys_{};
 };
 } // namespace
@@ -323,7 +360,8 @@ int main(int argc, char** argv) {
         std::fputs("Usage: take-shell EXISTING_TAKE_DIRECTORY|--ram 'console command' ...\n"
                    "Host UI scheduling: tick, drain, poll, inspect, waveform [START END], cutpoints START END [RADIUS], render/measure FRAMES.\n"
                    "Take commands: sample save/load 1-4, sample status/retry/cancel.\n"
-                   "In --ram: save/load 1-4 also rehearse volatile mix sessions.\n", stderr);
+                   "In --ram: save/load 1-4 also rehearse volatile mix sessions.\n"
+                   "Set: set plan mix1:1 studyA7:2 ..., set show, set rehearse, set clear.\n", stderr);
         return 1;
     }
     std::unique_ptr<seed::TakeSlotBank> bank;

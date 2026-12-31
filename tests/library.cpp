@@ -4,6 +4,7 @@
 #include "../firmware/src/console_guide.h"
 #include "../firmware/src/mixer_rows.h"
 #include "../firmware/src/command_help.h"
+#include "../tools/set-rehearsal.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -167,6 +168,35 @@ void factorySongRecipes() {
     std::puts("Native song recipes: validated separate records, read-only preview, and playback admission.");
 }
 
+
+void immutableSetRehearsal() {
+    set_rehearsal::Slots slots{};
+    Terminal mix(rate);
+    assert(mix.submit("tempo 137; kick1 808 house1")==Reply::Started);
+    assert(mix.submit("stop")==Reply::Stopped);
+    slots[0]=save(mix);slots[1]=slots[0];
+    set_rehearsal::Plan plan;
+    using Result=set_rehearsal::Result;
+    assert(plan.prepare("mix1:1 studyA7:1",slots)==Result::Ok && plan.count()==2);
+    const auto oldDigest=plan.entry(0).digest;
+    set_rehearsal::Render before{},after{};
+    assert(plan.rehearse(before));
+    // Second incoming snapshot is malformed. Preflight must not commit
+    // any part of the candidate, including the first valid source.
+    slots[1].bytes[slots[1].size-1]^=1;
+    assert(plan.prepare("studyA8:1 mix2:1",slots)==Result::Session);
+    assert(plan.count()==2 && plan.entry(0).digest==oldDigest && plan.rehearse(after));
+    assert(before.pcm==after.pcm && before.section==after.section);
+    // Malformed/oversize and truncated slot descriptors reject without
+    // touching plan or attempting unbounded copying.
+    slots[1].size=seed::Session::capacity+1;
+    assert(plan.prepare("mix2:1",slots)==Result::Session);
+    slots[1].size=7;
+    assert(plan.prepare("mix2:1",slots)==Result::Session);
+    slots[0].bytes[0]^=1; // mutate original source after successful admission
+    assert(plan.rehearse(after) && before.pcm==after.pcm && before.section==after.section);
+    std::puts("Native host set: snapshot preflight checksum/size faults reject atomically; source mutations cannot change playback.");
+}
 void transport() {
     Terminal t(rate);
     Player player;
@@ -1228,4 +1258,4 @@ void visualMotion() {
     assert(draw().footer.find("Full ") != std::string::npos);
 }
 
-int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); nativeFifoEvent(); sampleLoop(); sampleCutPoints(); library(); }
+int main() { consoleWalkthrough(); visualMotion(); layerScene(); borrowedPadTie(); startup(); controls(); commands(); transport(); factorySongRecipes(); immutableSetRehearsal(); captureWavRoundTrip(); engineTakeTransfer(); sampleReverse(); sampleTakeEdits(); sampleFadeAndInspect(); sampleCrop(); sampleWaveform(); nativeFifoEvent(); sampleLoop(); sampleCutPoints(); library(); }

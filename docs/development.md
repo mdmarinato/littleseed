@@ -895,3 +895,23 @@ build/midi-trace 'tempo 120; kick1 808 techno4; bass1 303 house1' 88200 --lanes 
 File tempo is a fixed explicit metadata setting, not an inferred tempo map. Microseconds/quarter = round(60,000,000 / BPM), ties upward. Each absolute source frame maps independently to tick = round(frame × 960 × 1,000,000 / (22,050 × microseconds/quarter)), ties upward. This keeps rendered-time positions within half a file tick (at 40 BPM ≤0.782 ms); no accumulating rounded deltas. Same-tick notes retain original order, including a gate so short it rounds to zero ticks. End-of-track is set to the selected final frame's tick, including silence. Explicit pause/resume leaves the rendered-time gap in the file; transport realtime bytes are **not** written as SMF events. Use a matching DAW grid tempo to preserve the timing; this does not reconstruct tempo changes, separate track mix, instruments, audio effects, pitch glides or samples.
 
 Channels and pitch numbers are preserved exactly from the native **MDMA** lane profile: MIDI channel 1 drums (custom modulo-six mapping, not GM), channel 2 bass, channel 4 lead, channel 5 pad. Choose or route those channels to appropriate instruments after import, or export separate `--lanes` selections for individual DAW clips. No piano-roll quantization, transposition, new notes, SysEx, program changes, clocks or radio I/O. CSV output remains the default and packet formats remain separate. See [MIDI Association Standard MIDI Files](https://midi.org/standard-midi-files) for the interchange format.
+
+### Offline immutable set rehearsal (RAM mix slots + factory scenes)
+
+Native factory chains and NVS song recipes are unchanged. The host take-shell now makes an explicit, temporary set draft in `--ram`, so edited mixes and immutable factory scenes can be checked together without replacing the currently playing mix or touching persistent storage.
+
+```sh
+make build/take-shell
+build/take-shell --ram \
+  'tempo 137; kick1 808 house1' stop 'save 1' drain \
+  'preset house' stop 'save 2' drain \
+  'set plan mix1:4 studyA7:1 mix2:1' 'set show' 'set rehearse'
+```
+
+Each token is a source plus number of bars: `mix1:4` through `mix4` for the four volatile, successfully acknowledged host mix slots, or `genreA1:1`, `studyA7:1`, `crossB4:1` for one exact factory pad. Spaces separate sources, 1–8 entries per draft, 1–4 bars each, maximum 60 seconds at 22,050 Hz. Drain the FIFO and finish any pending session/take operation before planning or rehearsing. Reject missing, invalid/corrupt, oversized, drone-only/no-clock, malformed or over-bound sources; a rejected later entry never replaces the previous admitted draft. `set clear` clears only this host draft.
+
+Admission copies each bounded Session byte stream and validates/starts it on a scratch engine before committing the complete draft. Saved mixes with any grain/slice oscillator patch or oscillator step lock (Osc 6/7) are conservatively rejected because the session format does **not** save the volatile PCM reference. Explicit factory sample-study sources use the built-in source in the fresh scratch engine. There is no silent substitution for a user's saved take. Captures, gesture memories, playback position and live effect tails are not restored by these session snapshots.
+
+`set show` reports source label, bars, BPM, cumulative start/end frame, byte size and a 32-bit source checksum (not a cryptographic identity). `set rehearse` also reports each segment's PCM hash and total PCM hash; it renders only in a fresh isolated software engine through the existing Session load/play and Player render semantics. A later write to a mix slot cannot change an admitted snapshot; explicitly plan again to use new bytes. The fixed bar duration is ceil(22,050 × 240 × bars / loaded BPM), and the real engine must reach the exact old bar edge before loading the new bytes. Each boundary uses the existing reset of voices and effect tails, not crossfade or seamless ties. Rendering uses bounded blocks and produces no files or audio stream; only the metadata/hashes are printed after successful rehearsal.
+
+Host tests compare saved mixes and factory segments against independent native renders, including fractional 137 BPM durations, all-factory chain boundaries, corrupted/truncated sources, overwrite-after-plan and failed draft admission, FIFO gating, sample-reference refusal, and unchanged live PCM. This supports performance preflight, not a new device set format, NVS slot type, physical timing claim or firmware behavior. No changes to target sources/stock session format.
