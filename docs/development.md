@@ -239,6 +239,31 @@ A full queue leaves the prepared data unchanged for an explicit dispatch retry w
 
 The real `capture-wav record` and `render --take` host paths now use the controller with the filesystem backend. They drive the same dispatch/service/collect protocol synchronously and commit exports separately. The dedicated test also runs 401 FIFO tickets between two host threads through a mock storage backend that asserts every read/write occurs on the UI, while testing failure, cancel, retry and session-byte preservation. The physical Cardputer UI command queue and storage backend are still not wired: target heap and scheduling checks, bounded caller allocation and read-only SD/mount qualification are prerequisites, not implied by the host result.
 
+### Take slot console rehearsal (host only)
+
+`firmware/src/take_slots.h` defines a UI router over the persistence controller. The grammar reserves just these commands; existing `sample capture`, `sample builtin`, mix saves and ordinary transport/scene commands still go to the regular console. There are four separate, fixed file slots (`take1.wav` to `take4.wav`); no arbitrary names, path components, overwrite, delete or format command.
+
+| Command | Host rehearsal behavior |
+| --- | --- |
+| `sample save 1` | Queue a snapshot of the completed take. The UI attempts one commit after owner acknowledgment. Stop transport first; existing slot files are not replaced. |
+| `sample load 1` | Read the selected slot on UI and enqueue the guarded owner import. Stop transport first. |
+| `sample status` | Inspect current transfer/slot feedback, without file access. |
+| `sample retry` | Explicitly retry a full queue (same prepared bytes) or a retryable storage failure (same acknowledged snapshot). Conflict or pending recovery is not retryable here. |
+| `sample cancel` | Cancel before claim/commit, otherwise report the actual owner result. |
+
+Run the actual native Player, console grammar, fixed FIFO and transactional file backend in a disposable host directory:
+
+```sh
+make build/take-shell
+mkdir -p build/takes
+./build/take-shell build/takes 'preset acid' drain 'sample capture' drain 'render 8192' stop 'sample save 1' drain 'sample status'
+./build/take-shell build/takes 'sample load 1' drain 'study D2' drain 'render 22050'
+```
+
+The host rehearsal queues ordinary console commands and take tickets on the same four-entry FIFO. `tick` handles one event, then polls UI; `drain` handles all queued events; `poll` only advances UI acknowledgment/commit; `render N` runs the native Player for N frames after the FIFO is empty and prints a PCM fingerprint. These four scheduling words are host-tool controls, not Cardputer commands. A script ending with pending work reports failure without implicitly running it or publishing a take. Slot source symlinks, arbitrary paths, malformed files and existing output destinations are rejected. Review any pending transaction with the separate host recovery tool rather than overwriting it.
+
+The eventual native adapter would route `TakeSlots::submit` from the UI's `submitLine`, append only its epoch ticket alongside ordinary transport commands, call `TakeSlots::service` in the audio task's FIFO dispatch before rendering, and call `TakeSlots::poll` only on UI. Router metadata is 112 bytes in the tested host build, with one external 16,428-byte take buffer. This checkpoint does **not** wire the physical command queue, allocate a take on the native stack, enable SD storage or advertise these commands on hardware. Target compiler/heap/atomics, FIFO scheduling and read-only SD qualification are separate gates.
+
 ### Transactional take files (host only)
 
 The capture tool stages each new take in a same-directory `NEW.wav.ls-pending/` folder. It exclusively creates `take.wav`, flushes and syncs it, reads back the exact bytes, and writes a versioned length/CRC-32 marker (`verified.bin`). Only validated bytes are atomically linked to the new destination; existing output files, symlinks or conflicting stages are not replaced. Normal success removes the staging folder. An interruption before verification does not create a final WAV.

@@ -1,3 +1,33 @@
+# LittleSeed — checkpoint 06/100
+
+Sequence base: `71d942e`; previous published checkpoint: `4013198`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `4013198e6a54233c1925e96c54873f6706ddd713` and `origin/main` at `71d942e`. Changes local to `dot/checkpoints`; publication is separate.
+
+## Completed
+- Added `firmware/src/take_slots.h`: bounded UI grammar `sample save/load 1-4`, `sample status/retry/cancel` with fixed filenames `take1.wav`–`take4.wav` and a numeric slot backend. Existing capture/builtin, ordinary console, mix slot and song commands are not intercepted. No arbitrary paths, deletion or overwrite.
+- Router (112 bytes on tested host; one external 16,428-byte buffer) binds a slot throughout preparation/owner ACK/storage retry. Owner service only delegates its epoch ticket; UI poll commits an authorized save exactly once after successful ACK. Queue-full retry keeps prepared data, retryable storage failure retains acknowledged snapshot, cancel before commit suppresses publication, late import reports actual result. Terminal conflict/pending recovery never blindly retries.
+- Added real host `take-shell` rehearsal: existing directory, strict fixed slot files, native Player, shared deterministic four-entry FIFO for ordinary commands and take tickets, explicit tick/drain/poll/render controls. No source slot symlinks or path injection; no implicit drain/save on script exit. The host filesystem backend uses existing transactional save/recovery and no-replace semantics.
+- No changes to the synth engine, sampler/session format, factory scene assets, physical Cardputer UI queue or SD. Hardware commands are not exposed.
+
+```sh
+make build/take-shell
+mkdir -p build/takes
+./build/take-shell build/takes 'preset acid' drain 'sample capture' drain 'render 8192' stop 'sample save 1' drain 'sample status'
+./build/take-shell build/takes 'sample load 1' drain 'study D2' drain 'render 22050'
+```
+
+## Evidence
+- `make test check-sources` passed: terminal, audio, native library, mailbox, controller, new slot router mock, 5 capture, 12 transaction, 2 renderer and 7 take-shell integration groups; generated assets and link checks passed.
+- Slot mock exercised strict grammar/unknown commands, fixed names, slot binding, queue rejection/retry with changed backend data, exact snapshot retry after engine changes, UI-only commit, terminal storage results, early/late cancellation, stale event rejection and owner guard.
+- CLI tests prove a saved take matches the existing capture tool byte-for-byte; separate invocation reopens it through the real Player's study D2/D4 grain/slice paths and changes their PCM. Additional tests exercised same-FIFO transport order, queue saturation, cancel/reuse, missing/occupied/pending slots, symlink/path injection and no implicit drain.
+- `python3 tools/compare-scenes.py build/benchmark-checkpoint01 build/benchmark --rounds 1`: all 104 factory PCM hashes/frame counts identical. `sha256sum -c build/checkpoint01-state.sha256`: library.bin and factory_data.h exact.
+- Host-only qualification; no Arduino build/target heap/FreeRTOS validation, physical SD/FAT or power-loss claim. Existing prior mailbox and controller concurrency tests still pass. No flash, tags, releases or main changes.
+
+## Next checkpoint
+1. Target adapter remains gated: wire the actual UI `submitLine` and audio FIFO with one epoch ticket only after target compiler/atomics/heap qualification; external 16 KiB buffer never on task stacks. No SD write or auto-format. A portable FAT recovery design/mock and official read-only mount/pin validation are separate tasks.
+2. If target unavailable, proceed with independent host-qualified musical improvements (dense rehearsal, live editing, opt-in pad ties with unchanged defaults and factory PCM). Continue exact before/after fingerprints and existing save/transport tests.
+
+---
+
 # LittleSeed — checkpoint 05/100
 
 Sequence base: `71d942e`; previous published checkpoint: `f669ca0`. Read-only `git ls-remote` verified `origin/dot/checkpoints` at `f669ca0ec5d229c5f3da151bf4b8f98b099ef45a` and `origin/main` at `71d942e`. Work is local to `dot/checkpoints`, no publication from this checkout.

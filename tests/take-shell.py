@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Real host slot grammar + FIFO + transactional file backend."""
+from pathlib import Path
+import re
+import struct
+import subprocess
+import tempfile
+import unittest
+import wave
+
+BIN = Path(__file__).resolve().parents[1] / "build"
+TOOL = BIN / "take-shell"
+FRAMES = 8192
+RATE = 22050
+
+
+def fixture(path):
+    with wave.open(str(path), "wb") as f:
+        f.setparams((1, 2, RATE, FRAMES, "NONE", "not compressed"))
+        f.writeframes(struct.pack("<8192h", *(12000 if i%64 < 32 else -15000 for i in range(FRAMES))))
+    return path.read_bytes()
+
+
+class TakeShell(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.bank = self.root / "takes"
+        self.bank.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def shell(self, *commands, ok=True):
+        result = subprocess.run([TOOL, self.bank, *commands], capture_output=True, text=True)
+        self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
+        return result.stdout
+
+    def captured(self):
+        return ("preset acid", "drain", "sample capture", "drain", "render 8192")
+
+    def test_record_save_and_reopen_through_real_player(self):
+        # Save ticket follows stop in exactly the same FIFO.
+        out = self.shell(*self.captured(), "stop", "sample save 1", "drain", "sample status")
+        self.assertIn("take[1]: saved", out)
+        slot = self.bank / "take1.wav"
+        expected = self.root / "expected.wav"
+        subprocess.run([BIN / "capture-wav", "record", expected, "preset acid"], check=True, capture_output=True)
+        self.assertEqual(slot.read_bytes(), expected.read_bytes())
+        self.assertFalse((self.bank / "take1.wav.ls-pending").exists())
+
+        # Separate host invocation: slot import drives the actual Player
+        # grain/slice factory scenes, not just byte validation.
+        for scene in ("study D2", "study D4"):
+            with self.subTest(scene=scene):
+                builtin = self.shell(scene, "drain", "render 22050")
+                loaded = self.shell("sample load 1", "drain", scene, "drain", "render 22050")
+                self.assertIn("take[1]: loaded", loaded)
+                self.assertNotEqual(re.findall(r"pcm=(\w+)", builtin), re.findall(r"pcm=(\w+)", loaded))
+        self.assertEqual(slot.read_bytes(), expected.read_bytes())
+
+    def test_queue_full_retry_without_switching_slot(self):
+        out = self.shell(*self.captured(), "stop", "drain",
+                         "clear", "clear", "clear", "clear",
+                         "sample save 2", "sample save 3", "tick", "sample retry", "drain")
+        self.assertIn("take[2]: queue-full", out)
+        self.assertIn("take[2]: busy", out)
+        self.assertIn("take[2]: saved", out)
+        self.assertTrue((self.bank / "take2.wav").exists())
+        self.assertFalse((self.bank / "take3.wav").exists())
+
+    def test_cancel_stale_fifo_event_then_reuse(self):
+        out = self.shell(*self.captured(), "stop", "drain",
+                         "sample save 1", "sample cancel", "poll",
+                         "sample save 4", "drain")
+        self.assertIn("take[1]: cancel-pending", out)
+        self.assertIn("take[1]: cancelled", out)
+        self.assertIn("owner: stale", out)
+        self.assertIn("take[4]: saved", out)
+        self.assertFalse((self.bank / "take1.wav").exists())
+        self.assertTrue((self.bank / "take4.wav").exists())
+
+    def test_transport_fifo_order_and_missing_slot(self):
+        slot = self.bank / "take1.wav"
+        data = fixture(slot)
+        out = self.shell("kick1 808 house1", "sample load 1", "drain", ok=False)
+        self.assertIn("take[1]: stop-first", out)
+        out = self.shell("kick1 808 house1", "stop", "sample load 1", "drain")
+        self.assertIn("take[1]: loaded", out)
+        self.assertEqual(slot.read_bytes(), data)
+        out = self.shell("sample load 4", "sample status", ok=False)
+        self.assertIn("take[4]: missing", out)
+        self.assertNotIn("owner: take", out)
+
+    def test_existing_slot_and_pending_transaction_not_replaced(self):
+        slot = self.bank / "take1.wav"
+        previous = fixture(slot)
+        out = self.shell(*self.captured(), "stop", "sample save 1", "drain", "sample retry", ok=False)
+        self.assertIn("take[1]: conflict", out)
+        self.assertIn("take[1]: nothing", out)
+        self.assertEqual(slot.read_bytes(), previous)
+        pending = self.bank / "take2.wav.ls-pending"
+        pending.mkdir()
+        sentinel = pending / "notes.txt"
+        sentinel.write_text("keep")
+        out = self.shell(*self.captured(), "stop", "sample save 2", "drain", "sample retry", ok=False)
+        self.assertIn("take[2]: recovery-pending", out)
+        self.assertIn("take[2]: nothing", out)
+        self.assertEqual(sentinel.read_text(), "keep")
+        self.assertFalse((self.bank / "take2.wav").exists())
+
+    def test_slot_grammar_and_symlinks(self):
+        external = self.root / "outside.wav"
+        previous = fixture(external)
+        out = self.shell("sample load ../outside.wav", "sample save 5", "sample load 1;play", ok=False)
+        self.assertEqual(out.count(": usage"), 3)
+        self.assertEqual(list(self.bank.iterdir()), [])
+        slot = self.bank / "take1.wav"
+        try:
+            slot.symlink_to(external)
+        except (OSError, NotImplementedError):
+            self.skipTest("Symlinks unavailable")
+        out = self.shell("sample load 1", ok=False)
+        self.assertIn("take[1]: invalid-take", out)
+        out = self.shell(*self.captured(), "stop", "sample save 1", "drain", ok=False)
+        self.assertIn("take[1]: conflict", out)
+        self.assertTrue(slot.is_symlink())
+        self.assertEqual(external.read_bytes(), previous)
+
+    def test_no_implicit_drain_or_save_on_exit(self):
+        self.shell(*self.captured(), "stop", "sample save 1", ok=False)
+        self.assertEqual(list(self.bank.iterdir()), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
