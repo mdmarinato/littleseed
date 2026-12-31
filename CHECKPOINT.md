@@ -1,3 +1,10 @@
+# LittleSeed — checkpoint 83/100
+
+Reproducible clean committed-tree host preflight: tools/consolidation-preflight.sh BASELINE_COMMIT CANDIDATE_COMMIT, requires ancestor; disposable local clones with push disabled, fresh reference benchmark/library and candidate native/source/benchmark, exact generated factory header/library bytes and all104 scene frame/PCM fingerprints, no stale active artifacts, no fetch, device or deployment.
+- Actual root run EXIT0 with exact baseline original main71d942e and candidate78aa4cc (all current runtime source), reference library and full candidate test/check-sources passed, exact factory data/library and104 matching scenes in one comparison round. Median host CPU2.0676→1.9597s subject to scheduling, not physical performance. Final root dense sampler all six sections no late/overgoal, exact PCM. Target profile links and real Chrome/CI/physical still separate. No firmware/flash changes.
+
+---
+
 # LittleSeed — checkpoint 82/100
 
 Pre-consolidation macro review of actual local host build graph found missing transitive dependencies: shared ble_midi.h for native engine/take-shell and take_browser.h for sample-anchor matrix. Compiler -MM and actual isolated make dry-run before fix wrongly skipped changed headers. Fixed Makefile prerequisites only; clean CI unaffected, prevents stale local evidence after edits.

@@ -948,3 +948,14 @@ The destination must be a new lowercase `.wav` path with an existing parent dire
 Publication reuses the existing host audition writer: exclusive same-directory `NEW.wav.ls-set-pending/set.wav`, sync and exact read-back of all bytes before atomic no-replace hard link; existing destination, symlink, staging directory or invalid parent are refused. Competing exporters cannot replace each other. A short write or failed publication leaves **no partial final WAV**, and may leave a stage for explicit inspection. A completed final file with a sync/cleanup problem is reported separately. Do not automatically remove an existing stage or treat it as a valid final audio file. Hard-link filesystem support is required; no power-cut/FAT/SD hardware durability claim. This is a disposable host export, not persistent take storage or a new firmware feature.
 
 Host tests independently compare exported PCM byte-for-byte against two native renders, verify per-segment/total hashes, overwrite isolation and live PCM, 60-second cap, concurrent no-overwrite, symlink/stage conflict, and a child-only file-size-limit short-write fault. Existing fixed-size take/preview writers retain their behavior.
+
+### Clean committed-tree integration preflight (host only)
+
+Run `tools/consolidation-preflight.sh BASELINE_COMMIT CANDIDATE_COMMIT`
+from a local checkout to compare an ancestor with an exact candidate.
+It creates disposable local clones, compiles fresh host binaries, runs
+the candidate's native/source suite and compares factory bytes and all
+104 reference scene frame counts and PCM fingerprints. It never opens
+devices, downloads dependencies, flashes, or publishes. Timing is host
+only; stock/opt-in target links, real browser/hosted CI and physical
+audio/storage/MIDI qualification are separate gates.
