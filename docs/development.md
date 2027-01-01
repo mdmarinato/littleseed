@@ -10,7 +10,7 @@ Run the commands from the repository root unless specified otherwise.
 | [simulator](../simulator/) | Browser Studio, WebAssembly bridge and integration tests |
 | [data](../data/) | Original exercise generator and dependency notices |
 | [tools](../tools/) · [tests](../tests/) | Generation, benchmarking, verification and regression tests |
-| [downloads](../downloads/) | Historical release metadata; no application images in this candidate |
+| [downloads](../downloads/) | Release metadata and checksums; download the stock OTA application from GitHub Releases |
 | [docs](README.md) | Controls, installation, performance results and remaining checks |
 
 ## Development loop
@@ -71,18 +71,18 @@ Use Arduino CLI 1.4.1, Espressif Arduino core 3.3.10, M5GFX 0.2.21, M5Unified 0.
 make firmware
 ```
 
-The application is `build/littleseed.bin`. Use it for Launcher OTA. The matching bootloader and partition table are in `build/flash-profile/` and describe a 4 MiB DIO layout on the 8 MiB Cardputer ADV. CI includes both outputs in `cardputer-adv-firmware`. Downloads from the release include the profile in `flash-profile.zip`.
+The application is `build/littleseed.bin`. Use it for Launcher OTA. The matching bootloader and partition table are in `build/flash-profile/` and describe a 4 MiB DIO layout on the 8 MiB Cardputer ADV. Routine CI builds both outputs but retains only provenance and digests under the current OTA-only distribution scope. The [0.9.0 release](../downloads/v0.9.0/README.md) includes the stock application and its supporting files, not `flash-profile.zip`.
 
 ### Test with ADV-emu
 
-Follow the [ADV-emu 0.5.7 installation guide](https://github.com/mdmarinato/adv-emu/blob/v0.5.7/docs/install.md#start-the-local-runner) to extract the runner and patched QEMU on Debian 13 x86-64. Run the following command from the extracted runner directory. The [0.8.5 verification record](../downloads/v0.8.5/README.md#verification-and-limits) documents the earlier cold-start, USB/UART and NVS tests. The [0.8.7 release notes](../downloads/v0.8.7/README.md#verification-and-limits) cover the current GitHub package. The hosted Studio remains a separate deployment.
+Follow the [ADV-emu 0.5.7 installation guide](https://github.com/mdmarinato/adv-emu/blob/v0.5.7/docs/install.md#start-the-local-runner) to extract the runner and patched QEMU on Debian 13 x86-64. Run the following command from the extracted runner directory. The [0.8.5 verification record](../downloads/v0.8.5/README.md#verification-and-limits) documents the earlier cold-start, USB/UART and NVS tests. The [0.8.7 release notes](../downloads/v0.8.7/README.md#verification-and-limits) cover an earlier GitHub package. See the [0.9.0 stock OTA release](../downloads/v0.9.0/README.md) and [software qualification](qualification.md) for current release evidence and limits. The hosted Studio remains a separate deployment.
 
 ```sh
 python3 -m server.run --qemu ./qemu-cardputer-linux-x86-64/bin/qemu-system-xtensa \
   --cardputer --console usb-serial-jtag --profile /path/to/littleseed/build/flash-profile
 ```
 
-For a release download, extract `flash-profile.zip` and pass the extracted `flash-profile/` directory to `--profile`. Open the runner at `http://127.0.0.1:3003/` and load `littleseed.bin` as **Application**. Press **Enter** using the virtual **ok** key, then submit `kick1 808 techno4; kick2 sub techno4` under **Serial command**. Try `kick2 pause` and `kick2 play`, then press **G0** to stop. USB Serial/JTAG carries commands and 22.05 kHz mono PCM. For stock QEMU, launch without `--cardputer` and use `--console uart0`. [Archived Windows walkthrough](https://github.com/mdmarinato/littleseed/blob/v0.0.3-beta/PROJECT.md#windows-setup-for-adv-emu)
+For historical release downloads that include `flash-profile.zip`, extract it and pass the extracted `flash-profile/` directory to `--profile`. For 0.9.0, use a matching independently built emulator profile; the OTA download does not include one. Open the runner at `http://127.0.0.1:3003/` and load `littleseed.bin` as **Application**. Press **Enter** using the virtual **ok** key, then submit `kick1 808 techno4; kick2 sub techno4` under **Serial command**. Try `kick2 pause` and `kick2 play`, then press **G0** to stop. USB Serial/JTAG carries commands and 22.05 kHz mono PCM. For stock QEMU, launch without `--cardputer` and use `--console uart0`. [Archived Windows walkthrough](https://github.com/mdmarinato/littleseed/blob/v0.0.3-beta/PROJECT.md#windows-setup-for-adv-emu)
 
 From the littleseed checkout, test the firmware over both USB Serial/JTAG and UART0. The check boots the application, starts two kicks, checks the prompt and PCM, pauses and resumes playback, adds a drone, and stops the mix. The USB Serial/JTAG test also writes two tracks to emulated NVS, clears the mix, reloads it and checks both the display and PCM. Both paths also launch Acid Bloom, apply a step lock, confirm PCM and check for unexpected resets and guest assertions. The check also plays a granular study, edits the position map and launches a crossover chain on both paths. The USB test verifies the ORBIT, Timeline and library views, opens the mixer, closes it with Backspace and pauses with Fn+Space. It also returns from the current pair, selects a help category, copies an example with Tab and mutes the second drone in the detailed mixer. Add `--screenshots build/lcd` to retain the native panel frames or `--walkthrough` to test the Tab tutorial. Both options require the USB Serial/JTAG path and cannot be combined with `--console uart0`. Use `--qemu /path/to/qemu-system-xtensa` if the patched binary is outside the runner directory.
 
@@ -90,7 +90,7 @@ From the littleseed checkout, test the firmware over both USB Serial/JTAG and UA
 python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.7
 ```
 
-To check a [verified release](install.md#verify-the-files) separately, place `littleseed.bin` and its extracted `flash-profile/` in the same directory. Pass that directory with `--build-dir` to keep the local build intact.
+To check a [verified release](install.md#verify-the-files) separately, place `littleseed.bin` and its matching emulator `flash-profile/` in the same directory. The 0.9.0 OTA release contains only the application and supporting files; build the profile separately from the matching source. Pass that directory with `--build-dir` to keep the local build intact.
 
 ```sh
 python3 tools/check-adv-emu.py /path/to/adv-emu-0.5.7 --build-dir /path/to/release
@@ -187,7 +187,7 @@ The native renderer and WebAssembly share the step scheduler, pitch resolver, os
 
 The WebAssembly suite checks every sample in a one-bar float master against the direct stereo output and verifies reproducible PCM dither. It stores and reloads 64 distinct patterns, checks the song and project limits, then stresses the stereo effects at 22.05, 44.1, 48 and 96 kHz. A separate browser check used a simulated MIDI input for note launch, CC7 and stop. A physical MIDI controller and the Cardputer's actual speaker and flash remain on the [hardware checklist](roadmap.md).
 
-Run `node simulator/demo.mjs` after `make simulator` to reproduce `build/night-garden.seed`, `build/night-garden.wav`, `build/night-garden-master.wav` and `build/night-garden.mid`. The release bundles these with the two native renders and the three portable banks in `demos.zip`. [Studio manual](studio.md)
+Run `node simulator/demo.mjs` after `make simulator` to reproduce `build/night-garden.seed`, `build/night-garden.wav`, `build/night-garden-master.wav` and `build/night-garden.mid`. Earlier releases bundled these with the two native renders and three portable banks in `demos.zip`. The 0.9.0 OTA release does not include a demo pack. [Studio manual](studio.md)
 
 ## Session storage
 
